@@ -16,6 +16,10 @@ resource "cloudflare_d1_database" "api" {
   read_replication = {
     mode = "disabled"
   }
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 import {
@@ -38,6 +42,10 @@ resource "cloudflare_r2_bucket" "buildcache" {
   for_each   = local.environments
   account_id = var.account_id
   name       = "wandres-buildcache-${each.key}"
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 import {

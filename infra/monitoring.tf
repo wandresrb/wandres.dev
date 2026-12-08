@@ -93,3 +93,8 @@ resource "cloudflare_notification_policy" "cloudflare_incidents" {
     email = [{ id = var.alert_email }]
   }
 }
+
+import {
+  to = cloudflare_notification_policy.cloudflare_incidents
+  id = "${var.account_id}/b33c9c6d64064c0f972efab68cd5f632"
+}
