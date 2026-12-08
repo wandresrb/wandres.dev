@@ -11,13 +11,14 @@ terraform {
     }
   }
 
-  # Estado en R2 (API compatible con S3), cifrado por OpenTofu antes de subirlo. Desde 2026-11-19 es
-  # `estado.tfstate`: la passphrase de `terraform.tfstate` se perdió y ese archivo queda sin uso.
+  # Estado en R2 (API compatible con S3), cifrado por OpenTofu antes de subirlo. Desde 2026-12-08 es
+  # `estado-2026-12-08.tfstate`: no se encontró la passphrase de `estado.tfstate` ni la de `terraform.tfstate`,
+  # y esos archivos quedan sin uso. Los recursos se adoptan de nuevo con los bloques `import`.
   # Credenciales: AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY de un token de R2 con acceso
   # solo a este bucket. El bucket se crea a mano una vez (README.md, «Arranque»).
   backend "s3" {
     bucket                      = "wandres-tofu-state"
-    key                         = "wandres.dev/estado.tfstate"
+    key                         = "wandres.dev/estado-2026-12-08.tfstate"
     region                      = "auto"
     endpoints                   = { s3 = "https://147d77d66449aabf730ed0ce9b672b69.r2.cloudflarestorage.com" }
     use_path_style              = true
