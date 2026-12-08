@@ -53,8 +53,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const baseIdx = args.indexOf("--base");
   if (baseIdx >= 0) {
-    const base =
-      args[baseIdx + 1] ?? process.env.CI_MERGE_REQUEST_DIFF_BASE_SHA;
+    const base = args[baseIdx + 1];
     if (!base) {
       console.error("versiones: falta la base del diff");
       process.exit(1);

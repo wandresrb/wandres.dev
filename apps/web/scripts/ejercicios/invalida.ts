@@ -73,7 +73,7 @@ export function invalidaGate(base: string, root = ROOT): string[] {
 }
 
 if (import.meta.main) {
-  const base = process.argv[2] ?? process.env.CI_MERGE_REQUEST_DIFF_BASE_SHA;
+  const base = process.argv[2];
   if (!base) {
     console.error("invalida: falta la base del diff");
     process.exit(1);

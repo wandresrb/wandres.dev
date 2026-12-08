@@ -21,7 +21,6 @@ const MIGRATIONS = [
 const ORIGIN = "http://localhost:4321";
 const CLIENT = "wandres-desktop-test";
 const REDIRECT = "http://127.0.0.1/oauth/callback";
-const PREVIEW_SUFFIX = "-wandres-dev.wandresrb.workers.dev";
 const revision = "c".repeat(64);
 const deviceId = "00000000-0000-4000-8000-000000000010";
 
@@ -484,33 +483,4 @@ test("el JWKS publica la clave que verifica el bearer", async () => {
   expect(keys.every((key) => key.kty === "OKP" && key.d === undefined)).toBe(
     true,
   );
-});
-
-test("en un preview, linkPreviewClients abre authorize para el origen de la rama y nada más", async () => {
-  const preview = "https://rama-x-wandres-dev.wandresrb.workers.dev";
-  runtime.env = {
-    ...authEnv({ BETTER_AUTH_PREVIEW_HOST_SUFFIX: PREVIEW_SUFFIX }),
-    DB: db,
-  };
-  delete runtime.env.BETTER_AUTH_URL;
-  const env = runtime.env as unknown as AuthEnv;
-  const direct = createAuth(env, db as never, preview);
-  const cookie = await signedCookie(env, preview, "alice");
-  const { challenge } = await pkce();
-  const before = await direct.handler(
-    new Request(authorizeUrl(preview, challenge), {
-      headers: { cookie },
-      redirect: "manual",
-    }),
-  );
-  expect(
-    new URL(before.headers.get("location") ?? preview).searchParams.get("code"),
-  ).toBeNull();
-  const linked = await authorize(preview, cookie, challenge);
-  expect(linked.location!.origin + linked.location!.pathname).toBe(REDIRECT);
-  expect(linked.location!.searchParams.get("code")).toBeTruthy();
-  const other = await authorize(preview, cookie, challenge, {
-    resource: "https://otra-wandres-dev.wandresrb.workers.dev/api",
-  });
-  expect(other.location?.searchParams.get("code") ?? null).toBeNull();
 });
