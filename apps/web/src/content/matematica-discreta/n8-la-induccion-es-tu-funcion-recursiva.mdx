@@ -1,0 +1,125 @@
+---
+title: "La inducción es tu función recursiva"
+description: "El caso base es la condición de parada, la hipótesis de inducción es la confianza que ya depositas en la llamada recursiva, y el paso es el cuerpo que combina lo que esa llamada devuelve. La lección establece la correspondencia pieza por pieza y la usa para demostrar tres funciones que has escrito cien veces: que una suma recursiva devuelve la suma, que la longitud de una concatenación es la suma de las longitudes, y que invertir una lista conserva su longitud. Al final quedan claros los dos síntomas en el código que corresponden a las dos formas de romper una inducción."
+level: 8
+order: 4
+position: "8.4"
+duration: "18 min"
+---
+
+<Lead>
+Escribes una función recursiva. Pones el caso que devuelve sin llamarse, escribes el cuerpo suponiendo que la llamada de dentro ya funciona, y sigues con otra cosa. Nadie despliega mentalmente las cuatrocientas llamadas: se confía en la de dentro y se compone. Esa confianza tiene nombre desde hace siglos, y es la hipótesis de inducción. La correspondencia no es una analogía útil ni un recurso didáctico: es una identidad, pieza por pieza, y explica de golpe dos cosas que parecían de asignaturas distintas —por qué una recursión sin caso base no termina y por qué una inducción sin base no demuestra nada—. Lo que separa tu función de una demostración no es el rigor: es que la demostración enuncia lo que la función se limita a suponer.
+</Lead>
+
+<Goals>
+
+- Traducir cada pieza de una inducción a su equivalente en una función recursiva.
+- Enunciar la especificación que una función recursiva debe cumplir antes de demostrarla.
+- Demostrar por inducción sobre la longitud que una suma recursiva es correcta.
+- Encadenar un lema y un teorema para demostrar una propiedad de `reverse`.
+
+</Goals>
+
+## El mismo esqueleto con otros nombres
+
+Mira las dos columnas y busca la diferencia. No la hay.
+
+| en la demostración | en la función |
+| --- | --- |
+| caso base $P(n_0)$ | rama que devuelve sin llamarse |
+| hipótesis: $P(k)$ se supone cierta | el valor que devuelve la llamada recursiva |
+| paso: de $P(k)$ se obtiene $P(k+1)$ | cuerpo que combina ese valor con el dato actual |
+| el índice baja hasta la base | el argumento decrece hasta la condición de parada |
+| conclusión: $P(n)$ para todo $n$ | la función es correcta para toda entrada |
+
+Con la suma de los primeros naturales, la coincidencia se ve en cuatro líneas:
+
+```ts
+const suma = (n: number): number => (n === 0 ? 0 : suma(n - 1) + n)
+```
+
+La rama `n === 0` es la base. La subexpresión `suma(n - 1)` es la hipótesis: en ese punto del código se está dando por bueno un resultado que no se ha calculado todavía. Y `+ n` es el paso, la operación que convierte el caso anterior en el actual. La función no es parecida a una inducción: es una inducción a la que le han quitado los enunciados y le han puesto una sintaxis ejecutable.
+
+<Callout type="tip" title="El salto de fe recursivo es la hipótesis, y ya lo das">
+El consejo que se le da a quien empieza con recursión —«no intentes desplegar las llamadas, supón que la llamada interna hace bien su trabajo y ocúpate solo de combinar»— es palabra por palabra el consejo para escribir un paso de inducción. Quien ya sabe escribir funciones recursivas ha estado razonando por inducción todo este tiempo sin nombrarla, y lo que le falta no es la intuición sino dos cosas concretas: enunciar qué significa exactamente que la llamada «hace bien su trabajo», y comprobar la base en vez de darla por hecha. Esas dos ausencias son las que producen la mayoría de las recursiones incorrectas.
+</Callout>
+
+## Qué hay que demostrar exactamente
+
+Antes de demostrar una función hay que decir qué significa que sea correcta, y ahí se descubre que casi nunca está escrito en ninguna parte. Para
+
+```ts
+const sum = (xs: number[]): number => (xs.length === 0 ? 0 : xs[0] + sum(xs.slice(1)))
+```
+
+la especificación es: **`sum(xs)` devuelve la suma de los elementos de `xs`**, con el convenio de que la suma de la lista vacía es $0$. Ahora sí hay algo que demostrar.
+
+La inducción no puede correr sobre la lista, porque las listas no son números y no hay una lista «siguiente». Corre sobre su longitud, que sí es un natural. El predicado, por tanto, es él mismo un enunciado universal: **$P(n)$ dice que para toda lista de longitud $n$, `sum` devuelve la suma de sus elementos.** Que $P(n)$ contenga un «para toda lista» no es un problema; solo significa que cada ficha del dominó cubre infinitas listas a la vez.
+
+**Base.** Si $n = 0$ la lista es vacía, la función devuelve $0$, y la suma de sus elementos es $0$ por convenio. $P(0)$ es verdadera.
+
+**Paso.** Supón $P(k)$ y sea `xs` de longitud $k+1$. Entonces `xs.length === 0` es falso, así que la función devuelve `xs[0] + sum(xs.slice(1))`. La lista `xs.slice(1)` tiene longitud $k$, luego por hipótesis `sum` devuelve sobre ella la suma de sus elementos. Sumarle `xs[0]` da la suma de todos los elementos de `xs`, porque los elementos de `xs` son `xs[0]` y los de `xs.slice(1)`, sin repetir ninguno. Eso es $P(k+1)$.
+
+Por el principio de inducción, `sum` es correcta para toda lista finita. Fíjate en dónde ha entrado la hipótesis: en un solo renglón, sobre `xs.slice(1)`, y ha entrado porque esa lista es **más corta**. Si la llamada recursiva fuese sobre una lista de la misma longitud, no habría hipótesis que aplicar y tampoco habría terminación.
+
+<Callout type="warn" title="Esto demuestra la función matemática, no el programa que corre">
+La demostración anterior es honesta dentro de sus límites y conviene decir cuáles son. Da por hecho que los enteros no se desbordan, que la pila aguanta la profundidad de la recursión, que `slice` devuelve una copia sin efectos observables y que nadie muta `xs` por debajo. Ninguna de esas cosas la garantiza la matemática: las garantiza —o no— el entorno de ejecución. Una función puede ser demostrablemente correcta y aun así reventar con un array de un millón de elementos. Lo que la demostración elimina es la clase de error que ningún test cubre del todo, que es la lógica equivocada; lo demás sigue siendo tu problema.
+</Callout>
+
+## `length` de una concatenación: el lema que hace falta
+
+Muchas demostraciones sobre funciones necesitan otra demostración antes, y esta es la ocasión de ver cómo se encadenan. Considera la versión recursiva de invertir una lista:
+
+```ts
+const reverse = <T>(xs: T[]): T[] =>
+  xs.length === 0 ? [] : reverse(xs.slice(1)).concat([xs[0]])
+```
+
+Queremos demostrar que `reverse` conserva la longitud. El paso va a producir la longitud de una concatenación, y eso no lo sabemos todavía, así que primero se demuestra aparte.
+
+Escribe $\lvert xs \rvert$ para la longitud de una lista.
+
+**Lema.** La longitud de `xs.concat(ys)` es $\lvert xs \rvert + \lvert ys \rvert$. Se demuestra por inducción sobre $\lvert xs \rvert$: si vale $0$, la concatenación es `ys` y la igualdad se lee $0 + \lvert ys \rvert$; si `xs` tiene $k+1$ elementos, concatenar deja el primero delante del resultado de concatenar la cola, y la cola mide $k$ por hipótesis.
+
+**Teorema.** La longitud de `reverse(xs)` es $\lvert xs \rvert$, por inducción sobre $n = \lvert xs \rvert$. Llamando `x` al primer elemento y `cola` al resto, el paso se lee así:
+
+| renglón del paso | de dónde sale |
+| --- | --- |
+| `reverse(xs)` es `reverse(cola).concat([x])` | definición de la función |
+| su longitud es la de `reverse(cola)` más $1$ | el lema |
+| la de `reverse(cola)` es $\lvert cola \rvert$, que vale $k$ | hipótesis de inducción |
+| el total es $k + 1 = \lvert xs \rvert$ | aritmética |
+
+Tres ingredientes distintos y ninguno intercambiable: la definición, un resultado previo y la hipótesis. Confundirlos es la causa habitual de que un paso parezca demostrado sin estarlo, y separarlos en renglones es lo que permite revisarlo.
+
+<Callout type="info" title="Por qué inducimos sobre la longitud y no sobre la lista">
+Aquí la inducción es la ordinaria de todo el nivel: corre sobre un número natural, la longitud, y el enunciado $P(n)$ habla de todas las listas que miden eso. Funciona, pero hay un rodeo: cada paso obliga a traducir entre la estructura de la lista y su tamaño. La versión sin rodeo consiste en inducir directamente sobre la forma del tipo —el caso de la lista vacía y el caso «un elemento seguido de una lista»—, que es la inducción estructural del nivel 9. Es la misma idea aplicada a los constructores del tipo en vez de a un contador, y una vez vista casi nunca se vuelve a inducir sobre la longitud. El nivel 9 la extiende a árboles y a expresiones, donde ya no hay ningún número natural evidente sobre el que contar.
+</Callout>
+
+## Cuando la correspondencia se rompe
+
+Los fallos de la lección anterior tienen su síntoma exacto en el código, y verlos emparejados ahorra tiempo en las dos direcciones.
+
+| en el código | en la demostración |
+| --- | --- |
+| falta la rama de parada | falta la base: no se demuestra nada |
+| la llamada no reduce el argumento | no hay hipótesis aplicable: el paso no existe |
+| la parada existe pero hay entradas que no la alcanzan | base insuficiente: hueco en la cadena |
+| varias llamadas sobre trozos de tamaño arbitrario | hace falta inducción fuerte, nivel 9 |
+| el mismo cálculo escrito con un bucle | hace falta un invariante, nivel 10 |
+
+Las dos últimas filas marcan la frontera de este nivel. Una función que se llama a sí misma sobre la mitad de la lista, como una ordenación por mezcla, no encaja en el paso $k \to k+1$: necesita suponer el enunciado para **todos** los tamaños menores, que es la forma fuerte del nivel 9. Y un bucle que hace lo mismo que la recursión requiere el vocabulario del nivel 10, donde la hipótesis de inducción se llama invariante y se comprueba en cada vuelta.
+
+Lo que sí queda en pie desde ahora es el reflejo de depuración. Ante una función recursiva que devuelve algo incorrecto, hay exactamente dos preguntas, y son las dos obligaciones del dominó: ¿es correcto lo que devuelve el caso base?, y ¿sería correcto el cuerpo **suponiendo** que la llamada interna acierta? Si las dos respuestas son que sí, la función es correcta y el fallo está en otra parte. Si alguna es que no, acabas de localizar el renglón.
+
+<Callout type="dios" title="Ya razonas por inducción; lo que no haces es enunciar sobre qué">
+La correspondencia de esta lección tiene una consecuencia que va más allá de poder demostrar `sum`, y es un cambio en qué se considera terminado. Cuando escribes una función recursiva ejerces la hipótesis de inducción sin formularla: confías en la llamada interna, y esa confianza es correcta o no lo es según una propiedad que nunca has escrito. La mayoría de las recursiones defectuosas no fallan porque el programador se equivocara al combinar, sino porque la propiedad en la que confiaba y la que la función realmente cumple no eran la misma —creía que la llamada devolvía la lista ordenada y devuelve la lista ordenada salvo el primer elemento, creía que devolvía el saldo y devuelve el saldo sin comisiones—. Enunciar la especificación antes de escribir el cuerpo convierte esa confianza tácita en una obligación comprobable, y a partir de ahí la corrección del cuerpo se decide en un párrafo, sin ejecutar nada y sin desplegar ninguna llamada. Ese es el rendimiento real del nivel para quien programa: no escribir demostraciones formales, que rara vez harán falta, sino saber en todo momento qué se supone de la llamada de dentro. Es también el origen de la sensación de que la recursión bien escrita se lee más fácil que el bucle equivalente. No es una preferencia estética: la recursión exhibe su hipótesis de inducción en el propio texto, y el bucle la esconde en un estado que cambia, lo que obliga a reconstruirla desde fuera. El nivel 10 la reconstruye y le pone nombre.
+</Callout>
+
+<Challenge title="Demuestra tres funciones que ya escribiste">
+1. Con papel: escribe la especificación de `length` recursivo y demuéstrala por inducción sobre la longitud, marcando el renglón de la hipótesis.
+2. Demuestra que la suma de una lista concatenada es la suma de las sumas, y señala qué lema previo necesitas y cuál no.
+3. Con teclado: implementa `reverse` recursivo y comprueba con cien listas aleatorias que conserva la longitud; después explica por qué esa comprobación no sustituye a la demostración de la lección.
+4. Toma una función recursiva de tu propio código y escribe en una frase la propiedad exacta que supones de la llamada interna; comprueba si es la que la función cumple de verdad.
+5. Convierte `sum` en un bucle con acumulador, escribe qué es cierto del acumulador antes y después de cada vuelta, y guarda esa frase: es el invariante del nivel 10.
+</Challenge>

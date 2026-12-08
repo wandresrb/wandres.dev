@@ -1,0 +1,145 @@
+---
+title: "Búsqueda binaria: la invariante que la arregla"
+description: "La búsqueda binaria se explica en treinta segundos y se escribe mal casi siempre: el bucle que no acaba, el elemento que se salta, el desbordamiento de la suma de índices y el fallo con el array vacío son síntomas de una sola enfermedad, que es no haber decidido qué significa el intervalo. La lección compara los cuatro convenios posibles, enuncia la invariante del intervalo semiabierto y deriva de ella cada línea del código, cota incluida; después cambia una comparación y obtiene el punto de inserción, que es la versión que casi siempre convenía usar."
+level: 10
+order: 5
+position: "10.5"
+duration: "20 min"
+---
+
+<Lead>
+La búsqueda binaria se explica en treinta segundos, se implementa mal casi siempre y tiene un historial que da vértigo: Knuth documentó que la primera versión publicada es de 1946 y que la primera correcta para toda longitud de array tardó dieciséis años en aparecer, y Bentley contó que, puesta como ejercicio a programadores profesionales con un par de horas por delante, la inmensa mayoría entregaba código con algún fallo. En 2006, Joshua Bloch descubrió que la búsqueda binaria de la biblioteca estándar de Java llevaba casi una década con un desbordamiento latente. Nada de esto se debe a que el algoritmo sea sutil, porque no lo es. Se debe a que casi nadie escribe primero la única frase de la que salen todas las decisiones del bucle, y sin esa frase cada línea es una apuesta.
+</Lead>
+
+<Goals>
+
+- Comparar los cuatro convenios de intervalo y justificar la elección del semiabierto.
+- Enunciar la invariante de la búsqueda binaria y derivar de ella cada actualización.
+- Demostrar que el bucle termina identificando dónde interviene la parte entera.
+- Escribir la variante que devuelve el punto de inserción y leer en su invariante qué devuelve.
+
+</Goals>
+
+## Cuatro bugs de la misma familia
+
+| síntoma | causa inmediata | causa real |
+| --- | --- | --- |
+| el bucle no acaba | una rama asigna `lo = mid` o `hi = mid` sin moverse | la cota `hi - lo` no decrece estrictamente |
+| no encuentra un elemento que está | una rama descarta el propio `mid` sin haberlo comparado | el intervalo excluye posiciones que aún eran candidatas |
+| índice negativo o fuera de rango | `(lo + hi) / 2` desborda el entero | la aritmética no respeta el rango que el intervalo promete |
+| falla con array vacío | `hi = a.length - 1` vale `-1` | el convenio elegido no sabe representar el intervalo vacío |
+
+Las cuatro filas tienen la misma raíz, y no es la falta de cuidado: en el código no está escrito qué conjunto de posiciones representan `lo` y `hi`. Sin esa definición no hay forma de decidir si `mid` se descarta o se conserva, ni con qué valores empezar, ni cuándo parar, y lo que queda es probar combinaciones hasta que los tests pasen.
+
+## Decidir qué significa el intervalo
+
+Hay cuatro convenios posibles para «las posiciones entre `lo` y `hi` que todavía pueden contener a `x`», según se incluya o no cada extremo, y no dan igual:
+
+| convenio | cuántas posiciones | vacío cuando | valores iniciales | guarda |
+| --- | --- | --- | --- | --- |
+| `[lo, hi]` cerrado | `hi - lo + 1` | `lo > hi` | `0`, `n - 1` | `lo <= hi` |
+| `[lo, hi)` semiabierto | `hi - lo` | `lo === hi` | `0`, `n` | `lo < hi` |
+| `(lo, hi]` | `hi - lo` | `lo === hi` | `-1`, `n - 1` | `lo < hi` |
+| `(lo, hi)` abierto | `hi - lo - 1` | `hi - lo <= 1` | `-1`, `n` | `lo + 1 < hi` |
+
+El semiabierto gana por tres motivos que se acumulan. Su tamaño es la resta sin más, `hi - lo`, que es a la vez su función de cota y evita el más uno que se olvida. Sus valores iniciales, `0` y `n`, existen para todo array incluido el vacío, mientras que el cerrado obliga a arrancar con `hi = -1` cuando `n` vale cero, un índice que no señala a nada. Y su condición de vacío es una igualdad, que se comprueba de un vistazo, en vez de una desigualdad estricta invertida.
+
+<Callout type="info" title="Es el mismo convenio de slice, y no por casualidad">
+`a.slice(2, 5)` devuelve tres elementos, `5 - 2`, y `a.slice(2, 2)` devuelve el array vacío sin que haya que tratar ningún caso aparte. La numeración desde cero y los tramos semiabiertos son un paquete: juntos hacen que la longitud sea una resta y que los tramos contiguos encajen sin solaparse ni dejar huecos, `[0, k)` seguido de `[k, n)`. Dijkstra escribió el argumento entero en 1982 y el lenguaje ya lo aplica en `slice`, en `substring` y en el `for` clásico. Cuando la búsqueda binaria usa el mismo convenio que el resto del código, deja de haber traducciones mentales, y las traducciones mentales son donde viven los errores por uno.
+</Callout>
+
+## El invariante y el código que sale de él
+
+Con el intervalo fijado, la invariante se escribe sola. Evaluada justo antes de `lo < hi`:
+
+1. `0 <= lo <= hi <= n`.
+2. Si `x` aparece en `a`, su posición está en el tramo `[lo, hi)`. Dicho al revés, y es la forma que se usa en la demostración: `x` no aparece ni en `a[0..lo)` ni en `a[hi..n)`.
+
+Y ahora cada línea del bucle es una consecuencia, no una decisión.
+
+```ts
+function buscar(a: number[], x: number): number {
+  let lo = 0, hi = a.length
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2)
+    if (a[mid] === x) return mid
+    if (a[mid] < x) lo = mid + 1
+    else hi = mid
+  }
+  return -1
+}
+```
+
+La guarda es `lo < hi` porque esa es la condición de que el tramo no esté vacío, y los valores iniciales son `0` y `n` porque el tramo inicial es el array entero. Las dos actualizaciones salen de qué posiciones queda demostrado que no contienen a `x`: si `a[mid] < x`, como el array está ordenado toda posición hasta `mid` incluida tiene un valor menor, así que el nuevo tramo empieza en `mid + 1`, y ese `+ 1` no es una precaución sino la consecuencia de haber comparado ya la posición `mid`. Si `a[mid] > x`, toda posición desde `mid` en adelante tiene un valor mayor, así que el tramo acaba en `mid`, sin restar, porque `hi` es exclusivo y `mid` ya queda fuera. La asimetría entre `mid + 1` y `mid`, que es lo que todo el mundo intenta memorizar, es la asimetría del propio convenio.
+
+## Las tres obligaciones y la cota
+
+**Inicialización.** En la primera evaluación, `lo` vale `0` y `hi` vale `n`, así que el tramo es todo el array y las dos cláusulas son ciertas sin ninguna hipótesis. Funciona también con `n` igual a cero: el tramo `[0, 0)` está vacío, la guarda falla de entrada y se devuelve `-1`, que es correcto.
+
+**Conservación.** Se entra con `lo < hi`. Lo primero que hay que establecer es que `mid` cae dentro del tramo, porque si no, leer `a[mid]` no estaría justificado: llamando $d$ al tamaño `hi - lo`, la guarda da $d \ge 1$, y de ahí $0 \le \lfloor d/2 \rfloor < d$, que sumado a `lo` deja `lo <= mid < hi`. Con el acceso justificado, las dos ramas conservan la segunda cláusula por el argumento de monotonía del párrafo anterior, y conservan la primera porque `mid + 1 <= hi` y `lo <= mid`.
+
+**Terminación.** Se sale con `lo >= hi`, y junto a `lo <= hi` eso da `lo === hi`, es decir, tramo vacío. La invariante dice entonces que si `x` estuviera en `a`, su posición estaría en un tramo sin posiciones, lo cual es imposible: `x` no está, y devolver `-1` es correcto. La salida por `return mid` de dentro del bucle también lo es, porque va precedida de `a[mid] === x`.
+
+**Cota.** Es `hi - lo`, que es no negativa mientras la guarda se cumpla. En la rama `lo = mid + 1` pasa a valer `hi - mid - 1`, menor que `hi - lo` porque `mid >= lo`. En la rama `hi = mid` pasa a valer `mid - lo`, menor que `hi - lo` porque `mid < hi`. Ahí es exactamente donde la parte entera hacia abajo se gana el sueldo: con redondeo hacia arriba y un tramo de tamaño 1, `mid` valdría `hi`, la asignación `hi = mid` no cambiaría nada y el bucle daría vueltas para siempre conservando su invariante impecablemente. El bucle roto de la lección 10.3 es este mismo fallo escrito de otra manera.
+
+<Callout type="warn" title="El desbordamiento que vivió nueve años en la biblioteca de Java">
+`(lo + hi) / 2` es matemáticamente el punto medio y computacionalmente una trampa: la suma puede salirse del entero antes de que la división la devuelva al rango. En Java con enteros de 32 bits el resultado se vuelve negativo y el acceso lanza una excepción, y ese fue el fallo que Bloch encontró en 2006 en `Arrays.binarySearch`, presente desde 1998. En JavaScript los números son de coma flotante y la suma de dos índices de array no desborda, pero el problema reaparece intacto en dos casos habituales: al escribir `(lo + hi) >> 1`, porque el desplazamiento trabaja en 32 bits, y al hacer búsqueda binaria sobre un rango de valores en vez de sobre índices, donde `hi` puede ser enorme. La forma correcta, que además se lee mejor, es `lo + Math.floor((hi - lo) / 2)`: la resta de dos valores del mismo rango nunca se sale de él.
+</Callout>
+
+<Callout type="tip" title="Los tres tamaños de array donde vive casi todo el bug">
+No hace falta una batería enorme. Array vacío, de un elemento y de dos, y en cada uno de ellos buscar un valor ausente por debajo del mínimo, otro por encima del máximo y otro en medio. Los bucles infinitos aparecen con tamaño 1 o 2, que es donde la parte entera decide; los errores por uno aparecen con el elemento ausente, porque con el elemento presente el `return` de dentro tapa el fallo. Comprobar además todas las entradas hasta longitud 8 contra `indexOf` cuesta cinco líneas.
+</Callout>
+
+## El mismo esqueleto, con la invariante apretada
+
+La versión de arriba responde «sí o no» y en el caso negativo no dice nada más. Apretando la invariante se obtiene mucho más por el mismo precio. Basta con quitar la comparación por igualdad y sustituir la afirmación sobre dónde puede estar `x` por otra sobre qué se sabe ya de los dos extremos: **todo lo que hay en `a[0..lo)` es menor que `x`, y todo lo que hay en `a[hi..n)` es mayor o igual que `x`**.
+
+```ts
+function primerNoMenor(a: number[], x: number): number {
+  let lo = 0, hi = a.length
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2)
+    if (a[mid] < x) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+```
+
+Al salir, `lo === hi`, y las dos cláusulas juntas parten el array entero en dos tramos: todo lo anterior a `lo` es menor que `x` y todo lo demás es mayor o igual. Eso convierte el valor devuelto en el **punto de inserción**, la posición donde habría que insertar `x` para que el array siguiera ordenado, que existe siempre, incluso cuando `x` no está y cuando el array está vacío. Con él se responden de golpe varias preguntas que la versión anterior no contestaba:
+
+| pregunta | respuesta con `primerNoMenor` |
+| --- | --- |
+| ¿está `x`? | `lo < a.length && a[lo] === x` |
+| ¿dónde lo inserto? | `lo`, tal cual |
+| ¿cuántas veces aparece `x`? | el resultado con `a[mid] <= x` menos este |
+| ¿cuántos hay menores que `x`? | `lo` |
+
+La tercera fila sale de cambiar un solo carácter en la comparación, y ese par de funciones ya viene hecho en varias bibliotecas: `lower_bound` y `upper_bound` en C++, `bisect_left` y `bisect_right` en el módulo `bisect` de Python. Es el resumen de todo el nivel en un ejemplo: dos implementaciones con el mismo esqueleto, la misma cota y la misma demostración, que se diferencian en una invariante y por tanto en lo que se puede afirmar de su resultado.
+
+Y hay una lectura más que la invariante regala y que el enunciado original escondía. La demostración usó el orden de `a` en un solo sitio y para una sola cosa: para saber que la condición `a[mid] < x` es **monótona**, cierta en un tramo inicial de posiciones y falsa a partir de ahí, sin volver atrás. Cualquier condición con esa forma sirve igual, esté ordenado algo o no:
+
+```ts
+function primeroQueCumple(lo: number, hi: number, ok: (i: number) => boolean): number {
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2)
+    if (ok(mid)) hi = mid
+    else lo = mid + 1
+  }
+  return lo
+}
+```
+
+La invariante pasa a ser que todo lo anterior a `lo` incumple `ok` y todo lo que va desde `hi` lo cumple, y el valor devuelto es la frontera. Con eso se resuelven cosas que no parecen búsquedas: la primera revisión en la que un test empieza a fallar, que es lo que hace `git bisect`; la capacidad mínima con la que un reparto cabe; el primer instante en el que una serie supera un umbral. El array ordenado nunca fue el requisito, solo el caso más visible. La estructura de árbol que lleva esta partición a datos que cambian pertenece al track de estructuras de datos.
+
+<Callout type="dios" title="El algoritmo no era difícil: lo difícil era que nadie había escrito la frase">
+Vale la pena preguntarse por qué un procedimiento que un niño entiende —parte por la mitad, mira, tira la mitad que sobra— resistió dieciséis años hasta su primera implementación correcta y siguió rompiendo bibliotecas serias décadas después. La respuesta no es que el algoritmo esconda una sutileza, porque no la esconde. Es que la idea vive en un nivel de descripción y el código en otro, y entre los dos hay una capa que la idea no menciona: qué son exactamente `lo` y `hi`, si el candidato recién comparado sigue dentro, qué significa que no quede nada. Esa capa no se improvisa mientras se teclea, y quien la improvisa toma cuatro decisiones acopladas —extremos, valores iniciales, guarda, actualizaciones— cuya coherencia solo puede comprobar corriendo el programa, que es una manera muy cara de enterarse. El invariante es el nombre de esa capa, y escribirlo primero convierte esas cuatro decisiones en cuatro consecuencias que no admiten discusión. De ahí la moraleja, que sirve mucho más allá de este algoritmo: cuando un trozo de código pequeño se resiste a base de casos límite, casi nunca falta ingenio y casi siempre falta una definición. Enunciar la invariante es exactamente lo que hace un matemático al empezar por «sea», y es el motivo de que esa costumbre suya, que desde fuera parece manía burocrática, sea en realidad la mitad del trabajo. Los errores por uno no se arreglan probando a mover el más uno al otro lado; se arreglan diciendo qué se está contando.
+</Callout>
+
+<Challenge title="Escríbela una vez bien">
+1. Implementa `primerNoMenor` y su gemela con `<=`, y comprueba con papel que la diferencia entre ambas cuenta las apariciones de `x`.
+2. Escribe un test que compare tu búsqueda binaria con `indexOf` sobre todos los arrays ordenados de longitud 0 a 8 con valores de 0 a 3, y con todos los `x` de -1 a 4.
+3. Reescribe la búsqueda con el convenio cerrado `[lo, hi]`, enuncia su invariante y anota cuántas de las cuatro decisiones cambian respecto a la versión semiabierta.
+4. Sustituye `Math.floor` por `Math.ceil` en el código de la lección, ponle un contador de vueltas y comprueba con un array de dos elementos que se cuelga; después señala qué parte de la demostración deja de valer.
+5. Busca en tu código una comparación de rangos con `- 1` o `+ 1` sospechoso, escribe la invariante del tramo que representa y decide si el ajuste sobraba.
+</Challenge>

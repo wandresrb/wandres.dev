@@ -1,0 +1,113 @@
+---
+title: "Contar frente a generar"
+description: "«Cuántas hay» y «dámelas todas» parecen la misma pregunta y tienen costes que no se parecen en nada: la primera es una fórmula que no depende del tamaño y la segunda no puede costar menos que el número de objetos, que en este nivel ya sabemos que es astronómico. La lección separa las cinco operaciones que se hacen sobre un conjunto combinatorio —contar, sortear una, construir la i-ésima, averiguar el índice de una y saltar a la siguiente—, implementa el generador de combinaciones por índices crecientes y la permutación número i en orden lexicográfico, y explica por qué materializar una lista para contarla o para quedarse con una página es el error caro de este terreno."
+level: 19
+order: 5
+position: "19.5"
+duration: "19 min"
+---
+
+<Lead>
+Hay dos preguntas que se formulan casi con las mismas palabras y que no tienen nada que ver: «cuántas maneras hay» y «dime las maneras». La primera se responde con una fórmula que tarda lo mismo con diez elementos que con diez mil. La segunda no puede costar menos que el número de objetos que produce, y ese número es precisamente el que la lección anterior ha demostrado que se dispara. La distancia entre las dos respuestas es enorme y, sin embargo, en el código se confunden a diario: se genera una lista entera para leerle la longitud, se construyen millones de objetos para quedarse con veinte, se baraja una colección completa para sacar un elemento al azar. Todos esos son el mismo error, y el remedio es el mismo: preguntarse qué se necesita de verdad antes de decidir si hace falta la lista.
+</Lead>
+
+<Goals>
+
+- Distinguir qué preguntas sobre un conjunto combinatorio se responden sin generarlo.
+- Implementar un generador de combinaciones que no guarde en memoria las anteriores.
+- Construir directamente el objeto de índice $i$ sin recorrer los $i-1$ que le preceden.
+- Detectar en un código propio una generación completa que solo se usa para contar o para paginar.
+
+</Goals>
+
+## Cinco operaciones, cinco costes distintos
+
+Un conjunto combinatorio —las permutaciones de una lista, las combinaciones de tamaño $k$, las cadenas de $n$ bits— casi nunca se necesita entero. Lo que se necesita es una de estas cinco cosas, y cada una tiene su propio precio.
+
+| operación | qué devuelve | permutaciones de $n$ | combinaciones de $\binom{n}{k}$ |
+| --- | --- | --- | --- |
+| contar | un número | un producto de $n$ factores | un producto de $k$ factores |
+| sortear una | un objeto uniforme | $n$ pasos | $k$ pasos |
+| el objeto de índice $i$ | un objeto | $n$ pasos | del orden de $n$ pasos |
+| el índice de un objeto | un número | $n$ pasos | $k$ sumas de binomios |
+| la siguiente en orden | un objeto | constante en promedio | constante en promedio |
+| generar todas | la colección | $n!$ objetos | $\binom{n}{k}$ objetos |
+
+Las seis filas —cinco operaciones y la generación completa— comparten una propiedad que conviene subrayar: solo la última depende del tamaño del conjunto. Las otras dependen del tamaño de **un objeto**, que es $n$ o $k$, no del número de objetos, que es factorial o binomial. Esa es toda la diferencia, y es la razón de que valga la pena conocer las cinco.
+
+Las dos del medio se conocen en la literatura por sus nombres en inglés, unranking la de construir el objeto de un índice y ranking la de averiguar el índice de un objeto. Juntas establecen una biyección explícita entre el conjunto combinatorio y los números de $0$ a $N-1$, con $N$ el total, y esa biyección es exactamente la técnica de contar por biyección del nivel 18, Los principios del conteo, usada al revés: en vez de servir para contar, sirve para direccionar.
+
+<Callout type="info" title="Una biyección con los enteros es un índice de acceso aleatorio">
+Merece la pena ver qué se gana cuando la biyección con $0, 1, \dots, N-1$ está construida y no solo demostrada. Se gana tratar un conjunto que no cabe en ninguna memoria como si fuera un array: se puede pedir el elemento número mil millones sin haber tocado los anteriores, repartir el trabajo entre veinte máquinas dándole a cada una un rango de índices sin coordinarlas, reanudar un recorrido interrumpido guardando un solo número en lugar de un estado, y muestrear uniformemente sorteando un entero. Ninguna de esas cuatro cosas necesita que el conjunto exista en ningún sitio. La demostración de que hay tantos objetos como enteros hasta $N$ es lo que autoriza todo esto, y el paso de la demostración a la función que la calcula es lo que convierte un resultado de conteo en una herramienta.
+</Callout>
+
+## Generar en orden: la regla del sucesor
+
+Cuando sí hace falta recorrerlas todas, la forma correcta es una que no guarde ninguna: un solo estado, del tamaño de un objeto, y una regla que lo lleve al siguiente en orden. Para las permutaciones esa regla tiene cuatro pasos y ninguno cuesta más que recorrer la lista.
+
+```ts
+// Convierte a en la siguiente permutación; devuelve false si ya era la última.
+function siguiente(a: number[]): boolean {
+  let i = a.length - 2
+  while (i >= 0 && a[i] >= a[i + 1]) i--        // el primer descenso desde el final
+  if (i < 0) return false
+  let j = a.length - 1
+  while (a[j] <= a[i]) j--                      // el menor de su derecha que lo supera
+  ;[a[i], a[j]] = [a[j], a[i]]
+  for (let l = i + 1, r = a.length - 1; l < r; l++, r--) [a[l], a[r]] = [a[r], a[l]]
+  return true
+}
+```
+
+La cola a la derecha del descenso está siempre en orden decreciente —es lo que significa que no haya descensos más allá—, así que ya es la mayor de sus ordenaciones y hay que darle la vuelta para dejarla en la menor. De ahí sale que el bucle final sea una inversión y no una ordenación. El coste es constante en promedio y no depende de la longitud: recorriendo las $n!$ permutaciones, el número medio de posiciones que examina la búsqueda del descenso se queda en 1,72 tanto con cinco elementos como con ocho.
+
+Las combinaciones tienen su propia regla del sucesor y el mismo espíritu: el estado son los $k$ índices elegidos en orden creciente, y el paso consiste en subir el índice más a la derecha que todavía puede subir y recolocar detrás de él los valores consecutivos más pequeños posibles. El tope de la posición $i$ es $n-k+i$, porque detrás tienen que caber $k-1-i$ índices mayores; cuando ninguna posición puede subir, la enumeración ha terminado. El nivel 20, El binomio, la escribe y la usa para medir lo que cuesta enumerar.
+
+<Callout type="warn" title="Generar para contar, y generar para paginar">
+Los dos errores caros de este terreno tienen la misma forma. El primero es leer la longitud de algo que se acaba de construir: volcar en un array las combinaciones de quince elementos entre treinta produce ciento cincuenta y cinco millones de arrays para devolver un número que la fórmula da en quince multiplicaciones. Con permutaciones es peor: materializar las de doce elementos son 479 millones de arrays y decenas de gigabytes, y el proceso muere antes de llegar. El segundo error es paginar cortando: para enseñar los resultados del 200 al 220 de un conjunto de $\binom{40}{8}$ elementos —casi setenta y siete millones— no hace falta generar los 200 primeros y descartarlos, y mucho menos generarlos todos y quedarse con una rodaja. El objeto de índice 200 se construye directamente, y los veinte siguientes salen con la regla del sucesor. El síntoma típico de este segundo error es una aplicación en la que la primera página va instantánea y la página cien tarda un minuto.
+</Callout>
+
+## La número $i$ sin las $i-1$ anteriores
+
+Construir directamente la permutación de índice $i$ en orden lexicográfico sale de una observación sobre bloques. Las $n!$ permutaciones ordenadas alfabéticamente empiezan por el primer elemento durante las primeras $(n-1)!$, por el segundo durante las siguientes $(n-1)!$, y así. Dividir $i$ entre $(n-1)!$ da directamente cuál de los elementos disponibles va delante; el resto de esa división es el índice dentro del bloque, y el problema se repite con un elemento menos.
+
+```ts
+// La permutación número i en orden lexicográfico, sin generar las anteriores.
+function permutacionNumero<T>(items: T[], i: number): T[] {
+  const libres = [...items]
+  const salida: T[] = []
+  let bloque = libres.reduce((f, _, j) => f * (j + 1), 1)   // n!
+  while (libres.length) {
+    bloque /= libres.length                                  // ahora (k-1)!
+    salida.push(...libres.splice(Math.floor(i / bloque), 1))
+    i %= bloque
+  }
+  return salida
+}
+
+permutacionNumero(['a', 'b', 'c', 'd'], 3)   // ['a', 'c', 'd', 'b']
+```
+
+La sucesión de cocientes que va calculando el bucle es la escritura de $i$ en un sistema de numeración donde cada posición vale un factorial en lugar de una potencia de diez. El sistema tiene nombre, factorádico, y es una biyección entre los números de $0$ a $n!-1$ y las permutaciones de $n$ elementos. Para combinaciones existe el análogo, que escribe el índice como suma de coeficientes binomiales; su aritmética descansa en identidades del nivel 20, El binomio, y allí es donde tiene sentido verla.
+
+<Callout type="tip" title="Para una al azar, sortea el índice">
+Si lo que hace falta es un objeto uniformemente al azar del conjunto, la manera correcta es sortear un entero entre $0$ y $N-1$ y construir el objeto de ese índice. No hay que generar la colección, no hay que barajarla y no hay que rechazar nada. Vale igual para elegir una muestra de tamaño $m$ sin repeticiones: se sortean $m$ índices distintos y se construye cada uno. La versión ingenua —generar todo, barajar y coger los primeros— hace un trabajo proporcional al tamaño del conjunto para devolver algo proporcional a $m$, y con un conjunto combinatorio esa diferencia no es un factor, es la diferencia entre terminar y no terminar.
+</Callout>
+
+## Cuándo hace falta la lista de verdad
+
+Hay tres situaciones en las que generar todo es lo correcto. La primera es el conjunto pequeño y acotado por diseño: las 24 ordenaciones de cuatro etapas de una tubería se enumeran sin pensarlo. La segunda es la prueba exhaustiva de una función pura sobre un dominio diminuto, donde recorrer las $2^{16}$ entradas posibles es más convincente que cualquier muestreo. La tercera es la búsqueda de un óptimo cuando no hay ninguna estructura que permita descartar ramas enteras.
+
+En esa tercera situación, la diferencia entre lo viable y lo inviable no está en cómo se genera sino en cuándo se filtra. Generar todas las permutaciones y quedarse con las que cumplen una condición recorre el espacio completo. Ir construyendo la permutación posición a posición y abandonar una rama en cuanto se sabe que ninguna de sus continuaciones sirve puede recortar el espacio en varios órdenes de magnitud, y con la misma condición. La técnica que sistematiza eso tiene nombre propio, poda o backtracking, y pertenece al track de algoritmos; aquí lo que hace falta es la advertencia de que el conteo dice cuántas hay pero no dice cuántas hay que visitar, y que esas dos cifras pueden estar muy lejos la una de la otra.
+
+<Callout type="dios" title="Una fórmula de conteo no describe el conjunto: lo sustituye">
+El nivel entero se ha dedicado a producir números —$n!$, $n^k$, el coeficiente binomial— y esta última lección enseña qué son esos números cuando se les mira de cerca: no son un dato sobre un conjunto, son una manera de tener el conjunto sin tenerlo. Diez cifras que ocupan diez bytes describen exactamente una colección de miles de millones de objetos, y si además se sabe construir el objeto de un índice dado, esa descripción no solo informa: sustituye. Se puede consultar, repartir entre máquinas, muestrear y recorrer por tramos, todo sin que la colección exista en ningún sitio en ningún momento. Mirado así, contar deja de ser un ejercicio de aritmética y se convierte en la operación que hace posible tratar como un objeto de trabajo algo que jamás se podría almacenar, y eso es una idea que se extiende mucho más allá de la combinatoria: es la misma que separa una descripción generativa de una tabla, la definición de una función de la lista de sus valores, la regla de un tipo de la enumeración de sus habitantes. Un programador que ha interiorizado esta distinción escribe distinto, porque delante de cualquier colección grande se hace primero la pregunta que aquí ha ordenado las cinco operaciones: qué necesito de esto realmente, y cuál es la operación más barata que me lo da. La respuesta casi nunca es la lista entera, y darse cuenta de eso a tiempo es la diferencia entre un programa que escala y uno que va bien en desarrollo.
+</Callout>
+
+<Challenge title="No generes lo que no vas a mirar">
+1. Aplica en papel los cuatro pasos de `siguiente` a `1 3 4 2` y comprueba después el resultado ejecutándolo.
+2. Llama a `siguiente` en un bucle partiendo de `[0, 1, 2, 3]` y comprueba que emite las 24 permutaciones en orden creciente y que la última es la decreciente.
+3. Usa `permutacionNumero` para obtener las permutaciones de índice 0 a 23 de cuatro elementos y comprueba que la lista resultante coincide con la del punto anterior.
+4. Mide cuánto tarda construir en un array las permutaciones de diez elementos frente a lo que tarda calcular $10!$, y extrapola a once y a doce.
+5. Busca en tu código una generación completa seguida de un `filter`, un `length` o un `slice`, y decide cuál de las cinco operaciones de la tabla necesitabas en realidad.
+</Challenge>

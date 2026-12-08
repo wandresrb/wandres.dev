@@ -1,0 +1,133 @@
+---
+title: "Inicialización, conservación, terminación"
+description: "Tener un invariante no es tener una demostración: hace falta comprobar que es cierto antes de la primera vuelta, que cada vuelta lo conserva y que al salir entrega la postcondición. La lección fija esas tres obligaciones, las aplica enteras a la ordenación por inserción —incluido el invariante del bucle interno, que es donde está la dificultad real— y avisa de que la tercera obligación es una implicación con una hipótesis escondida: si el bucle para. Eso es corrección parcial, y la diferencia con la total no es un tecnicismo."
+level: 10
+order: 2
+position: "10.2"
+duration: "20 min"
+---
+
+<Lead>
+Un invariante enunciado es una conjetura, no un teorema, y la distancia entre las dos cosas son tres comprobaciones concretas que se pueden hacer con lápiz en un folio. Ninguna de las tres es difícil por separado; lo que cuesta es no saltarse la primera por obvia ni engañarse en la segunda demostrando algo distinto de lo que hay que demostrar. La ordenación por inserción es el banco de pruebas clásico porque tiene el tamaño justo: dos bucles anidados, un invariante que no es adivinable de un vistazo y una corrección que nadie duda pero que casi nadie ha escrito nunca entera. Al final del recorrido queda demostrado que ordena, y queda visible cuál es la grieta que esa demostración no cubre.
+</Lead>
+
+<Goals>
+
+- Comprobar la inicialización de un invariante antes de la primera evaluación de la guarda.
+- Demostrar la conservación tratando el cuerpo del bucle como el paso inductivo.
+- Deducir la postcondición combinando el invariante con la negación de la guarda.
+- Demostrar correcta la ordenación por inserción, bucle externo e interno.
+
+</Goals>
+
+## Tres obligaciones y ni una más
+
+| obligación | qué hay que demostrar | qué es en la inducción |
+| --- | --- | --- |
+| **inicialización** | el invariante es cierto en la primera evaluación de la guarda | el caso base |
+| **conservación** | si es cierto al entrar en una vuelta y la guarda se cumple, sigue siendo cierto al llegar de nuevo a la guarda | el paso inductivo |
+| **terminación** | del invariante y de la guarda ya falsa se sigue la postcondición | la conclusión |
+
+Los nombres vienen de la tradición y el tercero es desafortunado, así que conviene desactivar la confusión antes de que aparezca: **terminación** aquí no significa demostrar que el bucle acaba. Significa saber qué se tiene en la mano suponiendo que ha acabado. Que acabe o no es una demostración distinta, con otra herramienta, y es el asunto de la lección 10.3.
+
+La conservación es la única que involucra el código del cuerpo, y por eso es la única que puede fallar por un motivo interesante. Las otras dos son casi siempre lecturas atentas del enunciado.
+
+Y cuando no sale, da información doble: o el cuerpo está mal y la demostración acaba de encontrar el bug, o el cuerpo está bien y el invariante era demasiado débil para sostenerse a sí mismo. El síntoma del segundo caso es reconocible, porque en mitad del paso hace falta un dato que el invariante no menciona y uno se descubre dándolo por bueno; la reparación es meterlo como cláusula adicional. Es el fortalecimiento del enunciado que apareció en los niveles 8 y 9, aquí con la ventaja de que el fallo señala exactamente qué falta.
+
+## La plantilla entera sobre un bucle de tres líneas
+
+Antes del caso serio, la mecánica completa sobre algo que quepa de golpe:
+
+```ts
+function maximo(a: number[]): number {
+  let m = a[0]
+  for (let i = 1; i < a.length; i++) if (a[i] > m) m = a[i]
+  return m
+}
+```
+
+Precondición: `a` no está vacío. Postcondición: `m` es el máximo de `a`. Invariante, evaluado justo antes de `i < a.length`: **`m` es el máximo de `a[0..i)`**, con $1 \le i \le n$.
+
+- **Inicialización.** En la primera evaluación, `i` vale 1 y `m` vale `a[0]`. El máximo de un tramo de un solo elemento es ese elemento. Cierto. Aquí se usa la precondición: sin ella `a[0]` sería `undefined` y no habría nada que demostrar.
+- **Conservación.** Se entra en la vuelta con `m` igual al máximo de `a[0..i)` y con `i < n`. El cuerpo compara `a[i]` con `m` y se queda con el mayor de los dos; el máximo de $A \cup B$ es el mayor de los dos máximos, así que el nuevo `m` es el máximo de `a[0..i]`. El incremento convierte eso en «máximo de `a[0..i)` con el nuevo `i`». Invariante restablecido.
+- **Terminación.** Se sale con la guarda falsa, es decir, con `i >= n`; junto a $i \le n$ del invariante, eso fuerza `i === n`. Sustituyendo: `m` es el máximo de `a[0..n)`, que es `a` entero.
+
+<Callout type="tip" title="La tercera obligación se comprueba sustituyendo, no razonando">
+La negación de la guarda casi siempre fija el valor exacto de la variable que avanza. Escribe el invariante, sustituye ese valor y lee en voz alta lo que queda. Si es la postcondición, la obligación está cumplida y no hay nada más que pensar; si es algo más débil, el invariante era insuficiente y toca reforzarlo. Este paso de treinta segundos conviene hacerlo el primero, porque ahorra demostrar la conservación de una afirmación que no iba a servir de nada.
+</Callout>
+
+## La ordenación por inserción y lo que promete
+
+```ts
+function insercion(a: number[]): number[] {
+  for (let i = 1; i < a.length; i++) {
+    const clave = a[i]
+    let j = i - 1
+    while (j >= 0 && a[j] > clave) {
+      a[j + 1] = a[j]
+      j--
+    }
+    a[j + 1] = clave
+  }
+  return a
+}
+```
+
+La idea es la de ordenar una mano de cartas: se coge la carta `i`, se recorre hacia la izquierda el tramo ya ordenado desplazando a la derecha todo lo que sea mayor, y se suelta la carta en el hueco que queda. El invariante del bucle externo, evaluado justo antes de `i < a.length`, tiene **dos** cláusulas y ninguna sobra:
+
+1. `a[0..i)` está ordenado de menor a mayor.
+2. `a[0..i)` contiene exactamente los mismos elementos que contenía al empezar la función, y `a[i..n)` está intacto.
+
+La segunda cláusula es la que casi todo el mundo omite por evidente, y sin ella la demostración no vale: un bucle que escribiese ceros en todas las posiciones cumpliría la primera cláusula sin objeción, porque una tira de ceros está ordenada. Ordenar es reordenar; una demostración que no dice «los mismos elementos» está demostrando otro programa.
+
+| al entrar en la vuelta con `a = [5, 2, 4, 6, 1]` | `i` | prefijo ordenado | resto intacto |
+| --- | --- | --- | --- |
+| `[5, 2, 4, 6, 1]` | 1 | `[5]` | `[2, 4, 6, 1]` |
+| `[2, 5, 4, 6, 1]` | 2 | `[2, 5]` | `[4, 6, 1]` |
+| `[2, 4, 5, 6, 1]` | 3 | `[2, 4, 5]` | `[6, 1]` |
+| `[2, 4, 5, 6, 1]` | 4 | `[2, 4, 5, 6]` | `[1]` |
+| `[1, 2, 4, 5, 6]` | 5 | todo | vacío |
+
+<Callout type="info" title="Por qué el tramo es semiabierto">
+Escribir `a[0..i)` —desde 0 inclusive hasta `i` exclusive— y no `a[0..i]` ahorra un ajuste de índice en cada una de las tres obligaciones. Con el tramo semiabierto su longitud es exactamente `i`, e `i` señala siempre la primera posición todavía no procesada, que es justo la que el cuerpo va a tocar. Con el tramo cerrado hay que decir «longitud `i+1`» y el tramo vacío deja de tener representación, cosa que estropea la inicialización de cualquier bucle que empiece sin nada hecho. La lección 10.5 muestra que elegir mal este convenio es el origen directo de la familia de errores de la búsqueda binaria.
+</Callout>
+
+## Las tres obligaciones sobre el bucle externo
+
+**Inicialización.** La primera evaluación de la guarda ocurre con `i = 1`. El tramo `a[0..1)` tiene un elemento: está ordenado, y es el mismo que había. El resto no se ha tocado porque el cuerpo no se ha ejecutado. Las dos cláusulas se cumplen.
+
+**Conservación.** Se entra con el invariante cierto para `i` y con `i < n`. El cuerpo guarda `clave = a[i]` y, mediante el bucle interno, desplaza una posición a la derecha todos los elementos de `a[0..i)` que son mayores que `clave`, dejando un hueco; después escribe `clave` en ese hueco. El resultado es que `a[0..i+1)` contiene los mismos elementos que contenía `a[0..i)` más `clave`, es decir, los mismos que tenía originalmente `a[0..i+1)`, y está ordenado —eso lo garantiza el invariante del bucle interno, que se demuestra abajo—. Las posiciones a partir de `i+1` no se han tocado. El incremento hace que el invariante valga para el nuevo `i`.
+
+**Terminación.** La guarda falla cuando `i >= n`, y con $i \le n$ eso obliga a `i === n`. Sustituyendo en las dos cláusulas: `a[0..n)` está ordenado y contiene los mismos elementos que al empezar. Eso es exactamente la postcondición de ordenar.
+
+<Callout type="warn" title="La conservación que se demuestra sobre el estado equivocado">
+El fallo más común no es equivocarse en el argumento sino demostrar la afirmación de al lado. Hay que probar que el invariante **para el índice siguiente** es cierto al volver a la guarda; lo que mucha gente comprueba es que el invariante para el índice actual sigue siéndolo después del cuerpo, cosa que suele ser trivialmente cierta y no demuestra nada. La disciplina que lo evita es escribir dos veces el invariante en el folio, con `i` arriba y con `i+1` abajo, y considerar el cuerpo como el puente entre ambos. Cuando la de abajo no se deja escribir sin inventar hipótesis nuevas, el invariante estaba mal enunciado o el código está mal.
+</Callout>
+
+## El bucle de dentro también tiene el suyo
+
+El paso de conservación se apoyó en una afirmación sobre el bucle interno, y esa afirmación hay que ganársela. Su invariante, evaluado antes de `j >= 0 && a[j] > clave`, dice: los valores que ocupaban `a[j+1..i)` al entrar en el cuerpo están ahora en `a[j+2..i+1)`, en el mismo orden, y todos ellos son mayores que `clave`; el tramo `a[0..j+1)` está intacto y ordenado; y $-1 \le j \le i-1$.
+
+- **Inicialización.** Con `j = i-1`, el tramo desplazado está vacío y `a[0..i)` es exactamente el prefijo ordenado que el invariante externo garantiza. Cierto sin hacer nada.
+- **Conservación.** Se entra habiendo pasado la guarda, así que `a[j] > clave`. Copiar `a[j]` en `a[j+1]` amplía en uno el tramo desplazado y todos sus elementos siguen siendo mayores que `clave`; el decremento de `j` restablece la afirmación.
+- **Terminación.** Se sale por uno de dos motivos. Si `j === -1`, todo el prefijo era mayor que `clave` y el hueco está en la posición 0. Si `a[j] <= clave`, entonces todo lo que hay en `a[0..j+1)` es menor o igual que `clave`, porque ese tramo estaba ordenado. En ambos casos, escribir `clave` en `a[j+1]` deja `a[0..i+1)` ordenado.
+
+El orden de los dos operandos de `&&` no es estilístico: es parte de la demostración. El invariante garantiza $j \ge -1$, y solo cuando el primer operando de la guarda resulta verdadero está justificado leer `a[j]`. Escrita al revés, la lectura fuera de rango ocurre antes de la comprobación, y en un lenguaje menos indulgente que JavaScript eso no es un detalle de estilo.
+
+Merece la pena fijarse en cómo encajan las dos demostraciones, porque el patrón se repite en todo bucle anidado. La del bucle interno no es un apéndice: es un lema, y el paso de conservación del externo lo usa como hipótesis ya probada, igual que un teorema usa otro. De ahí una regla de orden que ahorra trabajo: enunciar el resultado del bucle interno **antes** de demostrar la conservación del externo, aunque su demostración se posponga. Si el lema enunciado no basta para cerrar el paso de fuera, uno se ha ahorrado demostrar el lema equivocado. Con una llamada a función en lugar de un bucle anidado funciona igual, y su postcondición hace de lema.
+
+## Lo que esta demostración no demuestra
+
+Conviene releer la tercera obligación: «se sale con la guarda falsa, luego...». Es una implicación, y su hipótesis es que la ejecución llega a salir; nada de lo anterior garantiza eso. Lo demostrado es la **corrección parcial**: si el bucle acaba, acaba bien. La **corrección total** añade la promesa de que acaba, y necesita un objeto que aquí no ha aparecido ni una vez. Y la grieta no es teórica: un bucle `while` cuya variable de avance se actualiza dentro de una rama condicional puede conservar su invariante para siempre sin llegar nunca a la guarda falsa, y una demostración como la de arriba lo bendice sin pestañear. Taparla es el trabajo de la lección siguiente.
+
+<Callout type="dios" title="Demostrar un bucle es cambiar una cantidad infinita de trabajo por tres párrafos">
+Vale la pena medir lo que se acaba de hacer, porque el resultado es desproporcionado y esa desproporción es la razón de ser del método. Comprobar la ordenación por inserción con tests sobre arrays de hasta diez elementos, incluso restringiendo los valores a diez posibles, son diez mil millones de casos, y aun agotándolos no quedaría dicho nada sobre el array de once. Las tres obligaciones de arriba cubren toda longitud, todo contenido y todo orden de entrada, y ocupan media página. La razón por la que sale tan barato es que el bucle, por muchas vueltas que dé, solo tiene un cuerpo, y la conservación se demuestra sobre ese cuerpo una vez; la ejecución multiplica el trabajo del procesador, no el del demostrador. Ese es el intercambio real que ofrece la matemática discreta aplicada a programas, y explica por qué en la industria la verificación formal aparece exactamente donde el coste de un fallo supera el coste de escribir la demostración: núcleos de sistemas operativos, control de vuelo, protocolos criptográficos, compiladores. Pero la lección no es que haya que demostrarlo todo, porque no hay que hacerlo. Es que quien ha escrito tres de estas demostraciones enteras deja de leer los bucles igual para siempre: empieza a ver la inicialización que falta cuando alguien inicializa a cero un acumulador que debería empezar en el primer elemento, y ve la conservación rota cuando un `continue` mal puesto se salta la actualización del índice. La demostración es la herramienta; el ojo que queda después es el producto.
+</Callout>
+
+<Challenge title="Demuestra que ordena">
+1. Escribe con papel las tres obligaciones para el bucle que cuenta cuántos elementos de un array son negativos, sin saltarte la inicialización por obvia.
+2. Cambia `a[j] > clave` por `a[j] >= clave` en el código de la lección, comprueba que la demostración sigue siendo válida y explica qué propiedad del resultado sí se pierde.
+3. Implementa la ordenación por inserción sobre una lista de objetos con dos campos y comprueba empíricamente lo que respondiste en el punto anterior.
+4. Enuncia el invariante del bucle externo omitiendo la segunda cláusula y escribe un programa distinto que lo cumpla entero sin ordenar nada.
+5. Busca en tu código un bucle `while` cuyo índice se actualice dentro de un `if` y pregúntate si la tercera obligación te está dando algo o solo prometiéndotelo.
+</Challenge>

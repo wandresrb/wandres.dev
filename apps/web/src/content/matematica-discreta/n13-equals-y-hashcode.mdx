@@ -1,0 +1,140 @@
+---
+title: "Por qué equals y hashCode viven juntos"
+description: "La regla que todo el mundo ha copiado de la documentación sin leerla —si redefines equals tienes que redefinir hashCode— no es una convención de biblioteca: es este nivel entero escrito como contrato. Las tres cláusulas del equals son las tres propiedades de una relación de equivalencia, la exigencia sobre hashCode es la condición de que una operación pase al cociente, y el bug del objeto que desaparece de un mapa al mutarlo es lo que ocurre cuando la relación cambia después de que alguien haya guardado la clase. La lección recorre el síntoma de romper cada propiedad, explica por qué un hash solo sirve para descartar, y cierra con la tabla de las tres comparaciones de JavaScript y cuál de ellas usa cada estructura."
+level: 13
+order: 5
+position: "13.5"
+duration: "20 min"
+---
+
+<Lead>
+Hay una regla que casi todo programador ha copiado alguna vez sin llegar a leerla: si redefines la igualdad de un tipo, tienes que redefinir también su función de resumen. Se acepta como manía de la biblioteca estándar, se cumple porque el analizador estático se queja, y sigue produciendo el mismo fallo desde hace treinta años: objetos que están en una colección y no aparecen al buscarlos, conjuntos con dos elementos que son el mismo, mapas cuyo tamaño no coincide con lo que se recorre. El contrato no es una convención ni un detalle de implementación: es este nivel entero enunciado en el vocabulario del oficio, y leído así no queda nada que memorizar, porque cada regla es algo ya demostrado y cada fallo típico es una de ellas incumplida.
+</Lead>
+
+<Goals>
+
+- Traducir cada cláusula del contrato de igualdad a la propiedad matemática que le corresponde.
+- Predecir el síntoma concreto que produce romper cada una de las tres propiedades.
+- Justificar la exigencia sobre la función de resumen como una operación que pasa al cociente.
+- Elegir la clave de un mapa de forma que mutar el objeto no lo haga desaparecer.
+
+</Goals>
+
+## El contrato es la definición de este nivel
+
+El contrato clásico de la igualdad, el que enuncian todas las bibliotecas que lo tienen, exige cinco cosas. Al lado de su nombre matemático, tres no dicen nada nuevo.
+
+| cláusula del contrato | nombre en este nivel |
+| --- | --- |
+| $x$ es igual a sí mismo | reflexiva |
+| si $x$ es igual a $y$, $y$ es igual a $x$ | simétrica |
+| si $x$ es igual a $y$ e $y$ a $z$, $x$ es igual a $z$ | transitiva |
+| llamadas repetidas dan lo mismo mientras nada cambie | ninguno: habla del tiempo |
+| ningún objeto es igual a la ausencia de objeto | ninguno: fija el conjunto base |
+
+Las tres primeras dicen exactamente que la igualdad de tu tipo tiene que ser una relación de equivalencia sobre sus instancias. No hay más contenido en ellas, y por el teorema de la lección 13.3 lo que se pide es que exista la partición: que las instancias queden repartidas en clases bien definidas antes de que ninguna colección las mire.
+
+Las dos últimas son de otra naturaleza. La cuarta no es una propiedad de la relación sino una exigencia sobre el tiempo: que no cambie mientras alguien usa sus resultados. Una relación matemática no cambia nunca porque no ocurre en el tiempo; un método sí, si mira campos modificables, y de ahí sale el fallo de la cuarta sección. La quinta fija el conjunto base, igual que el universo del nivel 4 hacía falta para hablar de complemento.
+
+<Callout type="info" title="Por qué el contrato pide las tres y no solo la simétrica">
+Podría parecer que a una colección le basta con que la comparación no dependa del orden de los argumentos. No basta, y el motivo es que un conjunto no almacena elementos: almacena **uno por clase**. Esa frase solo tiene sentido si las clases existen, y existen exactamente cuando se cumplen las tres. Sin reflexividad hay elementos que no pertenecen a ninguna clase y el conjunto no sabe si ya los tiene. Sin simetría la pregunta «este ya está» tiene dos respuestas según a quién se pregunte, al candidato o al que estaba dentro. Y sin transitividad el reparto en clases depende del orden de inserción, que es el resultado de la lección 13.3. Las tres no son requisitos que la colección imponga por comodidad: son lo que hace que la operación que dice implementar esté bien definida.
+</Callout>
+
+## Qué se rompe con cada una
+
+Cada propiedad rota produce un síntoma reconocible, y la tabla sirve de diagnóstico en los dos sentidos.
+
+| propiedad rota | cómo se rompe en la práctica | síntoma |
+| --- | --- | --- |
+| reflexiva | la comparación mira un valor que no es igual a sí mismo, o la hora actual | un elemento que está en la lista no se encuentra |
+| simétrica | un subtipo amplía la comparación y el supertipo no la conoce | la respuesta depende de cuál de los dos pregunta |
+| transitiva | una tolerancia, o un subtipo que ignora su campo extra ante el padre | la deduplicación cambia según el orden de llegada |
+
+La fila de la transitiva merece verse entera: es la más difícil de detectar y aparece siempre por el mismo camino. Alguien añade un campo a un tipo, redefine la comparación para tenerlo en cuenta, descubre que los objetos del subtipo ya nunca son iguales a los del padre, y lo arregla con una excepción: si el otro no tiene el campo, no se compara.
+
+```ts
+type P = { x: number; color?: string }
+const iguales = (a: P, b: P) =>
+  a.x === b.x &&
+  (a.color === undefined || b.color === undefined || a.color === b.color)
+
+iguales({ x: 1, color: 'rojo' }, { x: 1 })                 // true
+iguales({ x: 1 }, { x: 1, color: 'azul' })                 // true
+iguales({ x: 1, color: 'rojo' }, { x: 1, color: 'azul' })  // false
+```
+
+La comparación es reflexiva, es simétrica y no es transitiva, y las tres últimas líneas lo demuestran. El arreglo hizo lo que pretendía y destruyó la única propiedad que garantiza que las clases existan: un conjunto que reciba esos tres objetos contendrá dos o tres elementos según el orden de llegada, y ninguna respuesta es correcta porque no hay respuesta correcta.
+
+## El resumen no es una optimización: es una operación sobre las clases
+
+La segunda mitad del contrato exige que dos objetos iguales tengan el mismo valor de resumen, y con el vocabulario de la lección 13.4 esa exigencia tiene nombre exacto: la función de resumen tiene que **pasar al cociente**. Su resultado no puede depender de qué representante de la clase reciba, porque la estructura que la usa la llama con el objeto que tenga a mano.
+
+Lo interesante es lo que el contrato **no** pide.
+
+| afirmación | ¿la exige el contrato? |
+| --- | --- |
+| si dos objetos son iguales, sus resúmenes coinciden | sí |
+| si dos resúmenes coinciden, los objetos son iguales | no, y es imposible exigirlo |
+| si dos resúmenes difieren, los objetos son distintos | sí: es la primera en contrarrecíproco |
+
+La segunda es imposible porque el resumen es un número de tamaño fijo y los objetos posibles no lo son: alguna coincidencia habrá por fuerza, y el nivel 22, El palomar, lo demuestra sin saber nada de la función. La tercera es la primera leída en contrarrecíproco, la operación del nivel 1, y es todo lo que un resumen permite concluir de verdad.
+
+De ahí sale el mecanismo entero de las estructuras que lo usan: el resumen sirve para **descartar** en bloque y la comparación para **confirmar** uno a uno. La estructura calcula el resumen para saber en qué cubo mirar, con lo que elimina de golpe todo lo que está en los demás, y dentro del cubo llama a la comparación; un modus tollens seguido de una comprobación directa. Si el resumen miente, el descarte elimina el sitio donde estaba la respuesta y la comparación no llega a ejecutarse nunca. Por eso el objeto perdido no aparece «a veces»: no aparece jamás, y sigue ocupando su hueco. Cómo se organizan los cubos y a qué coste es material del track de estructuras de datos.
+
+## El objeto que desaparece del mapa
+
+El fallo más caro de esta familia no rompe ninguna de las tres propiedades: rompe la cuarta cláusula, la que no tenía nombre matemático, porque la relación cambia después de que alguien haya guardado la clase.
+
+```ts
+const clave = (u: { id: number }) => `u:${u.id}`
+const m = new Map<string, { id: number }>()
+const ana = { id: 1 }
+m.set(clave(ana), ana)
+ana.id = 2
+m.get(clave(ana))   // undefined
+m.size              // 1
+```
+
+Siete líneas y el objeto está perdido. El mapa calculó la posición al guardar, usando la clase a la que `ana` pertenecía entonces; al cambiar el campo, `ana` pasó a otra clase y la entrada se quedó archivada bajo la anterior. No hay mecanismo por el que el mapa pueda enterarse: nadie le avisó, y revisar todas sus entradas en cada acceso es justo lo que la estructura existe para evitar. El resultado es una entrada que cuenta para el tamaño, aparece al recorrer y no se encuentra al buscarla, ni con el objeto original en la mano.
+
+En un lenguaje con igualdad redefinible el escenario es idéntico con otra ropa: un objeto mutable metido en un conjunto y mutado en un campo que su comparación mira. En JavaScript la clave es explícita, y el fallo al menos se ve.
+
+<Callout type="warn" title="Mutar la clave no cambia la entrada: la pierde">
+La intuición dice que si modifico el objeto que está dentro del mapa, el mapa se entera, porque es el mismo objeto. Se entera de todo menos de lo único que importa: dónde debería estar guardado. Las dos defensas que funcionan son sencillas. La primera es usar como clave algo que no pueda cambiar, un identificador asignado al crear el objeto y nunca un campo de negocio como el correo o el estado. La segunda, cuando la mutación es inevitable, es sacar la entrada antes de modificar y volver a meterla después, en ese orden y sin excepciones. Lo que no funciona, y se intenta siempre, es recorrer el mapa buscando el objeto por identidad: convierte en lineal una operación constante y solo tapa el caso que alguien recordó.
+</Callout>
+
+## En JavaScript el contrato lo firma tu función clave
+
+JavaScript no ofrece ningún punto donde redefinir la igualdad de un tipo: `Set` y `Map` comparan objetos por identidad de referencia. El contrato no desaparece, se muda: pasa del método del objeto a la función que calcula la clave, que es la forma canónica de la lección 13.2, y se le exige lo mismo.
+
+El lenguaje trae tres comparaciones distintas, y las diferencias no son cosméticas.
+
+| comparación | `NaN` con `NaN` | `0` con `-0` | ¿de equivalencia? | quién la usa |
+| --- | --- | --- | --- | --- |
+| `===` | falso | verdadero | no: falla la reflexiva | el operador, `indexOf` |
+| `Object.is` | verdadero | falso | sí, la más fina | comparaciones explícitas |
+| SameValueZero | verdadero | verdadero | sí | `Set`, `Map`, `includes` |
+
+```ts
+[NaN].indexOf(NaN)      // -1
+[NaN].includes(NaN)     // true
+new Set([0, -0]).size   // 1
+```
+
+Las estructuras que reparten en cubos no podían usar `===`: una relación sin reflexividad no produce clases, y un conjunto necesita clases para guardar una cosa por cada una. Por eso `Set` y `Map` usan la tercera, e `includes` llegó después para corregir el desajuste con `indexOf`, que se había quedado con la primera y no podía cambiar sin romper código existente. La incoherencia entre esas dos funciones no es un descuido: es la huella de alguien que tuvo que elegir entre la compatibilidad y una relación de equivalencia, y se quedó con las dos, cada una en su sitio.
+
+<Callout type="tip" title="El contrato se comprueba en veinte líneas y encuentra lo que la revisión no ve">
+Las tres propiedades se prueban generando tríos y comprobando `eq(a,a)`, que `eq(a,b)` coincida con `eq(b,a)`, y que de `eq(a,b)` y `eq(b,c)` se siga `eq(a,c)`. La cuarta cláusula necesita otra prueba: guardar el objeto en un mapa, mutar cada campo por separado y comprobar que se sigue encontrando; el campo con el que falle es el que no debía estar en la clave. Y la del resumen con una sola línea, que si dos objetos son iguales sus claves también lo son, sobre pares generados a propósito para ser iguales y no idénticos. Son cuatro pruebas cortas, se escriben una vez por tipo y detectan la familia entera de fallos de esta lección.
+</Callout>
+
+<Callout type="dios" title="La igualdad de un tipo no describe sus objetos: declara qué diferencias deja de contar tu programa">
+Merece la pena preguntarse por qué un contrato tan simple se incumple con tanta constancia. La respuesta es que casi nadie lo lee como lo que es: se lee como una lista de requisitos para llevarse bien con las colecciones, cuando lo que hay escrito ahí es la definición de una relación de equivalencia y la condición de que una operación pase al cociente, es decir, todo este nivel. Esa confusión convierte una decisión de modelado en un trámite. Redefinir la igualdad de un tipo no es adaptarse a una interfaz; es declarar qué diferencias entre dos instancias van a dejar de existir para el resto del programa. Todo lo que la comparación no mira se vuelve invisible: dos objetos que difieran solo en eso serán uno solo al deduplicar y uno solo al contar. Esa declaración pesa tanto como el modelo de datos, y suele tomarse en treinta segundos marcando casillas en el menú del entorno de desarrollo. La otra mitad la deja lista este nivel: en cuanto la relación está bien elegida, la partición existe sin que nadie la construya y el trabajo del código se reduce a leerla; en cuanto está mal elegida, ninguna cantidad de ingeniería lo compensa, porque lo que falla no es el código sino que la pregunta que responde no tiene una sola respuesta. Es la diferencia entre un sistema que agrupa y uno que se lo va inventando.
+</Callout>
+
+<Challenge title="Rompe el contrato a propósito">
+1. Escribe con papel qué contendría un conjunto que recibiera los tres objetos del ejemplo del color en los seis órdenes posibles.
+2. Ejecuta el ejemplo del mapa y comprueba que `m.size` sigue valiendo 1 mientras `m.get` no encuentra nada; después recorre el mapa y localiza la entrada perdida.
+3. Comprueba con las tres líneas del `NaN` y del cero negativo qué comparación usa cada función, y añade una línea que distinga `Object.is` de la de `Set`.
+4. Busca en tu código una clave de mapa o de caché construida con un campo modificable, y decide si el objeto sobreviviría a un cambio.
+5. Escribe las cuatro pruebas del contrato para un tipo real de tu proyecto y ejecútalas con datos de producción.
+</Challenge>

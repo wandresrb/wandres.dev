@@ -1,0 +1,126 @@
+---
+title: "Contar otra cosa"
+description: "Hay recuentos que no se resuelven ni sumando ni multiplicando porque el objeto es incómodo, y la salida no es contar mejor sino contar otra cosa. La lección convierte la biyección del nivel 16 en una técnica con procedimiento: elegir un conjunto fácil, definir la correspondencia en las dos direcciones y comprobar que se deshacen. Aplica el método a los caminos de una rejilla, que resultan ser palabras; presenta la regla del pastor para las correspondencias que emparejan k a uno; y termina en la codificación que ya escribes, donde inyectiva sin ser biyectiva explica por qué no toda cadena de 26 caracteres es un identificador válido."
+level: 18
+order: 3
+position: "18.3"
+duration: "19 min"
+---
+
+<Lead>
+Las dos primeras reglas del nivel cubren mucho terreno, pero se atascan en cuanto el objeto que hay que contar no se deja construir por decisiones limpias. Cuántos caminos hay de una esquina a otra de una rejilla, cuántas formas de repartir una carga entre tres servidores: en esos casos el árbol de decisiones se llena de ramas que se pisan o que dependen de lo anterior, y multiplicar deja de valer. La tercera regla no cuenta mejor esos objetos, hace algo bastante más raro: los cambia por otros. Si consigues emparejar uno a uno lo que quieres contar con algo que ya sabes contar, la respuesta es la misma y el trabajo desaparece. La maniobra parece un truco la primera vez y resulta ser la técnica más reutilizable de toda la combinatoria.
+</Lead>
+
+<Goals>
+
+- Sustituir un conjunto difícil de contar por otro en biyección con él.
+- Demostrar que una correspondencia es biyectiva exhibiendo su inversa.
+- Reparar un recuento en el que cada objeto aparece un número fijo de veces.
+- Calcular cuántos valores admite un formato de identificador de tu sistema.
+
+</Goals>
+
+## La técnica: cambiar el conjunto, no la cuenta
+
+El nivel 16, Funciones, definió la biyección, y el nivel 17, Cardinalidad, la convirtió en el criterio de igual tamaño. Lo que aquí se añade es su uso ofensivo. Si existe una biyección entre dos conjuntos finitos $A$ y $B$, entonces $\lvert A \rvert = \lvert B \rvert$, y eso significa que puedes elegir cuál de los dos cuentas. La técnica consiste en no contar el que te han dado.
+
+| lo que quieres contar | está en biyección con | y eso ya se cuenta |
+| --- | --- | --- |
+| los subconjuntos de un conjunto de $n$ | las cadenas de $n$ bits | $2^n$ |
+| los caminos monótonos de una rejilla | las palabras con dos letras | por posiciones |
+| las funciones de $A$ en $B$ | las $\lvert A \rvert$-tuplas de $B$ | producto repetido |
+| las formas de repartir $k$ objetos iguales | las cadenas de barras y estrellas | nivel 23 |
+| los repartos de $n$ tareas en 3 turnos | las palabras de longitud $n$ sobre 3 letras | $3^n$ |
+
+La primera fila es la que el nivel 5, Potencia y producto, ya recorrió al identificar cada subconjunto con su máscara de bits, y sirve de plantilla para el resto: el subconjunto es un objeto sin identidad manejable, la cadena de bits es un entero, y contar enteros de un rango no requiere pensar. La tercera empareja cada función con la tupla de sus imágenes, y por eso las funciones de $A$ en $B$ se cuentan con un producto. La cuarta se nombra y no se desarrolla: la biyección con las barras y estrellas es el corazón del nivel 23, Repetición y multiconjuntos.
+
+<Callout type="info" title="La biyección no ilustra el recuento: lo sustituye por completo">
+Conviene tener claro qué hace exactamente esta técnica, porque su fuerza está en lo que permite no hacer. Al establecer una biyección entre $A$ y $B$ no se comprueba un recuento ni se gana confianza en él: se demuestra que los dos números son el mismo, sin haber mirado ninguno. Después se cuenta $B$, que es fácil, y el resultado vale para $A$ aunque sus elementos sigan siendo objetos incómodos que nadie ha enumerado. En lo finito esto es una comodidad enorme; en lo infinito, como vio el nivel 17, Cardinalidad, deja de ser una comodidad y pasa a ser la única definición disponible de tamaño, porque allí no hay ningún recuento que hacer. Que un atajo y una definición coincidan es señal de que la noción elegida era la correcta.
+</Callout>
+
+## Cómo se comprueba que una correspondencia lo es
+
+Aquí está el único trabajo real de la técnica, y donde se cae la mayoría de los argumentos que suenan convincentes. Una correspondencia propuesta tiene que superar tres pruebas: estar bien definida, no colapsar dos elementos distintos en el mismo destino y no dejar elementos de $B$ sin origen.
+
+La forma más económica de demostrar las dos últimas de golpe es **exhibir la inversa**: si escribes la correspondencia de vuelta y las dos composiciones dejan las cosas donde estaban, has terminado, porque una función con inversa por los dos lados es biyectiva, según estableció el nivel 16, Funciones.
+
+```ts
+type Turno = 'manana' | 'tarde' | 'noche'
+
+const codificar = (asignacion: Turno[]) => asignacion.join('')
+const descodificar = (palabra: string) => palabra.match(/.{5}|.{6}/g) as Turno[]
+```
+
+El ejemplo está mal a propósito: `descodificar` tiene que adivinar dónde cortar, y adivinar no es una función. Con símbolos de longitud fija el problema desaparece:
+
+```ts
+const simbolo = { manana: 'M', tarde: 'T', noche: 'N' } as const
+
+const codificar = (a: Turno[]) => a.map(t => simbolo[t]).join('')
+const descodificar = (p: string) =>
+  [...p].map(c => (c === 'M' ? 'manana' : c === 'T' ? 'tarde' : 'noche'))
+```
+
+Ahora sí. Cada asignación de $n$ tareas produce una palabra distinta de longitud $n$ sobre tres letras, cada palabra produce una asignación, y las dos operaciones se deshacen. Luego hay tantas asignaciones como palabras, y palabras hay $3^n$ por la regla del producto. El recuento no ha exigido pensar en turnos en ningún momento.
+
+<Callout type="warn" title="La correspondencia que colapsa es un bug antes que un error de conteo">
+El fallo del primer bloque no es un descuido pedagógico: es una de las categorías de error más frecuentes en producción. Una clave de caché construida concatenando campos sin separador hace que el par de valores `ab` y `c` y el par `a` y `bc` produzcan la misma clave, y a partir de ahí una petición devuelve la respuesta de otra. Visto como conteo, la correspondencia no es inyectiva y hay menos claves que entradas; visto desde el servicio, es un usuario viendo datos que no son suyos. Los dos diagnósticos son el mismo enunciado. La comprobación es la que exige la técnica: escribir la función de vuelta. Si no puedes recuperar los campos originales a partir de la clave, la clave pierde información, y todo lo que pierde información colisiona antes o después. Un separador que no pueda aparecer dentro de los campos restaura la biyección y con ella la corrección.
+</Callout>
+
+## Los caminos de una rejilla son palabras
+
+El ejemplo canónico de la técnica. Un camino que vaya de la esquina inferior izquierda de una rejilla a la superior derecha moviéndose solo a la derecha o hacia arriba es un objeto incómodo: no se construye por decisiones uniformes, porque cerca de los bordes hay movimientos que dejan de estar disponibles.
+
+La biyección lo desactiva. Anota cada movimiento con una letra, D para derecha y S para subir. Un camino en una rejilla de dos por dos consta siempre de dos movimientos D y dos S en algún orden, y la palabra resultante determina el camino sin ambigüedad; dada una palabra con dos D y dos S, se sigue letra a letra y se recupera el camino. Hay biyección, así que contar caminos es contar palabras.
+
+| palabra | por dónde va el camino |
+| --- | --- |
+| DDSS | bordea por abajo y sube al final |
+| DSDS | escalera empezando a la derecha |
+| DSSD | sube pronto y termina a la derecha |
+| SDDS | sube, cruza y remata subiendo |
+| SDSD | escalera empezando hacia arriba |
+| SSDD | bordea por la izquierda y cruza arriba |
+
+Seis palabras, seis caminos. Y el problema ha cambiado de naturaleza: ya no hay que razonar sobre geometría, sino elegir cuáles de las cuatro posiciones llevan una D. El número que contesta esa pregunta en general tiene nombre, símbolo y dos niveles dedicados: lo construye el nivel 19, Permutaciones y combinaciones, y lo estudia el nivel 20, El binomio. Lo que aporta esta lección es el paso anterior, que es el único difícil: darse cuenta de que un camino es una palabra.
+
+## Cuando cada objeto aparece k veces
+
+No toda correspondencia útil es uno a uno. A veces lo que sale con naturalidad empareja cada objeto que te importa con exactamente $k$ objetos del conjunto que sabes contar, y entonces la cuenta se repara dividiendo.
+
+$$
+\lvert A \rvert = k \cdot \lvert B \rvert \quad , \quad \lvert B \rvert = \frac{\lvert A \rvert}{k}
+$$
+
+Se conoce como **regla del pastor**, por la vía más rápida de contar un rebaño: cuenta las patas y divide entre cuatro. Lo esencial es que $k$ sea el mismo para todos los elementos de $B$; si un animal tuviera tres patas, la división no significaría nada.
+
+El ejemplo que cierra el aviso de la lección anterior. Las parejas ordenadas de servidores distintos de un grupo de 12 son $12 \cdot 11 = 132$. Cada pareja sin orden aparece dos veces en esa lista, una por cada forma de ordenarla, y ese dos es igual para todas, luego hay $132 / 2 = 66$ parejas. El mismo razonamiento con $k$ mayor justifica la división por el factorial en las combinaciones, y es asunto del nivel 19.
+
+<Callout type="tip" title="Si no sabes escribir la vuelta, no tienes una biyección">
+La prueba de fuego cabe en una regla de conducta: antes de dar por buena una biyección, escribe la correspondencia inversa con la misma precisión que la de ida. No basta con convencerse de que «se ve que es uno a uno», porque esa sensación es igual de intensa cuando la correspondencia colapsa. Escribir la vuelta obliga a contestar las preguntas incómodas: qué hago si la cadena tiene longitud impar, qué devuelvo si el carácter no está en el alfabeto, cómo sé dónde termina un campo. Cada pregunta sin respuesta limpia es un elemento del destino que sobra o que falta, y por tanto una biyección que no lo es. Además, la función de vuelta suele hacer falta de todos modos: en el código se llama descodificar o deserializar, y tenerla escrita desde el principio ahorra el descubrimiento tardío de que el formato elegido no era reversible.
+</Callout>
+
+## La codificación que ya escribes es una biyección, o casi
+
+Todo formato de identificador intenta ser una biyección entre valores y cadenas, y contar las cadenas es la forma de saber si los valores caben. Un alfabeto de 32 símbolos codifica 5 bits por carácter, así que 26 caracteres cubren 130 bits: $32^{26} = 2^{130}$ cadenas.
+
+```ts
+const alfabeto = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // 32 simbolos
+const capacidad = 5 * 26 // 130 bits representables en 26 caracteres
+```
+
+Un identificador de 128 bits escrito con ese formato ocupa las 26 posiciones y deja dos bits sin usar, porque $2^{130}$ es cuatro veces $2^{128}$. La consecuencia sorprende la primera vez: la codificación es inyectiva pero no sobreyectiva, de modo que tres de cada cuatro cadenas de 26 caracteres bien formadas **no corresponden a ningún identificador**. En la práctica eso se manifiesta en que el primer carácter solo puede tomar ocho de los treinta y dos valores del alfabeto, y en que un validador que compruebe longitud y alfabeto acepta cadenas que ningún generador puede producir.
+
+Ese hueco entre inyectiva y biyectiva hay que saber leerlo. Sobreyectiva y no inyectiva significa colisiones, y eso es un fallo de corrección. Inyectiva y no sobreyectiva significa espacio desperdiciado y validaciones cortas, que es mucho más leve y a cambio se gana una longitud fija. Saber en cuál de las dos estás es una cuenta de treinta segundos.
+
+<Callout type="dios" title="Elegir el conjunto que se cuenta es la decisión, y contar es lo que sobra después">
+De las tres reglas del nivel, esta es la única que no es una fórmula sino un movimiento, y por eso es la que más se parece a lo que un programador hace todo el día sin llamarlo así. Sumar y multiplicar se ejecutan una vez que el problema está planteado; la biyección lo replantea, y el replanteamiento es donde se decide si el trabajo será fácil o imposible. La costumbre que instala es sencilla de enunciar y difícil de adquirir: ante un conjunto que se resiste, no insistir con él, sino buscar un conjunto emparejable cuya estructura sea conocida. La misma costumbre está detrás de casi todo lo que se llama abstracción en ingeniería. Representar un estado con un entero, una configuración con una cadena canónica, un documento con su hash: en todos los casos se cambia un objeto incómodo por su nombre en un conjunto donde ya se sabe comparar, ordenar, almacenar y contar. Cuando la correspondencia es limpia, todo lo que se sabía hacer en el destino se hereda gratis; cuando pierde información, se heredan también los errores, y ese es el origen de las colisiones, de las cachés envenenadas y de los identificadores que resultan no ser únicos. La pregunta que conviene llevarse no es «cómo cuento esto», sino «con qué está esto emparejado». La segunda es más difícil de contestar y hace casi todo el trabajo.
+</Callout>
+
+<Challenge title="Empareja y cuenta">
+1. Escribe en papel las seis palabras de la rejilla de dos por dos con su camino, y comprueba que ninguna palabra corresponde a dos caminos.
+2. Cuenta los caminos de una rejilla de tres por dos escribiendo todas las palabras con tres letras D y dos letras S, y compara el resultado con el de la rejilla anterior.
+3. Implementa `codificar` y `descodificar` para los subconjuntos de un conjunto de cinco elementos y comprueba sobre las 32 máscaras que la composición devuelve el original.
+4. Calcula cuántas parejas sin orden hay en un grupo de 20 servidores usando la regla del pastor, y verifica el resultado generando la lista con un bucle doble filtrado.
+5. Busca en tu código una clave compuesta construida por concatenación y comprueba si existen dos entradas distintas que produzcan la misma clave.
+</Challenge>

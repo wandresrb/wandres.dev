@@ -1,0 +1,180 @@
+---
+import "./ClaseBarra.css";
+import { TimerIcon } from "@ui/solid/icons";
+import { pillVariants } from "@ui/variants/pill";
+
+interface Props {
+  ruta: string;
+  rutaHref: string;
+  clase: string;
+  pasos: readonly { id: string; titulo: string }[];
+}
+const { ruta, rutaHref, clase, pasos } = Astro.props;
+const secundario = pillVariants({ tone: "glass-secondary", size: "sm" });
+---
+
+<div class="clase-barra order-1">
+  <nav aria-label="Ruta" class="clase-barra-ruta type-nav">
+    <a href={rutaHref} class="focus-ring">
+      {ruta}
+    </a>
+    <span aria-hidden="true">›</span>
+    <a href={`#${pasos[0]?.id ?? ""}`} class="clase-barra-clase focus-ring">
+      {clase}
+    </a>
+    <span class="clase-barra-examen" aria-hidden="true">
+      ›
+    </span>
+    <span class="clase-barra-examen clase-barra-clase">Examen</span>
+  </nav>
+  <div class="clase-barra-avance" role="group" aria-label="Pasos de la clase">
+    {pasos.map((p, i) => (
+      <button
+        type="button"
+        class="clase-segmento focus-ring"
+        data-ir-paso={p.id}
+        aria-label={`Paso ${i + 1}: ${p.titulo.replace(/<[^>]+>/g, "")}`}
+        title={p.titulo.replace(/<[^>]+>/g, "")}
+      >
+        <span></span>
+      </button>
+    ))}
+  </div>
+  <button
+    type="button"
+    class="clase-reloj focus-ring"
+    popovertarget="clase-cronometro"
+    data-reloj
+  >
+    <TimerIcon aria-hidden="true" class="size-4" />
+    <span data-reloj-texto hidden>
+      25:00
+    </span>
+    <span class="clase-tip" data-lado="abajo">
+      Cronómetro
+    </span>
+  </button>
+  <span class="clase-reloj clase-reloj-examen" role="timer">
+    <TimerIcon aria-hidden="true" class="size-4" />
+    <span data-reloj-examen>--:--</span>
+    <span class="sr-only">Tiempo que queda del examen</span>
+  </span>
+  <div
+    id="clase-cronometro"
+    popover
+    class="clase-cronometro"
+    aria-label="Cronómetro"
+  >
+    <p class="type-label">Cronómetro</p>
+    <div class="clase-cronometro-duracion" role="group" aria-label="Duración">
+      <button type="button" data-minutos="25" aria-pressed="true">
+        25 min
+      </button>
+      <button type="button" data-minutos="50" aria-pressed="false">
+        50 min
+      </button>
+    </div>
+    <p class="clase-cronometro-tiempo" data-reloj-grande>
+      25:00
+    </p>
+    <div class="clase-cronometro-pista progreso-pista" aria-hidden="true">
+      <span class="progreso-hecho" data-reloj-avance></span>
+    </div>
+    <div class="clase-cronometro-acciones">
+      <button type="button" class={secundario} data-reloj-alternar>
+        Empezar
+      </button>
+      <button type="button" class={secundario} data-reloj-reiniciar>
+        Reiniciar
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const clave = "clase:cronometro";
+  const chip = document.querySelector<HTMLElement>("[data-reloj-texto]");
+  const grande = document.querySelector<HTMLElement>("[data-reloj-grande]");
+  const avance = document.querySelector<HTMLElement>("[data-reloj-avance]");
+  const alternar = document.querySelector<HTMLButtonElement>(
+    "[data-reloj-alternar]",
+  );
+  const reiniciar = document.querySelector<HTMLButtonElement>(
+    "[data-reloj-reiniciar]",
+  );
+  const duraciones = [
+    ...document.querySelectorAll<HTMLButtonElement>("[data-minutos]"),
+  ];
+
+  if (chip && grande && avance && alternar && reiniciar) {
+    type Reloj = { total: number; restante: number; fin: number | null };
+    const leer = (): Reloj => {
+      try {
+        const r = JSON.parse(sessionStorage.getItem(clave) ?? "null");
+        if (r && typeof r.total === "number") return r;
+      } catch {}
+      return { total: 1500, restante: 1500, fin: null };
+    };
+    let reloj = leer();
+    const guardar = () => {
+      try {
+        sessionStorage.setItem(clave, JSON.stringify(reloj));
+      } catch {}
+    };
+    const restante = () =>
+      reloj.fin === null
+        ? reloj.restante
+        : Math.max(0, Math.round((reloj.fin - Date.now()) / 1000));
+    const formato = (s: number) =>
+      `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    const pintar = () => {
+      const s = restante();
+      if (reloj.fin !== null && s === 0) {
+        reloj = { ...reloj, restante: 0, fin: null };
+        guardar();
+      }
+      chip.textContent = formato(s);
+      chip.hidden = reloj.fin === null;
+      chip.parentElement!.toggleAttribute("data-corriendo", reloj.fin !== null);
+      grande.textContent = formato(s);
+      avance.style.width = `${(1 - s / reloj.total) * 100}%`;
+      alternar.textContent =
+        reloj.fin !== null
+          ? "Pausar"
+          : s < reloj.total && s > 0
+            ? "Seguir"
+            : "Empezar";
+      duraciones.forEach((d) =>
+        d.setAttribute(
+          "aria-pressed",
+          String(Number(d.dataset.minutos) * 60 === reloj.total),
+        ),
+      );
+    };
+    alternar.addEventListener("click", () => {
+      if (reloj.fin !== null)
+        reloj = { ...reloj, restante: restante(), fin: null };
+      else {
+        const s = restante() || reloj.total;
+        reloj = { ...reloj, restante: s, fin: Date.now() + s * 1000 };
+      }
+      guardar();
+      pintar();
+    });
+    reiniciar.addEventListener("click", () => {
+      reloj = { ...reloj, restante: reloj.total, fin: null };
+      guardar();
+      pintar();
+    });
+    duraciones.forEach((d) =>
+      d.addEventListener("click", () => {
+        const total = Number(d.dataset.minutos) * 60;
+        reloj = { total, restante: total, fin: null };
+        guardar();
+        pintar();
+      }),
+    );
+    pintar();
+    setInterval(pintar, 1000);
+  }
+</script>

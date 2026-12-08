@@ -1,0 +1,118 @@
+---
+title: "Tuplas, tablas y de dónde salen las relaciones"
+description: "Una tabla de base de datos no es una metáfora del producto cartesiano: es literalmente un subconjunto de él. El esquema declara el producto de los dominios de las columnas, las filas son las tuplas elegidas y las restricciones recortan lo que se admite. La lección lee el modelo relacional con esa clave, presenta el JOIN como el producto seguido de un filtro, explica por qué SQL trabaja con multiconjuntos y no con conjuntos, y llega a la definición de relación binaria que el nivel 11 desarrollará entera."
+level: 5
+order: 4
+position: "5.4"
+duration: "19 min"
+---
+
+<Lead>
+Quien haya escrito un `CREATE TABLE` lleva años declarando productos cartesianos sin llamarlos así. La lista de columnas con su tipo es un producto de dominios; las filas guardadas son una selección diminuta de todas las combinaciones que ese producto permite; y las restricciones son recortes de lo que se admite dentro. Verlo de esa manera no es un adorno para presumir de vocabulario, porque cambia lo que se entiende al leer un `JOIN`, deja claro por qué existe `DISTINCT` y explica qué palabra es exactamente la que da nombre al modelo relacional, que no es la que casi todo el mundo cree. Y de camino aparece, sin necesidad de definirla aparte, la estructura que ocupa una cuarta parte del temario que viene.
+</Lead>
+
+<Goals>
+
+- Escribir el esquema de una tabla como producto de los dominios de sus columnas.
+- Estimar el cardinal de ese producto y compararlo con el número de filas reales.
+- Leer cualquier JOIN como un producto cartesiano seguido de un filtro y acotar sus filas.
+- Reconocer una relación binaria como lo que es: un subconjunto de un producto.
+
+</Goals>
+
+## El esquema es el producto; la tabla es el subconjunto
+
+Considérese una tabla con tres columnas: un identificador entero de 32 bits, un código de país de dos letras mayúsculas y un indicador de si la cuenta está activa. El esquema declara tres dominios, y las filas posibles son todas las ternas que se pueden formar con un valor de cada uno, es decir, el producto de los tres:
+
+| columna | dominio | valores admitidos |
+| --- | --- | --- |
+| identificador | entero de 32 bits | 4.294.967.296 |
+| país | dos letras mayúsculas | 676 |
+| activa | booleano | 2 |
+| — | el producto entero | unos 5,8 billones de ternas |
+
+La tabla real tiene doce mil filas: guarda una de cada cuatrocientos ochenta millones de ternas que su propio esquema declara posibles, y todas las demás son igual de válidas y sencillamente no están. Esa es la relación entre las dos cosas: **el esquema es el producto y la tabla es un subconjunto suyo**.
+
+De ahí sale una consecuencia que el nivel 3 dejó preparada. Un conjunto se describe por comprensión, diciendo qué propiedad cumplen sus elementos, o por extensión, enumerándolos. El producto se describe por comprensión sin esfuerzo, porque es «todas las ternas»; el subconjunto que forma la tabla no admite ninguna descripción por comprensión, porque no hay ninguna propiedad matemática que distinga a los doce mil usuarios que existen de los que no. Por eso una tabla hay que enumerarla y guardarla, y por eso ocupa disco.
+
+Las restricciones son el único mecanismo que recorta el producto antes de mirar los datos. Un `NOT NULL` elimina un valor de un dominio, un `CHECK` elimina las ternas que no cumplen una condición, un `UNIQUE` prohíbe que dos filas coincidan en una componente y una clave ajena obliga a que una componente pertenezca a un conjunto guardado en otro sitio. Lo que queda tras aplicarlas todas es el conjunto de tablas que la base de datos considera legales.
+
+## Una fila es una tupla, y las columnas tienen dos lecturas
+
+Una fila es una tupla, y una tupla es una lista de componentes con posición. Pero en una tabla las columnas también tienen nombre, y con nombre la posición sobra: el modelo relacional tal como lo formuló Codd usa atributos con nombre para que el orden de las columnas sea irrelevante, mientras que la tupla matemática de la lección anterior es puramente posicional. SQL mezcla las dos lecturas, y de ahí sale una costumbre conocida:
+
+| operación | lectura | consecuencia |
+| --- | --- | --- |
+| `INSERT INTO t VALUES (...)` | posicional | añadir una columna rompe la sentencia |
+| `INSERT INTO t (a, b) VALUES (...)` | por nombre | añadir una columna no la afecta |
+| `SELECT *` | posicional en el resultado | el orden de columnas es el del esquema |
+| `SELECT a, b` | por nombre | el consumidor no depende del esquema |
+
+La recomendación de no usar `SELECT *` en código de producción, que suele presentarse como una manía de estilo, es esto: la variante posicional acopla el programa al orden de las columnas, que es información que el modelo matemático ni siquiera tiene.
+
+## El JOIN es el producto y después un filtro
+
+En SQL el producto cartesiano se escribe sin ningún adorno, y el `JOIN` es ese mismo producto con una condición aplicada encima:
+
+```sql
+SELECT * FROM pedidos, clientes;                             -- el producto entero
+SELECT * FROM pedidos JOIN clientes ON pedidos.cliente = clientes.id;
+```
+
+La segunda sentencia significa, palabra por palabra, «de todos los pares formados por un pedido y un cliente, quédate con aquellos en los que el identificador coincide». Su resultado es un subconjunto del producto, igual que la tabla era un subconjunto del producto de sus dominios, y por tanto su cardinal está acotado por $n \cdot m$.
+
+| consulta | qué devuelve | filas como máximo |
+| --- | --- | --- |
+| producto sin condición | todos los pares | $n \cdot m$ |
+| unión por clave única del lado derecho | cada fila izquierda una vez | $n$ |
+| unión de muchos a muchos | cada pareja que casa | $n \cdot m$ |
+| condición que no casa nada | el vacío | 0 |
+
+Ningún motor construye de verdad el producto para luego filtrarlo: eso sería materializar $n \cdot m$ filas para tirar casi todas. Lo que hace es exactamente lo que el nivel 4 llamaba empujar el filtro, es decir, aprovechar un índice para generar solo las parejas que van a sobrevivir, con lo que el coste pasa de $n \cdot m$ a algo cercano a $n + m$. La definición sigue siendo «producto y luego filtro»; la ejecución no.
+
+<Callout type="warn" title="El JOIN que infla las sumas">
+Cuando el lado derecho de un `JOIN` casa con más de una fila por cada fila del izquierdo, la izquierda se duplica tantas veces como coincidencias haya. Sobre las filas se nota; sobre un `SUM` no, porque el total sale mayor sin que aparezca ningún error. El caso clásico es un informe de ingresos que une pedidos con líneas de pedido y suma el importe del pedido: si un pedido tiene tres líneas, su importe se cuenta tres veces y el informe da el triple sin avisar. La comprobación que lo evita cabe en una pregunta: cuántas filas del lado derecho casan con una del izquierdo. Si la respuesta no es «una como mucho», el resultado crece y toda agregación posterior está midiendo un conjunto distinto del que se cree.
+</Callout>
+
+## Lo que hace que una tabla sea un conjunto
+
+En el modelo matemático una tabla es un conjunto de tuplas, y un conjunto no tiene elementos repetidos: dos filas idénticas son la misma fila. Lo que garantiza que eso no sea solo un deseo es la **clave**, un grupo de columnas cuyos valores no se repiten en dos filas distintas. Con una clave, dos filas distintas se distinguen mirando únicamente esas columnas, y la tabla se comporta como el conjunto que dice ser.
+
+Conviene ser honesto con una divergencia que casi nunca se enuncia: **SQL no trabaja con conjuntos, trabaja con multiconjuntos**, colecciones que sí admiten repetidos. El álgebra relacional de la que procede es de conjuntos; la implementación no lo es porque eliminar duplicados cuesta ordenar o dispersar en cada paso, y casi nunca hace falta.
+
+| operación | en el modelo, con conjuntos | en SQL |
+| --- | --- | --- |
+| resultado de una consulta | sin repetidos | puede traerlos |
+| unión | $A \cup B$, sin repetidos | `UNION` los quita, `UNION ALL` no |
+| intersección | $A \cap B$ | `INTERSECT`, que sí es de conjuntos |
+| quitar repetidos | no hace falta | `DISTINCT`, y cuesta |
+
+`DISTINCT` existe exactamente porque el comportamiento por defecto no es el de un conjunto, y `UNION ALL` es más rápido que `UNION` por el mismo motivo. Los multiconjuntos son un objeto matemático con derecho propio, y el nivel 23 los define y los cuenta.
+
+<Callout type="info" title="El «relacional» del modelo relacional es la relación matemática">
+La lectura habitual de la palabra —que el modelo se llama así porque permite establecer relaciones entre tablas mediante claves ajenas— es falsa, y es probablemente el malentendido más extendido del vocabulario de las bases de datos. Codd llamó relación, en 1970, a lo que las matemáticas llevaban un siglo llamando relación: un subconjunto de un producto cartesiano. Una tabla de tres columnas es una relación ternaria sobre los dominios de esas tres columnas, y ese es el objeto que da nombre al modelo. Las claves ajenas son una restricción de inclusión añadida encima, útil e importante, pero posterior. El detalle no es anecdótico: quien lee «relación» como «vínculo entre tablas» no entiende por qué una tabla de una sola columna sigue siendo una relación, ni por qué el álgebra que opera sobre ellas es un álgebra de conjuntos.
+</Callout>
+
+## Un subconjunto del producto ya tiene nombre
+
+La definición que cierra la lección no necesita construcción nueva, porque el objeto ya está delante. Una **relación binaria** de $A$ en $B$ es un subconjunto $R \subseteq A \times B$, y la notación habitual $a\,R\,b$ es simplemente una forma de escribir $(a, b) \in R$. Una relación de aridad $k$ es un subconjunto de un producto de $k$ factores, o sea una tabla de $k$ columnas.
+
+Con esa definición, cosas que parecían de familias distintas resultan ser el mismo tipo de objeto: «divide a» es un subconjunto de $\mathbb{N} \times \mathbb{N}$, «es menor que» lo es de $\mathbb{Z} \times \mathbb{Z}$, «sigue a» es un subconjunto de los pares de usuarios y está guardado tal cual en una tabla de dos columnas, y las aristas de un grafo son un subconjunto de los pares de vértices. Ninguna de las cuatro es una relación por parecerse a las otras: lo es por ser un subconjunto de un producto, que es toda la definición.
+
+El nivel 11, Relaciones, desarrolla desde aquí lo que se le puede preguntar a un subconjunto así: su dominio y su imagen, su inversa, sus tres representaciones —tabla, matriz booleana y grafo— y la composición. Los niveles 12, 13 y 14 estudian después las propiedades que lo convierten en una noción de igualdad o en un orden.
+
+<Callout type="tip" title="Lee todo JOIN en dos tiempos y acota antes de ejecutar">
+Ante una consulta con uniones, la lectura rentable no es la del orden en que está escrita sino la de la definición: primero el producto, después el filtro. Sirve para dos cosas diarias. Acotar el resultado sin ejecutarlo: multiplicar los tamaños y preguntarse qué fracción sobrevive al filtro da un orden de magnitud fiable, y detecta antes de lanzarla la consulta que iba a devolver cuarenta millones de filas. Y decidir dónde poner un índice, que va en la columna por la que se filtra el producto, no en la que se selecciona después.
+</Callout>
+
+<Callout type="dios" title="Una tabla no guarda datos: recorta un subconjunto de todo lo que podría haber sido">
+La costumbre invita a ver una base de datos como un almacén, un sitio donde se dejan cosas para recogerlas luego. La lectura conjuntista propone otra imagen y es más fiel: el esquema declara un espacio de combinaciones posibles, casi siempre astronómico, y los datos son la parte de ese espacio que el mundo ha ido eligiendo. Trabajar con datos, desde ahí, no es guardar y recuperar, es delimitar. Cada restricción que se escribe achica el espacio antes de que llegue ningún dato, y esa es la única clase de garantía que no depende de que nadie se acuerde de comprobar nada. Una columna con tres valores en lugar de dos booleanos no es una preferencia estética: elimina un estado del espacio en lugar de dejarlo permitido y prohibido a la vez por un comentario. La consecuencia práctica es un criterio de diseño que se puede aplicar sin discutir de gustos: ante dos formas de modelar lo mismo, gana la que declara menos estados imposibles, porque el estado imposible que el esquema permite acaba existiendo, y cuando existe no llega con una excepción sino con un informe que no cuadra por un dos por ciento. El nivel siguiente empieza a dar herramientas para afirmar cosas de un espacio entero sin recorrerlo, que es lo único que se puede hacer cuando el espacio tiene cinco billones de elementos y la tabla doce mil.
+</Callout>
+
+<Challenge title="Tu esquema, contado">
+1. Coge una tabla real de tu proyecto, escribe su esquema como producto de los dominios de sus columnas y estima el cardinal del producto; compáralo con el número de filas que contiene hoy.
+2. Ejecuta `SELECT * FROM a, b` con dos tablas pequeñas y comprueba a mano que el número de filas es el producto de los dos cardinales.
+3. Elige un `JOIN` de tu código y decide si el lado derecho casa como máximo una fila por cada fila del izquierdo; si no lo hace, comprueba si alguna suma del informe está inflada.
+4. Escribe en papel la relación «sigue a» de una aplicación con mil usuarios como subconjunto de un producto, y di cuál es su cardinal máximo si nadie puede seguirse a sí mismo.
+5. Lanza la misma consulta con `UNION` y con `UNION ALL`, comprueba que los recuentos difieren y explica cuál de los dos resultados es un conjunto.
+</Challenge>

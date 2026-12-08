@@ -1,0 +1,138 @@
+---
+title: "El voraz y su dependencia del orden"
+description: "El coloreado voraz recorre los vértices en un orden y le da a cada uno el color libre más pequeño, y con eso convierte en algoritmo la cota del grado máximo más uno. Lo que no trae es el argumento de intercambio que hacía exacto a Kruskal: sobre un grafo de dos colores, un orden desafortunado le hace gastar tantos como se quiera. La lección construye ese contraejemplo, demuestra que existe un orden con el que el voraz acierta siempre y que encontrarlo es tan duro como el problema, y compara las heurísticas de orden reales —grado decreciente, menor al final y saturación— con la cota por degeneración, que es la que de verdad explica por qué el voraz funciona tan bien en los grafos que aparecen."
+level: 35
+order: 4
+position: "35.4"
+duration: "19 min"
+---
+
+<Lead>
+El bucle que colorea un grafo de forma voraz y el de Kruskal de la lección 32.4 se parecen tanto que cuesta creer que su estatus sea opuesto. Los dos recorren una lista, los dos toman lo mejor que ven y ninguno se arrepiente nunca. Kruskal es exacto y hay un teorema que lo demuestra; este no lo es, y no por poco: sobre un grafo que se colorea con dos colores, el voraz puede gastar cincuenta si alguien le da los vértices en el orden equivocado, y ese alguien casi siempre es la iteración de un `Map` que nadie eligió. Lo interesante es que existe un orden con el que acierta siempre, y que dar con él es tan difícil como el problema original. Entre esos dos extremos vive todo lo que se hace en la práctica.
+</Lead>
+
+<Goals>
+
+- Escribir el coloreado voraz y demostrar que nunca gasta más del grado máximo más uno.
+- Construir un orden que le haga gastar tantos colores como se quiera sobre un grafo bipartito.
+- Calcular la degeneración de un grafo y usarla como cota superior mejor que el grado máximo.
+- Decir qué certifica un resultado del voraz y qué no certifica en ningún caso.
+
+</Goals>
+
+## El algoritmo, que es la demostración de la 35.2 ejecutada
+
+El procedimiento cabe en siete líneas: se recorren los vértices en un orden dado y a cada uno se le asigna el **color libre más pequeño**, entendiendo por libre el que no lleve ninguno de sus vecinos ya coloreados.
+
+```ts
+type Grafo = Map<string, string[]>
+
+function voraz(g: Grafo, orden: string[]) {
+  const c = new Map<string, number>()
+  for (const v of orden) {
+    const ocupados = new Set((g.get(v) ?? []).map((w) => c.get(w)))
+    let color = 1
+    while (ocupados.has(color)) color++
+    c.set(v, color)
+  }
+  return c
+}
+```
+
+El resultado es siempre propio, porque a ningún vértice se le asigna un color que ya tenga un vecino. Y nunca gasta más de $\Delta + 1$ colores: al llegarle el turno a un vértice, sus vecinos coloreados son a lo sumo $\Delta$, ocupan a lo sumo $\Delta$ colores, y el `while` se detiene como muy tarde en el $\Delta + 1$. Es la inducción de la lección 35.2 al revés: allí se quitaba un vértice y aquí se añade. El coste es $\Theta(n + m)$, porque cada arista se mira dos veces.
+
+<Callout type="info" title="Por qué el más pequeño y no cualquiera libre">
+Cualquier color libre deja el coloreado propio, así que la regla del mínimo no hace falta para la corrección. Hace falta para todo lo demás. Es la que garantiza la cota $\Delta + 1$, porque tomar uno al azar entre una paleta infinita no acota nada. Es la que hace determinista el resultado dado el orden, lo que permite reproducir un fallo. Y es la que hace cierto el teorema del orden perfecto de la sección siguiente, cuya demostración se apoya en que un vértice nunca estrena un color mayor del imprescindible. Tres propiedades de una línea: es la clase de decisión que parece un detalle de implementación y es el algoritmo entero.
+</Callout>
+
+## El orden lo es todo
+
+El contraejemplo estándar es pequeño y conviene tenerlo en la cabeza. Seis vértices, $a_1, a_2, a_3$ por un lado y $b_1, b_2, b_3$ por otro, con una arista entre $a_i$ y $b_j$ **exactamente cuando $i \ne j$**. Es bipartito, así que por la lección 35.3 su número cromático es 2.
+
+| orden | qué recibe cada vértice | colores gastados |
+| --- | --- | --- |
+| $a_1, a_2, a_3, b_1, b_2, b_3$ | los tres primeros el 1, los tres últimos el 2 | 2 |
+| $a_1, b_1, a_2, b_2, a_3, b_3$ | 1, 1, 2, 2, 3, 3 | 3 |
+
+La segunda fila se sigue sin esfuerzo. A $a_1$ le toca el 1, y a $b_1$ también, porque sus vecinos $a_2$ y $a_3$ aún no tienen color. A $a_2$ le toca el 2, porque su vecino $b_1$ lleva el 1, y a $b_2$ el 2 por lo mismo. Cuando llega $a_3$, sus vecinos $b_1$ y $b_2$ llevan el 1 y el 2, así que estrena el 3 sin ninguna necesidad. Y la construcción crece: con $k$ vértices por lado y el mismo orden alternado, el voraz gasta $k$ colores sobre un grafo cuyo número cromático sigue valiendo 2.
+
+Ahora el otro extremo, que es un teorema y no un ejemplo.
+
+**Siempre existe un orden con el que el voraz usa exactamente $\chi(G)$ colores.** Tómese un coloreado óptimo y ordénense los vértices por su clase: primero los de la clase 1, luego los de la clase 2, y así. Cuando el voraz llega a un vértice de la clase $i$, sus vecinos ya coloreados no pueden estar en la clase $i$ —las clases son independientes— así que están en clases anteriores y por inducción han recibido colores menores o iguales que $i - 1$. Quedan como mucho $i-1$ colores bloqueados, luego el mínimo libre es a lo sumo $i$. Ningún vértice recibe un color mayor que su clase, y el total es $\chi(G)$.
+
+El teorema es inútil por sí solo, porque para construir ese orden hace falta un coloreado óptimo, que era lo que se buscaba. Su valor es de diagnóstico: el voraz no tiene ningún defecto propio, toda la dificultad se ha mudado a la elección del orden, y por tanto buscar un voraz mejor es tiempo perdido mientras que buscar un orden mejor no lo es.
+
+<Callout type="warn" title="El orden que usas hoy lo eligió la estructura de datos, no tú">
+Si el orden de recorrido es el de iteración de un `Map`, el de un `Set` o el que dejó una consulta sin `ORDER BY`, el número de colores depende de en qué orden se insertaron los vértices, que depende de en qué orden llegaron los datos. El grafo no ha cambiado y la respuesta sí. En un asignador de registros eso significa que dos compilaciones del mismo fichero pueden dar un número distinto de volcados, y por tanto binarios con rendimientos distintos, sin que nadie haya tocado el código. El síntoma clásico es una regresión que aparece y desaparece entre ramas y que nadie consigue reproducir. La defensa cabe en una línea: el orden es un parámetro del algoritmo, se decide de forma explícita y determinista, y se registra junto al resultado.
+</Callout>
+
+## Las heurísticas de orden que se usan
+
+Con el problema reducido a elegir el orden, hay cuatro candidatos habituales y cada uno compra algo distinto.
+
+| orden | criterio | qué garantiza | coste |
+| --- | --- | --- | --- |
+| el que venga | ninguno | solo $\Delta + 1$ | cero |
+| grado decreciente | primero los más conectados | la cota de Welsh y Powell | ordenar |
+| menor al final | pelar el de grado mínimo y colorear al revés | degeneración más uno | lineal con cubetas |
+| saturación | primero el que más colores tenga en su vecindario | exacto en bipartitos y otras familias | recalcular cada paso |
+
+El **grado decreciente**, conocido como Welsh y Powell, se apoya en una idea razonable: los vértices difíciles primero, cuando aún hay libertad. Con los grados ordenados de mayor a menor garantiza que el voraz no gasta más de $\max_i \min(d_i + 1, i)$ colores, bastante mejor que $\Delta + 1$ cuando hay pocos vértices de grado alto.
+
+El **menor al final** tiene su propia sección. La **saturación**, o DSATUR, es la que gana casi siempre en la práctica: elige el vértice más comprometido, el que tiene más colores distintos entre sus vecinos ya pintados, y desempata por grado. Es cara porque hay que mantener esa cuenta actualizada, y a cambio es exacta sobre los bipartitos y muy cercana al óptimo en el resto.
+
+## La degeneración: la cota que regala el orden
+
+Un grafo es **$d$-degenerado** cuando todo subgrafo suyo tiene algún vértice de grado a lo sumo $d$, y la **degeneración** es el menor $d$ que cumple eso. Se calcula pelando: se quita repetidamente un vértice de grado mínimo y se anota el mayor de esos grados.
+
+```ts
+function ordenMenorUltimo(g: Grafo) {
+  const grado = new Map([...g].map(([v, vs]) => [v, vs.length] as const))
+  const pila: string[] = []
+  while (grado.size) {
+    const [v] = [...grado].reduce((a, b) => (a[1] <= b[1] ? a : b))
+    grado.delete(v)
+    for (const w of g.get(v) ?? []) if (grado.has(w)) grado.set(w, grado.get(w)! - 1)
+    pila.push(v)
+  }
+  return pila.reverse()
+}
+```
+
+Coloreando en el orden inverso al del pelado, cada vértice encuentra coloreados solo a los vecinos que sobrevivían cuando él fue retirado, que eran a lo sumo $d$. De ahí sale $\chi(G) \le d + 1$, y esa cota domina a la del grado máximo porque la degeneración nunca supera a $\Delta$ y a menudo se queda muy por debajo. La implementación de arriba busca el mínimo recorriendo, lo que la deja en cuadrática; con cubetas por grado el pelado es lineal.
+
+| grafo | $\Delta + 1$ | degeneración más uno | $\chi$ |
+| --- | --- | --- | --- |
+| estrella con 20 hojas | 21 | 2 | 2 |
+| árbol cualquiera | grado máximo más uno | 2 | 2 |
+| rejilla | 5 | 3 | 2 |
+| grafo plano | hasta $n$ | 6 | hasta 4 |
+| $K_n$ | $n$ | $n$ | $n$ |
+
+La cuarta fila es un resultado con nombre: todo grafo plano tiene un vértice de grado a lo sumo 5, y como los subgrafos de un plano son planos, su degeneración es a lo sumo 5. El voraz con el orden menor al final colorea cualquier plano con seis colores, sin más teoría que la de esta lección; el nivel 37 demuestra de dónde sale ese grado bajo.
+
+La primera fila explica por qué en los grafos reales el voraz se porta mejor de lo que $\Delta + 1$ hace temer. Los grafos de ingeniería son dispersos y su grado máximo está concentrado en unos pocos vértices —un módulo que importa todo el mundo, una tabla a la que apuntan todas las claves foráneas—, mientras que la degeneración mide el grado del subgrafo más denso. Un grafo puede tener un vértice de grado mil y degeneración cuatro.
+
+<Callout type="tip" title="Si el voraz iguala a la clique que encontraste, has terminado">
+El voraz siempre devuelve un coloreado válido, así que su número de colores es una cota superior demostrada. La lección 35.2 daba una inferior igual de barata: el tamaño de cualquier clique que se encuentre. Cuando las dos cifras coinciden, el intervalo se cierra y hay demostración de optimalidad sin haber ejecutado ninguna búsqueda: la clique prueba que no se puede con menos y el coloreado que con esos basta. Merece la pena ejecutar las dos rutinas juntas y que el informe diga «cinco colores, óptimo demostrado» o «cinco colores, entre cuatro y cinco». La diferencia decide si vale la pena seguir buscando.
+</Callout>
+
+## Qué certifica y qué no
+
+Conviene dejar por escrito el estatus del resultado, porque es la parte que se malinterpreta.
+
+El voraz **certifica** que $\chi(G)$ es menor o igual que el número de colores que gastó, con el coloreado como recibo verificable en una pasada. Nada más. No dice que el resultado sea óptimo, ni cerca del óptimo, ni siquiera que sea mejor que el de otro orden sobre el mismo grafo. Y no da ninguna cota inferior: por más órdenes que se prueben, la mejor de sus salidas sigue siendo solo un techo.
+
+Sobre cuánto puede alejarse ese techo del óptimo hay una teoría entera, la de la aproximación, que pertenece al track de complejidad; aquí basta con saber que existe y que sus resultados sobre el coloreado son pesimistas. De esta lección es el hábito: una heurística de orden se mide sobre los grafos que uno tiene de verdad, no sobre grafos aleatorios, que no se parecen a un grafo de interferencia ni a uno de conflictos horarios.
+
+<Callout type="dios" title="Cuando un voraz falla, la dificultad no desaparece: se muda al orden">
+Vale la pena comparar esta lección con la de Kruskal, porque juntas enseñan algo que ninguna dice sola. En el árbol de expansión mínimo había un argumento de intercambio: cualquier solución óptima que no contuviera la arista elegida se podía transformar en otra igual de buena que sí la contuviera, y de ahí salía que ninguna elección voraz cerraba puertas. En el coloreado ese argumento no existe, y el contraejemplo de los seis vértices enseña por qué: darle el color 1 a un vértice sí cierra puertas, se las cierra a vecinos que todavía no han aparecido, y no hay manera de recuperarlas después. Lo notable es qué ha pasado con la dificultad. No se ha evaporado ni se ha quedado dentro del bucle: se ha mudado entera a una decisión que el bucle no toma, el orden de la lista. Ese desplazamiento se repite en muchos sitios y reconocerlo es lo que permite trabajar con un algoritmo que se sabe imperfecto. Cuando un voraz no es exacto, la pregunta productiva deja de ser cómo mejorarlo y pasa a ser cuál es el parámetro donde se ha refugiado la dificultad: el orden, el desempate, la semilla, el umbral. Ese parámetro es el que hay que hacer explícito, medir, versionar y discutir. Un voraz con su orden documentado es una herramienta; el mismo algoritmo con el orden que dejó una estructura de datos es una fuente de resultados que cambian solos.
+</Callout>
+
+<Challenge title="Elige el orden">
+1. Con papel, colorea el grafo de seis vértices de la lección con los dos órdenes de la tabla y comprueba a mano que uno gasta dos colores y el otro tres.
+2. Implementa `voraz` y ejecútalo sobre ese grafo con los 720 órdenes posibles; cuenta cuántos dan dos colores y cuántos dan tres.
+3. Amplía la construcción a cuatro vértices por lado y encuentra el orden alternado que hace gastar cuatro colores.
+4. Implementa `ordenMenorUltimo` y compara sobre un grafo disperso de mil vértices el número de colores que salen con ese orden, con el de grado decreciente y con el de llegada.
+5. Coge un grafo real de tu sistema, calcula su grado máximo y su degeneración, y anota cuánto se separan las dos cotas.
+</Challenge>

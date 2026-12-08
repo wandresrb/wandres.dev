@@ -1,0 +1,505 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="un-minimo-que-cambia" titulo="Un filtro con un número que no está escrito en el código" parte="Usar lo que hay alrededor">
+
+<Seccion id="capturar" />
+
+En la clase anterior filtraste las palabras de más de 3 bytes con `filter(|p| p.len() > 3)`. El 3 estaba escrito en el código. En un programa de verdad, ese mínimo lo decide quien lo usa: llega en un argumento, en un archivo de configuración o en lo que alguien escribe. Para tu programa es una variable, `minimo`, cuyo valor no conoces al escribirlo.
+
+Lo primero que se te ocurre, si ya sabes escribir funciones, es una función con nombre:
+
+```rust title="src/main.rs"
+fn main() {
+    let palabras = vec![
+        String::from("sol"),
+        String::from("cielo"),
+        String::from("montaña"),
+    ];
+    let minimo = 5;
+
+    fn larga(p: &&String) -> bool {
+        p.len() >= minimo
+    }
+
+    let largas: Vec<&String> = palabras.iter().filter(larga).collect();
+    println!("{largas:?}");
+}
+```
+
+No compila. Una función declarada con `fn` solo ve sus parámetros, aunque esté escrita dentro de `main`. `minimo` es una variable de `main`, y `larga` no tiene cómo llegar a ella. rustc lo dice con el error E0434, y sugiere justo lo que sigue: usar un closure.
+
+<details>
+<summary>Ver el error completo</summary>
+
+```cargo title="cargo run -q"
+error[E0434]: can't capture dynamic environment in a fn item
+  --> src/main.rs:10:20
+   |
+10 |         p.len() >= minimo
+   |                    ^^^^^^
+   |
+   = help: use the `|| { ... }` closure form instead
+
+warning: unused variable: `minimo`
+ --> src/main.rs:7:9
+  |
+7 |     let minimo = 5;
+  |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_minimo`
+  |
+  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0434`.
+error: could not compile `palabras` (bin "palabras") due to 1 previous error; 1 warning emitted
+```
+
+</details>
+
+Con un closure, sí:
+
+```rust title="src/main.rs"
+let minimo = 5;
+let largas: Vec<&String> = palabras.iter().filter(|p| p.len() >= minimo).collect();
+println!("{largas:?}");
+```
+
+```cargo title="cargo run -q"
+["cielo", "montaña"]
+```
+
+El closure usa `minimo` sin recibirlo como parámetro. Lo toma del lugar donde está escrito. A eso se le llama **capturar** una variable, y es lo que separa a un closure de una función con `fn`.
+
+</Paso>
+
+<Paso id="por-dentro" titulo="Lo que el compilador construye con un closure" parte="Usar lo que hay alrededor">
+
+¿Cómo hace un closure para llevarse `minimo` hasta dentro de `filter`, que es código de la biblioteca estándar y nunca oyó hablar de tu variable?
+
+Piensa cómo lo harías tú con lo que ya sabes. Necesitas un valor que guarde el acceso a `minimo` y que se pueda llamar con una palabra. Eso es un struct con un campo y un método. Como el campo presta `minimo` sin quedárselo, es una referencia, y un struct que guarda una referencia lleva una vida, como en la unidad 4:
+
+```rust title="src/main.rs"
+struct AlMenos<'a> {
+    minimo: &'a usize,
+}
+
+impl AlMenos<'_> {
+    fn llamar(&self, p: &str) -> bool {
+        p.len() >= *self.minimo
+    }
+}
+
+fn main() {
+    let minimo = 5;
+    let a_mano = AlMenos { minimo: &minimo };
+    let closure = |p: &str| p.len() >= minimo;
+    println!("{} {}", a_mano.llamar("cielo"), closure("cielo"));
+    println!("{} {}", a_mano.llamar("sol"), closure("sol"));
+}
+```
+
+```cargo title="cargo run -q"
+true true
+false false
+```
+
+Hacen lo mismo, y no por casualidad. Cuando escribes un closure, el compilador genera algo muy parecido a `AlMenos`: un struct sin nombre, con un campo por cada variable que el closure captura, y un método para llamarlo con el cuerpo que escribiste. Ese struct no tiene un nombre que puedas escribir, pero existe, y se comporta como cualquier struct.
+
+Con esta imagen se responde todo lo que sigue en la clase. ¿Qué guarda el closure? Sus campos. ¿Cuánto puede vivir? Lo que permitan sus campos. ¿Qué puede hacer cuando lo llamas? Lo que le permita su método.
+
+</Paso>
+
+<Paso id="tres-formas" titulo="Prestar, prestar para escribir o quedarse con el valor" parte="Lo que el closure hace con lo que captura">
+
+<Seccion id="tres-formas" />
+
+En `AlMenos`, el campo era `&usize` porque el cuerpo solo lee `minimo`. Pero un cuerpo puede hacer más que leer, y el campo tiene que alcanzar para lo que el cuerpo hace. Son tres casos, los mismos tres de los métodos de la unidad 3, que pueden leer el struct, cambiarlo o quedarse con él:
+
+| El cuerpo, con la variable capturada  | El campo del struct | El método para llamarlo recibe | El closure implementa |
+| ------------------------------------- | ------------------- | ------------------------------ | --------------------- |
+| solo la lee                           | `&T`                | `&self`                        | `Fn`                  |
+| la cambia                             | `&mut T`            | `&mut self`                    | `FnMut`               |
+| la entrega, la mueve fuera            | `T`                 | `self`                         | `FnOnce`              |
+
+No eliges el campo: el compilador mira el cuerpo y elige lo mínimo que alcanza. La última columna son tres traits de la biblioteca estándar, `Fn`, `FnMut` y `FnOnce`, uno por cada forma del método. Cada fila tiene una consecuencia que ya conoces de las unidades 1 y 2.
+
+**Si la cambia, el préstamo dura lo que dura el closure.** Este closure cuenta cuántas palabras miró:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut miradas = 0;
+    let mut larga = |p: &str| {
+        miradas += 1;
+        p.len() > 3
+    };
+    println!("{}", larga("sol"));
+    println!("{miradas}");
+    println!("{}", larga("cielo"));
+}
+```
+
+Su campo es un `&mut` a `miradas`, y ese préstamo que escribe sigue vivo mientras `larga` se vaya a usar. Leer `miradas` en medio choca con la regla de la unidad 2, y rustc lo rechaza con el E0502. El closure tiene que ser `mut` por lo mismo que lo sería un struct al que le llamas un método con `&mut self`.
+
+<details>
+<summary>Ver el error completo</summary>
+
+```cargo title="cargo run -q"
+error[E0502]: cannot borrow `miradas` as immutable because it is also borrowed as mutable
+ --> src/main.rs:8:16
+  |
+3 |     let mut larga = |p: &str| {
+  |                     --------- mutable borrow occurs here
+4 |         miradas += 1;
+  |         ------- first borrow occurs due to use of `miradas` in closure
+...
+8 |     println!("{miradas}");
+  |                ^^^^^^^ immutable borrow occurs here
+9 |     println!("{}", larga("cielo"));
+  |                    ----- mutable borrow later used here
+
+For more information about this error, try `rustc --explain E0502`.
+error: could not compile `palabras` (bin "palabras") due to 1 previous error
+```
+
+</details>
+
+Si lees `miradas` después del último uso de `larga`, el préstamo ya terminó:
+
+```rust title="src/main.rs"
+println!("{}", larga("sol"));
+println!("{}", larga("cielo"));
+println!("{miradas}");
+```
+
+```cargo title="cargo run -q"
+false
+true
+2
+```
+
+**Si la entrega, solo se puede llamar una vez.** Este closure devuelve el `String` que capturó:
+
+```rust title="src/main.rs"
+fn main() {
+    let informe = String::from("3 palabras");
+    let entregar = || informe;
+    let a = entregar();
+    let b = entregar();
+    println!("{a} {b}");
+}
+```
+
+La primera llamada le da `informe` a `a`. El closure ya no lo tiene, así que no puede darlo otra vez: su método recibe `self` y se consume al llamarlo. rustc rechaza la segunda llamada con el E0382, el de usar un valor movido, y una nota dice que este closure implementa `FnOnce`.
+
+<details>
+<summary>Ver el error completo</summary>
+
+```cargo title="cargo run -q"
+error[E0382]: use of moved value: `entregar`
+ --> src/main.rs:5:13
+  |
+4 |     let a = entregar();
+  |             ---------- `entregar` moved due to this call
+5 |     let b = entregar();
+  |             ^^^^^^^^ value used here after move
+  |
+note: closure cannot be invoked more than once because it moves the variable `informe` out of its environment
+ --> src/main.rs:3:23
+  |
+3 |     let entregar = || informe;
+  |                       ^^^^^^^
+note: this value implements `FnOnce`, which causes it to be moved when called
+ --> src/main.rs:4:13
+  |
+4 |     let a = entregar();
+  |             ^^^^^^^^
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `palabras` (bin "palabras") due to 1 previous error
+```
+
+</details>
+
+Decide antes de mirar: ¿qué captura cada closure, y cuál de los tres traits implementa?
+
+```rust title="src/main.rs"
+let saludo = String::from("hola");
+let mut vistas = Vec::new();
+let nombres = vec![String::from("Ada")];
+
+let a = |p: &str| p.starts_with(&saludo);
+let mut b = |p: &str| vistas.push(p.to_string());
+let c = || nombres;
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+`a` solo lee `saludo`: guarda un `&String` y es `Fn`. `b` agrega a `vistas`, y `push` necesita `&mut`: guarda un `&mut Vec<String>` y es `FnMut`, por eso `b` es `mut`. `c` devuelve `nombres`, así que tiene que tenerlo: guarda el `Vec` mismo y es `FnOnce`. Ninguno lleva una marca que lo diga. El compilador lo dedujo de cada cuerpo.
+
+</details>
+
+</Paso>
+
+<Paso id="quien-pide-que" titulo="Qué pide cada función que recibe un closure" parte="Lo que el closure hace con lo que captura">
+
+`filter` recibe un closure. ¿Cómo dice qué closures acepta? Con un bound, como en los genéricos de la unidad 6. Esta función cuenta las palabras que cumplen una condición, y la condición es cualquier cosa que se pueda llamar con un `&str` y dé un `bool`:
+
+```rust title="src/main.rs"
+fn contar_si<F: Fn(&str) -> bool>(palabras: &[&str], condicion: F) -> usize {
+    let mut n = 0;
+    for p in palabras {
+        if condicion(p) {
+            n += 1;
+        }
+    }
+    n
+}
+
+fn main() {
+    let palabras = ["sol", "cielo", "mar", "montaña"];
+    let minimo = 4;
+    println!("{}", contar_si(&palabras, |p| p.len() >= minimo));
+    let mut miradas = 0;
+    println!(
+        "{}",
+        contar_si(&palabras, |p| {
+            miradas += 1;
+            p.len() >= minimo
+        })
+    );
+}
+```
+
+`F: Fn(&str) -> bool` es la promesa de `contar_si`: va a llamar a `condicion` con `&self`, tantas veces como quiera. El primer closure solo lee `minimo`, así que cumple. El segundo además cuenta lo que mira, y para eso necesita `&mut self`: no cumple. rustc rechaza el programa con el E0594, y su sugerencia es cambiar la promesa de la función: «change this to accept `FnMut` instead of `Fn`».
+
+<details>
+<summary>Ver el error completo</summary>
+
+```cargo title="cargo run -q"
+error[E0594]: cannot assign to `miradas`, as it is a captured variable in a `Fn` closure
+  --> src/main.rs:19:13
+   |
+ 1 | fn contar_si<F: Fn(&str) -> bool>(palabras: &[&str], condicion: F) -> usize {
+   |                                                                 - change this to accept `FnMut` instead of `Fn`
+...
+15 |     let mut miradas = 0;
+   |         ----------- `miradas` declared here, outside the closure
+...
+18 |         contar_si(&palabras, |p| {
+   |         ---------            --- in this closure
+   |         |
+   |         expects `Fn` instead of `FnMut`
+19 |             miradas += 1;
+   |             ^^^^^^^^^^^^ cannot assign
+
+For more information about this error, try `rustc --explain E0594`.
+error: could not compile `palabras` (bin "palabras") due to 1 previous error
+```
+
+</details>
+
+Quien pide menos acepta más. Una función que pide `FnOnce` solo promete llamar una vez, así que acepta cualquier closure. Una que pide `Fn` acepta solo los que leen. Por eso las funciones de la biblioteca piden lo menos que necesitan:
+
+| Función                         | Pide     | Por qué                                                  |
+| ------------------------------- | -------- | -------------------------------------------------------- |
+| `filter`, `map`, `any`, `find`  | `FnMut`  | llaman una vez por elemento, y no les importa si el closure cambia algo |
+| `sort_by`                       | `FnMut`  | llama una vez por cada comparación                       |
+| `Option::unwrap_or_else`        | `FnOnce` | llama a lo sumo una vez, solo si es `None`               |
+| `HashMap::entry(…).or_insert_with` | `FnOnce` | llama a lo sumo una vez, solo si el lugar estaba vacío |
+
+Como `filter` pide `FnMut`, puedes contar dentro de él:
+
+```rust title="src/main.rs"
+let palabras = ["sol", "cielo", "mar", "montaña"];
+let mut miradas = 0;
+let largas: Vec<&&str> = palabras
+    .iter()
+    .filter(|p| {
+        miradas += 1;
+        p.len() > 3
+    })
+    .collect();
+println!("{largas:?} {miradas}");
+```
+
+```cargo title="cargo run -q"
+["cielo", "montaña"] 4
+```
+
+</Paso>
+
+<Paso id="move" titulo="Cuando el closure tiene que vivir más que lo que captura" parte="Llevarse lo capturado con move">
+
+<Seccion id="move" />
+
+Un closure es un valor, así que una función puede devolverlo. Esta fabrica condiciones: le das un mínimo y te devuelve un closure que lo usa.
+
+```rust title="src/main.rs"
+fn al_menos(minimo: usize) -> impl Fn(&str) -> bool {
+    |p| p.len() >= minimo
+}
+
+fn main() {
+    let larga = al_menos(5);
+    println!("{} {}", larga("cielo"), larga("sol"));
+}
+```
+
+`impl Fn(&str) -> bool` en el tipo de retorno dice «devuelvo algo que se puede llamar con un `&str` y da un `bool`», sin nombrar su tipo. Hace falta, porque el struct de un closure no tiene un nombre que puedas escribir.
+
+No compila:
+
+```cargo title="cargo run -q"
+error[E0373]: closure may outlive the current function, but it borrows `minimo`, which is owned by the current function
+ --> src/main.rs:2:5
+  |
+2 |     |p| p.len() >= minimo
+  |     ^^^            ------ `minimo` is borrowed here
+  |     |
+  |     may outlive borrowed value `minimo`
+  |
+note: closure is returned here
+ --> src/main.rs:2:5
+  |
+2 |     |p| p.len() >= minimo
+  |     ^^^^^^^^^^^^^^^^^^^^^
+help: to force the closure to take ownership of `minimo` (and any other referenced variables), use the `move` keyword
+  |
+2 |     move |p| p.len() >= minimo
+  |     ++++
+
+For more information about this error, try `rustc --explain E0373`.
+error: could not compile `palabras` (bin "palabras") due to 1 previous error
+```
+
+Usa la imagen del struct. El cuerpo solo lee `minimo`, así que el compilador le dio al closure un campo `&usize` que apunta a `minimo`. Pero `minimo` es un parámetro de `al_menos`, y deja de existir cuando `al_menos` termina. El closure sale de la función y sigue vivo en `larga`, con una referencia a algo que ya no está. Es la regla de la unidad 4: una referencia no puede vivir más que el dato.
+
+La sugerencia de rustc es la salida: `move` delante del closure.
+
+```rust title="src/main.rs"
+fn al_menos(minimo: usize) -> impl Fn(&str) -> bool {
+    move |p| p.len() >= minimo
+}
+```
+
+```cargo title="cargo run -q"
+true false
+```
+
+`move` cambia el tipo de los campos: en lugar de prestar cada variable capturada, el struct se queda con ella. Ahora el closure lleva su propio `minimo` adentro, y puede ir a donde quiera. Con un `usize`, que es `Copy`, eso hace una copia. Con un `String`, lo mueve: la variable original deja de valer, como en cualquier asignación.
+
+Fíjate en lo que `move` no cambia: el trait. El cuerpo sigue solo leyendo `minimo`, así que el método sigue recibiendo `&self`, y el closure sigue siendo `Fn`. `move` decide qué guarda el closure; el cuerpo decide qué puede hacer con lo que guarda.
+
+En la unidad 9 vas a necesitar `move` todo el tiempo: un hilo nuevo puede durar más que la función que lo lanzó, y por eso todo lo que su closure usa tiene que viajar adentro.
+
+Ahora arréglalo tú. El editor revisa lo que escribes sin compilarlo.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="`termina_en` no compila: rustc dice que el closure puede vivir más que `fin`, el error E0373. Arréglala para que el closure se lleve `fin` adentro."
+  inicio={'fn termina_en(fin: String) -> impl Fn(&str) -> bool {\n    |p| p.ends_with(&fin)\n}\n\nfn main() {\n    let es_cion = termina_en(String::from("ción"));\n    println!("{} {}", es_cion("canción"), es_cion("mar"));\n}'}
+  solucion={'fn termina_en(fin: String) -> impl Fn(&str) -> bool {\n    move |p| p.ends_with(&fin)\n}\n\nfn main() {\n    let es_cion = termina_en(String::from("ción"));\n    println!("{} {}", es_cion("canción"), es_cion("mar"));\n}'}
+  reglas={[
+    {
+      contiene: "clone()",
+      ausente: true,
+      mensaje: "No hace falta clonar. `fin` ya es de `termina_en`, y no lo usa nadie más: el closure se lo puede llevar entero.",
+    },
+    {
+      contiene: "move |p|",
+      mensaje: "Sin `move`, el closure guarda una referencia a `fin`, que muere cuando `termina_en` termina. Escribe `move` delante del closure: `move |p| ...`.",
+    },
+    {
+      contiene: "p.ends_with(&fin)",
+      mensaje: "Deja el cuerpo como estaba, `p.ends_with(&fin)`: el arreglo es solo cómo captura.",
+    },
+    {
+      contiene: "-> impl Fn(&str) -> bool",
+      mensaje: "Deja el tipo de retorno como estaba: el closure solo lee `fin`, así que sigue siendo `Fn` aunque se lo lleve con `move`.",
+    },
+  ]}
+  bien="Eso es. Con `move`, el struct del closure guarda el `String` mismo, no una referencia. El closure sale de `termina_en` con su propio `fin`, y como solo lo lee sigue siendo `Fn`."
+/>
+
+</Paso>
+
+<Paso id="ordenar" titulo="Ordenar las palabras con un closure que compara" parte="Ordenar con un closure">
+
+<Seccion id="ordenar" />
+
+Ya tienes todas las piezas del programa que prometió la unidad: leer un texto, contar sus palabras y decir cuáles se repiten más.
+
+Contar ya lo sabes, con `entry`. Para decir cuáles se repiten más hay que ordenar, y un `HashMap` no tiene orden. Así que las cuentas pasan a un `Vec`, que sí se puede ordenar:
+
+```rust title="src/main.rs"
+use std::collections::HashMap;
+
+fn main() {
+    let texto = "el sol y el mar y el cielo y el sol";
+    let mut veces: HashMap<String, usize> = HashMap::new();
+    for palabra in texto.split(' ') {
+        *veces.entry(palabra.to_string()).or_insert(0) += 1;
+    }
+
+    let mut pares: Vec<(String, usize)> = veces.into_iter().collect();
+    pares.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    pares.truncate(3);
+    println!("{pares:?}");
+}
+```
+
+```cargo title="cargo run -q"
+[("el", 4), ("y", 3), ("sol", 2)]
+```
+
+Línea por línea:
+
+- `veces.into_iter()` da cada par (palabra, cuenta) y se queda con el mapa. Ya no hace falta: así los `String` pasan al `Vec` sin copiarse. `collect` los junta. Este es un `collect` que sí hace falta: para ordenar hay que tenerlos todos.
+- `sort_by` ordena el `Vec` en su lugar. Para saber qué va antes, llama a un closure con dos elementos, `a` y `b`. El closure no captura nada; solo compara.
+- `cmp` compara dos valores y devuelve un `Ordering`, un enum con tres variantes: `Less`, `Equal` y `Greater`. `a.1` es la cuenta de `a`. Comparar `b.1` con `a.1`, al revés, pone primero las cuentas más altas.
+- `then` solo importa cuando la comparación anterior dio `Equal`: si dos palabras tienen la misma cuenta, `a.0.cmp(&b.0)` las pone en orden alfabético. Sin ese desempate, el orden de los empates dependería del orden del `HashMap`, que cambia en cada ejecución.
+- `truncate(3)` deja solo las tres primeras.
+
+Ordenar todo para quedarte con tres cuesta más de lo necesario cuando la lista es enorme. La ruta de algoritmos muestra cómo hacerlo con un heap en «heap aplicado». Para miles de palabras, ordenar alcanza de sobra.
+
+Ahora escríbelo tú, entero y con tests: cortar el texto en palabras, contarlas, sacar las más repetidas con un mínimo de letras que decide quien llama, y agruparlas por su letra inicial.
+
+<EnLaApp
+  practica="p-frecuencia-top-k"
+  abre="un proyecto con cuatro funciones vacías: palabras, frecuencias, top_k y agrupar_por_inicial."
+  veras="un texto con mayúsculas, signos y tildes, y 13 tests en tres grupos, uno por cada clase de esta unidad."
+  haces="escribes las cuatro. <code>palabras</code> es una sola cadena de iteradores. <code>frecuencias</code> y <code>agrupar_por_inicial</code> usan <code>entry</code>. <code>top_k</code> filtra con un closure que captura el mínimo y ordena con otro que desempata. Si falla un grupo, su nombre te dice a qué clase volver."
+/>
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 3, structs y métodos",
+      texto: "Los tres receptores, <code>&self</code>, <code>&mut self</code> y <code>self</code>, son <code>Fn</code>, <code>FnMut</code> y <code>FnOnce</code>.",
+    },
+    {
+      donde: "Unidades 2 y 4, préstamos y vidas",
+      texto: "Un closure que presta sigue las mismas reglas que un struct que guarda una referencia.",
+    },
+    {
+      donde: "Unidad 6, genéricos",
+      texto: "<code>F: Fn(&str) -> bool</code> es un bound como cualquier otro.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 9, hilos",
+      texto: "<code>thread::spawn</code> pide un <code>FnOnce</code> que no preste nada de la función que lo lanza: en la práctica, un closure con <code>move</code>.",
+    },
+    {
+      donde: "Unidad 10, async",
+      texto: "Un bloque <code>async move</code> captura como un closure, y por la misma razón.",
+    },
+    {
+      donde: "Ruta de teoría de lenguajes",
+      texto: "En el cálculo lambda, qué significa capturar una variable, y un evaluador que guarda su entorno con cada función.",
+    },
+  ]}
+/>
+
+</Paso>

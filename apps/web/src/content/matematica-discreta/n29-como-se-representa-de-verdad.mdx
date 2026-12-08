@@ -1,0 +1,124 @@
+---
+title: "Cómo se representa de verdad"
+description: "Ninguna biblioteca seria guarda un grafo como un mapa de vértices a conjuntos. La lección presenta el formato comprimido por filas, con sus dos arrays de enteros y la construcción en dos pasadas que lo levanta en tiempo lineal, explica por qué su ventaja no está en los bytes sino en la localidad de memoria, muestra que un índice de base de datos sobre una tabla de dos columnas es exactamente una lista de adyacencia ordenada, y describe qué se hace cuando el grafo no cabe en memoria y hay que recorrerlo por lotes desde el disco."
+level: 29
+order: 5
+position: "29.5"
+duration: "19 min"
+---
+
+<Lead>
+Las listas de adyacencia son la respuesta correcta a la pregunta de qué guardar, y `Map<number, Set<number>>` es la traducción incorrecta de esa respuesta a código. La distancia entre las dos afirmaciones es el contenido de esta lección. Ninguna biblioteca de grafos, ningún motor de bases de datos y ningún sistema de análisis de redes guarda un grafo como una colección de objetos con punteros: todos lo guardan como dos o tres arrays de enteros contiguos, sin objetos por vértice y sin nada que el recolector tenga que visitar. La estructura tiene nombre, se construye en dos pasadas y no se le parece a lo que uno escribe cuando implementa listas de adyacencia por primera vez. Y el mismo formato, sin cambiarle una idea, es lo que hay debajo de un índice de base de datos y de un grafo que no cabe en memoria.
+</Lead>
+
+<Goals>
+
+- Construir el formato comprimido por filas de un grafo y leer en él vecinos y grados.
+- Implementar la construcción en dos pasadas desde una lista de aristas en tiempo lineal.
+- Reconocer una lista de adyacencia dentro de un índice de base de datos sobre dos columnas.
+- Describir cómo se recorre un grafo cuyas aristas no caben en memoria.
+
+</Goals>
+
+## Dos arrays y ningún puntero
+
+El formato se llama **comprimido por filas** —CSR, por sus siglas inglesas— y consiste en aplanar todas las filas de adyacencia una detrás de otra en un único array, guardando aparte dónde empieza cada una.
+
+Para el grafo guía del nivel, con las filas $[1,2]$, $[0,2,3]$, $[0,1,4]$, $[1,4]$, $[2,3,5]$, $[4]$:
+
+```ts
+const indices = [0, 2, 5, 8, 10, 13, 14]              // n + 1 = 7 posiciones
+const destinos = [1,2, 0,2,3, 0,1,4, 1,4, 2,3,5, 4]   // 2m = 14 posiciones
+```
+
+Los vecinos del vértice $v$ son los elementos de `destinos` entre las posiciones `indices[v]` e `indices[v+1]`, ambas conocidas sin buscar. Dos consecuencias inmediatas:
+
+$$
+\text{grado}(v) = \text{indices}[v+1] - \text{indices}[v]
+$$
+
+y el recorrido de los vecinos es un bucle sobre un tramo contiguo de memoria, sin indirecciones y sin comprobar el final por otra vía. El último elemento de `indices` es siempre el total de entradas, y por eso el array tiene $n+1$ posiciones y no $n$: la última existe para que la fila del último vértice tenga dónde terminar.
+
+| lo que se necesita | en CSR |
+| --- | --- |
+| grado de $v$ | una resta |
+| vecinos de $v$ | un tramo de `destinos` |
+| recorrer todas las aristas | un bucle sobre `destinos` |
+| ¿son adyacentes $u$ y $v$? | buscar $v$ en el tramo de $u$ |
+| añadir una arista | reconstruir, o casi |
+
+La última fila es el precio entero del formato: no se puede insertar en medio de un array plano sin desplazar todo lo que viene detrás. CSR es una estructura para grafos que se construyen una vez y se consultan muchas, que es la situación de la mayoría de los análisis y de casi todos los grafos derivados de un volcado de datos.
+
+## Por qué gana, y no es por los bytes
+
+En el grafo dirigido de doscientos mil vértices y dos millones de arcos medido en la lección 29.2, las tres formas ocupaban 81,8 MB con `Map` de `Set`, 36,6 MB con array de arrays y 8,4 MB en CSR con dos `Int32Array`. Esa última cifra se predice sin medir: $4(n+1) + 4m = 4 \cdot 200001 + 4 \cdot 2000000 = 8\,800\,004$ bytes.
+
+El factor diez frente a la versión con conjuntos ya justificaría el cambio, pero no es el motivo principal. El motivo es que un `Int32Array` es un bloque continuo de memoria y las otras dos son grafos de objetos dispersos por el montón. Recorrer los vecinos en CSR lee posiciones consecutivas, que es el patrón que la caché del procesador predice y adelanta; recorrer un `Set` salta a direcciones que dependen de la dispersión y falla la caché en casi todas. El nivel 27, lección 27.4, decía que la asintótica no ve las constantes ni la localidad: este es el caso donde eso se cobra, porque las dos estructuras tienen el mismo $\Theta(n+m)$ y no se parecen en nada al ejecutarlas.
+
+Hay una tercera ventaja que solo se aprecia en sistemas grandes: dos arrays de enteros no contienen punteros, de modo que el recolector de basura no tiene nada que rastrear dentro. Un grafo de cien millones de aristas guardado como objetos es una pesadilla para cualquier recolector; guardado como dos arrays planos es invisible para él.
+
+<Callout type="info" title="Ordenar las filas es gratis si se construye contando">
+La construcción de CSR desde una lista de aristas se hace en dos pasadas y en tiempo $\Theta(n+m)$, sin ordenar nada en el sentido habitual. Primera pasada: recorrer las aristas contando cuántas salen de cada vértice, lo que llena un array de grados. Suma acumulada de ese array: se obtiene `indices`, que dice dónde empieza la fila de cada vértice. Segunda pasada: recorrer otra vez las aristas y colocar cada destino en la posición que le toca, avanzando un cursor por fila. Es exactamente un ordenamiento por conteo, el mismo del nivel 18 aplicado a claves enteras pequeñas, y por eso no hay ningún $\log$ en el coste. La sutileza está en el cursor: hace falta una copia de `indices` que se va incrementando, porque el original tiene que sobrevivir intacto para las consultas.
+</Callout>
+
+```ts
+function csr(n: number, aristas: [number, number][]) {
+  const indices = new Int32Array(n + 1)
+  for (const [u] of aristas) indices[u + 1]++
+  for (let v = 0; v < n; v++) indices[v + 1] += indices[v]
+  const destinos = new Int32Array(aristas.length)
+  const cursor = Int32Array.from(indices.subarray(0, n))
+  for (const [u, v] of aristas) destinos[cursor[u]++] = v
+  return { indices, destinos }
+}
+```
+
+## Las otras dos formas que se encuentran de verdad
+
+<Cards>
+  <Card icon="📄" title="La lista de aristas">
+    Dos arrays paralelos de enteros, `origen` y `destino`, o un fichero de dos columnas. Es el formato de intercambio universal: así se descargan los conjuntos de datos públicos y así se exporta un grafo. Ocupa $2m$ enteros, no permite consultar vecinos sin recorrerlo entero, y se convierte en CSR con las dos pasadas de arriba.
+  </Card>
+  <Card icon="🗂️" title="La tabla con índice">
+    Una tabla `arista(origen, destino)` con un índice sobre `(origen, destino)`. El índice mantiene las filas ordenadas por origen y luego por destino, que es literalmente la lista de adyacencia ordenada de la lección 29.2, guardada en páginas de disco en lugar de en memoria.
+  </Card>
+  <Card icon="🧱" title="El bloque por partición">
+    Los vértices se reparten en rangos y cada rango guarda su CSR en un fichero. Cada consulta toca solo la partición del vértice, y una arista que cruza dos particiones se guarda en la del origen. Es la base de cualquier sistema de grafos distribuido.
+  </Card>
+</Cards>
+
+La segunda merece un párrafo, porque es la representación de grafo con la que más gente trabaja sin llamarla así. Un índice de árbol B sobre `(origen, destino)` responde «dame los vecinos de $u$» posicionándose en la primera entrada con ese origen y leyendo hacia delante mientras el origen no cambie: un tramo contiguo de entradas ordenadas, que es la misma operación que leer un tramo de `destinos` en CSR. Y el índice sobre `(destino, origen)` es la lista de adyacencia del grafo inverso. Los dos índices de una tabla de aristas son las dos direcciones del grafo, ni más ni menos, y esa era la lección 11.5 vista desde el otro lado. Las bases de datos de grafos añaden encima un lenguaje de consulta y una manera de guardar propiedades en vértices y aristas; lo que hay debajo sigue siendo esto.
+
+<Callout type="warn" title="Un grafo derivado de una consulta no tiene los vértices que crees">
+El error más caro de esta lección no es de estructura, es de construcción. Cuando el grafo se saca de una tabla de aristas con un `SELECT`, los vértices que aparecen son los que tienen alguna arista, y los aislados no salen. Si además se numeran los vértices sobre la marcha con un contador, los identificadores dependen del orden en que la consulta devolvió las filas, que no está garantizado si no hay `ORDER BY`. El resultado es un grafo que cambia de numeración entre ejecuciones: los recorridos del nivel 30 visitan en otro orden, los árboles que producen salen distintos, y cualquier resultado que dependa del orden de visita deja de ser reproducible sin que nada falle. La disciplina es fija: la numeración de vértices se saca de una fuente estable y ordenada, se guarda junto al grafo, y el conjunto de vértices se toma de donde vive de verdad y no de las aristas.
+</Callout>
+
+## Cuando el grafo no cabe
+
+Si `destinos` no entra en memoria, la representación sigue siendo la misma; lo que cambia es quién la lee. Tres técnicas, de menos a más trabajo:
+
+| situación | qué se hace | coste dominante |
+| --- | --- | --- |
+| cabe `indices`, no `destinos` | CSR en fichero y lectura de tramos por vértice | una lectura de disco por vértice tocado |
+| no cabe nada | lista de aristas ordenada por origen, recorrida por lotes | pasadas secuenciales sobre el fichero |
+| ni siquiera un vértice cabe | partición por rangos y proceso por rondas | comunicación entre particiones |
+
+La segunda es la que más se usa y la que más sorprende. Con la lista de aristas ordenada por origen en disco, un algoritmo se reescribe para no consultar nunca un vértice concreto sino para recorrer el fichero entero de principio a fin, actualizando un array de estado que sí cabe en memoria, y repetir la pasada hasta que nada cambie. Cada pasada es lectura secuencial, que es donde un disco da su mejor cifra. Un recorrido que en memoria costaría una pasada pasa a costar tantas como la profundidad del grafo, y aun así sale rentable frente a hacer accesos aleatorios a disco.
+
+Esa manera de trabajar —el estado cabe, las aristas no, y se avanza a base de barridos— es el modelo que usan los sistemas de procesamiento de grafos grandes, y el motivo por el que sus algoritmos están escritos como una función que se aplica a cada vértice con lo que le llega de sus vecinos, en rondas.
+
+<Callout type="tip" title="Guarda la numeración con el grafo, siempre">
+CSR y cualquier formato plano trabajan con enteros de $0$ a $n-1$, y los datos reales tienen identificadores que no son eso: cadenas, UUID, claves ajenas. En medio hace falta un diccionario en las dos direcciones, del identificador al índice y del índice al identificador, y ese diccionario es parte del grafo tanto como los dos arrays. Si se pierde, los arrays son ruido. La regla práctica es guardarlo en el mismo sitio y con la misma vida que el grafo, generarlo de forma determinista —ordenando los identificadores antes de numerarlos— y no reconstruirlo nunca sobre la marcha. Un grafo cuyos índices no se pueden traducir de vuelta a nombres es un resultado que no se puede explicar a nadie, y eso ocurre más de lo que parece.
+</Callout>
+
+<Callout type="dios" title="La estructura de datos es la teoría del grafo escrita en direcciones de memoria">
+El nivel entero ha sido una única pregunta con cinco caras: dónde vive cada arista. La matriz la coloca en una posición calculable a partir de sus extremos y paga por adelantado todas las posibles. Las listas la colocan junto a las demás aristas de su origen y pagan solo por las que existen. CSR hace lo mismo renunciando a los objetos, y descubre que la agrupación por origen, cuando se aplana, es un array ordenado con tramos. Un índice de base de datos es ese array ordenado guardado en páginas; una partición, ese array repartido entre máquinas. Todas son la misma idea vista con distinta resolución, y ninguna añade información al grafo: el conjunto de aristas es idéntico en las cinco, y cualquier teorema sobre el grafo vale en todas sin repetir la demostración. Lo que cambia es qué preguntas se contestan sin buscar, y eso no es matemática sino ingeniería, aunque se decida con una división. La consecuencia que conviene llevarse es un cambio de reflejo: cuando una operación sobre un grafo resulta inaceptablemente lenta, el primer sitio donde mirar no es el algoritmo sino la representación, porque casi siempre el algoritmo está pidiendo algo que la estructura elegida no sabe contestar sin recorrerlo todo —adyacencia sobre listas, vecinos sobre matriz, predecesores sin el índice inverso—. El arreglo no es entonces un algoritmo más listo, sino guardar el mismo grafo de otra manera. Los niveles 30 y 31 dan por hecha esta decisión y suponen listas en todos sus análisis; conviene entrar en ellos sabiendo de dónde sale el $\Theta(n+m)$.
+</Callout>
+
+<Challenge title="Aplana el grafo">
+1. Escribe a mano `indices` y `destinos` del grafo guía después de borrar la arista entre $4$ y $5$, y comprueba que `indices` termina en 12.
+2. Verifica sobre el CSR original que la resta de índices consecutivos da los grados $2, 3, 3, 2, 3, 1$.
+3. Implementa la construcción en dos pasadas y comprueba que el resultado coincide con las listas ordenadas de la lección 29.2.
+4. Coge una tabla de relaciones de tu base de datos, mira qué índices tiene y di cuál de las dos direcciones del grafo está disponible y cuál no.
+5. Exporta ese grafo a un fichero de dos columnas, cuenta vértices y aristas, y estima con la fórmula de esta lección cuánto ocuparía en CSR.
+</Challenge>

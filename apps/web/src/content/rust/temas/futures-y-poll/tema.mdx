@@ -1,0 +1,488 @@
+import RecorridoAsync from "../../../../components/learn/tema/rust/RecorridoAsync.astro";
+import FuturoQueSeMueve from "../../../../components/learn/tema/rust/FuturoQueSeMueve.astro";
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="un-hilo-que-espera" titulo="Un hilo que espera también ocupa" parte="El problema">
+
+En la unidad 9 repartiste trabajo entre hilos con `thread::spawn`. Funciona muy bien cuando hay que calcular: cada hilo usa un núcleo, y el trabajo termina antes.
+
+Ahora piensa en otro trabajo: bajar 1000 archivos de un servidor. Con lo de la unidad 9, lo natural es un hilo por archivo:
+
+```rust
+let mut hilos = Vec::new();
+for ruta in rutas {
+    hilos.push(thread::spawn(move || descargar(ruta)));
+}
+```
+
+Casi todo el tiempo de una descarga es esperar. La petición sale en microsegundos y la respuesta tarda decenas o cientos de milisegundos en volver. Durante ese tiempo el hilo no hace nada, pero sigue existiendo.
+
+Cada hilo tiene su propia pila, y Rust le reserva 2 MiB. Reservar no es usar: el sistema operativo solo pone memoria donde la pila crece. Aun así, el sistema tiene que crear cada hilo, despertarlo cuando llega su respuesta y repartir los núcleos entre todos. Con 10 hilos no se nota. Un servidor web con 10 000 conexiones abiertas tendría 10 000 hilos, casi todos dormidos.
+
+¿Qué hace falta de verdad mientras se espera? Imagina que la función se detiene en la línea de la espera y que otro tiene que seguirla después. Necesita saber dos cosas:
+
+- en qué línea se quedó;
+- los valores de las variables que todavía va a usar.
+
+Nada más. Hoy esas dos cosas viven en la pila del hilo, y por eso el hilo no se puede soltar: la pila es parte del hilo.
+
+La idea de esta clase es sacarlas de la pila y guardarlas en un valor. Un valor se puede poner en una lista junto a mil otros, y un solo hilo puede ir pasando por todos: el que ya tiene su respuesta avanza, y el que no, espera sin ocupar más que sus bytes.
+
+</Paso>
+
+<Paso id="preguntar-si-ya-termino" titulo="Un valor al que se le pregunta «¿ya terminaste?»" parte="Una espera escrita como un valor">
+
+<Seccion id="una-espera-como-valor" />
+
+Empieza por la espera más simple: una respuesta del servidor que todavía no llega. Como valor, necesita una sola operación: preguntarle si ya está. Y tiene dos respuestas posibles: «sí, aquí está el resultado» o «todavía no, pregunta después».
+
+Dos respuestas, una con dato y otra sin dato: eso es un enum, como los de la unidad 3. La biblioteca estándar ya lo tiene, en `std::task`:
+
+```rust
+pub enum Poll<T> {
+    Ready(T),
+    Pending,
+}
+```
+
+`Ready(T)` quiere decir «terminé, este es el resultado». `Pending` quiere decir «todavía no».
+
+La operación de preguntar es un trait, como los de la unidad 6. Se llama `Future` y está en `std::future`:
+
+```rust
+pub trait Future {
+    type Output;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output>;
+}
+```
+
+Si lo lees despacio, ya lo conoces. Es casi el `Iterator` de la unidad 7:
+
+| | `Iterator` | `Future` |
+| --- | --- | --- |
+| lo que entrega | `type Item` | `type Output` |
+| la pregunta | `next` | `poll` |
+| las respuestas | `Some(x)` o `None` | `Ready(x)` o `Pending` |
+| si nadie pregunta | no avanza | no avanza |
+
+La diferencia está en la respuesta vacía. `None` dice «no hay más». `Pending` dice «hay, pero todavía no»: hay que volver a preguntar.
+
+La firma de `poll` trae dos cosas raras. `Pin<&mut Self>` es un `&mut self` con una promesa extra, que se entiende al final de esta clase. `Context` lleva una forma de avisar cuándo vale la pena volver a preguntar, y la usa la clase siguiente. En este paso no se usa ninguna de las dos.
+
+Con eso, una respuesta que tarda es un struct que guarda cuánto le falta y qué va a entregar:
+
+```rust title="src/main.rs"
+use std::future::Future;
+use std::pin::{Pin, pin};
+use std::task::{Context, Poll, Waker};
+
+struct Respuesta {
+    faltan: u32,
+    texto: &'static str,
+}
+
+impl Future for Respuesta {
+    type Output = &'static str;
+
+    fn poll(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<&'static str> {
+        if self.faltan == 0 {
+            Poll::Ready(self.texto)
+        } else {
+            self.faltan -= 1;
+            Poll::Pending
+        }
+    }
+}
+
+fn main() {
+    let mut respuesta = pin!(Respuesta { faltan: 2, texto: "Ada" });
+    let mut cx = Context::from_waker(Waker::noop());
+    for vuelta in 1..=3 {
+        let estado = respuesta.as_mut().poll(&mut cx);
+        println!("poll {vuelta}: {estado:?}");
+    }
+}
+```
+
+Cada llamada a `poll` baja `faltan` en uno. Cuando ya no falta nada, devuelve el texto con `Ready`. En `main`, `pin!` y `Context::from_waker(Waker::noop())` solo están porque la firma de `poll` los pide: el primero fija la respuesta en su lugar y el segundo es un `Context` que no avisa a nadie. Los dos vuelven más adelante.
+
+Antes de mirar la salida, decide qué devuelve cada una de las tres llamadas.
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+poll 1: Pending
+poll 2: Pending
+poll 3: Ready("Ada")
+```
+
+</details>
+
+Nadie se quedó esperando. `poll` volvió enseguida las tres veces. Lo que cambió entre una llamada y la siguiente es `faltan`, que la respuesta guarda en sí misma. Esperar, aquí, es volver a preguntar más tarde.
+
+Un valor así se llama **futuro**: un resultado que todavía no está y que avanza cada vez que alguien llama a su `poll`.
+
+</Paso>
+
+<Paso id="dos-esperas-seguidas" titulo="Dos esperas seguidas, escritas como siempre" parte="Lo que escribe async por ti">
+
+<Seccion id="async-y-await" />
+
+Una respuesta sola es fácil. Ahora un saludo que necesita dos: pide el nombre del usuario, después su idioma, y con los dos arma el texto.
+
+Escrito a mano, el futuro del saludo tiene que recordar en qué parte va: esperando el nombre, esperando el idioma o terminado. En la segunda parte, además, tiene que guardar el nombre que ya llegó. Tres situaciones, cada una con sus datos: otra vez un enum.
+
+```rust
+enum Saludo {
+    EsperandoNombre(Respuesta),
+    EsperandoIdioma { nombre: &'static str, idioma: Respuesta },
+    Terminado,
+}
+```
+
+Su `poll` sería un `match` sobre ese enum: llamar al `poll` de la respuesta que toca y, si devuelve `Ready`, pasar a la variante siguiente. Se puede escribir, pero es largo y fácil de equivocar. Con cinco esperas serían seis variantes.
+
+Eso es lo que hace `async`. Escribes la función como si esperar fuera lo más normal, y el compilador escribe el enum y su `poll` por ti:
+
+```rust
+async fn saludo() -> String {
+    let nombre = pedir("/nombre").await;
+    let idioma = pedir("/idioma").await;
+    if idioma == "es" {
+        format!("Hola, {nombre}")
+    } else {
+        format!("Hello, {nombre}")
+    }
+}
+```
+
+`pedir` devuelve una `Respuesta` como la del paso anterior: el nombre tarda dos preguntas en llegar y el idioma, una.
+
+Cada `.await` es un lugar donde la función se puede detener. Hace tres cosas:
+
+1. llama a `poll` del futuro que tiene a la izquierda;
+2. si recibe `Ready(x)`, el `.await` vale `x` y la función sigue;
+3. si recibe `Pending`, la función entera devuelve `Pending` a quien la llamó. La próxima vez que la llamen, sigue en este mismo `.await`.
+
+El punto 3 se parece a algo que ya usas. El `?` de la unidad 5 devuelve el `Err` hacia arriba sin que escribas el `return`. `.await` devuelve el `Pending` hacia arriba de la misma forma, con una diferencia: con `?` la función termina, y con `.await` vuelve después a la misma línea.
+
+Para verlo correr hace falta alguien que llame a `poll` hasta recibir `Ready`. Esta función lo hace en un bucle, y anota cada `Pending`:
+
+```rust title="src/main.rs"
+fn block_on<F: Future>(futuro: F) -> F::Output {
+    let mut futuro = pin!(futuro);
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut vuelta = 1;
+    loop {
+        match futuro.as_mut().poll(&mut cx) {
+            Poll::Ready(valor) => return valor,
+            Poll::Pending => println!("poll {vuelta}: Pending"),
+        }
+        vuelta += 1;
+    }
+}
+```
+
+Recorre las cuatro llamadas a `poll` mirando qué guarda el futuro de `saludo` en cada momento.
+
+<RecorridoAsync
+  etiqueta="El futuro de saludo entre una llamada a poll y la siguiente"
+  estados={["al empezar", "en el 1.er await", "en el 2.º await", "terminado"]}
+  tareas={[
+    { id: "saludo", nombre: "saludo()" },
+    { id: "nombre", nombre: 'pedir("/nombre")' },
+    { id: "idioma", nombre: 'pedir("/idioma")' },
+  ]}
+  paradas={[
+    {
+      titulo: "Llamar a saludo() no ejecuta nada",
+      texto: "<code>saludo()</code> no corre la función: crea el futuro y lo devuelve. El futuro está en su primer estado, antes de la línea 2. <code>block_on</code> lo recibe y empieza a llamar a su <code>poll</code>.",
+      lineas: [12],
+      hilo: "<code>main</code> llama a <code>saludo()</code>",
+      paso: 0,
+      tareas: { saludo: { estado: "nueva", en: "el principio", guarda: "nada todavía" } },
+    },
+    {
+      titulo: "poll 1: hasta el primer await",
+      texto: "La función corre desde el principio hasta el <code>.await</code> de la línea 2. Ahí crea la respuesta de <code>/nombre</code> y llama a su <code>poll</code>: <code>faltan</code> baja de 2 a 1 y devuelve <code>Pending</code>. El <code>.await</code> pasa ese <code>Pending</code> hacia arriba, y la respuesta queda guardada dentro del futuro de <code>saludo</code>.",
+      lineas: [2],
+      hilo: "<code>block_on</code> llama a <code>poll</code> de <code>saludo</code>",
+      paso: 1,
+      devuelve: "Pending",
+      tareas: {
+        saludo: { estado: "espera", en: "el <code>.await</code> de la línea 2", guarda: "la respuesta de <code>/nombre</code>" },
+        nombre: { estado: "espera", guarda: "<code>faltan: 1</code>" },
+      },
+      imprime: ["poll 1: Pending"],
+    },
+    {
+      titulo: "poll 2: sigue en el mismo await",
+      texto: "Esta vez la función no empieza desde arriba. Sigue en el <code>.await</code> de la línea 2, porque eso es lo que guardó. Vuelve a preguntar a la respuesta: <code>faltan</code> pasa a 0, y otra vez <code>Pending</code>.",
+      lineas: [2],
+      hilo: "<code>block_on</code> llama a <code>poll</code> de <code>saludo</code>",
+      paso: 1,
+      devuelve: "Pending",
+      tareas: {
+        saludo: { estado: "espera", en: "el <code>.await</code> de la línea 2", guarda: "la respuesta de <code>/nombre</code>" },
+        nombre: { estado: "espera", guarda: "<code>faltan: 0</code>" },
+      },
+      imprime: ["poll 2: Pending"],
+    },
+    {
+      titulo: "poll 3: llega el nombre",
+      texto: "La respuesta de <code>/nombre</code> devuelve <code>Ready(\"Ada\")</code>, así que el <code>.await</code> vale <code>\"Ada\"</code>. En la misma llamada, la función sigue a la línea 3, crea la respuesta de <code>/idioma</code> y le pregunta: <code>Pending</code>. Ahora el futuro guarda también <code>nombre</code>, porque la línea 5 lo va a usar.",
+      lineas: [2, 3],
+      hilo: "<code>block_on</code> llama a <code>poll</code> de <code>saludo</code>",
+      paso: 2,
+      devuelve: "Pending",
+      tareas: {
+        saludo: { estado: "espera", en: "el <code>.await</code> de la línea 3", guarda: "<code>nombre = \"Ada\"</code> y la respuesta de <code>/idioma</code>" },
+        nombre: { estado: "lista", guarda: "entregó <code>\"Ada\"</code> y se soltó" },
+        idioma: { estado: "espera", guarda: "<code>faltan: 0</code>" },
+      },
+      imprime: ["poll 3: Pending"],
+    },
+    {
+      titulo: "poll 4: Ready",
+      texto: "Llega <code>\"es\"</code>. La función sigue hasta el final y <code>saludo</code> devuelve <code>Ready</code> con el texto. <code>block_on</code> deja de preguntar y se lo entrega a <code>main</code>, que lo imprime. Cuatro llamadas a <code>poll</code> y tres <code>Pending</code>.",
+      lineas: [3, 4, 5, 13],
+      hilo: "<code>block_on</code> llama a <code>poll</code> de <code>saludo</code>",
+      paso: 3,
+      devuelve: "Ready(\"Hola, Ada\")",
+      tareas: {
+        saludo: { estado: "lista", en: "el final" },
+        nombre: { estado: "lista", guarda: "entregó <code>\"Ada\"</code> y se soltó" },
+        idioma: { estado: "lista", guarda: "entregó <code>\"es\"</code> y se soltó" },
+      },
+      imprime: ["Hola, Ada"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+async fn saludo() -> String {
+    let nombre = pedir("/nombre").await;
+    let idioma = pedir("/idioma").await;
+    if idioma == "es" {
+        format!("Hola, {nombre}")
+    } else {
+        format!("Hello, {nombre}")
+    }
+}
+
+fn main() {
+    let texto = block_on(saludo());
+    println!("{texto}");
+}
+```
+
+</RecorridoAsync>
+
+Es lo que imprime el programa de verdad:
+
+```cargo title="cargo run"
+poll 1: Pending
+poll 2: Pending
+poll 3: Pending
+Hola, Ada
+```
+
+Mira lo que guardó el futuro en cada momento. No guardó todas las variables: solo las que cruzan un `.await`. `nombre` se crea antes del segundo `.await` y se usa después, así que tiene que vivir dentro del futuro. `idioma` no cruza ninguno.
+
+Por eso se dice que una `async fn` es una **máquina de estados**. El compilador la convierte en un enum como el `Saludo` de arriba, con una variante por cada `.await`, y en un `poll` que hace el `match`. Cada llamada a `poll` avanza la máquina hasta el próximo `.await` que todavía no tiene respuesta.
+
+Fíjate también en el hilo. Entre una llamada a `poll` y la siguiente, el futuro no está corriendo: es un valor guardado, como cualquier otro. El hilo queda libre. Aquí `block_on` lo usa para volver a preguntar enseguida, pero podría usarlo para preguntarle a otro futuro. Esa es la clase siguiente.
+
+</Paso>
+
+<Paso id="llamar-no-es-ejecutar" titulo="Llamar a una async fn no ejecuta nada" parte="Lo que escribe async por ti">
+
+El primer momento del recorrido tiene una consecuencia que sorprende. ¿Qué imprime este programa?
+
+```rust title="src/main.rs"
+async fn avisar() {
+    println!("avisando");
+}
+
+fn main() {
+    avisar();
+    println!("listo");
+}
+```
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+warning: unused implementer of `Future` that must be used
+ --> src/main.rs:6:5
+  |
+6 |     avisar();
+  |     ^^^^^^^^
+  |
+  = note: futures do nothing unless you `.await` or poll them
+  = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+
+warning: `perezoso` (bin "perezoso") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running `target/debug/perezoso`
+listo
+```
+
+</details>
+
+Solo `listo`. `avisar()` creó un futuro, y nadie llamó a su `poll`, así que su cuerpo no corrió nunca. Al terminar la línea, el futuro se soltó sin haber empezado.
+
+El compilador lo ve y avisa: un futuro que nadie usa es casi siempre un `.await` olvidado. La nota lo dice con todas las letras: los futuros no hacen nada a menos que hagas `.await` o llames a su `poll`. Es un aviso, no un error, así que el programa compila y corre sin hacer lo que querías.
+
+Ya viste esto en la unidad 7: un iterador no hace nada hasta que algo lo consume. Un futuro es perezoso por la misma razón. Es un valor que avanza solo cuando alguien le pregunta, y aquí nadie le preguntó.
+
+Ahora complétalo tú. A esta función le faltan las dos esperas:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="`presentar` tiene que esperar el nombre y después la ciudad, con el mismo `pedir` del saludo. Así como está no compila: `nombre` y `ciudad` son respuestas que nadie esperó, no textos. Agrega lo que falta."
+  inicio={[
+    "async fn presentar() -> String {",
+    '    let nombre = pedir("/nombre");',
+    '    let ciudad = pedir("/ciudad");',
+    '    format!("{nombre}, de {ciudad}")',
+    "}",
+  ].join("\n")}
+  solucion={[
+    "async fn presentar() -> String {",
+    '    let nombre = pedir("/nombre").await;',
+    '    let ciudad = pedir("/ciudad").await;',
+    '    format!("{nombre}, de {ciudad}")',
+    "}",
+  ].join("\n")}
+  reglas={[
+    {
+      contiene: "block_on",
+      ausente: true,
+      mensaje: "Dentro de una `async fn` no se llama a `block_on`: se espera con `.await`, que devuelve `Pending` hacia arriba en lugar de quedarse preguntando en el sitio.",
+    },
+    {
+      contiene: 'pedir("/nombre").await',
+      mensaje: "`pedir(\"/nombre\")` crea la respuesta, pero nadie la espera. Agrégale `.await` para que la función se detenga ahí hasta que llegue el nombre.",
+    },
+    {
+      contiene: 'pedir("/ciudad").await',
+      mensaje: "Falta esperar la ciudad. Sin `.await`, `ciudad` es una `Respuesta` y no un texto, y `format!` no sabe escribirla.",
+    },
+  ]}
+  bien="Dos `.await`, uno por espera. El compilador escribe una máquina con un estado por cada uno, y `nombre` se guarda dentro del futuro mientras espera la ciudad."
+/>
+
+Y con el compilador de verdad, una función que pide una página y después su imagen:
+
+<EnLaApp
+  practica="p-async-fn-con-await"
+  abre="una <code>async fn</code> vacía y un servidor simulado, en <code>src/sim.rs</code>, cuyas respuestas devuelven <code>Pending</code> unas cuantas veces antes de llegar."
+  veras="6 tests que miran los bytes, el orden en que se pidió cada cosa y cuántas veces hubo que llamar a <code>poll</code>. Uno comprueba que crear el futuro no pide nada."
+  haces="escribes la función con un <code>.await</code> por cada espera y guardas. Si olvidas uno, el compilador te avisa y un test falla."
+/>
+
+</Paso>
+
+<Paso id="un-futuro-no-se-mueve" titulo="Por qué poll pide un Pin" parte="Lo que escribe async por ti">
+
+Queda la parte rara de la firma: `self: Pin<&mut Self>`. Ahora que sabes qué guarda un futuro, se puede ver por qué existe.
+
+```rust
+async fn suma_lenta() -> i32 {
+    let numeros = [1, 2, 3];
+    let primero = &numeros[0];
+    pedir("/espera").await;
+    primero + numeros[2]
+}
+```
+
+`numeros` y `primero` se usan después del `.await`, así que las dos se guardan dentro del futuro. Pero `primero` es una referencia a `numeros[0]`, y `numeros` está dentro del mismo futuro. El futuro guarda una dirección que apunta dentro de sí mismo.
+
+<FuturoQueSeMueve />
+
+En la unidad 1 viste que mover un valor copia sus bytes a otro lugar. Para casi todos los valores eso no rompe nada. Para este sí: después de moverlo, `primero` apuntaría al lugar viejo, y el siguiente `poll` leería memoria que ya no es del futuro.
+
+`Pin<&mut Self>` es la respuesta. Es un `&mut` que además promete que el valor ya no se va a mover de donde está. Como `poll` lo exige, nadie puede llamar a `poll` sin haber fijado antes el futuro. Hay dos maneras de fijarlo:
+
+- `pin!(futuro)` lo fija donde está, dentro de la función que lo usa. Es lo que hace `block_on`.
+- `Box::pin(futuro)` lo pone en el montón, como el `Box` de la unidad 8, y lo fija ahí. Lo que se mueve después es la caja, y el futuro se queda en su sitio. La clase siguiente lo usa para guardar muchos futuros en una lista.
+
+La `Respuesta` del principio no guarda referencias a sí misma, así que moverla no rompe nada. Rust lo sabe: un tipo así es `Unpin`, y para él `Pin` no exige nada. Por eso su `poll` pudo cambiar `self.faltan` como con un `&mut self` cualquiera.
+
+`Pin` tiene más reglas, para quien escribe a mano un tipo que sí se apunta a sí mismo. Esta ruta no las necesita: basta con fijar el futuro antes de llamar a `poll`.
+
+</Paso>
+
+<Paso id="alguien-tiene-que-llamar" titulo="Alguien tiene que llamar a poll" parte="Dónde termina">
+
+Todo lo de esta clase depende de una función que no es `async`: `block_on`. Sin ella, `main` no podría esperar el saludo. Prueba a hacer `async` el propio `main`, para usar `.await` directamente:
+
+```rust title="src/main.rs"
+async fn saludo() -> String {
+    String::from("Hola")
+}
+
+async fn main() {
+    let texto = saludo().await;
+    println!("{texto}");
+}
+```
+
+```cargo title="cargo run"
+error[E0752]: `main` function is not allowed to be `async`
+ --> src/main.rs:5:1
+  |
+5 | async fn main() {
+  | ^^^^^^^^^^^^^^^ `main` function is not allowed to be `async`
+
+For more information about this error, try `rustc --explain E0752`.
+```
+
+Tiene sentido con lo que ya sabes. Un `.await` devuelve `Pending` hacia arriba, y por encima de `main` no hay nadie que lo reciba ni que vuelva a llamar.
+
+Así que arriba de todas las `async fn` siempre hay algo que no es `async` y que llama a `poll`. Ese algo se llama **ejecutor**. La idea de la clase entera cabe en una frase: una `async fn` es una máquina de estados que se suspende en cada `.await`, y alguien tiene que ejecutarla.
+
+El ejecutor de esta clase es el más simple posible, y tiene dos defectos que se ven enseguida:
+
+- Cuando el futuro dice `Pending`, vuelve a preguntar de inmediato. Aquí las respuestas llegan tras unas pocas preguntas. Con una que tarda 300 ms de verdad, el hilo daría millones de vueltas preguntando en esos 300 ms.
+- Atiende un solo futuro. El hilo queda libre entre dos `poll`, pero `block_on` no tiene a quién más preguntarle.
+
+La clase siguiente arregla los dos: le da al futuro una forma de avisar cuándo vale la pena volver, que es el `Context` que aquí no usaste, y le da al ejecutor una cola de tareas.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 3, enums",
+      texto: "<code>Poll</code> es un enum de dos variantes, y la máquina de una <code>async fn</code> es otro, que escribe el compilador.",
+    },
+    {
+      donde: "Unidad 5, el operador ?",
+      texto: "<code>.await</code> devuelve <code>Pending</code> hacia arriba como <code>?</code> devuelve <code>Err</code>, pero después vuelve a la misma línea.",
+    },
+    {
+      donde: "Unidad 7, iteradores",
+      texto: "<code>poll</code> es el <code>next</code> de un valor que todavía no está, y los dos son perezosos.",
+    },
+    {
+      donde: "Unidad 9, hilos",
+      texto: "Un hilo que espera guarda su estado en su pila. Un futuro lo guarda en sí mismo, y eso deja libre el hilo.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Quién llama a <code>poll</code> y cuándo: el <code>Waker</code>, la cola de tareas y por qué una tarea no debe bloquear el hilo.",
+    },
+    {
+      donde: "Ruta de compiladores",
+      texto: "Cómo un compilador convierte una función con puntos de espera en una máquina de estados como la de <code>saludo</code>.",
+    },
+  ]}
+/>
+
+</Paso>

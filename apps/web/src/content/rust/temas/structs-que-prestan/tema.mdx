@@ -1,0 +1,410 @@
+import VidasEnElCodigo from "../../../../components/learn/tema/rust/VidasEnElCodigo.astro";
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="copiar-o-apuntar" titulo="Un registro que no copia su línea" parte="El problema">
+
+<Seccion id="guardar-referencias" />
+
+Un servicio deja su registro en un archivo de texto, una línea por cada cosa que pasa:
+
+```text title="servicio.log"
+INFO red: conectado a 10.0.0.2
+WARN disco: 91% usado
+ERROR red: sin respuesta de 10.0.0.2
+```
+
+Cada línea tiene un nivel, un origen y un mensaje. Con lo de la unidad 3, lo modelarías con un struct:
+
+```rust
+struct Registro {
+    nivel: String,
+    origen: String,
+    mensaje: String,
+}
+```
+
+Cargas el archivo entero en un `String` y, para cada línea, creas un `Registro`. Cada campo es un `String` con su propio dueño, así que crearlo copia ese trozo de la línea a otro lugar de la memoria. Son tres copias por línea.
+
+Con tres líneas da igual. El registro de un servidor tiene millones, y casi siempre se lee para filtrar: quedarse con los errores, contar los avisos. Para eso, copiar cada línea en sus campos es trabajo y memoria que no hacen falta, porque el texto ya está entero en memoria, dentro del `String` que cargaste.
+
+La unidad 2 tiene la herramienta: un `&str` es un trozo de un texto que ya existe, sin copiarlo. Un registro puede guardar tres trozos de su línea en lugar de tres copias:
+
+```text title="tres trozos de una línea"
+ERROR red: sin respuesta de 10.0.0.2
+^^^^^ ^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^
+nivel origen        mensaje
+```
+
+Así que cambias los `String` por `&str`:
+
+```rust title="src/main.rs"
+struct Registro {
+    nivel: &str,
+    origen: &str,
+    mensaje: &str,
+}
+```
+
+rustc lo rechaza con el E0106 de la clase anterior, una vez por campo. Este es el primero:
+
+```cargo title="cargo build"
+error[E0106]: missing lifetime specifier
+ --> src/main.rs:2:12
+  |
+2 |     nivel: &str,
+  |            ^ expected named lifetime parameter
+  |
+help: consider introducing a named lifetime parameter
+  |
+1 ~ struct Registro<'a> {
+2 ~     nivel: &'a str,
+  |
+```
+
+</Paso>
+
+<Paso id="la-vida-del-struct" titulo="La vida del struct es la del texto" parte="Structs que prestan">
+
+La pregunta es la de la clase anterior, ahora dentro de un struct. Un `Registro` guarda tres préstamos. Si el texto se libera mientras el registro existe, sus tres campos quedan colgando. Para revisar el código que usa un `Registro`, el compilador necesita saber de qué prestan sus campos, y el struct no lo dice.
+
+Se dice igual que en una firma. El struct declara una vida después de su nombre y la usa en sus campos:
+
+```rust
+struct Registro<'a> {
+    nivel: &'a str,
+    origen: &'a str,
+    mensaje: &'a str,
+}
+```
+
+Se lee: un `Registro<'a>` guarda tres referencias, válidas durante el tramo `'a`. De ahí sale la consecuencia que importa: un `Registro` no se puede usar fuera de ese tramo. Para el compilador, un registro es un préstamo más, y su barra tiene que caber en la del texto del que presta.
+
+<VidasEnElCodigo
+  elegir="Dónde va el println!"
+  variantes={[
+    {
+      etiqueta: "Después del bloque",
+      compila: false,
+      veredicto:
+        "<code>texto</code> se libera en la línea 10, al cerrar su bloque, y el registro <code>r</code> se usa en la 11. rustc responde <code>error[E0597]: `texto` does not live long enough</code>, igual que con una referencia suelta.",
+      barras: [
+        { nombre: "texto", tipo: "dato", desde: 4, hasta: 10, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 5, hasta: 11, rojo: [11, 11] },
+      ],
+    },
+    {
+      etiqueta: "Dentro del bloque",
+      compila: true,
+      veredicto:
+        "<code>r</code> se usa por última vez en la línea 10, antes de que <code>texto</code> se libere en la 11. Imprime <code>red: caída</code>.",
+      barras: [
+        { nombre: "texto", tipo: "dato", desde: 4, hasta: 11, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 5, hasta: 10 },
+      ],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+fn main() {
+    let r;
+    {
+        let texto = String::from("ERROR red: caída");
+        r = Registro {
+            nivel: &texto[..5],
+            origen: &texto[6..9],
+            mensaje: &texto[11..],
+        };
+    }
+    println!("{}: {}", r.origen, r.mensaje);
+}
+```
+
+```rust title="src/main.rs"
+fn main() {
+    let r;
+    {
+        let texto = String::from("ERROR red: caída");
+        r = Registro {
+            nivel: &texto[..5],
+            origen: &texto[6..9],
+            mensaje: &texto[11..],
+        };
+        println!("{}: {}", r.origen, r.mensaje);
+    }
+}
+```
+
+</VidasEnElCodigo>
+
+Los métodos de un struct con vida van en un `impl` que también la nombra:
+
+```rust
+impl<'a> Registro<'a> {
+    fn es_error(&self) -> bool {
+        self.nivel == "ERROR"
+    }
+}
+```
+
+Es la misma idea de las funciones: `impl<'a>` declara el nombre, y `Registro<'a>` lo usa. Si escribes `impl Registro` a secas, rustc te pide la vida con el error E0726.
+
+Prueba con otro struct que presta: un campo de configuración, como `puerto=8080`, partido en clave y valor.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Dale a `Campo` una vida llamada `'a`: en el struct, en sus dos campos y en el `impl`."
+  inicio={`struct Campo {
+    clave: &str,
+    valor: &str,
+}
+
+impl Campo {
+    fn es_vacio(&self) -> bool {
+        self.valor.is_empty()
+    }
+}`}
+  solucion={`struct Campo<'a> {
+    clave: &'a str,
+    valor: &'a str,
+}
+
+impl<'a> Campo<'a> {
+    fn es_vacio(&self) -> bool {
+        self.valor.is_empty()
+    }
+}`}
+  reglas={[
+    {
+      contiene: "struct Campo<'a>",
+      mensaje:
+        "Empieza por declarar la vida en el struct, después de su nombre: `struct Campo<'a>`.",
+    },
+    {
+      contiene: "clave: &'a str",
+      mensaje:
+        "`clave` es un préstamo del texto: usa la vida del struct, `clave: &'a str`.",
+    },
+    {
+      contiene: "valor: &'a str",
+      mensaje: "`valor` también presta del texto: `valor: &'a str`.",
+    },
+    {
+      contiene: ["impl<'a> Campo<'a>", "impl Campo<'_>"],
+      mensaje:
+        "Falta el `impl`. Repite la vida: `impl<'a>` la declara y `Campo<'a>` la usa. Con `impl Campo` a secas, rustc responde E0726.",
+    },
+  ]}
+  bien="Eso es. Un `Campo<'a>` no puede vivir más que el texto del que salen su clave y su valor, y el compilador lo revisa en cada lugar donde uses uno."
+/>
+
+</Paso>
+
+<Paso id="las-vidas-que-no-escribes" titulo="Por qué primera_palabra no pedía ninguna vida" parte="Las vidas que no se escriben">
+
+<Seccion id="vidas-que-no-se-escriben" />
+
+La clase anterior dejó una pregunta. `primera_palabra(texto: &str) -> &str` devuelve un préstamo, y nunca te pidió una vida. ¿Por qué ella no y `mas_largo` sí?
+
+Porque la tiene. Solo que no la escribiste tú: en los casos en que la respuesta es obvia, la escribe el compilador. Para `primera_palabra`, entiende esto:
+
+```rust
+fn primera_palabra<'a>(texto: &'a str) -> &'a str
+```
+
+Es exactamente lo que habrías escrito. Hay una sola entrada prestada, así que el resultado sale de ella.
+
+Completar vidas que no se escriben tiene un nombre, **elisión de vidas**, y sigue tres reglas, en este orden:
+
+1. Cada referencia de entrada recibe su propia vida. `(x: &str, y: &str)` se entiende como `(x: &'a str, y: &'b str)`.
+2. Si hay exactamente una vida de entrada, el resultado recibe esa.
+3. Si es un método y una de sus entradas es `&self` o `&mut self`, el resultado recibe la vida de `self`.
+
+Si después de las tres reglas el resultado sigue sin vida, el compilador no adivina: es el E0106.
+
+| Lo que escribes | Reglas que aplican | Lo que entiende el compilador |
+| --- | --- | --- |
+| `fn primera_palabra(texto: &str) -> &str` | 1 y 2 | el resultado vive lo que `texto` |
+| `fn largo(texto: &str) -> usize` | 1 | no hay nada que completar: no devuelve un préstamo |
+| `fn mas_largo(x: &str, y: &str) -> &str` | solo la 1 | dos vidas de entrada y ninguna para el resultado: E0106 |
+| `fn mensaje(&self) -> &str` | 1 y 3 | el resultado vive lo que el préstamo de `self` |
+
+Las reglas no miran el cuerpo, igual que el compilador cuando revisa una llamada. Son una apuesta sobre de dónde suele salir el resultado, y casi siempre aciertan.
+
+Antes de seguir, decide cuáles necesitan una vida escrita.
+
+- `fn extension(nombre: &str) -> &str`
+- `fn unir(a: &str, b: &str) -> String`
+- `fn elegir(a: &str, b: &str, primero: bool) -> &str`
+
+<details>
+<summary>Ver las respuestas</summary>
+
+- `extension` no la necesita. Una sola entrada prestada: la regla 2 ata el resultado a `nombre`.
+- `unir` tampoco. Devuelve un `String`, que es dueño de su texto, no un préstamo.
+- `elegir` sí. Tiene dos entradas prestadas y no es un método, así que ni la regla 2 ni la 3 sirven. rustc responde con el E0106, como con `mas_largo`. `primero` no cuenta: un `bool` no es un préstamo.
+
+</details>
+
+</Paso>
+
+<Paso id="la-regla-de-self" titulo="Cuando la regla de self ata el resultado a quien no es" parte="Las vidas que no se escriben">
+
+La regla 3 casi siempre acierta. Un método que devuelve un préstamo suele devolver algo que vive dentro de `self`: un campo, o un trozo de un campo. Con un struct que presta hay una tercera posibilidad, y la regla no la ve.
+
+Este lector recorre un texto línea por línea. Solo guarda `resto`, lo que falta por leer:
+
+```rust title="src/main.rs"
+struct Lector<'a> {
+    resto: &'a str,
+}
+
+impl<'a> Lector<'a> {
+    fn new(texto: &'a str) -> Lector<'a> {
+        Lector { resto: texto }
+    }
+
+    fn siguiente(&mut self) -> Option<&str> {
+        if self.resto.is_empty() {
+            return None;
+        }
+        let (linea, resto) = match self.resto.split_once('\n') {
+            Some(partes) => partes,
+            None => (self.resto, ""),
+        };
+        self.resto = resto;
+        Some(linea)
+    }
+}
+```
+
+`split_once('\n')` parte el texto en el primer salto de línea y devuelve las dos partes, o `None` si no hay ningún salto.
+
+Cada línea que devuelve `siguiente` es un trozo del texto original. No es del lector: el lector solo guarda otro trozo del mismo texto. Pero la firma no escribe la vida del resultado, así que la regla 3 lo ata a `&mut self`. Para el compilador, cada línea es un préstamo del lector, y un préstamo `&mut`: mientras esa línea viva, nadie más puede usar el lector.
+
+<VidasEnElCodigo
+  elegir="Lo que devuelve siguiente"
+  variantes={[
+    {
+      etiqueta: "<code>Option&lt;&amp;str&gt;</code>, con la regla 3",
+      compila: false,
+      veredicto:
+        "<code>primera</code> es un préstamo <code>&amp;mut</code> de <code>lector</code> que dura hasta la línea 6. En la 5, la segunda llamada pide otro <code>&amp;mut</code> de <code>lector</code> mientras el primero sigue vivo, y la unidad 2 lo prohíbe: uno que escribe, y nadie más. rustc responde <code>error[E0499]: cannot borrow `lector` as mutable more than once at a time</code>.",
+      barras: [
+        { nombre: "texto", tipo: "dato", desde: 2, hasta: 7 },
+        { nombre: "lector", tipo: "dato", desde: 3, hasta: 7, atada: true },
+        { nombre: "primera", tipo: "referencia", desde: 4, hasta: 6, rojo: [5, 5] },
+        { nombre: "segunda", tipo: "referencia", desde: 5, hasta: 6 },
+      ],
+    },
+    {
+      etiqueta: "<code>Option&lt;&amp;'a str&gt;</code>, con la vida del texto",
+      compila: true,
+      veredicto:
+        "Ahora las dos líneas prestan de <code>texto</code>, y cada llamada usa el lector solo un instante. Imprime <code>Some(\"INFO uno\") Some(\"WARN dos\")</code>.",
+      barras: [
+        { nombre: "texto", tipo: "dato", desde: 2, hasta: 7, atada: true },
+        { nombre: "lector", tipo: "dato", desde: 3, hasta: 7 },
+        { nombre: "primera", tipo: "referencia", desde: 4, hasta: 6 },
+        { nombre: "segunda", tipo: "referencia", desde: 5, hasta: 6 },
+      ],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+fn main() {
+    let texto = String::from("INFO uno\nWARN dos");
+    let mut lector = Lector::new(&texto);
+    let primera = lector.siguiente();
+    let segunda = lector.siguiente();
+    println!("{primera:?} {segunda:?}");
+}
+```
+
+</VidasEnElCodigo>
+
+El arreglo es escribir la vida que la regla no adivinó:
+
+```rust
+fn siguiente(&mut self) -> Option<&'a str>
+```
+
+`'a` es la vida que el `impl` declaró: la del texto que el lector recibió en `new`. La firma ahora dice la verdad, que la línea sale del texto y no del lector.
+
+Así que la pregunta de la clase anterior tiene una variante para los métodos de un struct que presta: ¿lo que devuelves sale de `self`, o de lo que `self` tiene prestado? Si sale de lo prestado, escribe `'a`. La elisión solo conoce la primera respuesta.
+
+<EnLaApp
+  practica="p-struct-con-str"
+  abre="un struct <code>Cita</code> con dos campos <code>&amp;str</code>, el autor y el texto de una cita, sin vidas. No compila: E0106."
+  veras="los cuerpos de <code>nueva</code> y de <code>texto()</code> ya escritos, y la firma de <code>texto()</code> sin vida escrita."
+  haces="le das su vida al struct y al <code>impl</code>, y decides de qué presta <code>texto()</code>. Uno de los 6 tests deja morir la cita y sigue usando su texto."
+/>
+
+</Paso>
+
+<Paso id="el-lector-completo" titulo="Un lector de registros que no copia nada" parte="Cerrar el problema">
+
+Con las dos piezas se arma el lector del principio. El `Registro<'a>` de esta clase, y un `Lector<'a>` cuyo `siguiente` devuelve registros en lugar de líneas. Aquí van solo las firmas; los cuerpos los escribes tú en la app:
+
+```rust
+impl<'a> Lector<'a> {
+    fn nuevo(texto: &'a str) -> Lector<'a>
+    fn siguiente(&mut self) -> Option<Registro<'a>>
+}
+
+fn de_nivel<'a>(texto: &'a str, nivel: &str) -> Vec<Registro<'a>>
+```
+
+Cada firma se lee con lo que viste en la unidad:
+
+- `siguiente` devuelve un `Registro<'a>`: el registro presta del texto, no del lector. Por eso puedes tener dos a la vez, y guardarlos aunque el lector ya no exista.
+- `de_nivel` ata el resultado a `texto` y no a `nivel`, con el método de la clase anterior: los registros salen del texto, y `nivel` solo se compara.
+
+Con un archivo de un millón de líneas, este lector no copia ninguna. Cada `Registro` son tres referencias, y en una máquina de 64 bits cada `&str` ocupa 16 bytes: una dirección y una longitud. Un registro mide 48 bytes, sea su mensaje corto o larguísimo.
+
+Prestar tiene dos límites, y los dos salen de la misma regla de las barras:
+
+- **Los registros no pueden durar más que el texto.** Si quieres leer muchos archivos, uno tras otro, y guardar los errores de todos, cada texto se libera al pasar al siguiente. Ahí los registros que guardas necesitan dueño: `String`, y la copia que esta clase evitaba.
+- **Un struct no puede prestar de sí mismo.** No puedes guardar en el mismo struct el `String` con el texto y los `&str` que apuntan dentro de él: ninguna vida que puedas escribir dice «lo que dura este mismo struct». Cuando hace falta, se guardan posiciones, como `6..9`, en lugar de referencias.
+
+<EnLaApp
+  practica="p-lector-de-registros"
+  abre="el lector de registros, con los structs y las firmas ya escritos y los cuerpos vacíos."
+  veras="un registro de ejemplo con líneas vacías, comentarios, niveles desconocidos y mensajes con dos puntos dentro."
+  haces="escribes <code>siguiente</code>, <code>de_nivel</code> y <code>mensaje_mas_largo</code>. Pasan 13 tests: los casos que suelen fallar, y tres que solo compilan si las vidas siguen diciendo la verdad."
+/>
+
+<Espiral
+  viene={[
+    {
+      donde: "La clase anterior",
+      texto: "Una vida con nombre dice de qué entrada sale una referencia. Aquí la lleva un struct, y la elisión explica las firmas que no la escribían.",
+    },
+    {
+      donde: "Unidades 2 y 3",
+      texto: "Los trozos de texto, <code>&amp;str</code>, y los structs con sus métodos, que aquí se juntan.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 7, iteradores",
+      texto: "Este lector es casi un iterador: con <code>impl&lt;'a&gt; Iterator for Lector&lt;'a&gt;</code> y <code>type Item = Registro&lt;'a&gt;</code>, se recorre con <code>for</code>.",
+    },
+    {
+      donde: "El proyecto de la ruta",
+      texto: "El buscador de texto crece hasta un parser sin copias: el mismo truco de prestar del búfer, en grande.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "Cuando un dato tiene que vivir lo que viva el último que lo usa, y no se sabe quién es, se cuenta quién lo usa con <code>Rc</code>.",
+    },
+    {
+      donde: "Ruta de compiladores",
+      texto: "Un analizador léxico que devuelve los tokens como trozos del código fuente, sin copiarlos: un lector como este.",
+    },
+  ]}
+/>
+
+</Paso>

@@ -1,0 +1,318 @@
+<Paso id="problema" titulo="Tipos que nadie conoce al compilar" parte="Despacho en ejecución">
+
+<Seccion id="despacho-dinamico" />
+
+Un programa de dibujo guarda círculos, cuadrados y rectángulos. El usuario los crea mientras el programa corre, y hay que calcular el área total. Cada figura la calcula a su manera.
+
+Una plantilla no resuelve esto: se instancia **al compilar**, para un tipo que se conoce en ese momento. Aquí el tipo depende de lo que haga el usuario, y una lista contiene tipos distintos a la vez. `std::vector<T>` guarda un solo `T`.
+
+En C se usaba una etiqueta y un `switch`:
+
+```c
+struct Figura { int tipo; int a, b; };
+
+int area(const struct Figura *f) {
+    switch (f->tipo) {
+    case CIRCULO:   return 3 * f->a * f->a;
+    case CUADRADO:  return f->a * f->a;
+    }
+    return 0;
+}
+```
+
+Cada función repite el `switch`, y añadir un tipo obliga a encontrarlos todos. La otra manera es que cada objeto guarde un puntero a una tabla de punteros a función, como `file_operations` en el núcleo de Linux: se escribe a mano y un error de tipo no se detecta.
+
+C++ automatiza esa segunda manera. Se llama **despacho dinámico**: decidir qué función corre **en ejecución**, según el tipo real del objeto.
+
+</Paso>
+
+<Paso id="virtual" titulo="virtual: el compilador escribe la tabla" parte="Despacho en ejecución">
+
+```cpp
+class Figura {
+public:
+    virtual ~Figura() = default;
+    virtual int area() const = 0;
+};
+
+class Cuadrado : public Figura {
+public:
+    explicit Cuadrado(int l) : l_(l) {}
+    int area() const override { return l_ * l_; }
+private:
+    int l_;
+};
+```
+
+`class Cuadrado : public Figura` es **herencia**: `Cuadrado` tiene todo lo de `Figura`, y se usa donde se pida una `Figura`. `Figura` es la **clase base**; `Cuadrado`, una **derivada**.
+
+`virtual` dice: la versión que corre depende del tipo real. `= 0` la declara **virtual pura**: la base no da implementación. Una clase así es **abstracta**: no se crean objetos de ella. `override` (C++11) pide comprobar que esta función reemplaza de verdad a una virtual de la base.
+
+</Paso>
+
+<Paso id="total" titulo="Una función que no sabe qué hay" parte="Despacho en ejecución">
+
+Con eso, el programa se escribe sin saber qué figuras existen:
+
+```cpp
+int total(const std::vector<std::unique_ptr<Figura>>& lista) {
+    int suma = 0;
+    for (const auto& f : lista) suma += f->area();
+    return suma;
+}
+```
+
+<EscenaDecidir capitulo="total" />
+
+</Paso>
+
+<Paso id="tabla" titulo="Qué pasa en memoria" parte="Despacho en ejecución">
+
+La norma solo describe el comportamiento, no las tablas. Pero GCC, Clang y MSVC hacen lo mismo. Sigue `f->area()`.
+
+<EscenaVtable capitulo="despacho" />
+
+</Paso>
+
+<Paso id="costo" titulo="Lo que cuesta" parte="Despacho en ejecución">
+
+Dos lecturas y un salto. C++ no hace virtual todo por defecto, como Java, por tres razones.
+
+<EscenaVtable capitulo="tamano" />
+
+La segunda: el compilador **no puede incrustar la función**, porque no sabe cuál es. La tercera: una lista de punteros tiene cada objeto en otro sitio, con lo que ya sabes de cachés.
+
+Si una clase no tendrá derivadas, márcala `final`: el compilador llama directo, sin la tabla. Eso se llama **desvirtualizar**.
+
+</Paso>
+
+<Paso id="regla" titulo="Qué versión se llama" parte="Despacho en ejecución">
+
+Dos clases con las mismas funciones: `quien` es virtual y `fija` no.
+
+<EscenaVtable capitulo="regla" />
+
+</Paso>
+
+<Paso id="firma" titulo="Una firma distinta no reemplaza" parte="Despacho en ejecución">
+
+La **firma** de una función es su nombre con sus parámetros, y aquí cuenta también el `const`. Mira qué pasa si no coincide.
+
+<EscenaVtable capitulo="firma" />
+
+</Paso>
+
+<Paso id="constructor" titulo="Mientras se construye" parte="Despacho en ejecución">
+
+Una derivada se construye empezando por su parte base, y se destruye al revés. El lenguaje ajusta el vptr en cada paso.
+
+<EscenaVtable capitulo="constructor" />
+
+</Paso>
+
+<Paso id="banco-regla" titulo="Prueba la regla" parte="Despacho en ejecución">
+
+`Base` y `Deriv`, como antes. Elige por dónde llamas y a qué.
+
+<EscenaVtable capitulo="libre" />
+
+</Paso>
+
+<Paso id="rebanado" titulo="El rebanado" parte="Despacho en ejecución">
+
+Primera trampa de la herencia. Aquí `Forma` es una base **no abstracta**, y `Cuadrado` hereda de ella.
+
+<EscenaVtable capitulo="rebanado" />
+
+Por eso un `std::vector` de una base no sirve: cada elemento tiene el tamaño de la base. Y por eso nuestra `Figura` es abstracta: con ella, el rebanado no compila.
+
+</Paso>
+
+<Paso id="destructor" titulo="El destructor no virtual" parte="Despacho en ejecución">
+
+Segunda trampa. La regla: **si una clase se va a borrar a través de un puntero a ella y tiene derivadas, su destructor es virtual**. Es la primera línea de nuestra `Figura`.
+
+<EscenaVtable capitulo="destructor" />
+
+</Paso>
+
+<Paso id="variant" titulo="Cuando sabes todos los tipos" parte="Despacho en ejecución">
+
+Si **sabes de antemano** todos los tipos, `std::variant` (C++17) los guarda en el mismo objeto y evita la jerarquía.
+
+<EscenaDecidir capitulo="costo" />
+
+```cpp
+using Figura3 = std::variant<Circulo3, Cuadrado3>;
+
+int area(const Figura3& f) {
+    return std::visit([](const auto& x) { return x.area(); }, f);
+}
+```
+
+La lambda es genérica, así que se instancia para cada alternativa. Si añades un tipo y una rama no sabe tratarlo, no compila: es el `switch` de C con un compilador que comprueba.
+
+</Paso>
+
+<Paso id="decidir" titulo="La verdadera decisión" parte="Despacho en ejecución">
+
+Hay dos preguntas: si el conjunto de tipos es cerrado, y cuándo se conoce cada uno.
+
+<EscenaDecidir capitulo="elegir" />
+
+</Paso>
+
+<Paso id="ajeno" titulo="El defecto de la herencia" parte="Borrado de tipos">
+
+<Seccion id="borrado-de-tipos" />
+
+La herencia obliga a cada tipo a declarar que hereda de la interfaz. Supón que quieres meter en tu lista un `Poligono` de una biblioteca ajena. Tiene `area()`, pero no hereda de tu `Figura`, y no puedes cambiarlo.
+
+También obliga a usar punteros: copiar la lista comparte objetos, o exige una función `clonar` escrita a mano en cada clase.
+
+Quisieras un tipo `Dibujable` que se use como un `int`: que se copie, se guarde en un `vector` y se asigne. Y que acepte **cualquier** tipo con `area()`, sin que ese tipo sepa nada de `Dibujable`.
+
+Eso es el **borrado de tipos** (_type erasure_): se esconde el tipo concreto detrás de una interfaz interna, y por fuera solo queda un tipo. Ya lo has usado: `std::function<int(int)>` guarda cualquier cosa que se pueda llamar con un `int`. Son dos ideas que ya tienes: `virtual` por dentro, y una plantilla que hace de puente.
+
+</Paso>
+
+<Paso id="piezas" titulo="Tres piezas" parte="Borrado de tipos">
+
+```cpp
+class Dibujable {
+    struct Concepto {
+        virtual ~Concepto() = default;
+        virtual std::unique_ptr<Concepto> clonar() const = 0;
+        virtual int area() const = 0;
+    };
+
+    template <typename T>
+    struct Modelo final : Concepto {
+        T valor;
+        explicit Modelo(T v) : valor(std::move(v)) {}
+        std::unique_ptr<Concepto> clonar() const override {
+            return std::make_unique<Modelo>(valor);
+        }
+        int area() const override { return valor.area(); }
+    };
+
+    std::unique_ptr<Concepto> p_;
+
+public:
+    template <typename T>
+    Dibujable(T v) : p_(std::make_unique<Modelo<T>>(std::move(v))) {}
+
+    Dibujable(const Dibujable& o) : p_(o.p_->clonar()) {}
+    Dibujable& operator=(const Dibujable& o) {
+        p_ = o.p_->clonar();
+        return *this;
+    }
+    Dibujable(Dibujable&&) noexcept = default;
+    Dibujable& operator=(Dibujable&&) noexcept = default;
+
+    int area() const { return p_->area(); }
+};
+```
+
+</Paso>
+
+<Paso id="construir" titulo="Dónde se borra el tipo" parte="Borrado de tipos">
+
+**`Concepto`** es la interfaz interna; incluye `clonar`, porque desde fuera el tipo ya no se ve. **`Modelo<T>`** es el puente: `T` no hereda de nada, solo necesita `area()`.
+
+<EscenaCaja capitulo="construir" />
+
+</Paso>
+
+<Paso id="llamar" titulo="Qué pasa al llamar" parte="Borrado de tipos">
+
+Una llamada cruza todas las piezas.
+
+<EscenaCaja capitulo="llamar" />
+
+</Paso>
+
+<Paso id="clonar" titulo="Una copia de verdad" parte="Borrado de tipos">
+
+`clonar` **crea otro objeto**, y por eso `Dibujable` se comporta como un valor.
+
+<EscenaCaja capitulo="clonar" />
+
+</Paso>
+
+<Paso id="compartir" titulo="La tentación de compartir" parte="Borrado de tipos">
+
+Un compañero propone guardar un `std::shared_ptr<Concepto>`, para no escribir `clonar`.
+
+<EscenaCaja capitulo="compartir" />
+
+</Paso>
+
+<Paso id="banco-caja" titulo="Llena la lista" parte="Borrado de tipos">
+
+Prueba las dos formas de copiar, y cuenta cuántos cambian.
+
+<EscenaCaja capitulo="libre" />
+
+</Paso>
+
+<Paso id="biblioteca" titulo="Cuánto cuesta, y qué trae la biblioteca" parte="Borrado de tipos">
+
+Frente a la herencia ganas tres cosas: el tipo no conoce la interfaz, trabajas con valores y copias sin escribir `clonar` en cada clase. Lo pagas con una reserva por objeto y un salto por llamada. Las implementaciones reales guardan los objetos pequeños dentro del envoltorio: es la **optimización de búfer pequeño**, que usan casi todas las de `std::function` y `std::string`.
+
+La biblioteca trae varios borrados:
+
+- **`std::function`** (C++11): cualquier invocable copiable. Copiarla copia el invocable: una lambda con estado queda con dos estados.
+- **`std::any`** (C++17): cualquier valor copiable, sin interfaz.
+- **`std::move_only_function`** (C++23): invocables que no se copian.
+- **`std::function_ref`** (C++26): una vista que no reserva memoria.
+- **`std::polymorphic`** (C++26): un objeto de una jerarquía, copiado como valor.
+
+C++26 aún no está publicado. GCC 16 trae los dos últimos como experimentales. En el Apple clang 21 de esta máquina comprobamos que no están `function_ref` ni `move_only_function`.
+
+</Paso>
+
+<Paso id="rust" titulo="Si vienes de Rust" parte="Borrado de tipos">
+
+Un `dyn Trait` de Rust es la misma idea con otro lugar: el puntero a la tabla no vive dentro del objeto sino en la referencia, que es un puntero doble. Por eso un tipo de Rust implementa un `trait` sin cambiar su memoria, igual que aquí `Cuadrado` no necesita vptr hasta que lo envuelves. En C++ con `virtual`, el vptr está dentro de cada objeto desde que se crea.
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Borrado de tipos">
+
+- **`std::function`** guarda funciones de retorno en bucles de eventos, botones y tareas diferidas.
+- Las **jerarquías con `virtual`** son la forma clásica de un árbol de sintaxis o una interfaz gráfica: `QWidget` en **Qt**, los nodos en **LLVM**.
+- **LLVM** evita la información de tipos que trae el lenguaje, con `isa`, `dyn_cast` y una etiqueta escrita a mano: este costo se toma en serio donde importa.
+- **Sean Parent** popularizó `Concepto` y `Modelo` en _Inheritance Is the Base Class of Evil_. Por eso se llama a veces _polimorfismo basado en valores_.
+
+Esta clase retoma **plantillas**, porque `Modelo<T>` es una; las **lambdas** de iteradores y algoritmos, que dentro de `std::function` son exactamente este borrado; **semántica de movimiento**, con la regla de cinco; **RAII**, por `unique_ptr`; y **localidad**. Volverá en **errores y excepciones**, y en **senders**, que compone tareas con plantillas, sin ningún `virtual`.
+
+</Paso>
+
+<Paso id="p-version" titulo="¿Qué versión se llama?" parte="Despacho en ejecución" modo="practicar">
+
+<Seccion id="ejercicios-despacho" />
+
+<Practica forma="que-version-se-llama" />
+
+</Paso>
+
+<Paso id="p-rebanado" titulo="Rebanado y destructor" parte="Despacho en ejecución" modo="practicar">
+
+<Practica forma="rebanado-y-destructor" />
+
+</Paso>
+
+<Paso id="p-elegir" titulo="Elegir el despacho" parte="Borrado de tipos" modo="practicar">
+
+<Seccion id="ejercicios-borrado" />
+
+<Practica forma="elegir-el-despacho" />
+
+</Paso>
+
+<Paso id="p-piezas" titulo="Las piezas del borrado" parte="Borrado de tipos" modo="practicar">
+
+<Practica forma="piezas-del-borrado" />
+
+</Paso>

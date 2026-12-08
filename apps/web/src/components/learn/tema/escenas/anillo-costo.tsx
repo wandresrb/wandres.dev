@@ -1,0 +1,134 @@
+/** @jsxImportSource solid-js */
+import {
+  For,
+  Show,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
+import {
+  guionCostoDeque,
+  type PasoCostoDeque,
+} from "@lib/study/escenas/buffer-y-deque-usos";
+import { Lateral } from "./comun";
+import type { Medida, crearMedida } from "./ed-grafica";
+import { Decir, usarRecorrido } from "./ed-recorrido";
+
+function Lienzo(props: { medida: () => Medida; etiqueta: () => string }) {
+  let el: HTMLDivElement | undefined;
+  const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
+  onMount(() => {
+    let vivo = true;
+    void import("./ed-grafica").then(({ crearMedida }) => {
+      if (vivo && el) setGrafica(crearMedida(el));
+    });
+    onCleanup(() => {
+      vivo = false;
+      grafica()?.destruir();
+    });
+  });
+  createEffect(() => grafica()?.pintar(props.medida()));
+  return (
+    <div
+      ref={el}
+      role="img"
+      aria-label={props.etiqueta()}
+      class="h-[clamp(14rem,36dvh,22rem)] w-full"
+    />
+  );
+}
+
+export function AnilloCosto() {
+  let raiz: HTMLDivElement | undefined;
+  const { pasos, tabla } = guionCostoDeque();
+  const r = usarRecorrido<PasoCostoDeque>({
+    raiz: () => raiz,
+    inicial: () => pasos,
+    tiempo: 2600,
+  });
+
+  const filas = () => {
+    const k = r.espera() ? r.i() - 1 : r.i();
+    return k < 0 ? 0 : r.pasos()[k]!.filas;
+  };
+  const medida = (): Medida =>
+    r.espera() ? { ...r.paso().medida, hasta: 1 } : r.paso().medida;
+  const etiqueta = () => {
+    if (r.espera())
+      return "Solo se ve la primera medida: responde para ver el resto.";
+    const m = r.paso().medida;
+    const series = m.series
+      .map((s) => `${s.nombre}: ${s.valores.join(", ")}`)
+      .join(". ");
+    return `Medido según ${m.ejeNombre} (${m.eje.join(", ")}). ${series}.`;
+  };
+  const lineas = () =>
+    r.paso().codigo.map((texto) => ({ texto, activa: true }));
+
+  return (
+    <div
+      ref={raiz}
+      onKeyDown={r.teclas}
+      class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
+    >
+      <Lienzo medida={medida} etiqueta={etiqueta} />
+
+      <table class="w-full text-left text-sm">
+        <caption class="sr-only">
+          Lo que se ha medido hasta este momento.
+        </caption>
+        <thead class="type-caption text-muted-foreground">
+          <tr>
+            <For each={tabla.columnas}>
+              {(c) => (
+                <th scope="col" class="px-2 py-1 font-normal">
+                  {c}
+                </th>
+              )}
+            </For>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={tabla.filas}>
+            {(fila, k) => {
+              const medida = () => k() < filas();
+              const ahora = () => !r.espera() && k() === filas() - 1;
+              return (
+                <tr
+                  aria-current={ahora() ? "true" : undefined}
+                  class={`border-t border-border transition-colors duration-200 ${ahora() ? "bg-gold/15" : ""}`}
+                >
+                  <th scope="row" class="px-2 py-1.5 font-normal">
+                    {fila[0]}
+                  </th>
+                  <For each={fila.slice(1)}>
+                    {(celda) => (
+                      <td class="px-2 py-1.5 font-mono">
+                        <Show
+                          when={medida()}
+                          fallback={
+                            <span class="text-muted-foreground">
+                              <span aria-hidden="true">·</span>
+                              <span class="sr-only">Sin medir</span>
+                            </span>
+                          }
+                        >
+                          {celda}
+                        </Show>
+                      </td>
+                    )}
+                  </For>
+                </tr>
+              );
+            }}
+          </For>
+        </tbody>
+      </table>
+
+      <Lateral ancla={() => raiz} codigo={lineas}>
+        <Decir recorrido={r} />
+      </Lateral>
+    </div>
+  );
+}

@@ -1,0 +1,358 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import ProbarParse from "../../../../components/learn/tema/rust/ProbarParse";
+
+<Paso id="texto-que-llega" titulo="Los números que escribe una persona llegan como texto" parte="Lo que puede fallar">
+
+Una persona anota cuántos minutos le tomó cada tarea del día, y un programa los suma. Lo que anotó no llega como números. Llega como texto: lo que escribió en un formulario o en un archivo.
+
+```rust
+let respuestas = ["25", "40", "1h", "15"];
+```
+
+Para sumar, cada texto tiene que convertirse antes en un número. `"25"` se convierte en 25 sin problema. `"1h"` no se puede convertir: la persona quiso decir una hora, pero eso no es un número.
+
+Este fallo no se puede evitar escribiendo mejor el código. El código puede estar perfecto: lo que falla es el dato, y el dato solo existe cuando el programa ya está corriendo. En la primera clase viste que el compilador revisa el programa antes de ejecutarlo. Aquí no tiene nada que revisar, porque no sabe qué va a escribir la persona.
+
+Así que la pregunta no es cómo evitar el fallo. Es qué pasa cuando ocurre. Y la respuesta depende de quién pidió la conversión:
+
+- al sumar minutos, lo razonable es saltar `"1h"` y avisar;
+- en un formulario, volver a pedir el dato;
+- en un servidor que lee su configuración al arrancar, no arrancar y decir qué línea está mal.
+
+La función que convierte el texto no sabe en cuál de esos casos está. Por eso no le toca decidir. Lo que sí puede hacer es avisarle a quien la llamó: «no pude, y este es el motivo». Quien la llamó sabe qué hacer con eso.
+
+</Paso>
+
+<Paso id="como-avisar" titulo="Cómo avisa una función que no pudo" parte="Lo que puede fallar">
+
+<Seccion id="un-valor-o-un-motivo" />
+
+Una función devuelve un valor. ¿Cómo devuelve, además, la noticia de que falló? Hay tres maneras, y cada una arregla lo que la anterior deja mal.
+
+**Un número especial.** La función podría devolver 0 cuando el texto no es un número. Pero 0 minutos también es una respuesta posible: una tarea que no tomó tiempo. Quien recibe un 0 no sabe si es un dato o un fallo. Y como es un `u32` igual a cualquier otro, nada le recuerda que pregunte. El 0 entra en la suma, el total sale mal y nadie se entera.
+
+**Un `Option`.** En la unidad 3 usaste `Option<u32>`: `Some(n)` si hay un valor y `None` si no lo hay. Con eso el fallo ya no se confunde con un número, y para sacar el número hay que mirar con `match` si es `Some` o `None`. Lo peor queda arreglado. Pero `None` no dice por qué. ¿El texto estaba vacío? ¿Tenía una letra? ¿Era un número tan grande que no cabe? Para decirle a la persona qué corregir, hace falta el motivo.
+
+**Un enum con el valor o el motivo.** Lo que falta es un tipo con dos casos: uno que lleva el número y otro que lleva la razón del fallo. Con lo que ya sabes de enums lo puedes escribir tú:
+
+```rust
+enum Conversion {
+    Bien(u32),
+    Mal(String),
+}
+```
+
+La biblioteca estándar de Rust trae ese mismo enum, con otros nombres. Se llama **`Result`**:
+
+```rust
+enum Result<T, E> {
+    Ok(T),
+    Err(E),
+}
+```
+
+`T` y `E` son huecos para tipos, como el `T` de `Option<T>`. `T` es el tipo del valor cuando todo sale bien, y `E` el tipo del motivo cuando sale mal. Tu `Conversion` es un `Result<u32, String>`.
+
+| Cómo avisa | ¿Se distingue el fallo de un valor? | ¿Dice por qué falló? |
+| --- | --- | --- |
+| un número especial, como 0 | no | no |
+| `Option<u32>` | sí: `Some` o `None` | no |
+| `Result<u32, E>` | sí: `Ok` o `Err` | sí: lo que lleva el `Err` |
+
+`Option` sigue siendo la respuesta cuando no hay nada que explicar. Si buscas una palabra en un texto y no está, eso no es un fallo: es la respuesta, «no está». `Result` es para cuando algo se intentó y salió mal.
+
+</Paso>
+
+<Paso id="parse" titulo="parse devuelve un Result" parte="Lo que puede fallar">
+
+Los textos de Rust tienen un método que intenta convertirlos en número: `parse`. Como la conversión puede fallar, `parse` devuelve un `Result`.
+
+```rust
+"25".parse::<u32>()
+```
+
+`parse` sabe convertir texto a muchos tipos, y `::<u32>` le dice a cuál. Lo que devuelve es un `Result<u32, ParseIntError>`. `ParseIntError` es el tipo que usa la biblioteca estándar para el motivo: dentro guarda cuál de los fallos posibles fue.
+
+Para llegar al número hay que abrir el `Result`, y se abre con `match`, como cualquier enum. Esta es la suma de minutos:
+
+```rust title="src/main.rs"
+fn main() {
+    let respuestas = ["25", "40", "1h", "15"];
+    let mut total = 0;
+    for texto in respuestas {
+        match texto.parse::<u32>() {
+            Ok(minutos) => total += minutos,
+            Err(error) => println!("«{texto}» no es un número de minutos: {error}"),
+        }
+    }
+    println!("total: {total} minutos");
+}
+```
+
+Antes de mirar la salida, decide qué va a imprimir.
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+   Compiling minutos v0.1.0 (/Users/tu/minutos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/minutos`
+«1h» no es un número de minutos: invalid digit found in string
+total: 80 minutos
+```
+
+`{error}` imprime el motivo en una frase, en inglés como los mensajes del compilador: encontró un carácter que no es una cifra. Los otros tres textos se sumaron: 25 + 40 + 15 = 80.
+
+</details>
+
+El `match` hace dos cosas a la vez. Saca el número del `Ok` para sumarlo. Y te obliga a escribir qué pasa con el `Err`, porque un `match` sobre un enum tiene que cubrir todas sus variantes. No hay manera de llegar a los minutos sin pasar por esa decisión.
+
+Esa es la idea de `Result`. El fallo no queda escondido en un valor que parece bueno: está en el tipo. Un `Result<u32, ParseIntError>` no es un `u32`. No se puede sumar ni comparar como número hasta que alguien lo abre y decide qué hacer con el `Err`. Hasta ignorarlo del todo tiene aviso: si llamas a una función que devuelve un `Result` y no haces nada con él, rustc te muestra una advertencia, `unused Result that must be used`. El programa compila igual, pero queda escrito que dejaste un fallo sin mirar.
+
+Que `"1h"` falle era de esperar. Otros textos sorprenden. Escribe el que quieras, o toca un ejemplo, y elige a qué tipo convertirlo:
+
+<ProbarParse
+  client:visible
+  inicial=" 25"
+  ejemplos={["25", " 25", "+25", "-25", "1h", "", "2.5", "300", "99999999999"]}
+/>
+
+Un espacio antes del número basta para que falle, y por eso los textos se limpian con `trim()` antes de convertirlos. `"300"` cabe en un `u32` y no en un `u8`, que llega hasta 255, y `"-25"` vale para `i32` pero no para un tipo sin signo. Es decir, si un texto se puede convertir depende también del tipo al que lo conviertes.
+
+Nadie prevé todos los textos raros que puede escribir una persona. Con `Result` no hace falta preverlos: todos caen en el `Err`, y el `match` ya dice qué hacer con ellos.
+
+</Paso>
+
+<Paso id="unwrap" titulo="unwrap: si falla, el programa se detiene" parte="Detenerse o seguir">
+
+<Seccion id="detenerse-o-seguir" />
+
+Escribir un `match` cada vez es largo, y a veces quieres el número y ya. Para eso `Result` tiene el método `unwrap`: si es `Ok`, te da el valor; si es `Err`, detiene el programa.
+
+```rust title="src/main.rs"
+fn main() {
+    let respuestas = ["25", "40", "1h", "15"];
+    let mut total = 0;
+    for texto in respuestas {
+        let minutos: u32 = texto.parse().unwrap();
+        total += minutos;
+        println!("llevas {total} minutos");
+    }
+    println!("total: {total} minutos");
+}
+```
+
+Aquí el tipo no va en `parse`: lo dice la variable, `let minutos: u32`, y Rust lo deduce de ahí. Esto imprime:
+
+```cargo title="cargo run"
+   Compiling minutos v0.1.0 (/Users/tu/minutos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/minutos`
+llevas 25 minutos
+llevas 65 minutos
+
+thread 'main' (8761305) panicked at src/main.rs:5:42:
+called `Result::unwrap()` on an `Err` value: ParseIntError { kind: InvalidDigit }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+Eso es un **panic**: el programa se detiene a propósito, en medio de su trabajo. No es un error de compilación, porque el programa compiló y estaba corriendo. Es Rust negándose a seguir, porque le pediste el número de un `Err` y no hay número.
+
+El mensaje se lee como los del compilador. `thread 'main'` dice qué hilo se detuvo; el número entre paréntesis cambia en cada ejecución, y los hilos son la unidad 9. `src/main.rs:5:42` es la línea y la columna del `unwrap`. La línea siguiente dice por qué: llamaste a `unwrap` sobre un `Err`, y muestra lo que llevaba. La última ofrece, con la variable `RUST_BACKTRACE`, la lista de funciones que estaban corriendo cuando ocurrió.
+
+Las dos versiones, con los mismos cuatro textos:
+
+<CaminoDelPrograma
+  filas={[
+    {
+      nombre: "Con match",
+      etapas: [
+        { titulo: "\"25\"", detalle: "suma 25" },
+        { titulo: "\"40\"", detalle: "van 65" },
+        { titulo: "\"1h\"", detalle: "aviso, y sigue" },
+        { titulo: "\"15\" y el final", detalle: "total: 80" },
+      ],
+    },
+    {
+      nombre: "Con unwrap",
+      etapas: [
+        { titulo: "\"25\"", detalle: "suma 25" },
+        { titulo: "\"40\"", detalle: "van 65" },
+        { titulo: "\"1h\"", detalle: "panic", estado: "error" },
+        { titulo: "\"15\" y el final", detalle: "no hay total", estado: "nunca" },
+      ],
+    },
+  ]}
+  pie="Con unwrap, el primer texto que no es un número detiene el programa, y lo que venía después no ocurre."
+/>
+
+Es un programa que se cae a la mitad. Esta vez el compilador no podía impedirlo: el fallo está en el dato. Lo que hizo fue obligarte a decidir qué pasa con el `Err`, y `unwrap` es una decisión: «si falla, detén todo». En una línea parece inofensiva. Por eso es el error más común con `Result`: poner `unwrap` en todo lo que puede fallar, y descubrir el panic el día que llega un dato raro.
+
+Dos parientes de `unwrap` aparecen mucho:
+
+- `expect("mensaje")` hace lo mismo, pero el panic lleva tu mensaje: con `"1h"`, `.expect("los minutos tienen que ser un número")` imprime `los minutos tienen que ser un número: ParseIntError { kind: InvalidDigit }`. Sirve para dejar escrito por qué creías que no iba a fallar.
+- `unwrap_or(valor)` no detiene nada: si es `Err`, usa el valor que le das. `"1h".parse::<u32>().unwrap_or(0)` da 0. Úsalo solo cuando ese valor sea de verdad la respuesta correcta, porque si no vuelves al número especial del principio: el 0 de `"1h"` entra en la suma y nadie se entera.
+
+Cambia el `unwrap` por un `match`, para que un texto que no es un número deje un aviso y la suma siga:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Cambia el `unwrap()` por un `match` sobre `texto.parse::<u32>()`: en el `Ok`, suma los minutos a `total`; en el `Err`, imprime un aviso con `println!`."
+  inicio={`for texto in respuestas {
+    let minutos: u32 = texto.parse().unwrap();
+    total += minutos;
+}`}
+  solucion={`for texto in respuestas {
+    match texto.parse::<u32>() {
+        Ok(minutos) => total += minutos,
+        Err(error) => println!("«{texto}»: {error}"),
+    }
+}`}
+  reglas={[
+    {
+      contiene: "unwrap",
+      ausente: true,
+      mensaje: "Mientras quede `unwrap()`, el primer texto que no es un número detiene el programa. Aquí se pide seguir.",
+    },
+    {
+      contiene: "match",
+      mensaje: "Abre el `Result` con `match`: así escribes qué pasa en cada caso.",
+    },
+    {
+      contiene: "parse::<u32>()",
+      mensaje: "Dentro del `match` no hay una variable que diga el tipo. Díselo a `parse`: `texto.parse::<u32>()`.",
+    },
+    {
+      contiene: "Ok(",
+      mensaje: "Falta el brazo `Ok(...)`: ahí llega el número cuando el texto se pudo convertir.",
+    },
+    {
+      contiene: "total +=",
+      mensaje: "En el brazo `Ok`, suma los minutos a `total`.",
+    },
+    {
+      contiene: "Err(",
+      mensaje: "Falta el brazo `Err(...)`. El `match` tiene que cubrir los dos casos, y ahí llega el motivo del fallo.",
+    },
+    {
+      contiene: ["println!", "eprintln!"],
+      mensaje: "En el brazo `Err`, avisa con `println!`: así la persona sabe qué texto se saltó.",
+    },
+  ]}
+  bien="Eso es. Un texto que no es un número deja un aviso, y la suma sigue con los demás."
+/>
+
+Ahora en tu computador, con una función que ya promete un `Result` en su firma y por dentro no lo cumple:
+
+<EnLaApp
+  practica="p-parse-con-result"
+  abre="un proyecto con la función <code>meses</code>, que pasa una edad de años a meses."
+  veras="que compila, pero 3 de sus 5 tests fallan con el panic de arriba: <code>called `Result::unwrap()` on an `Err` value</code>."
+  haces="cambias el cuerpo de <code>meses</code> para que devuelva el error de <code>parse</code> en vez de detenerse, sin tocar su firma, y guardas. Cuando pasan los 5 tests, esta tarjeta queda en Logrado."
+/>
+
+</Paso>
+
+<Paso id="detener-o-devolver" titulo="Cuándo detenerse es lo correcto" parte="Detenerse o seguir">
+
+No todo panic es un error de diseño. A veces detenerse es lo único sensato. Esta función quiere los minutos de la última tarea:
+
+```rust title="src/main.rs"
+fn ultimo(minutos: &[u32]) -> u32 {
+    minutos[minutos.len()]
+}
+
+fn main() {
+    let minutos = [25, 40, 15];
+    println!("la última tarea tomó {}", ultimo(&minutos));
+}
+```
+
+```cargo title="cargo run"
+   Compiling minutos v0.1.0 (/Users/tu/minutos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running `target/debug/minutos`
+
+thread 'main' (8836629) panicked at src/main.rs:2:5:
+index out of bounds: the len is 3 but the index is 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+Aquí el fallo no viene de afuera. Con tres elementos, las posiciones válidas son 0, 1 y 2, y la función pide la 3. Es un error de quien escribió `ultimo`: lo correcto era `minutos.len() - 1`. Rust comprueba cada posición antes de leerla y, si se sale, hace panic en vez de leer la memoria que hay después del arreglo. Seguir con un valor inventado sería peor: el programa haría cuentas con basura y el error aparecería lejos, sin pista de dónde vino.
+
+La pregunta de esta clase, «¿qué pasa si esto falla?», separa los dos casos:
+
+- **El fallo viene de afuera**: lo que escribe una persona, un archivo, la red. Tarde o temprano va a pasar, y quien llama puede hacer algo: saltar la línea, volver a pedir, avisar. Ahí va un `Result`.
+- **El fallo solo puede pasar si el programa tiene un error.** Quien llama no tiene nada razonable que hacer con él. Un panic detiene el programa justo donde está el error, con la línea en el mensaje.
+
+`unwrap` y `expect` caben en el segundo caso: cuando sabes que algo no puede fallar, y que si falla es un error tuyo. `"25".parse::<u32>().expect("25 es un número")` está bien, porque ese texto lo escribiste tú.
+
+Decide en cada caso si el fallo merece un `Result` o un panic:
+
+1. Un servidor lee el puerto del archivo de configuración que escribió quien lo instaló.
+2. Una función recibe un día de la semana del 0 al 6, y todo el programa la llama con `n % 7`, donde `n` es un `u32`: eso siempre da un número de 0 a 6.
+3. Un formulario recibe la fecha de nacimiento que escribió el usuario.
+4. Un test comprueba que `"42".parse::<u32>()` da 42.
+5. Un programa abre el archivo que el usuario eligió en una ventana.
+
+<details>
+<summary>Ver las respuestas</summary>
+
+| Caso | Qué va | Por qué |
+| --- | --- | --- |
+| 1 | `Result` | El archivo lo escribió una persona. Quien llama tiene que poder decir qué línea está mal. |
+| 2 | panic | Si llega un 9, el error está en el programa, no en el dato. Un panic lo muestra en el lugar exacto. |
+| 3 | `Result` | El usuario puede escribir cualquier cosa, y el formulario puede volver a pedirla. |
+| 4 | panic | En un test, `unwrap` está bien: si falla, el test falla con la línea del problema. |
+| 5 | `Result` | El archivo puede no existir, o no haber permiso para leerlo. Leer archivos devuelve un `Result` por eso. |
+
+</details>
+
+Lo que un panic hace y lo que no:
+
+- **No deja la memoria en desorden.** Antes de terminar, cada función que estaba corriendo termina, y sus valores se liberan en el orden que viste en la unidad 1, al salir de su bloque.
+- **Detiene el hilo donde ocurre.** Con un solo hilo, es el programa entero. En la unidad 9 verás que un panic en otro hilo no detiene a `main`, que se entera con un `Result`.
+- **No es la forma de manejar un fallo esperable.** Rust tiene una manera de atrapar un panic, pero no está pensada para eso. El camino normal de un fallo que puede ocurrir es `Result`.
+
+Con esto, la suma de minutos queda resuelta: los datos los escribe una persona, así que `"1h"` merece un aviso y no un panic. Es la versión con `match`.
+
+Falta un caso. Una función que hace varias cosas que pueden fallar, y que no quiere decidir sino devolverle el error a quien la llamó, termina escribiendo un `match` tras otro, todos iguales. Eso lo arregla la próxima clase con un solo carácter: `?`.
+
+<Espiral
+  viene={[
+    {
+      donde: "Ruta de programación",
+      texto: "Un fallo se trata como un dato y no como una sorpresa: aquí ese dato tiene tipo, <code>Result</code>.",
+    },
+    {
+      donde: "Unidad 3, enums y Option",
+      texto: "<code>Result</code> es un enum como los tuyos, y <code>match</code> obliga a cubrir sus dos variantes. <code>Option</code> dice si hay un valor; <code>Result</code> además dice por qué no.",
+    },
+    {
+      donde: "Primera clase",
+      texto: "El compilador detiene un programa antes de correr. Un panic lo detiene mientras corre.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "<code>?</code> devuelve el error hacia arriba sin un <code>match</code> en cada paso, y un enum propio junta las formas de fallar de una función.",
+    },
+    {
+      donde: "Unidad 6, traits",
+      texto: "Cómo un tipo de error se imprime con <code>{error}</code>, y cómo se escribe uno propio que lo haga.",
+    },
+    {
+      donde: "Unidad 9, hilos",
+      texto: "Un panic en otro hilo llega a <code>main</code> como un <code>Err</code>.",
+    },
+    {
+      donde: "Ruta de teoría de lenguajes",
+      texto: "Los efectos en el tipo: una función que puede fallar lo dice en su firma.",
+    },
+  ]}
+/>
+
+</Paso>

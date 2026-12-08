@@ -1,0 +1,583 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import LlamadaDyn from "../../../../components/learn/tema/rust/LlamadaDyn.astro";
+
+<Paso id="tres-copias" titulo="La misma función, escrita tres veces" parte="Genéricos">
+
+<Seccion id="genericos" />
+
+Esta función busca el mayor de una lista de enteros:
+
+```rust
+fn mayor_de(lista: &[i32]) -> &i32 {
+    let mut mayor = &lista[0];
+    for x in lista {
+        if x > mayor {
+            mayor = x;
+        }
+    }
+    mayor
+}
+```
+
+Recibe un slice, `&[i32]`, como los de la unidad 2, y devuelve una referencia al mayor, sin copiarlo. Empieza suponiendo que el mayor es el primero y recorre la lista. Con una lista vacía, `lista[0]` entra en pánico; para esta clase no importa.
+
+Ahora necesitas lo mismo para una lista de `char`, y después para una de `f64`. Las tres funciones serían idénticas salvo por una palabra: el tipo. Copiar el cuerpo tres veces funciona, pero un error que arreglas en una copia sigue vivo en las otras dos.
+
+La salida es la de siempre: lo que cambia se vuelve un parámetro. Aquí lo que cambia es un tipo, así que se vuelve un **parámetro de tipo**:
+
+```rust
+fn mayor_de<T>(lista: &[T]) -> &T {
+```
+
+`<T>`, después del nombre, declara el parámetro. Así como `lista` es un nombre para el valor que te pasen, `T` es un nombre para el tipo que te pasen. No lo elige la función: lo decide cada llamada. En `mayor_de(&edades)`, con `edades` de `i32`, `T` es `i32`. A una función así se le llama **genérica**.
+
+```rust title="src/main.rs"
+fn mayor_de<T>(lista: &[T]) -> &T {
+    let mut mayor = &lista[0];
+    for x in lista {
+        if x > mayor {
+            mayor = x;
+        }
+    }
+    mayor
+}
+
+fn main() {
+    let edades = [31, 17, 45, 22];
+    let letras = ['q', 'z', 'a'];
+    println!("{}", mayor_de(&edades));
+    println!("{}", mayor_de(&letras));
+}
+```
+
+```cargo title="cargo run"
+error[E0369]: binary operation `>` cannot be applied to type `&T`
+ --> src/main.rs:4:14
+  |
+4 |         if x > mayor {
+  |            - ^ ----- &T
+  |            |
+  |            &T
+  |
+help: consider restricting type parameter `T` with trait `PartialOrd`
+  |
+1 | fn mayor_de<T: std::cmp::PartialOrd>(lista: &[T]) -> &T {
+  |              ++++++++++++++++++++++
+
+For more information about this error, try `rustc --explain E0369`.
+```
+
+Rechazado: el operador `>` no se puede aplicar a `&T`. ¿Por qué, si con `i32` funcionaba?
+
+Porque el compilador revisa el cuerpo de `mayor_de` una sola vez, para cualquier `T` posible, y no para los tipos con que la llamas. Y no todo tipo se puede comparar con `>`. Piensa en el `Rectangulo` de la clase anterior: ¿es mayor uno de 3 × 4 que uno de 2 × 6?
+
+Es lo mismo que le pasaba a `informe`, que no podía leer `f.ancho`. El cuerpo solo puede usar lo que el tipo promete, y `T`, solo, no promete nada.
+
+El `help` propone la promesa que falta: `T: PartialOrd`. `PartialOrd` es el trait de la biblioteca estándar que da los operadores `<`, `>`, `<=` y `>=`, y lo implementan `i32`, `f64`, `char` y `&str`. `T: PartialOrd` se lee: `T` puede ser cualquier tipo, siempre que implemente `PartialOrd`. A esa condición se le llama **bound**.
+
+```rust title="src/main.rs"
+fn mayor_de<T: PartialOrd>(lista: &[T]) -> &T {
+```
+
+```cargo title="cargo run"
+   Compiling mayor v0.1.0 (/Users/tu/mayor)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `target/debug/mayor`
+45
+z
+```
+
+¿Por qué «parcial»? Porque entre dos `f64` no siempre hay un orden. `f64` tiene un valor especial, `NaN`, que sale de cuentas como `0.0 / 0.0`. `NaN` no es mayor, ni menor, ni igual a nada, ni siquiera a sí mismo. Por eso `f64` implementa `PartialOrd`, que admite pares sin orden, y no `Ord`, que exige un orden para cada par. Con `T: Ord` no podrías buscar el mayor de una lista de `f64`.
+
+Ahora puedes leer de otra forma la firma de la clase anterior. `&impl Area` es la forma corta de una función genérica:
+
+```rust
+fn informe(f: &impl Area) -> String
+fn informe<T: Area>(f: &T) -> String
+```
+
+Las dos dicen lo mismo: `f` es una referencia a un `T`, y `T` implementa `Area`. La forma larga sirve cuando el tipo aparece más de una vez, como en `mayor_de`, donde la lista y el resultado tienen que ser del mismo `T`.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Escribe `informe` con la forma larga: un parámetro de tipo `T` con el bound `Area`."
+  inicio={'fn informe(f: &impl Area) -> String {\n    format!("área: {:.2}", f.area())\n}'}
+  solucion={'fn informe<T: Area>(f: &T) -> String {\n    format!("área: {:.2}", f.area())\n}'}
+  reglas={[
+    {
+      contiene: "impl Area",
+      ausente: true,
+      mensaje:
+        "Todavía queda `impl Area` en la firma. La forma larga lo cambia por un tipo con nombre, `T`.",
+    },
+    {
+      contiene: "informe<T",
+      mensaje:
+        "El parámetro de tipo va entre `<` y `>`, justo después del nombre: `informe<T ...>`.",
+    },
+    {
+      contiene: ["informe<T: Area>", "where T: Area"],
+      mensaje:
+        "A `T` le falta el bound. Sin él, el cuerpo no podría llamar a `area`: escribe `T: Area`.",
+    },
+    {
+      contiene: "f: &T",
+      mensaje:
+        "El parámetro sigue siendo una referencia, ahora a un `T`: `f: &T`.",
+    },
+    {
+      contiene: "f.area()",
+      mensaje: "El cuerpo no cambia: sigue llamando a `f.area()`.",
+    },
+  ]}
+  bien="Eso es. Las dos firmas son la misma función genérica, y el paso siguiente muestra lo que el compilador hace con ella."
+/>
+
+Ahora con el compilador de verdad, y sin la firma escrita:
+
+<EnLaApp
+  practica="p-mayor-generico"
+  abre="un proyecto con una función <code>mayor(a, b)</code> que solo acepta <code>i32</code>."
+  veras="un error E0308: los tests la llaman también con decimales, letras, textos y <code>String</code>."
+  haces="la vuelves genérica, lees el error que aparece, el E0369 de arriba, y le pones el bound que pide. Guardas y pasan 5 tests."
+/>
+
+</Paso>
+
+<Paso id="una-copia-por-tipo" titulo="El compilador escribe una copia por cada tipo" parte="Genéricos">
+
+Queda la pregunta de la clase anterior: qué hace el compilador con una función genérica.
+
+Una función, al final, son instrucciones de máquina, y esas instrucciones dependen del tipo. Las que comparan dos `i32` no son las que comparan dos `f64`, y no existe una instrucción que compare «un `T` cualquiera».
+
+Así que rustc hace lo que harías a mano. Por cada tipo con que llamas a `mayor_de`, escribe una copia de la función con `T` reemplazado por ese tipo. Llamaste con `i32` y con `char`: hay dos copias. Un tipo con el que nunca la llamas no tiene copia.
+
+No tienes que creerlo. El ejecutable guarda el nombre de cada función, y `nm`, que viene con las herramientas de compilación de macOS y Linux, los lista. Con `-C` los traduce a nombres de Rust:
+
+```bash
+nm -C target/debug/mayor | grep mayor_de
+```
+
+```text title="nm -C target/debug/mayor | grep mayor_de"
+0000000100000d88 t mayor::mayor_de::<char>
+0000000100000e48 t mayor::mayor_de::<i32>
+```
+
+Dos funciones distintas, en direcciones distintas: `mayor_de::<char>` y `mayor_de::<i32>`. Tu código tiene una sola. A esto se le llama **monomorfización**: de una función que admite muchas formas, el compilador saca una función de una sola forma por cada tipo que usas.
+
+Eso tiene consecuencias, y son el precio de lo que se resuelve al compilar:
+
+- Cada copia es tan rápida como si la hubieras escrito a mano para ese tipo. La llamada va directo a la copia correcta, y el optimizador puede incluso poner el cuerpo en el lugar de la llamada.
+- Cada tipo nuevo es una copia más: el ejecutable crece y compilar tarda más.
+- El tipo tiene que conocerse al compilar. En cada llamada, `T` es un tipo, y uno solo.
+
+La última es la que va a importar en el paso siguiente.
+
+Antes, una sorpresa. Un bound también puede ir en un `impl`, y la biblioteca estándar tiene uno así: `impl<T: Display> ToString for T`. Dice que todo tipo que implemente `Display` recibe el método `to_string`. Por eso el `Rectangulo` de la clase anterior, al que solo le escribiste `Display`, ya tiene `r.to_string()`, y devuelve `"3 × 4.5"`. Llenaste una celda de la tabla y Rust llenó otra.
+
+</Paso>
+
+<Paso id="una-lista-mezclada" titulo="Una lista con figuras de tipos distintos" parte="dyn">
+
+<Seccion id="dyn" />
+
+Vuelve a las figuras. Con lo que sabes, sumar el área de una lista es una función genérica:
+
+```rust
+fn area_total<T: Area>(figuras: &[T]) -> f64 {
+    let mut total = 0.0;
+    for f in figuras {
+        total += f.area();
+    }
+    total
+}
+```
+
+Con una lista de círculos funciona. Ahora un plano con un rectángulo y un círculo:
+
+```rust title="src/main.rs"
+fn main() {
+    let plano = [
+        Rectangulo { ancho: 3.0, alto: 4.0 },
+        Circulo { radio: 1.0 },
+    ];
+    println!("{:.2}", area_total(&plano));
+}
+```
+
+```cargo title="cargo run"
+error[E0308]: mismatched types
+  --> src/main.rs:39:9
+   |
+39 |         Circulo { radio: 1.0 },
+   |         ^^^^^^^^^^^^^^^^^^^^^^ expected `Rectangulo`, found `Circulo`
+
+For more information about this error, try `rustc --explain E0308`.
+```
+
+El arreglo esperaba un `Rectangulo` y encontró un `Circulo`. El problema no está en `area_total`, está antes. Un arreglo guarda sus elementos uno al lado del otro, todos del mismo tipo y del mismo tamaño. Un `Rectangulo` ocupa 16 bytes y un `Circulo` 8: no caben en las mismas casillas. Y aunque cupieran, `T` es un solo tipo por llamada.
+
+Hay un caso peor. Supón que las figuras vienen de un archivo que el programa lee al arrancar, una por línea. Cuando el compilador trabaja, ese archivo todavía no existe. No hay forma de saber al compilar qué tipos van a llegar.
+
+El enum de la clase anterior resolvería la mezcla si el conjunto de figuras fuera cerrado y tuyo. Cuando no lo es, Rust tiene otra herramienta. En lugar de guardar las figuras, guarda referencias a ellas, y deja para la ejecución la pregunta de qué tipo es cada una:
+
+```rust title="src/main.rs"
+fn area_total(figuras: &[&dyn Area]) -> f64 {
+    let mut total = 0.0;
+    for f in figuras {
+        total += f.area();
+    }
+    total
+}
+
+fn main() {
+    let r = Rectangulo { ancho: 3.0, alto: 4.0 };
+    let c = Circulo { radio: 1.0 };
+    let plano: [&dyn Area; 2] = [&r, &c];
+    println!("total: {:.2}", area_total(&plano));
+}
+```
+
+```cargo title="cargo run"
+   Compiling dinamico v0.1.0 (/Users/tu/dinamico)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `target/debug/dinamico`
+total: 15.14
+```
+
+`&dyn Area` se lee: una referencia a algún tipo que implementa `Area`, y cuál es se sabe al ejecutar. `dyn` viene de dinámico. Todas esas referencias tienen el mismo tamaño, así que caben juntas en un arreglo aunque apunten a tipos distintos. Y `area_total` ya no es genérica: recibe un solo tipo, un slice de `&dyn Area`.
+
+Compáralo con `&impl Area`. Se leen casi igual, pero `impl` se resuelve al compilar, con una copia por tipo, y `dyn` al ejecutar, con una sola función. Falta ver cómo esa única función llama al `area` correcto.
+
+</Paso>
+
+<Paso id="la-tabla" titulo="Cómo sabe f.area() a quién llamar" parte="dyn">
+
+`area_total` se compiló una sola vez. `nm` lo confirma: hay una sola `area_total`, junto a los dos `area`:
+
+```text title="nm -C target/debug/dinamico | grep -E 'area_total|as dinamico::Area'"
+0000000100000958 t dinamico::area_total
+0000000100000a84 t <dinamico::Rectangulo as dinamico::Area>::area
+0000000100000aa4 t <dinamico::Circulo as dinamico::Area>::area
+```
+
+`<dinamico::Circulo as dinamico::Area>::area` es el `area` del `impl Area for Circulo`.
+
+Dentro de esa única `area_total`, la línea `total += f.area()` tiene que llamar a veces a uno y a veces al otro. Esa información no puede estar en el código, que es uno solo. Tiene que viajar con `f`. Mira cuánto ocupa una referencia normal y cuánto una `&dyn Area`:
+
+```rust title="src/main.rs"
+fn main() {
+    let r = Rectangulo { ancho: 3.0, alto: 4.0 };
+    let c = Circulo { radio: 1.0 };
+    let plano: [&dyn Area; 2] = [&r, &c];
+    println!("total: {:.2}", area_total(&plano));
+    println!("&Rectangulo: {} bytes", size_of::<&Rectangulo>());
+    println!("&dyn Area:   {} bytes", size_of::<&dyn Area>());
+}
+```
+
+```cargo title="cargo run"
+   Compiling dinamico v0.1.0 (/Users/tu/dinamico)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running `target/debug/dinamico`
+total: 15.14
+&Rectangulo: 8 bytes
+&dyn Area:   16 bytes
+```
+
+`size_of::<T>()` dice cuántos bytes ocupa un tipo. Una referencia normal es una dirección de memoria: 8 bytes. Una `&dyn Area` ocupa el doble, porque son dos direcciones.
+
+La primera apunta a los datos de la figura, como cualquier referencia. La segunda apunta a una **tabla** que el compilador arma para cada tipo que usas como `dyn Area`. En la tabla está la dirección del `area` de ese tipo, y lo que hace falta para manejar un valor sin conocer su tipo: cuánto ocupa, cómo se alinea en memoria y cómo se libera. A esa tabla se le llama **vtable**, de «tabla virtual».
+
+Recorre la llamada en un plano con tres figuras. Avanza con «Siguiente» o tocando los números.
+
+<LlamadaDyn
+  lista="figuras"
+  rasgo="Area"
+  metodo="area"
+  figuras={[
+    { tipo: "Circulo", campos: ["radio: 1.0"], area: "3.14", tamano: 8 },
+    { tipo: "Circulo", campos: ["radio: 2.0"], area: "12.57", tamano: 8 },
+    {
+      tipo: "Rectangulo",
+      campos: ["ancho: 3.0", "alto: 4.0"],
+      area: "12.00",
+      tamano: 16,
+    },
+  ]}
+  paradas={[
+    {
+      foco: "todo",
+      total: "0.00",
+      texto:
+        "Cada elemento de <code>figuras</code> es un <code>&amp;dyn Area</code>: dos punteros. <code>datos</code> va a la figura y <code>tabla</code> a la tabla de su tipo.",
+    },
+    {
+      foco: "tabla",
+      i: 0,
+      total: "0.00",
+      texto:
+        "<code>f.area()</code> con <code>figuras[0]</code>. El código no sabe qué figura es: sigue el puntero <code>tabla</code> y lee la fila <code>area</code>. Ahí está la dirección de <code>Circulo::area</code>.",
+    },
+    {
+      foco: "llamada",
+      i: 0,
+      total: "3.14",
+      texto:
+        "Salta a <code>Circulo::area</code> y le pasa el otro puntero, <code>datos</code>, como <code>&amp;self</code>. Devuelve 3.14.",
+    },
+    {
+      foco: "llamada",
+      i: 1,
+      total: "15.71",
+      texto:
+        "<code>figuras[1]</code> es otro círculo. Su puntero <code>tabla</code> llega a la misma tabla: hay una por tipo, no una por valor. Devuelve 12.57.",
+    },
+    {
+      foco: "llamada",
+      i: 2,
+      total: "27.71",
+      texto:
+        "<code>figuras[2]</code> es un rectángulo. Las mismas instrucciones, leer la fila <code>area</code> y saltar, ahora llegan a <code>Rectangulo::area</code>. Devuelve 12.00.",
+    },
+    {
+      foco: "tablas",
+      total: "27.71",
+      texto:
+        "Tres figuras, dos tablas. Las tablas las arma el compilador; al ejecutar solo se leen.",
+    },
+  ]}
+/>
+
+Antes de seguir, usa la figura para contestar algo que no te conté.
+
+<details>
+<summary>Si el plano tiene mil círculos y un rectángulo, ¿cuántas tablas hay, y cuánto ocupa la lista de referencias?</summary>
+
+Dos tablas: una de `Circulo` y una de `Rectangulo`, porque hay una por tipo y no una por valor. La lista ocupa mil una referencias de 16 bytes, dos direcciones cada una, aunque mil apunten a la misma tabla.
+
+</details>
+
+Lo que cuesta, entonces:
+
+- Cada referencia ocupa el doble.
+- Cada llamada da un paso más: leer la tabla y saltar a la dirección que encontró. Es poco, pero se paga en cada llamada.
+- El optimizador no puede poner el cuerpo de `area` en el lugar de la llamada, porque al compilar no sabe qué `area` va a ser.
+- A cambio, hay una sola copia del código, y los tipos se pueden decidir al ejecutar.
+
+Las referencias tienen un límite: prestan valores que alguien más guarda. En el plano de arriba, `r` y `c` viven en `main`. Si las figuras salen de un archivo, la función que lee cada línea tiene que crear la figura y entregarla con su dueño. Para eso está `Box<dyn Area>`:
+
+```rust title="src/main.rs"
+fn leer(tipo: &str, medida: f64) -> Box<dyn Area> {
+    match tipo {
+        "cuadrado" => Box::new(Rectangulo { ancho: medida, alto: medida }),
+        _ => Box::new(Circulo { radio: medida }),
+    }
+}
+
+fn main() {
+    let f = leer("cuadrado", 2.0);
+    let g = leer("circulo", 2.0);
+    println!("{:.2}", f.area());
+    println!("{:.2}", g.area());
+}
+```
+
+```cargo title="cargo run"
+   Compiling dinamico v0.1.0 (/Users/tu/dinamico)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running `target/debug/dinamico`
+4.00
+12.57
+```
+
+`Box::new(valor)` guarda el valor en el montón, la memoria que el programa pide mientras corre, y se queda con una dirección. El `Box` es dueño de la figura, como un `String` es dueño de su texto: cuando sale de su bloque, la figura se libera, con la fila `drop` de la tabla. Un `Box<dyn Area>` también son dos direcciones, datos y tabla, así que figuras de tipos distintos caben en la misma lista. `Box` tiene su propia clase en la unidad 8.
+
+Una última pregunta. `leer` devuelve `Box<dyn Area>`, pero en la clase anterior viste `impl Area`, que es más barato. Decide si funcionaría antes de mirar.
+
+<details>
+<summary>Ver lo que responde `cargo run` si `leer` devuelve `impl Area`, sin los `Box::new`</summary>
+
+```cargo title="cargo run"
+error[E0308]: `match` arms have incompatible types
+  --> src/main.rs:31:14
+   |
+29 | /     match tipo {
+30 | |         "cuadrado" => Rectangulo { ancho: medida, alto: medida },
+   | |                       ------------------------------------------ this is found to be of type `Rectangulo`
+31 | |         _ => Circulo { radio: medida },
+   | |              ^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Rectangulo`, found `Circulo`
+32 | |     }
+   | |_____- `match` arms have incompatible types
+   |
+help: you could change the return type to be a boxed trait object
+   |
+28 - fn leer(tipo: &str, medida: f64) -> impl Area {
+28 + fn leer(tipo: &str, medida: f64) -> Box<dyn Area> {
+   |
+help: if you change the return type to expect trait objects, box the returned expressions
+   |
+30 ~         "cuadrado" => Box::new(Rectangulo { ancho: medida, alto: medida }),
+31 ~         _ => Box::new(Circulo { radio: medida }),
+   |
+
+For more information about this error, try `rustc --explain E0308`.
+```
+
+No funciona. `impl Area` como tipo de retorno quiere decir: un tipo concreto, que el compilador conoce, aunque quien llama no lo nombre. Uno solo. Aquí el tipo depende de `tipo`, un texto que llega al ejecutar, así que no hay un solo tipo que poner. El propio `help` propone `Box<dyn Area>`.
+
+</details>
+
+</Paso>
+
+<Paso id="elegir" titulo="Estático o dinámico, y qué cuesta cada uno" parte="Elegir">
+
+<Seccion id="elegir" />
+
+Las dos herramientas responden la misma pregunta, qué función corre en `f.area()`, en dos momentos distintos:
+
+<CaminoDelPrograma
+  filas={[
+    {
+      nombre: "Genérico: T: Area o impl Area",
+      etapas: [
+        { titulo: "tu código", detalle: "area_total(&circulos)" },
+        { titulo: "al compilar", detalle: "rustc ve que T es Circulo" },
+        { titulo: "al compilar", detalle: "escribe area_total::<Circulo>" },
+        { titulo: "al ejecutar", detalle: "salta directo a Circulo::area" },
+      ],
+    },
+    {
+      nombre: "Dinámico: dyn Area",
+      etapas: [
+        { titulo: "tu código", detalle: "area_total(&plano)" },
+        { titulo: "al compilar", detalle: "rustc solo sabe que es un dyn Area" },
+        { titulo: "al compilar", detalle: "arma una tabla por tipo" },
+        { titulo: "al ejecutar", detalle: "lee la tabla de f y salta" },
+      ],
+    },
+  ]}
+  pie="La misma llamada, f.area(), resuelta en dos momentos: al compilar o al ejecutar."
+/>
+
+Lo que cuesta cada una, junto:
+
+| | Genérico | `dyn` |
+|---|---|---|
+| Qué `area` corre | se decide al compilar | se decide al ejecutar |
+| El código | una copia por tipo | una sola función |
+| La llamada | directa, y se puede optimizar en el lugar | lee la tabla y salta |
+| La referencia | 8 bytes | 16 bytes: datos y tabla |
+| Mezclar tipos en una lista | no | sí |
+| Tipos que llegan al ejecutar | no | sí |
+
+Por defecto se usa el genérico: es más rápido y el compilador sabe más. Se pasa a `dyn` cuando el tipo se decide al ejecutar, cuando una lista mezcla tipos o cuando hay tantos tipos que las copias pesan. Y si el conjunto de casos es cerrado y tuyo, el enum de la clase anterior hace lo mismo que `dyn` sin tabla: el `match` es la tabla.
+
+Decide qué usarías en cada caso antes de abrirlo.
+
+<details>
+<summary>Una biblioteca de cálculo con una función que suma listas de `i32` o de `f64`.</summary>
+
+Un genérico. Los tipos se conocen al compilar, y cada copia queda tan rápida como si la hubieras escrito a mano.
+
+</details>
+
+<details>
+<summary>Un editor de dibujo guarda en un archivo las figuras del usuario y las vuelve a crear al abrirlo.</summary>
+
+`dyn`, con `Box<dyn Figura>`. El tipo de cada figura lo dice el archivo, al ejecutar, y la lista las mezcla.
+
+</details>
+
+<details>
+<summary>Un programa escribe su registro en la terminal o en un archivo, según una opción que recibe al arrancar.</summary>
+
+`dyn`. La opción llega al ejecutar. Si la elección se hiciera al compilar, bastaría un genérico.
+
+</details>
+
+<details>
+<summary>Las piezas del ajedrez: rey, dama, torre, alfil, caballo y peón.</summary>
+
+Un enum. Son seis casos fijos y nadie va a agregar una pieza. El `match` te obliga a cubrirlas todas.
+
+</details>
+
+La tabla tiene un borde. Solo caben en ella métodos que se puedan llamar sin conocer el tipo. `Clone`, por ejemplo, no cabe: `clone` devuelve un valor nuevo del mismo tipo, y quien llama a través de una tabla no sabe cuánto espacio reservarle.
+
+<details>
+<summary>Ver lo que responde rustc a `let x: &dyn Clone = &n;`</summary>
+
+```cargo title="cargo build"
+error[E0038]: the trait `Clone` is not dyn compatible
+ --> src/main.rs:3:17
+  |
+3 |     let x: &dyn Clone = &n;
+  |                 ^^^^^ `Clone` is not dyn compatible
+  |
+  = note: the trait is not dyn compatible because it requires `Self: Sized`
+  = note: for a trait to be dyn compatible it needs to allow building a vtable
+          for more information, visit <https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility>
+
+For more information about this error, try `rustc --explain E0038`.
+```
+
+La segunda nota lo dice con las palabras de esta clase: el trait tiene que permitir armar una vtable. `Sized` es un trait sin métodos que tienen los tipos cuyo tamaño se conoce al compilar, y `Clone` lo exige. A los traits que sí caben en una tabla se les llama compatibles con `dyn`.
+
+</details>
+
+Ahora las dos, en un mismo problema:
+
+<EnLaApp
+  practica="p-figuras-con-area"
+  abre="el pedido de un taller de carpintería: figuras escritas como texto, una por línea."
+  veras="el trait <code>Area</code>, tres figuras y cuatro funciones con su firma y un <code>todo!()</code>. Una suma con un genérico, y las otras reciben o devuelven <code>Box&lt;dyn Area&gt;</code>."
+  haces="implementas <code>Area</code> para el círculo, el rectángulo y el triángulo, sumas en estático y en dinámico, y escribes <code>leer</code>, que convierte una línea en un <code>Box&lt;dyn Area&gt;</code> o en un error. Pasan 14 tests."
+/>
+
+La clase anterior terminó con dos preguntas: qué hace el compilador con `&impl Area`, y cómo poner un rectángulo y un círculo en la misma lista. La primera ya tiene respuesta: una copia por tipo, decidida al compilar. La segunda también: una referencia que lleva consigo la tabla de su tipo, leída al ejecutar.
+
+<Espiral
+  viene={[
+    {
+      donde: "La clase anterior",
+      texto:
+        "Un trait como promesa, y una función que solo ve lo que el trait promete. Un bound es esa misma regla para un parámetro de tipo.",
+    },
+    {
+      donde: "Unidad 2, préstamos y slices",
+      texto:
+        "<code>&amp;[T]</code> y <code>&amp;dyn Area</code> son referencias: prestan sin mover.",
+    },
+    {
+      donde: "Unidad 5, errores",
+      texto:
+        "El <code>Result</code> que devuelve <code>leer</code> en la práctica, y <code>fmt::Result</code>.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 7, closures",
+      texto:
+        "Cada closure tiene un tipo propio, y se recibe con un genérico <code>F: Fn(…)</code> o con <code>&amp;dyn Fn(…)</code>: la misma elección de esta clase.",
+    },
+    {
+      donde: "Unidad 8, Box y Rc",
+      texto:
+        "<code>Box</code> a fondo: el montón, y por qué un tipo recursivo lo necesita.",
+    },
+    {
+      donde: "Teoría de lenguajes, polimorfismo",
+      texto:
+        "Genéricos y traits son dos formas de que una definición sirva para muchos tipos, y la monomorfización es una manera de implementarlas.",
+    },
+    {
+      donde: "Ruta de compiladores, optimizaciones",
+      texto:
+        "Por qué una llamada directa se puede poner en el lugar y una llamada por tabla no.",
+    },
+  ]}
+/>
+
+</Paso>

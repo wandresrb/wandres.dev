@@ -1,0 +1,248 @@
+<Paso id="problema" titulo="¿Qué le das a otro programador?" parte="Del build a un lugar donde otros te encuentren">
+
+<Seccion id="instalar" />
+
+Tu biblioteca `saludo` compila y pasa sus pruebas. Otro programador quiere usarla. No basta con `build/`: ahí conviven el `.a`, los objetos, los archivos de Ninja y todo lo que el usuario no quiere.
+
+Él espera cada cosa en su lugar: el programa en una carpeta del `PATH`, la biblioteca donde el enlazador la busca, los encabezados donde el compilador los encuentra. Sobre Unix hay una convención antigua:
+
+```text
+/usr/local/
+├── bin/                 programas
+├── lib/                 bibliotecas
+│   └── pkgconfig/       cómo usarlas
+├── include/             encabezados
+│   └── saludo/
+└── share/               datos que no dependen de la máquina
+    ├── saludo/
+    └── man/
+```
+
+Un sistema de build debe resolver tres preguntas: qué se instala, dónde cae cada cosa sin escribir rutas absolutas, y cómo se instala en una carpeta de prueba, sin ser administrador.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="que" titulo="Nada se instala si no lo pides" parte="Del build a un lugar donde otros te encuentren">
+
+Toca lo que saldrá de `build/`, y mira cómo viaja cada archivo.
+
+<EscenaInstalar capitulo="que" />
+
+</Paso>
+
+<Paso id="funciones" titulo="Las funciones de instalar" parte="Del build a un lugar donde otros te encuentren">
+
+```meson
+install_headers('include/saludo.hpp', subdir: 'saludo')
+install_man('doc/saluda.1')
+```
+
+Lo que no es un objetivo se instala con su función. Sigue tres de ellas con datos y una carpeta.
+
+<EscenaInstalar capitulo="funciones" />
+
+`install_headers` solo acepta archivos de las fuentes: un encabezado generado se instala desde su `custom_target`, con `install: true` e `install_dir`. `install_subdir` excluye cosas con `exclude_files` y `exclude_directories`. Para una carpeta vacía está `install_emptydir`, desde 0.60. `install_symlink` crea enlaces simbólicos, e `install_mode:` fija permisos.
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde cae cada archivo" parte="Del build a un lugar donde otros te encuentren">
+
+Ninguna función dio una ruta absoluta: salen de opciones integradas. Cambia `prefix` cuando quieras y mira cómo se mueve la raíz del árbol.
+
+<EscenaInstalar capitulo="donde" />
+
+| Opción | Valor por defecto | Qué guarda |
+|---|---|---|
+| `prefix` | `/usr/local` en Unix | la raíz de todo |
+| `bindir` | `bin` | programas |
+| `libdir` | depende de la plataforma | bibliotecas |
+| `includedir` | `include` | encabezados |
+| `datadir` | `share` | datos |
+| `mandir` | `share/man` | manuales |
+
+```sh
+meson setup build --prefix=/opt/saludo --libdir=lib
+```
+
+El ejercicio de este tema fija `prefix` y `libdir=lib` en `project()`, para que la respuesta sea la misma en todas las máquinas. Un proyecto real deja que la plataforma decida.
+
+</Paso>
+
+<Paso id="plan" titulo="Ver el plan antes de instalar" parte="Del build a un lugar donde otros te encuentren">
+
+Antes de copiar nada, Meson ya tiene el plan. Pídele un ensayo.
+
+<EscenaInstalar capitulo="plan" />
+
+```json
+{
+    "/ruta/al/proyecto/build/saluda": "/opt/saludo/bin/saluda",
+    "/ruta/al/proyecto/include/saludo.hpp": "/opt/saludo/include/saludo/saludo.hpp"
+}
+```
+
+Así se ve `intro-installed.json`, el formato de la documentación de integración con editores.
+
+</Paso>
+
+<Paso id="destdir" titulo="Dos rutas para un mismo archivo" parte="Del build a un lugar donde otros te encuentren">
+
+Aquí hay dos conceptos. Separa dónde vivirá el programa de dónde se copia ahora.
+
+<EscenaInstalar capitulo="destdir" />
+
+</Paso>
+
+<Paso id="partes" titulo="La ruta, por partes" parte="Del build a un lugar donde otros te encuentren">
+
+```sh
+meson setup build --prefix=/usr
+meson compile -C build
+meson install -C build --destdir /tmp/paquete
+```
+
+Lee cada destino por partes, y separa el paquete en dos con `--tags`.
+
+<EscenaInstalar capitulo="partes" />
+
+`DESTDIR` se pone como variable de entorno, o con `--destdir` desde 0.57. Es la forma de probar la instalación sin ser administrador, y la que usa cualquier paquete de distribución. Si hay que hacer algo más que copiar, `meson.add_install_script` registra un guion, que recibe `MESON_INSTALL_PREFIX` y el `DESTDIR` del entorno.
+
+</Paso>
+
+<Paso id="pkgconfig" titulo="Que otros te encuentren" parte="Del build a un lugar donde otros te encuentren">
+
+`dependency('zlib')` funciona porque zlib deja un archivo `.pc`. Tu biblioteca instalada sirve de poco si nadie sabe qué banderas pasar. Meson lo genera:
+
+```meson
+pkg = import('pkgconfig')
+
+pkg.generate(lib,
+  description: 'Saludos en varios idiomas',
+  subdirs: 'saludo',
+)
+```
+
+Mira qué escribe, y qué cambia con otro `prefix`.
+
+<EscenaInstalar capitulo="pc" />
+
+</Paso>
+
+<Paso id="datos" titulo="Cómo encuentra el programa sus datos" parte="Del build a un lugar donde otros te encuentren">
+
+`saluda` necesita `saludos.txt`. La ruta no se adivina al correr: se calcula al configurar y se compila dentro del programa. Predice dónde la encuentra.
+
+<EscenaInstalar capitulo="datos" />
+
+</Paso>
+
+<Paso id="rpath" titulo="Quién encuentra a quién" parte="Del build a un lugar donde otros te encuentren">
+
+Una biblioteca compartida no viaja dentro del programa. Predice si `saluda` arranca.
+
+<EscenaInstalar capitulo="rpath" />
+
+</Paso>
+
+<Paso id="ejemplo" titulo="De carpeta de build a paquete" parte="Del build a un lugar donde otros te encuentren">
+
+```meson
+project('saludo', 'cpp', version: '1.3.0',
+  default_options: ['cpp_std=c++23'])
+
+inc = include_directories('include')
+
+lib = static_library('saludo', 'src/saludo.cpp',
+  include_directories: inc,
+  install: true,
+)
+
+executable('saluda', 'src/saluda.cpp',
+  include_directories: inc,
+  link_with: lib,
+  install: true,
+)
+
+install_headers('include/saludo.hpp', subdir: 'saludo')
+install_data('datos/saludos.txt',
+  install_dir: get_option('datadir') / 'saludo',
+)
+
+pkg = import('pkgconfig')
+pkg.generate(lib, description: 'Saludos', subdirs: 'saludo')
+```
+
+Con `--prefix=/usr` y `--destdir /tmp/paquete`, donde `libdir` valga `lib`:
+
+```text
+/tmp/paquete/usr/
+├── bin/saluda
+├── include/saludo/saludo.hpp
+├── lib/libsaludo.a
+├── lib/pkgconfig/saludo.pc
+└── share/saludo/saludos.txt
+```
+
+Ninguna ruta absoluta en `meson.build`, ningún programa de prueba instalado, ningún paso a mano.
+
+</Paso>
+
+<Paso id="taller" titulo="Tú decides dónde" parte="Del build a un lugar donde otros te encuentren">
+
+Mueve `prefix`, `DESTDIR` y `libdir`, y vigila la ruta que queda dentro de `saluda`.
+
+<EscenaInstalar capitulo="libre" />
+
+</Paso>
+
+<Paso id="dist" titulo="Publicar el código fuente" parte="Lo que se publica">
+
+Instalar entrega el resultado de compilar. A veces se publica el **código fuente**, como un archivo con versión. `meson dist -C build` hace más de lo que parece: predice dónde se detiene.
+
+<EscenaInstalar capitulo="dist" />
+
+Lo valioso es la prueba sobre la copia limpia: detecta el olvido clásico, un archivo que existe en tu carpeta y no en el commit.
+
+</Paso>
+
+<Paso id="dist-banderas" titulo="Las banderas de dist" parte="Lo que se publica">
+
+| Bandera | Qué hace |
+|---|---|
+| `--no-tests` | no extrae ni compila ni prueba la copia: solo empaqueta, si tu CI ya probó ese commit |
+| `--formats` | elige el formato: `xztar` por defecto, y también `gztar`, `bztar` o `zip` |
+| `--include-subprojects` | mete el código de los subproyectos, y compila sin red con `--wrap-mode=nodownload` |
+
+`meson.add_dist_script` registra un guion que corre sobre las fuentes antes de empaquetar.
+
+El archivo que deja es justo lo que un empaquetador espera recibir: una versión fija, con un hash.
+
+</Paso>
+
+<Paso id="donde-se-usa" titulo="Dónde vive esto" parte="Lo que se publica">
+
+**Dónde se usa:** las distribuciones de Linux construyen sus paquetes con esta secuencia; las macros de Fedora para Meson la hacen con sus propios `libdir` y `sysconfdir`. GLib, GTK y GStreamer instalan sus encabezados en subcarpetas con versión, como `glib-2.0`, y generan sus `.pc` con `pkgconfig`. Los archivos de release de proyectos de GNOME se preparan con `meson dist`.
+
+Esta clase retoma empaquetado de Build y producción, opciones, dependencias, subproyectos y wraps, y pruebas.
+
+Volverá en **C++ con Meson**, donde una biblioteca necesita `soversion` y un ABI estable, en **compilación cruzada**, porque `prefix` es una ruta de la máquina de destino, y en **Meson en proyectos reales**.
+
+</Paso>
+
+<Paso id="p-donde" titulo="Dónde cae" parte="Dónde cae cada archivo" modo="practicar">
+
+<Seccion id="ejercicios-instalacion" />
+
+Para cada ejercicio, separa dos preguntas: dónde vivirá el archivo y dónde se copia ahora.
+
+<Practica forma="donde-cae" />
+
+</Paso>
+
+<Paso id="p-destdir" titulo="DESTDIR o prefix" parte="Dónde cae cada archivo" modo="practicar">
+
+<Practica forma="destdir-o-prefix" />
+
+</Paso>

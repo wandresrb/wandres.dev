@@ -1,0 +1,132 @@
+---
+title: "Subconjuntos como cadenas de bits"
+description: "El conjunto potencia no tiene orden y no se puede indexar, pero en cuanto se fija un orden en los elementos originales cada subconjunto se convierte en un número entre 0 y 2 elevado a n menos 1. La lección construye esa correspondencia, la usa para recorrer todos los subconjuntos con un simple contador, traduce unión, intersección, diferencia e inclusión a operaciones de bits que la CPU hace en un ciclo, presenta el recorrido de submáscaras que sostiene la programación dinámica sobre subconjuntos, y avisa de dónde se rompe todo esto en JavaScript."
+level: 5
+order: 2
+position: "5.2"
+duration: "19 min"
+---
+
+<Lead>
+El conjunto potencia de la lección anterior es un conjunto, y por tanto no tiene ni orden ni posiciones: no hay un «tercer subconjunto de $A$», igual que no hay un tercer elemento de un `Set`. Eso lo hace incómodo de recorrer, imposible de indexar y caro de guardar. La solución cabe en una frase: si se fija de una vez un orden en los elementos de $A$, cada subconjunto queda descrito por una lista de respuestas sí o no, esa lista es una cadena de bits y esa cadena es un número. La correspondencia no es un truco de implementación. Es la razón por la que $2^n$ es el cardinal correcto, y es lo que convierte las operaciones de conjuntos en instrucciones de una CPU.
+</Lead>
+
+<Goals>
+
+- Traducir en las dos direcciones entre un subconjunto y su máscara de bits.
+- Recorrer los subconjuntos de un conjunto pequeño con un único contador entero.
+- Escribir unión, intersección, diferencia e inclusión como operaciones sobre enteros.
+- Reconocer el límite de 31 bits de los operadores de bits de JavaScript y qué hacer entonces.
+
+</Goals>
+
+## Fijar un orden convierte cada subconjunto en un número
+
+Sea $A = \{a_0, a_1, \dots, a_{n-1}\}$ con los elementos numerados en un orden cualquiera pero fijado de antemano. A cada subconjunto $S \subseteq A$ se le asocia la cadena de $n$ bits cuyo bit $i$ vale 1 si $a_i \in S$ y 0 si no. Leída como número binario, esa cadena es la **máscara** de $S$.
+
+La asociación va y viene sin pérdida: de un subconjunto sale una única máscara, de una máscara sale un único subconjunto, y no sobra ninguna máscara sin subconjunto ni ningún subconjunto sin máscara. Una correspondencia con esas propiedades se llama **biyección**, palabra que el nivel 16, Funciones, define con precisión.
+
+Con $A = \{a, b, c\}$ y el bit 0 asignado a $a$:
+
+| máscara | binario | subconjunto |
+| --- | --- | --- |
+| 0 | 000 | $\varnothing$ |
+| 1 | 001 | $\{a\}$ |
+| 2 | 010 | $\{b\}$ |
+| 3 | 011 | $\{a,b\}$ |
+| 4 | 100 | $\{c\}$ |
+| 5 | 101 | $\{a,c\}$ |
+| 6 | 110 | $\{b,c\}$ |
+| 7 | 111 | $\{a,b,c\}$ |
+
+Las ocho máscaras son los enteros de 0 a 7 sin huecos ni repeticiones, y ese es exactamente el motivo por el que los subconjuntos son ocho. El vacío es el 0 y el conjunto entero es el 7, o sea $2^3 - 1$: los dos elementos garantizados de la lección anterior son ahora los dos extremos del rango.
+
+<Callout type="info" title="La biyección no ilustra el conteo: es el conteo">
+En la lección anterior, el $2^n$ salía de un argumento sobre decisiones. Aquí sale de otro sitio, y el cambio importa. Contar los subconjuntos de $A$ es difícil porque los subconjuntos son objetos incómodos; contar las cadenas de $n$ bits es fácil porque son los enteros de $0$ a $2^n - 1$ y esos ya se sabe contar. Como la correspondencia empareja cada subconjunto con exactamente una cadena y viceversa, los dos conjuntos tienen el mismo número de elementos y basta contar el fácil. Esa maniobra —contar otra cosa que se sabe que está emparejada con la tuya— es una técnica con nombre propio que el nivel 18, Los principios del conteo, formula en general y que el nivel 17 lleva hasta el infinito, donde deja de ser una comodidad y pasa a ser la única definición disponible de «igual de grandes».
+</Callout>
+
+## Recorrerlos todos es un bucle con un contador
+
+Si las máscaras son los enteros de $0$ a $2^n - 1$, enumerar todos los subconjuntos deja de necesitar recursión, estructuras auxiliares o memoria proporcional al resultado: es un bucle con un contador.
+
+```ts
+const A = ['leer', 'escribir', 'ejecutar'] as const
+
+for (let m = 0; m < 1 << A.length; m++) {
+  const S = A.filter((_, i) => (m >> i) & 1)
+  // m = 5 -> ['leer', 'ejecutar']
+}
+```
+
+`1 << A.length` es $2^n$ escrito como desplazamiento, y `(m >> i) & 1` es la pregunta $a_i \in S$ traducida a bits: desplaza el bit $i$ hasta la posición 0 y se queda solo con él. El bucle visita cada subconjunto una vez y exactamente una, sin necesidad de comprobarlo, porque cada entero del rango es una máscara distinta.
+
+La diferencia con la función `partes` de la lección anterior no es de estilo. Aquella materializaba los $2^n$ subconjuntos en memoria a la vez; esta genera uno cada vuelta y no guarda ninguno. Cuando $n$ es 25 la primera pide gigabytes y la segunda no pide nada.
+
+## Las operaciones de conjuntos son operaciones de bits
+
+Aquí está el pago de la correspondencia. Todo lo del nivel 4 tiene una traducción directa a un operador que la CPU ejecuta sobre la máscara entera de golpe, sin recorrer elementos.
+
+| operación sobre conjuntos | sobre máscaras | coste |
+| --- | --- | --- |
+| $S \cup T$ | `s \| t` | una instrucción |
+| $S \cap T$ | `s & t` | una instrucción |
+| $S \setminus T$ | `s & ~t` | dos |
+| complemento en $A$ | `~s & lleno` | dos |
+| $a_i \in S$ | `(s >> i & 1) === 1` | dos |
+| $S \subseteq T$ | `(s & ~t) === 0` | tres |
+| $\lvert S \rvert$ | contar bits a uno | una en muchas CPU |
+| $\varnothing$ | `0` | — |
+| $A$ | `(1 << n) - 1` | — |
+
+La fila de la inclusión merece leerse despacio, porque es el nivel 4 en una línea: $S \subseteq T$ equivale a que $S \setminus T$ sea vacío, y $S \setminus T$ es `s & ~t`. La comprobación que en una lista cuesta recorrer todos los elementos, aquí cuesta lo mismo que una suma.
+
+Las leyes de De Morgan también sobreviven al cambio de ropa, y sobreviven literalmente: `~(s | t)` y `~s & ~t` producen el mismo entero para cualesquiera `s` y `t`. No es una analogía ni una coincidencia afortunada; es la misma álgebra escrita con otros símbolos, que es justo lo que el nivel 4 afirmaba al emparejar la unión con la disyunción y la intersección con la conjunción.
+
+<Callout type="warn" title="En JavaScript esto muere en el bit 31">
+Los operadores de bits de JavaScript convierten sus operandos a enteros con signo de 32 bits antes de operar, y devuelven un entero con signo de 32 bits. Las consecuencias son inmediatas y silenciosas: `1 << 31` vale $-2147483648$, no $2147483648$; `1 << 32` vale 1, porque el desplazamiento se toma módulo 32; y una máscara de 33 elementos empieza a solaparse con las de 1 elemento sin que nada avise. El resultado es un conjunto de permisos que a partir del rol número 32 se comporta como si fuera el primero. El límite práctico son 31 elementos. Por encima, `BigInt` mantiene todos los operadores con semántica de precisión arbitraria a cambio de rendimiento, o se guarda un array de enteros de 32 bits y se opera palabra a palabra.
+</Callout>
+
+## Recorrer solo los subconjuntos de un subconjunto
+
+Un problema muy común no pide recorrer todos los subconjuntos de $A$, sino, para cada subconjunto $m$, todos los subconjuntos de $m$. Escrito con dos bucles anidados sobre el rango completo y un filtro de inclusión, eso cuesta $4^n$ comprobaciones. Hay una forma de conseguirlo en $3^n$, y sale de un truco de una línea:
+
+```ts
+// Recorre todos los submáscaras de m, de mayor a menor, sin repetir.
+for (let s = m; s > 0; s = (s - 1) & m) {
+  // s recorre los subconjuntos no vacíos de m
+}
+// el vacío queda fuera del bucle y se trata aparte
+```
+
+Restar uno a `s` apaga su bit encendido más bajo y enciende todos los que había por debajo; el `& m` vuelve a apagar los que no pertenecen a `m`. El efecto es contar hacia atrás pero solo por los enteros que son submáscaras de `m`, saltándose el resto.
+
+El coste total es un ejercicio de este mismo nivel. Contar los pares $(S, M)$ con $S \subseteq M \subseteq A$ es contar, para cada elemento de $A$, en cuál de tres situaciones queda: fuera de $M$, dentro de $M$ pero fuera de $S$, o dentro de $S$. Tres opciones independientes por elemento, $n$ elementos, $3^n$ pares. La técnica que se apoya en este recorrido se llama **programación dinámica sobre subconjuntos**, y aparece siempre que un problema se define sobre «qué conjunto de tareas he hecho ya».
+
+## Dónde ya lo estás usando
+
+Esta correspondencia lleva décadas en el sistema operativo, y quien ha escrito un `chmod` la ha usado sin nombrarla.
+
+| dónde | el conjunto | la máscara |
+| --- | --- | --- |
+| permisos de fichero | leer, escribir, ejecutar | `7` es el conjunto entero, `5` es leer y ejecutar |
+| banderas de `open` | solo lectura, crear, truncar | se combinan con `\|`, que es la unión |
+| bits de un evento de teclado | control, alt, mayúsculas | se consulta con `&`, que es la pertenencia |
+| roles de un usuario | los roles del sistema | un entero por usuario en lugar de una tabla |
+
+Que `chmod 755` se escriba en octal no es decorativo: cada dígito octal son exactamente tres bits, o sea el subconjunto de permisos de uno de los tres destinatarios. Y que las banderas de una API se combinen con la barra vertical y se consulten con el ampersand es la traducción, hecha en los años setenta, de la unión y de la pertenencia.
+
+<Callout type="tip" title="Dibuja la máscara con el bit 0 a la derecha y el elemento 0 a la izquierda">
+La fuente número uno de errores al depurar este código es que las dos convenciones van en sentidos opuestos: los elementos se listan de izquierda a derecha empezando por el índice 0, y los bits se escriben de derecha a izquierda empezando por el 0. Al imprimir `m.toString(2)` sale el binario con el bit alto delante, que es el orden inverso al del array. Conviene decidir de una vez por todas que el bit $i$ corresponde al elemento $i$, escribir esa frase en un comentario junto a la función que construye la máscara, y comprobar el mapeo con un caso de un solo elemento antes de escribir nada más. Un truco que ahorra un bucle: `m & (m - 1)` borra el bit encendido más bajo, así que repetirlo hasta llegar a cero cuenta los elementos del subconjunto.
+</Callout>
+
+<Callout type="dios" title="Un objeto se vuelve manejable cuando se le encuentra un nombre canónico">
+Lo que esta lección hace con los subconjuntos no es un truco de rendimiento, aunque el rendimiento sea la consecuencia visible. Es una operación conceptual que se repite en todo el oficio: coger objetos que no se sabe comparar, ordenar ni almacenar, y emparejarlos uno a uno con objetos que sí. Un subconjunto no tiene identidad manejable —dos conjuntos con los mismos elementos son el mismo conjunto, pero en memoria son dos objetos distintos, y de ahí el `Set` de `Set` que no encuentra lo que contiene—. Un entero sí la tiene: se compara con un igual, se guarda en un array por índice, se usa como clave de un mapa y cabe en un registro. En cuanto existe la correspondencia, todo lo que se sabía hacer con enteros se puede hacer con subconjuntos. Ese mismo movimiento es el que hay detrás de la forma normal de una fórmula, del identificador de contenido de un fichero, de la serialización canónica que permite firmar un documento y de cualquier caché con clave compuesta. La pregunta que conviene interiorizar no es «cómo represento esto», sino «cuál es el nombre único de esto», porque en cuanto un objeto tiene nombre único deja de ser un objeto que hay que recorrer y pasa a ser un objeto que se puede mirar. Cuando ese nombre además está bien elegido, las operaciones del dominio se convierten en operaciones sobre el nombre, y es entonces cuando una comprobación de inclusión pasa de un bucle a una instrucción.
+</Callout>
+
+<Challenge title="De 0 a 7 y vuelta">
+1. Escribe a mano las 16 máscaras de cuatro bits con su subconjunto de $\{a,b,c,d\}$, y comprueba que el 9 corresponde a $\{a,d\}$.
+2. Ejecuta el bucle del contador con un array de cuatro elementos, imprime los subconjuntos y verifica que salen 16 y que ninguno se repite.
+3. Implementa `esSubconjunto(s, t)` con `(s & ~t) === 0` y compárala, sobre las 256 parejas de máscaras de cuatro bits, con una versión escrita con `every`.
+4. Ejecuta `1 << 31`, `1 << 32` y `(1 << 31) - 1` en un REPL y explica cada resultado a partir de los 32 bits con signo.
+5. Recorre a mano los submáscaras de `0b1011` con `s = (s - 1) & m` empezando en `s = 0b1011`, anota la secuencia y comprueba que salen ocho contando el vacío.
+</Challenge>

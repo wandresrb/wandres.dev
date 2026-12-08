@@ -1,0 +1,257 @@
+<Paso id="antes" titulo="Antes de empezar" parte="Ejecutables y bibliotecas">
+
+Responde lo que creas. Aún no hace falta saberlo.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="problema" titulo="Un motor y dos programas" parte="Ejecutables y bibliotecas">
+
+<Seccion id="objetivos" />
+
+Tu proyecto ya no es un programa. Hay un motor de cálculo y dos programas que lo usan: `app` y `test`. Con lo que sabes, cada `executable` listaría las fuentes del motor:
+
+```meson
+motor = ['motor.cpp', 'tabla.cpp']
+executable('app', 'app.cpp', motor)
+executable('test', 'test.cpp', motor)
+```
+
+Funciona, y tiene dos defectos. Si el motor necesita una ruta de cabeceras o una bandera, cada programa debe repetirla. Y mira cuántas veces se compila cada archivo.
+
+<EscenaObjetivos capitulo="repetido" />
+
+Lo que quieres es decir una sola vez qué es el motor, y que los demás lo **usen**. Eso es una **biblioteca**. En C23 viste cómo se construye a mano.
+
+</Paso>
+
+<Paso id="tipos" titulo="Tres tipos de objetivo" parte="Ejecutables y bibliotecas">
+
+Un **objetivo** es algo que Meson sabe construir. Sus diferencias vienen del enlazador, no de Meson.
+
+- `executable` declara un programa.
+- `static_library` declara un archivo de objetos, `.a` en Unix.
+- `shared_library` declara una biblioteca que se carga al ejecutar: `.so` en Linux, `.dylib` en macOS, `.dll` en Windows.
+
+Otro objetivo se enlaza con una biblioteca mediante `link_with`.
+
+<EscenaBibliotecas capitulo="tipos" />
+
+</Paso>
+
+<Paso id="grafo" titulo="Lo que cambia en el grafo" parte="Ejecutables y bibliotecas">
+
+Con una biblioteca, `motor.cpp` se compila una vez. Cambia el motor, y mira qué se reenlaza en cada tipo.
+
+<EscenaObjetivos capitulo="objetivos" />
+
+</Paso>
+
+<Paso id="comparar" titulo="Estática o compartida" parte="Ejecutables y bibliotecas">
+
+| | Estática | Compartida |
+|---|---|---|
+| Se usa al | enlazar | ejecutar |
+| El programa | contiene el código | contiene una referencia |
+| Cambiar la biblioteca | exige volver a enlazar | no, si no rompe el ABI |
+| Tamaño del programa | mayor | menor |
+| Repartir el programa | un archivo | programa y biblioteca |
+
+El **ABI** ya lo viste en C23: el acuerdo binario entre código compilado por separado.
+
+¿Cómo arranca el programa si la compartida no está en una ruta del sistema? Según la documentación, se ejecuta directamente desde el directorio de build, sin guiones ni variables de entorno. Al instalar, esa ruta interna se quita.
+
+</Paso>
+
+<Paso id="version" titulo="La versión de una compartida" parte="Ejecutables y bibliotecas">
+
+Una compartida que se instala suele llevar versión:
+
+```meson
+shared_library('motor', 'motor.cpp', version: '1.4.2', soversion: '1')
+```
+
+`version` da nombre al archivo. `soversion` indica la compatibilidad del ABI. Prueba qué nombres salen.
+
+<EscenaBibliotecas capitulo="version" />
+
+Estos argumentos se ignoran cuando `library()` construye una estática. `static_library` ni los acepta.
+
+</Paso>
+
+<Paso id="library" titulo="Que decida quien compila" parte="Ejecutables y bibliotecas">
+
+Una distribución de Linux la quiere compartida. Quien hace un binario autosuficiente la quiere estática. Por eso existe una cuarta función, y la documentación recomienda preferirla: `library`. Lo que construye lo decide la opción `default_library`.
+
+<EscenaBibliotecas capitulo="library" />
+
+```meson
+project('calculo', 'cpp',
+  default_options: ['cpp_std=c++23', 'default_library=static'])
+```
+
+Para un programa tuyo, con código interno, basta una estática. Para una biblioteca que otros usan, `library()`. Varios programas que comparten mucho en la misma máquina piden una compartida. Usa las otras dos solo con una razón real.
+
+</Paso>
+
+<Paso id="cabeceras" titulo="Dónde están las cabeceras" parte="Ejecutables y bibliotecas">
+
+En un proyecto real, las cabeceras públicas van en su propia carpeta, y `app.cpp` escribe `#include "motor/motor.hpp"`. A mano, el compilador necesitaba `-I include`. En Meson:
+
+```meson
+inc = include_directories('include')
+motor = library('motor', 'src/motor.cpp', include_directories: inc)
+executable('app', 'app.cpp',
+  include_directories: inc,
+  link_with: motor)
+```
+
+Pasa la ruta a quien la necesite, y mira dónde busca el compilador.
+
+<EscenaBibliotecas capitulo="cabeceras" />
+
+</Paso>
+
+<Paso id="declarar" titulo="Un paquete para quien te usa" parte="Lo que necesita quien te usa">
+
+<Seccion id="declarar-dependencia" />
+
+Una biblioteca externa se usa así, sin rutas ni banderas, porque el objeto `zlib` las lleva dentro:
+
+```meson
+zlib = dependency('zlib')
+executable('app', 'app.cpp', dependencies: zlib)
+```
+
+Lo que necesitas es lo mismo para tu propia biblioteca. Mira qué escribe cada programa sin eso, y qué le pasa cuando el motor cambia.
+
+<EscenaObjetivos capitulo="declarar" />
+
+</Paso>
+
+<Paso id="paquete" titulo="Qué lleva el paquete" parte="Lo que necesita quien te usa">
+
+| Argumento | Quien usa la dependencia recibe |
+|---|---|
+| `link_with` | enlazarse con esa biblioteca |
+| `include_directories` | esas rutas de cabeceras |
+| `compile_args` | esas banderas al compilar **sus** fuentes |
+| `link_args` | esas banderas al enlazar |
+| `dependencies` | todo lo de esas otras dependencias |
+| `sources` | archivos que se compilan con él, y que deben estar listos antes |
+
+```meson
+hilos = dependency('threads')
+
+motor_lib = library('motor', 'src/motor.cpp',
+  include_directories: inc,
+  dependencies: hilos)
+
+motor_dep = declare_dependency(
+  link_with: motor_lib,
+  include_directories: inc,
+  dependencies: hilos)
+```
+
+`hilos` va dos veces: para compilar la biblioteca y para quien la use. Por convención, el paquete se llama como la biblioteca más `_dep`; tu proyecto, usado como subproyecto, será buscado con ese nombre.
+
+</Paso>
+
+<Paso id="errores" titulo="Tres fallos, tres fases" parte="Lo que necesita quien te usa">
+
+Cuando algo falta, el error cae en la fase donde hacía falta. Arreglar una fase no arregla otra.
+
+<EscenaBibliotecas capitulo="fallos" />
+
+El mensaje del enlazador depende del sistema: en macOS dice «Undefined symbols». Si el programa corre desde `build/`, Meson ya resolvió dónde está su compartida.
+
+</Paso>
+
+<Paso id="link-whole" titulo="El objeto que nadie llama" parte="Lo que necesita quien te usa">
+
+Meson arma la línea de enlace por ti, con sus bibliotecas en orden. Pero hay una situación que no da error. El enlazador solo copia de una estática los objetos que el programa **necesita**.
+
+<EscenaBibliotecas capitulo="whole" />
+
+Lo verás en sistemas de plugins compilados dentro del programa.
+
+</Paso>
+
+<Paso id="visibilidad" titulo="Qué expone una compartida" parte="Lo que necesita quien te usa">
+
+Una estática se funde en el programa. Una compartida tiene una superficie: los nombres que otros pueden llamar. Por defecto, en GCC y Clang, todo lo que no sea `static` queda visible.
+
+<EscenaBibliotecas capitulo="visibilidad" />
+
+Normalmente se marca con `__attribute__((visibility("default")))`.
+
+</Paso>
+
+<Paso id="cambios" titulo="Qué se rehace en el proyecto entero" parte="El proyecto entero">
+
+```meson
+# meson.build
+project('calculo', 'cpp',
+  version: '1.0.0',
+  meson_version: '>=1.3',
+  default_options: ['cpp_std=c++23', 'default_library=static'])
+
+inc = include_directories('include')
+subdir('src')
+
+motor_lib = library('motor', fuentes_motor, include_directories: inc)
+
+motor_dep = declare_dependency(
+  link_with: motor_lib,
+  include_directories: inc,
+  compile_args: ['-DMOTOR_API=2'])
+
+executable('app', 'app.cpp', dependencies: motor_dep)
+```
+
+`src/meson.build` solo tiene `fuentes_motor = files('motor.cpp')`. Cambia tres cosas, y predice cuánto rehace Ninja.
+
+<EscenaBibliotecas capitulo="cambios" />
+
+</Paso>
+
+<Paso id="taller" titulo="Llena tú el paquete" parte="El proyecto entero">
+
+El motor usa hilos. `app` solo escribe `dependencies: motor_dep`. Decide qué lleva el paquete, y mira en qué fase cae.
+
+<EscenaObjetivos capitulo="libre" />
+
+**Dónde se usa:** GLib y GTK declaran una dependencia por cada biblioteca que exponen; WrapDB publica su `<nombre>_dep`; en Mesa las bibliotecas internas se declaran así.
+
+Retoma **compilación y enlace** y **ABI** de C23, el grafo de **Ninja**, y `files` y `subdir` de **El lenguaje de Meson**. Volverá en **Dependencias**, **Subproyectos y wraps** e **Instalación**.
+
+</Paso>
+
+<Paso id="p-biblioteca" titulo="Elige la biblioteca" parte="Elegir el objetivo y las rutas" modo="practicar">
+
+<Seccion id="ejercicios-objetivos" />
+
+<Practica forma="elegir-la-biblioteca" />
+
+</Paso>
+
+<Paso id="p-rutas" titulo="Rutas de cabeceras" parte="Elegir el objetivo y las rutas" modo="practicar">
+
+<Practica forma="rutas-de-cabeceras" />
+
+</Paso>
+
+<Paso id="p-propaga" titulo="Qué se propaga" parte="Qué llega a quien la usa" modo="practicar">
+
+<Seccion id="ejercicios-declarar-dependencia" />
+
+<Practica forma="que-propaga" />
+
+</Paso>
+
+<Paso id="p-enlace" titulo="Arregla el enlace" parte="Qué llega a quien la usa" modo="practicar">
+
+<Practica forma="arreglar-el-enlace" />
+
+</Paso>

@@ -1,0 +1,107 @@
+---
+title: "Dónde está el trabajo: hojas o partición"
+description: "Los tres casos del teorema maestro no son tres fórmulas que memorizar: son tres respuestas a la pregunta de dónde se consume el tiempo, y cada una dicta qué optimización sirve y cuál no toca el resultado. La lección pone el reparto en números con mil veinticuatro elementos, muestra por qué en el caso 1 abaratar la combinación no cambia nada mientras que quitar una llamada mueve el exponente, por qué en el caso 3 la recursión es decorativa, y por qué en mergesort cortar los cinco niveles de abajo se nota de verdad."
+level: 26
+order: 4
+position: "26.4"
+duration: "19 min"
+---
+
+<Lead>
+La utilidad de un análisis no termina en el orden de magnitud. Saber que un algoritmo cuesta $\Theta(n^2)$ está bien para elegir entre dos candidatos, pero cuando el candidato ya está elegido y escrito, la pregunta que se hace de verdad es otra: dónde meter mano. El teorema de la lección anterior responde a esa pregunta y casi nunca se lee así. Sus tres casos dicen, respectivamente, que el tiempo se te va en el fondo del árbol, que se te va en la primera llamada, o que está repartido a partes iguales entre todos los niveles; y de esas tres situaciones salen tres estrategias de optimización distintas e incompatibles. Aplicar la del caso equivocado no es una ineficiencia: es trabajo que no mueve el resultado ni un uno por ciento, por muy bien hecho que esté.
+</Lead>
+
+<Goals>
+
+- Traducir cada caso del teorema en una afirmación sobre dónde se consume el tiempo.
+- Predecir el efecto de abaratar $f$ a la mitad en cada uno de los tres casos.
+- Decidir si conviene bajar $a$, subir $b$ o abaratar $f$ ante un algoritmo concreto.
+- Estimar el ahorro real de cortar los niveles de abajo de un algoritmo del caso 2.
+
+</Goals>
+
+## La misma pregunta, tres respuestas
+
+Todo lo que sigue sale de una observación de la lección 26.2 que conviene volver a poner delante: el trabajo del nivel $i$ es $n^k r^i$ con $r = a/b^k$, y por tanto el perfil de la recursión está fijado por $r$. Si $r < 1$ el trabajo se desploma hacia abajo, si $r > 1$ se dispara, y si $r = 1$ es plano.
+
+| caso | $r$ | el tiempo está en | la parte que no importa |
+| --- | --- | --- | --- |
+| 1 | $r > 1$ | las hojas | la partición y la combinación |
+| 2 | $r = 1$ | repartido en $\log_b n$ niveles | ninguna |
+| 3 | $r < 1$ | la primera llamada | toda la recursión |
+
+Leída así, la tabla ya contiene la respuesta a «qué optimizo». En el caso 1 la única palanca que existe es cambiar el número de hojas, es decir, $a$ o $b$. En el caso 3 la única palanca es $f$. En el caso 2 las dos palancas funcionan, y ninguna con un efecto espectacular.
+
+## Caso 1: el algoritmo son sus hojas
+
+Con $r > 1$ cada nivel pesa más que el anterior, y ya se vio que el último por sí solo se lleva una fracción fija del total. El resultado, $\Theta(n^p)$, no menciona $f$ por ninguna parte, y esa ausencia hay que tomársela literalmente: **cualquier mejora de la partición o de la combinación deja el resultado exactamente igual**, mientras siga siendo polinomialmente menor que $n^p$.
+
+Las matrices por bloques son el ejemplo canónico. El método escolar recursivo hace ocho multiplicaciones de bloques y una veintena de sumas de matrices, y sale $\Theta(n^3)$ con $p = 3$ y $f(n) = \Theta(n^2)$. Se puede dedicar un año a hacer esas sumas más rápidas, vectorizarlas, fundirlas en un solo recorrido: el exponente sigue siendo 3. Lo que cambió las cosas fue reducir $a$ de 8 a 7, a costa de dieciocho sumas en lugar de cuatro. Es un intercambio que empeora $f$ para mejorar $a$, y es rentable precisamente porque en el caso 1 $f$ no cuenta y $a$ está en el exponente.
+
+<Callout type="info" title="Bajar a en una unidad vale más que cualquier mejora de f, y por eso el intercambio es rentable">
+La asimetría entre $a$ y $f$ se ve en cuanto se recuerda dónde vive cada uno. $f$ entra en la respuesta como sumando y solo sobrevive si domina; $a$ entra como $\log_b a$ en el exponente de $n$. Pasar de 8 a 7 multiplicaciones baja el exponente de 3 a $2{,}807$, y en $n = 4096$ eso es un factor de mejora de $4096^{0{,}193}$, unas cinco veces. Multiplicar por cuatro el coste de las sumas, en cambio, no cambia nada asintóticamente y en la práctica cuesta un factor constante que se recupera enseguida. El intercambio solo tiene sentido en el caso 1: hacer lo mismo en un algoritmo del caso 3 —encarecer la combinación para ahorrarse una llamada— empeora el algoritmo, porque ahí la combinación es todo el coste y las llamadas no cuentan.
+</Callout>
+
+## Caso 3: el algoritmo es su primera llamada
+
+Con $r < 1$ pasa lo contrario y el diagnóstico es incómodo de aceptar. El resultado, $\Theta(f(n))$, es lo que cuesta el primer nivel: el trabajo de partir la entrada y combinar los resultados una sola vez. Toda la recursión, con sus $n^p$ hojas y sus $\log_b n$ niveles, aporta un factor constante sobre eso.
+
+Un algoritmo con $a = 2$, $b = 2$ y una combinación cuadrática cuesta $\Theta(n^2)$: exactamente lo mismo que costaría resolver el problema de golpe con un doble bucle, salvo constantes. Dividir y vencer no ha ganado nada. Ese es el veredicto del caso 3, y es la información más valiosa que un análisis puede dar antes de invertir en implementar: si tu estrategia recursiva cae en el caso 3, el reparto no es el problema, y el esfuerzo debe irse entero a la combinación o a cambiar de estrategia.
+
+Tiene además una consecuencia práctica sobre el paralelismo. La recursión invita a repartir las ramas entre hilos, y en el caso 3 eso reparte la parte que no cuesta nada: la mitad del tiempo está en el nivel cero, que es un único nodo y no se puede repartir entre ramas. Lo que hay que paralelizar ahí es el interior de $f$, no el árbol.
+
+## Caso 2: el reparto plano, donde toda constante se nota
+
+El caso 2 es el único en el que ninguna parte del algoritmo es despreciable, y por eso es el único en el que las mejoras de constante se ven en el reloj. En mergesort cada uno de los $\log_2 n$ niveles cuesta $\Theta(n)$, así que una fusión el doble de rápida divide por dos el tiempo total, sin peros.
+
+Y hay una segunda palanca que solo existe aquí: cortar niveles. Como todos pesan lo mismo, quitar los $j$ de abajo ahorra una fracción $j / \log_2 n$ del total. Es lo que hace toda implementación seria de mergesort o de quicksort al cambiar a una ordenación por inserción cuando el trozo baja de unas decenas de elementos.
+
+```ts
+// Fraccion del trabajo que se ahorra cortando los j niveles de abajo,
+// en un algoritmo del caso 2 donde todos los niveles pesan igual.
+const ahorro = (n: number, j: number) => j / Math.log2(n)
+
+ahorro(1_000_000, 5)  // 0.2509...  cortar en trozos de 32 quita la cuarta parte
+```
+
+Una cuarta parte del trabajo por cambiar cinco líneas, y sin tocar el orden de magnitud, que sigue siendo $\Theta(n \log n)$. La cuenta también explica por qué el truco no escala: cortar diez niveles en lugar de cinco exige un caso base de mil elementos, y ahí la ordenación cuadrática ya cuesta más que los niveles que ahorra.
+
+<Callout type="warn" title="El perfilador te dice dónde se gasta el tiempo, no dónde está el problema">
+Perfila mergesort y el informe dirá que el noventa y tantos por ciento del tiempo está en la función de fusión. Es cierto y no significa lo que parece: fusionar es todo el trabajo del algoritmo, repartido en $\log n$ niveles, y acelerarlo un diez por ciento da un diez por ciento, no más. Perfila ahora las matrices por bloques y el informe dirá que casi todo el tiempo está en la multiplicación escalar de la hoja; la respuesta tampoco es acelerar esa multiplicación, sino tener menos hojas. El perfilador mide una distribución de tiempo y no distingue una función cara de una función llamada muchas veces, que son problemas con soluciones opuestas. La pregunta que hay que hacerle a un perfil de un algoritmo recursivo no es qué función se lleva el tiempo, sino qué nivel del árbol se lo lleva, y esa columna no la trae ningún perfilador.
+</Callout>
+
+## El reparto en números, y qué palanca mueve qué
+
+Con $n = 1024$ hay once niveles, del 0 al 10. La tabla siguiente da el peso real del primero y del último en los tres perfiles, y es la lección entera en seis casillas.
+
+| perfil | $r$ | peso del nivel 0 | peso del nivel 10 | total |
+| --- | --- | --- | --- | --- |
+| caso 1 con $a = 4$, $b = 2$, $f(n) = n$ | 2 | 0,05 % | 50 % | $\Theta(n^2)$ |
+| caso 2 con $a = 2$, $b = 2$, $f(n) = n$ | 1 | 9,1 % | 9,1 % | $\Theta(n \log n)$ |
+| caso 3 con $a = 2$, $b = 2$, $f(n) = n^2$ | 0,5 | 50 % | 0,05 % | $\Theta(n^2)$ |
+
+Las dos filas extremas son simétricas y las dos son igual de tajantes. En el caso 1 los dos niveles de abajo se llevan el 75 % del trabajo y los ocho de arriba se reparten migajas; en el caso 3 el nivel de arriba se lleva la mitad y el fondo del árbol no existe. Solo la fila del medio reparte, y reparte perfecto.
+
+De ahí sale la tabla de decisión. Las columnas son las tres palancas de las que se dispone: abaratar $f$ por un factor constante, quitar una llamada recursiva, o conseguir partir en trozos más pequeños.
+
+| caso | abaratar $f$ a la mitad | bajar $a$ | subir $b$ |
+| --- | --- | --- | --- |
+| 1 | no cambia nada | baja el exponente $p$ | baja el exponente $p$ |
+| 2 | divide el total por dos | cambia de caso y baja el orden | quita niveles |
+| 3 | divide el total por dos | no cambia el orden | no cambia el orden |
+
+<Callout type="tip" title="Antes de optimizar, pregunta cuántas hojas tiene tu árbol">
+Hay una pregunta que ordena las tres estrategias y se responde con una división: cuánto vale $n^p$ frente a $f(n)$ para el $n$ que te importa de verdad. No hace falta ser exacto ni pensar en límites; con los números de tu caso basta. Si con un millón de elementos las hojas suman mil veces más operaciones que la combinación del primer nivel, estás en el caso 1 y no toques la combinación. Si suman mil veces menos, estás en el caso 3 y no toques la recursión. Si salen parecidos, estás en el caso 2 y cualquiera de las dos cosas funciona. Es el mismo diagnóstico del teorema hecho con aritmética de servilleta, y tiene la ventaja de que responde para tu tamaño y no para el límite.
+</Callout>
+
+<Callout type="dios" title="El teorema maestro no es una calculadora de complejidad: es un diagnóstico">
+Casi todo lo que se enseña sobre este teorema se detiene en su uso como conversor, una máquina que traga recurrencias y escupe complejidades. Ese uso es el menos interesante que tiene, porque la complejidad de mergesort se sabe de memoria y no hace falta ningún teorema para recordarla. Lo que no se sabe de memoria, y lo que el teorema entrega gratis, es un mapa del tiempo dentro del algoritmo: qué fracción se consume arriba, cuál abajo, y por tanto qué cambios pueden mover la aguja y cuáles están condenados de antemano. Esa información es de la clase que ahorra semanas, porque el impulso natural ante un programa lento es optimizar lo que se entiende mejor, que suele ser la parte visible del primer nivel, y el análisis dice si esa parte es la mitad del coste o la milésima. Hay además un hábito general escondido aquí, y sobrevive a todo lo demás de este nivel: antes de acelerar algo, averigua cómo se reparte el coste entre las escalas del problema, no entre las funciones del código. Las funciones son una división administrativa heredada de cómo se escribió el programa; las escalas son la estructura real de lo que se está calculando. Un análisis que te dice en qué escala vive el trabajo te está diciendo dónde existe una mejora posible, y esa pregunta es anterior a cualquier medición.
+</Callout>
+
+<Challenge title="Diagnostica antes de tocar">
+1. Con papel, calcula el peso del nivel 0 y del nivel 10 para $a = 3$, $b = 2$, $f(n) = n$ y $n = 1024$, y di en qué caso estás.
+2. Implementa `ahorro` y calcula qué fracción del trabajo se quita cortando en trozos de 16, 32 y 64 elementos para un millón de elementos.
+3. Escribe la versión de la tabla de decisión que te salga para $T(n) = 2\,T(n/2) + n^2$ y justifica por qué bajar $a$ a 1 no mejora el orden.
+4. Coge un algoritmo recursivo de tu código, mide con un contador cuántas llamadas hoja hace y cuánto cuesta una, y compáralo con el coste medido de la primera llamada.
+5. Busca un caso en el que hayas optimizado la parte equivocada y reconstruye en qué caso del teorema estaba el algoritmo.
+</Challenge>

@@ -1,0 +1,282 @@
+<Paso id="problema" titulo="Una bandera que no avisa" parte="Qué ve un hilo de otro">
+
+<Seccion id="orden" />
+
+Un hilo prepara un dato y otro lo usa. Para no pagar un cerrojo, alguien avisa con una bandera:
+
+```cpp
+int dato = 0;
+bool listo = false;
+
+// hilo A
+dato = 42;
+listo = true;
+
+// hilo B
+while (!listo) { }
+usar(dato);
+```
+
+Se lee bien: `listo` se pone después de escribir `dato`, y B lo espera. Si B sale del bucle, `dato` tiene que valer 42. ¿Verdad?
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="dos-carreras" titulo="Dos cosas reales que fallan" parte="Qué ve un hilo de otro">
+
+El programa tiene dos carreras de datos, así que es indefinido. Y pasan cosas concretas.
+
+<EscenaTornasol capitulo="bandera" />
+
+Y aunque B saliera del bucle, nada garantiza que vea `dato` escrito antes que `listo`.
+
+El tema anterior dijo sin explicarlo que un cerrojo **ordena**. Esta clase abre esa frase, y termina en una cola sin cerrojos.
+
+Tu programa no corre en el orden en que lo escribiste. Corre en uno que, **visto desde el mismo hilo**, no se distingue. El compilador solo debe mantener lo que un hilo solo puede observar: es la regla del **como si**. Puede cambiar de orden dos escrituras, juntar lecturas o eliminar una variable.
+
+</Paso>
+
+<Paso id="bufer" titulo="El procesador tampoco espera" parte="Qué ve un hilo de otro">
+
+Cuando un núcleo escribe, no va a la memoria: deja la escritura en un **búfer de escritura** propio y sigue. Una **prueba de tornasol** es un programa mínimo que muestra si un resultado es posible. Esta es la primera, con `x` e `y` en 0.
+
+<EscenaNucleos capitulo="dos" />
+
+</Paso>
+
+<Paso id="capas-cache" titulo="Las cachés no lo arreglan" parte="Qué ve un hilo de otro">
+
+Las cachés que viste en la ruta de la máquina se mantienen coherentes entre núcleos. La coherencia habla de una sola dirección de memoria. No dice nada del orden entre dos direcciones distintas, que es lo que necesitamos.
+
+El procesador además ejecuta instrucciones fuera de orden. Mueve tú los búferes.
+
+<EscenaNucleos capitulo="libre" />
+
+</Paso>
+
+<Paso id="atomicos" titulo="Los atómicos" parte="Qué ve un hilo de otro">
+
+`std::atomic<T>` (C++11) es un tipo cuyas operaciones son indivisibles y no forman carrera de datos.
+
+<EscenaAtomico />
+
+Cada operación admite un parámetro más, el **orden de memoria**, que dice qué garantiza respecto al resto de la memoria. El más débil es `relaxed`, y el más fuerte, que se usa si no pones ninguno, es `seq_cst`.
+
+Para `T` pequeños compila a instrucciones sin cerrojo. Para uno grande, la biblioteca puede usar un cerrojo por dentro. `std::atomic<T>::is_always_lock_free` (C++17) lo dice en compilación.
+
+</Paso>
+
+<Paso id="experimento-1" titulo="Todas las ejecuciones" parte="Qué ve un hilo de otro">
+
+Un resultado medido solo dice que algo pasó. Lo que el programa **puede** hacer lo dice la norma. Aquí se enumeran todas las ejecuciones: cada lectura elige qué escritura ve, y el modelo de C++ juzga cada una.
+
+<EscenaTornasol capitulo="sb-relaxed" />
+
+</Paso>
+
+<Paso id="experimento-2" titulo="Paso de mensajes" parte="Qué ve un hilo de otro">
+
+Es el problema del principio, con atómicos `relaxed` para que no haya carrera y se pueda medir.
+
+<EscenaTornasol capitulo="mp-relaxed" />
+
+</Paso>
+
+<Paso id="dato-normal" titulo="Con un dato normal" parte="Qué ve un hilo de otro">
+
+Si `dato` es un `int` normal, `relaxed` en la bandera no lo salva.
+
+<EscenaTornasol capitulo="mp-normal" />
+
+</Paso>
+
+<Paso id="ocurre-antes" titulo="El idioma del orden" parte="Qué ve un hilo de otro">
+
+La norma no habla de núcleos ni de búferes. Define relaciones entre operaciones. Una escritura **release** y una lectura **acquire** del mismo atómico crean una flecha entre hilos.
+
+<EscenaTornasol capitulo="flecha" />
+
+</Paso>
+
+<Paso id="garantia" titulo="La garantía" parte="Qué ve un hilo de otro">
+
+Si una escritura **ocurre antes** que una lectura, y nadie escribió después, la lectura ve ese valor.
+
+<EscenaTornasol capitulo="mp-release" />
+
+</Paso>
+
+<Paso id="detalles" titulo="Dos detalles que se olvidan" parte="Qué ve un hilo de otro">
+
+La sincronización solo ocurre si la lectura **ve** el valor escrito: si B lee `false`, no se sincronizó con nada y no debe tocar `dato`. Y debe ser **el mismo atómico**.
+
+<EscenaTornasol capitulo="dos-atomicos" />
+
+</Paso>
+
+<Paso id="cerrojo" titulo="Lo que hace un cerrojo" parte="Qué ve un hilo de otro">
+
+Soltar un cerrojo es un release, y tomarlo es un acquire.
+
+<EscenaTornasol capitulo="cerrojo" />
+
+</Paso>
+
+<Paso id="seq-cst" titulo="Un orden que todos ven" parte="Qué ve un hilo de otro">
+
+`seq_cst` significa consistencia secuencial: todas esas operaciones se intercalan en un solo orden, el que imaginas sin saber de búferes.
+
+<EscenaTornasol capitulo="sb-seq-cst" />
+
+</Paso>
+
+<Paso id="acq-rel-sb" titulo="Lo que release y acquire no dan" parte="Qué ve un hilo de otro">
+
+¿Bastaría la pareja para el primer experimento?
+
+<EscenaTornasol capitulo="sb-acq-rel" />
+
+Quedan dos órdenes. `acquire` en una lectura: nada de lo posterior se adelanta a ella. `release` en una escritura: nada de lo anterior se retrasa tras ella. `acq_rel`, en operaciones que leen y escriben, da las dos cosas: se usa, por ejemplo, para contar referencias al liberar.
+
+</Paso>
+
+<Paso id="tu-banco" titulo="Elige prueba y orden" parte="Qué ve un hilo de otro">
+
+La misma enumeración, con la prueba y el orden que elijas.
+
+<EscenaTornasol capitulo="libre" />
+
+</Paso>
+
+<Paso id="no-usar" titulo="Lo que no sirve" parte="Qué ve un hilo de otro">
+
+`volatile` no tiene nada que ver con esto. Es la bandera del principio, con `volatile`.
+
+<EscenaTornasol capitulo="volatile" />
+
+No hace atómica una operación ni ordena nada entre hilos. Sirve para memoria de dispositivos, igual que en C. La confusión viene en parte de MSVC, que por defecto, salvo al compilar para ARM, le da semántica de acquire y release, algo que la norma no dice.
+
+`memory_order_consume` era un quinto orden, pensado para ser más barato que acquire. Ningún compilador de producción lo implementó como se diseñó: lo convierten en acquire. C++26 lo deja con el efecto de acquire y lo declara obsoleto. No lo uses.
+
+</Paso>
+
+<Paso id="cuesta" titulo="Qué cuesta cada orden" parte="Qué ve un hilo de otro">
+
+Depende de la máquina. Esto genera Apple clang 21 con `-O2` para cada arquitectura.
+
+<EscenaTornasol capitulo="instrucciones" />
+
+</Paso>
+
+<Paso id="elegir" titulo="Cómo elegir" parte="Qué ve un hilo de otro">
+
+Por defecto, no lo escribas: usa un cerrojo, y si necesitas un atómico deja `seq_cst`. Antes de bajar de ahí, mide: debe haber un problema real y dos personas que expliquen la flecha. Una pregunta decide:
+
+<EscenaTornasol capitulo="elegir" />
+
+</Paso>
+
+<Paso id="spsc" titulo="Una cola sin cerrojos" parte="Una cola sin cerrojos">
+
+<Seccion id="cola-spsc" />
+
+Una **cola SPSC** (_single producer, single consumer_) conecta un hilo que pone con un hilo que saca, sin cerrojos ni llamadas al sistema operativo. Se usa donde dormir no es aceptable, como el hilo de audio de un programa.
+
+Cada índice tiene un solo escritor, así que no hace falta `compare_exchange`. Si en **Estructuras de datos** viste el búfer circular y la pila de Treiber, esto usa el primero y evita la dificultad de la segunda, que necesitaba varios escritores sobre el mismo atómico.
+
+</Paso>
+
+<Paso id="contadores" titulo="Dos contadores que solo crecen" parte="Una cola sin cerrojos">
+
+`tail` cuenta cuántos valores puso el productor y `head` cuántos sacó el consumidor. Hay `tail - head` valores dentro, y la celda de la cuenta `i` es `i % N`. Que solo crezcan evita un problema clásico: con índices que dan la vuelta, «lleno» y «vacío» se ven igual.
+
+<EscenaSpsc capitulo="resuelto" />
+
+</Paso>
+
+<Paso id="banco-spsc" titulo="Mueve tú la cola" parte="Una cola sin cerrojos">
+
+Pon y saca en el orden que quieras.
+
+<EscenaSpsc capitulo="libre" />
+
+Los dos contadores propios se leen con `relaxed`: solo su hilo los escribe.
+
+</Paso>
+
+<Paso id="flecha-tail" titulo="La flecha de tail" parte="Una cola sin cerrojos">
+
+El consumidor va a leer una celda, y debe ver lo que escribió el productor. Por eso `tail_` va con release al escribir y acquire al leer. Aquí se ve sin esa flecha.
+
+<EscenaTornasol capitulo="flecha-tail" />
+
+</Paso>
+
+<Paso id="flecha-head" titulo="La flecha que se olvida" parte="Una cola sin cerrojos">
+
+La de `head_` va en sentido contrario: el productor va a reescribir una celda y debe ver que el consumidor terminó de leerla.
+
+<EscenaTornasol capitulo="flecha-head" />
+
+</Paso>
+
+<Paso id="flechas-bien" titulo="Las dos flechas" parte="Una cola sin cerrojos">
+
+Con las dos pareadas:
+
+<EscenaTornasol capitulo="flechas-bien" />
+
+El orden entre dos líneas también es parte del código. Si se publica `tail_` antes de escribir la celda, el release no cubre esa escritura y el consumidor puede leer basura.
+
+</Paso>
+
+<Paso id="tsan" titulo="La versión mala casi siempre funciona" parte="Una cola sin cerrojos">
+
+La cola, probada de verdad, con los órdenes correctos y con todo en `relaxed`.
+
+<EscenaTornasol capitulo="tsan-spsc" />
+
+</Paso>
+
+<Paso id="linea" titulo="Compartir línea de caché" parte="Una cola sin cerrojos">
+
+La cola lleva `alignas(64)` en `head_` y `tail_`, y `alignas` exige que la dirección de una variable sea múltiplo de ese número. Una **línea de caché** es la unidad en que las cachés mueven memoria.
+
+<EscenaLinea />
+
+Si dos variables de hilos distintos caen en la misma línea, cada escritura invalida la línea en el otro núcleo. Es la **compartición falsa** (_false sharing_).
+
+</Paso>
+
+<Paso id="interferencia" titulo="No escribir el número a mano" parte="Una cola sin cerrojos">
+
+C++17 trae `std::hardware_destructive_interference_size`. En este Mac vale 256, más que el salto que mediste. Cuidado en una interfaz pública: depende del compilador y de las opciones, y cambiar el tamaño de un tipo rompe la compatibilidad binaria.
+
+<EscenaSpsc capitulo="copia" />
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Una cola sin cerrojos">
+
+**io_uring**, en Linux, comunica el núcleo y el programa con dos colas circulares en memoria compartida, con esta misma pareja: `liburing` usa release al publicar y acquire al leer. **`kfifo`**, en el núcleo de Linux, es una cola sin cerrojos para un lector y un escritor. `jack_ringbuffer`, de JACK, es otra, para audio en tiempo real.
+
+**Rust** adoptó este modelo: su `Ordering::Acquire` significa lo mismo. `seq_cst` es el comportamiento de `sync/atomic` en **Go**, que no ofrece órdenes más débiles.
+
+Esta clase retoma **hilos y cerrojos**, las **cachés**, el búfer circular de **Estructuras de datos** y el **comportamiento indefinido**. Vuelve en **lo nuevo de C++26**, con `<hazard_pointer>` y `<rcu>`, en **senders**, y en **Rust**, con `loom`, que explora intercalaciones.
+
+</Paso>
+
+<Paso id="p-ver" titulo="¿Qué puede ver el otro hilo?" parte="Ejercicios: qué puede ver el otro hilo y qué orden hace falta" modo="practicar">
+
+<Seccion id="ejercicios-orden" />
+
+<Practica forma="que-puede-ver-el-otro-hilo" />
+
+</Paso>
+
+<Paso id="p-elegir" titulo="¿Qué orden usas?" parte="Ejercicios: qué puede ver el otro hilo y qué orden hace falta" modo="practicar">
+
+<Practica forma="elegir-el-orden" />
+
+</Paso>

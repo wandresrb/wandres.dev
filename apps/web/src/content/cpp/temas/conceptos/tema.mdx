@@ -1,0 +1,285 @@
+<Paso id="problema" titulo="Cinco líneas, 114 de error" parte="Decir lo que se pide">
+
+<Seccion id="decir-lo-que-se-pide" />
+
+Este programa parece razonable, y no compila:
+
+```cpp
+std::list<int> l{3, 1, 2};
+std::sort(l.begin(), l.end());
+```
+
+Con Apple clang 21 da 114 líneas de error. La primera que importa señala un archivo interno de la biblioteca:
+
+```text
+__algorithm/make_heap.h:37:31: error: invalid operands to binary expression
+  ('std::__list_iterator<int, void *>' and 'std::__list_iterator<int, void *>')
+```
+
+La causa es simple: `std::sort` necesita saltar a cualquier posición en O(1), y una lista enlazada no puede. Pero nada en su firma lo decía. Ya lo viste en plantillas: la comprobación ocurre al instanciar el cuerpo.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="firma" titulo="El requisito pasa a la firma" parte="Decir lo que se pide">
+
+Ahora la versión de la biblioteca que usa lo que enseña esta clase:
+
+```cpp
+std::ranges::sort(l);
+```
+
+Da 22 líneas, y dicen:
+
+```text
+error: no matching function for call to object of type 'const __sort'
+note: because 'std::list<int> &' does not satisfy 'random_access_range'
+```
+
+El requisito dejó de ser una suposición escondida en el cuerpo y pasó a ser parte de la firma. El mensaje dice que una lista no permite acceso directo. De paso te orienta: una lista se ordena con su función miembro, `l.sort()`.
+
+Hay un segundo problema, abierto en plantillas: el constructor de `Persona` con una referencia de reenvío secuestraba las copias. Una plantilla sin requisitos también compite por llamadas que no le corresponden.
+
+</Paso>
+
+<Paso id="concepto" titulo="Un predicado sobre tipos" parte="Decir lo que se pide">
+
+Un **concepto** (C++20) es una condición con nombre sobre tipos: se evalúa al compilar y da verdadero o falso. A la derecha del `=` va una **expresión `requires`**, y `a` y `b` son variables de mentira, solo para escribir expresiones.
+
+<EscenaConcepto capitulo="ordenable" />
+
+La línea `{ a < b } -> std::convertible_to<bool>;` dice dos cosas: `a < b` debe ser válida, y su resultado debe convertirse a `bool`. Sin la flecha, `Vacio` pasaría.
+
+`static_assert` comprueba algo al compilar, y sirve para preguntar a un concepto directamente: `static_assert(!Ordenable<Vacio>);`.
+
+</Paso>
+
+<Paso id="requisitos" titulo="Qué puede ir dentro" parte="Decir lo que se pide">
+
+Un contenedor es algo que se recorre y conoce su tamaño. Decirlo pide varios requisitos a la vez, y cada uno exige algo distinto. Mira qué le pasa a cada tipo.
+
+<EscenaConcepto capitulo="contenedor" />
+
+</Paso>
+
+<Paso id="medible" titulo="Solo mira si tendría sentido" parte="Decir lo que se pide">
+
+Tres tipos con algo llamado `size`. Mira cuál cumple.
+
+<EscenaConcepto capitulo="medible" />
+
+</Paso>
+
+<Paso id="aplicar" titulo="Cuatro formas de aplicarlo" parte="Decir lo que se pide">
+
+```cpp
+// 1. En lugar de typename
+template <Ordenable T>
+const T& menor(const T& a, const T& b);
+
+// 2. Cláusula requires tras la lista de parámetros
+template <typename T>
+    requires Ordenable<T>
+const T& menor(const T& a, const T& b);
+
+// 3. Cláusula requires al final de la declaración
+template <typename T>
+const T& menor(const T& a, const T& b) requires Ordenable<T>;
+
+// 4. Abreviada (C++20): auto restringido
+const auto& menor(const Ordenable auto& a, const Ordenable auto& b);
+```
+
+Las tres primeras son iguales. En la cuarta cada `auto` deduce su propio tipo, así que `a` y `b` pueden ser de tipos distintos. Usa la forma 1 para el caso común, y la 2 cuando la condición combina varias cosas: `requires std::same_as<T, U> && Ordenable<T>`.
+
+Con `menor` restringida, un mal uso falla en la línea que lo escribe. Un concepto también restringe una variable: `std::integral auto n = contar();` (C++20) compila solo si el tipo deducido es entero.
+
+</Paso>
+
+<Paso id="requires-requires" titulo="requires requires" parte="Decir lo que se pide">
+
+Hay una forma que confunde la primera vez: `requires requires (T a) { a.size(); }`. No es un error de imprenta. La primera palabra abre la cláusula, que espera una condición, y la segunda abre una expresión `requires` que produce esa condición.
+
+Funciona, pero si necesitas esto, casi siempre es mejor ponerle nombre al concepto.
+
+</Paso>
+
+<Paso id="biblioteca" titulo="Los de la biblioteca" parte="Decir lo que se pide">
+
+Antes de escribir uno, busca en `<concepts>` (C++20), `<iterator>` y `<ranges>`:
+
+| Concepto                              | Significa                                       |
+| ------------------------------------- | ----------------------------------------------- |
+| `std::integral<T>`                    | tipo entero, incluidos `bool` y `char`          |
+| `std::floating_point<T>`              | tipo de coma flotante                           |
+| `std::same_as<T, U>`                  | exactamente el mismo tipo                       |
+| `std::convertible_to<T, U>`           | `T` se convierte en `U`                         |
+| `std::constructible_from<T, Args...>` | `T` se construye con esos argumentos            |
+| `std::totally_ordered<T>`             | tiene los seis operadores, con orden total      |
+| `std::regular<T>`                     | se copia, se compara y se construye por defecto |
+| `std::invocable<F, Args...>`          | `F` se puede llamar con esos argumentos         |
+| `std::random_access_iterator<I>`      | iterador con salto en O(1)                      |
+| `std::ranges::range<R>`               | tiene `begin` y `end`                           |
+
+Comprobado con Clang: `std::random_access_iterator` es verdadero para el iterador de `std::vector<int>` y falso para el de `std::list<int>`. Es el requisito que `std::sort` no sabía decir. Y `std::integral<bool>` es verdadero.
+
+</Paso>
+
+<Paso id="sfinae" titulo="Antes de C++20" parte="Decir lo que se pide">
+
+Encontrarás mucho código que logra algo parecido con una regla llamada **SFINAE**, siglas de _Substitution Failure Is Not An Error_: si sustituir `T` en la firma de una plantilla produce algo inválido, esa plantilla se descarta en silencio, en vez de dar error.
+
+<EscenaSobrecarga capitulo="sfinae" />
+
+Para código nuevo no hay razón para escribir `enable_if`, pero sí para saber leerlo.
+
+</Paso>
+
+<Paso id="secuestro" titulo="El constructor secuestrado" parte="Decir lo que se pide">
+
+Vuelve a `Persona`. El constructor plantilla debe aceptar lo que pueda construir un `std::string`, y nada más. Mira las dos candidatas de `Persona q(p)`.
+
+<EscenaSobrecarga capitulo="persona" />
+
+</Paso>
+
+<Paso id="libre-concepto" titulo="Prueba cualquier tipo" parte="Decir lo que se pide">
+
+Elige un concepto y un tipo. Antes de mirar, di si cumple y por qué.
+
+<EscenaConcepto capitulo="libre" />
+
+</Paso>
+
+<Paso id="mas-restringida" titulo="Gana la más restringida" parte="Qué sobrecarga gana">
+
+<Seccion id="que-sobrecarga-gana" />
+
+Los conceptos no solo aceptan o rechazan. También eligen. Tres versiones de `f`: primero salen las que no cumplen.
+
+<EscenaSobrecarga capitulo="f" />
+
+`std::signed_integral` está definido como `std::integral<T> && std::is_signed_v<T>`, y el compilador sabe que cumplir el primero implica cumplir el segundo. Esa relación se llama **subsunción**: un concepto subsume a otro si lo incluye. Entre dos candidatas válidas, gana la que subsume a la otra.
+
+</Paso>
+
+<Paso id="piezas" titulo="El compilador compara piezas" parte="Qué sobrecarga gana">
+
+El compilador no razona sobre lógica. Parte cada concepto en piezas unidas por `&&` y `||`, y dos piezas son iguales solo si vienen de la **misma expresión en el mismo concepto**.
+
+<EscenaSobrecarga capitulo="piezas" />
+
+La regla práctica: **para que dos conceptos se ordenen, deben compartir una pieza, y la forma segura es que uno nombre al otro**. Los paréntesis siguen esa lógica: `requires (A<T> && std::integral<T>)` y `requires A<T>` se ordenan bien, porque comparten `A<T>`.
+
+</Paso>
+
+<Paso id="describe" titulo="Cuatro versiones juntas" parte="Qué sobrecarga gana">
+
+Una función que clasifica un valor sin confundir `bool` con un número. Es la base del ejercicio de la app. `Contenedor` es el concepto de antes.
+
+<EscenaSobrecarga capitulo="describe" />
+
+Sin `!std::same_as<T, bool>`, `describe(true)` diría `entero`. Y la versión `auto` nunca compite cuando otra es válida: cualquier restricción gana a ninguna.
+
+La primera llamada funciona porque `Entero` y `Numero` comparten una pieza. Si cada uno repitiera a mano `std::is_integral_v<T>`, habría dos piezas distintas y la llamada sería ambigua. `Numero` también podría usar `std::integral<T>`: esa pieza sale de `std::integral`, la misma que hay en `Entero`.
+
+</Paso>
+
+<Paso id="libre-sobrecarga" titulo="Elige la llamada" parte="Qué sobrecarga gana">
+
+Elige una función y un tipo. Di qué versión gana antes de avanzar.
+
+<EscenaSobrecarga capitulo="libre" />
+
+</Paso>
+
+<Paso id="if-constexpr" titulo="Preguntar dentro de una función" parte="Qué sobrecarga gana">
+
+A veces basta una rama. `if constexpr` (C++17) elige al compilar, y la rama no elegida no se instancia. Junto a una expresión `requires`, pregunta por una capacidad en el lugar:
+
+```cpp
+template <typename T>
+std::size_t cuanto(const T& x) {
+    if constexpr (requires { x.size(); }) {
+        return x.size();
+    } else {
+        return 1;
+    }
+}
+
+cuanto(std::string("hola"));   // 4
+cuanto(5);                     // 1
+```
+
+Mira lo mismo con otra función:
+
+<EscenaEvaluador capitulo="if" />
+
+Con un `if` normal, `cuanto` fallaría para `int`, porque las dos ramas tendrían que compilar. **Cálculo en compilación** estudia esta herramienta a fondo.
+
+</Paso>
+
+<Paso id="sintaxis" titulo="Sintaxis contra significado" parte="Qué sobrecarga gana">
+
+Un concepto comprueba **sintaxis**: que las expresiones compilen y que sus tipos encajen. No comprueba **significado**.
+
+<EscenaConcepto capitulo="raro" />
+
+La norma distingue dos palabras: un tipo **satisface** un concepto cuando la sintaxis encaja, y lo **modela** cuando además cumple los requisitos escritos en su definición. `std::totally_ordered<double>` da verdadero, aunque `NaN` rompe el orden total: `NaN < x` y `x < NaN` son falsos a la vez. Usarlo así queda en tus manos.
+
+Un orden válido para `std::sort` se llama orden débil estricto, y entre otras cosas exige que `a < a` sea falso. Si no lo es, ordenar es comportamiento indefinido. Lo verás en **iteradores y algoritmos**.
+
+</Paso>
+
+<Paso id="cuerpo" titulo="El cuerpo no se revisa" parte="Qué sobrecarga gana">
+
+Un concepto restringe a quien llama, pero no revisa el cuerpo. Esta función usa `==`, que `Ordenable` no pide.
+
+<EscenaConcepto capitulo="cuerpo" />
+
+Aquí C++ se separa de Rust: un genérico de Rust solo puede usar lo que declaran sus _traits_, y el compilador lo comprueba una vez, al definirlo.
+
+</Paso>
+
+<Paso id="cuanto" titulo="Cuánto restringir" parte="Qué sobrecarga gana">
+
+Un concepto muy estrecho rechaza tipos que funcionarían. Uno muy ancho deja pasar lo que no debería. Tres reglas:
+
+- Pide lo que el cuerpo usa, ni más ni menos. `menor` necesita `<`, no `totally_ordered`.
+- Nombra ideas, no listas de operadores. `Ordenable` dice algo; `TieneMenorQue` solo repite la sintaxis. Lo aconsejan las C++ Core Guidelines en T.20.
+- Usa primero los de la biblioteca: ya tienen sus requisitos pensados.
+
+C++26 añade pasar un concepto como parámetro de plantilla (P2841). Según las tablas oficiales de GCC y Clang, a octubre de 2026 ninguno lo implementa, así que aquí solo se menciona.
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Qué sobrecarga gana">
+
+- La **biblioteca estándar** se reescribió sobre conceptos para `std::ranges` (C++20): por eso conviene preferir `std::ranges::sort` en código nuevo.
+- Un paso típico al **modernizar** una biblioteca es cambiar `enable_if` por conceptos.
+- **Rust** y **Swift** resuelven lo mismo con _traits_ y protocolos, que son nominales: un tipo debe declarar que los implementa. Los conceptos son **estructurales**: un tipo los cumple sin saber que existen, como las interfaces de Go. Los tipos ajenos encajan sin tocarlos, y `Raro` encaja por accidente.
+
+Esta clase retoma **plantillas** y la diferencia entre acceso directo y lista enlazada. En Teoría de lenguajes, **tipado estructural y nominal** generaliza la comparación con Rust. Vuelve en **cálculo en compilación**, **rangos** e **iteradores y algoritmos**. Los **contratos** de C++26 son la pieza que falta: lo que un concepto no comprueba en la firma, una precondición lo dice en ejecución.
+
+</Paso>
+
+<Paso id="p-leer" titulo="Lee el concepto" parte="Decir lo que se pide" modo="practicar">
+
+<Seccion id="ejercicios-restricciones" />
+
+<Practica forma="leer-un-concepto" />
+
+</Paso>
+
+<Paso id="p-elegir" titulo="Elige la sobrecarga" parte="Qué sobrecarga gana" modo="practicar">
+
+<Practica forma="elegir-sobrecarga" />
+
+</Paso>
+
+<Paso id="p-sintaxis" titulo="¿Sintaxis o significado?" parte="Qué sobrecarga gana" modo="practicar">
+
+<Practica forma="sintaxis-o-significado" />
+
+</Paso>

@@ -1,0 +1,119 @@
+---
+title: "Cuántas veces se llama tu función"
+description: "Toda función recursiva lleva dentro dos recurrencias distintas: la que describe lo que devuelve y la que describe lo que cuesta, y confundirlas es la causa de la mayoría de los análisis mal hechos. La lección da el procedimiento de tres preguntas que traduce un fragmento recursivo a su recurrencia de coste, recorre los cuatro patrones que salen casi siempre con las cuentas medidas de una implementación real, y aísla el error clásico de meter en el término independiente el trabajo que las llamadas recursivas ya estaban contando. Termina con el coste que no se ve en la llamada: un reverse de una línea que copia n al cuadrado elementos."
+level: 24
+order: 4
+position: "24.4"
+duration: "18 min"
+---
+
+<Lead>
+Una función recursiva que va lenta no informa de por qué. El perfilador dice dónde se pasa el tiempo y no dice cómo crecerá mañana, cuando la entrada sea diez veces mayor; el cronómetro mide una máquina concreta un día concreto. La pregunta que sí se contesta con exactitud, y que además se contesta sin ejecutar nada, es cuántas veces se llama la función y cuánto trabajo hace cada llamada por su cuenta. Esas dos cantidades cumplen una relación de recurrencia que se lee directamente del cuerpo de la función mediante un procedimiento de tres preguntas, y una vez planteada se resuelve con lo que ya sabes hacer: desplegar y verificar. Lo que este nivel entrega no es un número, es la relación. Convertirla en la palabra que se dice en voz alta, «esto es cuadrático», es el nivel 27.
+</Lead>
+
+<Goals>
+
+- Distinguir la recurrencia del resultado de la recurrencia del coste de una misma función.
+- Traducir un fragmento recursivo a su recurrencia de coste con tres preguntas fijas.
+- Reconocer los cuatro patrones de recurrencia de coste más frecuentes.
+- Evitar contar en el término independiente el trabajo que ya cuentan las llamadas.
+
+</Goals>
+
+## Toda función lleva dos recurrencias dentro
+
+Mira esta función y no pienses en lo que tarda:
+
+```ts
+const suma = (n: number): number => (n === 0 ? 0 : suma(n - 1) + n)
+```
+
+Lo que **devuelve** cumple $S(0) = 0$ y $S(n) = S(n-1) + n$, cuya solución cerrada es $n(n+1)/2$. Lo que **cuesta**, medido en llamadas, cumple $T(0) = 1$ y $T(n) = T(n-1) + 1$, cuya solución es $n + 1$. Son dos recurrencias distintas sobre la misma función: una crece como un cuadrado y la otra como una recta, y no hay ninguna relación entre ellas. Confundirlas produce afirmaciones tan falsas como «la función es cuadrática» sobre un código que hace mil una llamadas para $n = 1000$, cuenta que se comprueba con un contador en dos segundos.
+
+La recurrencia del resultado la impone el problema. La recurrencia del coste la impone el código, y cambia si se reescribe el código sin tocar lo que devuelve. Esa es exactamente la razón de que se pueda optimizar algo sin romperlo.
+
+## Tres preguntas y ya tienes la relación
+
+El procedimiento es mecánico. Ante un cuerpo recursivo, se pregunta:
+
+1. **Cuántas llamadas recursivas hay.** No cuántas se ejecutan en una entrada concreta: cuántas aparecen en el peor camino del cuerpo. Es el coeficiente.
+2. **Con qué tamaño se llaman.** Uno menos, la mitad, la raíz. Es el argumento de $T$ dentro.
+3. **Cuánto trabajo hace el cuerpo aparte de esas llamadas.** Es el término independiente, $f(n)$.
+
+Y la relación se escribe sola:
+
+$$
+T(n) = a \cdot T(n') + f(n)
+$$
+
+Aquí $a$ es la respuesta a la primera pregunta, $n'$ el tamaño de la segunda y $f(n)$ el trabajo de la tercera. En `suma` hay una llamada, con tamaño $n-1$, y el trabajo propio es una suma y una comparación: $T(n) = T(n-1) + 1$. En la torre de Hanói de la lección anterior hay dos llamadas de tamaño $n-1$ y un movimiento propio: $T(n) = 2T(n-1) + 1$. El caso base es lo que hace falta para completar la definición, y aquí conviene la honestidad de la lección 24.1: si la rama de parada también es una llamada, entonces $T(0) = 1$ y no $T(0) = 0$.
+
+<Callout type="info" title="Se cuenta, no se cronometra, y por eso el número es reproducible">
+Un contador de llamadas y un cronómetro contestan preguntas distintas, y solo uno de los dos da una cifra que significa algo fuera de tu máquina. El cronómetro mezcla el compilador justo a tiempo, la caché, el recolector de basura y lo que estuviera haciendo el portátil en ese momento, y su resultado no se extrapola a una entrada mayor. El contador es determinista: la misma entrada da el mismo número siempre, en cualquier máquina y en cualquier lenguaje, y ese número se contrasta con la fórmula que has deducido. Lo que el contador no dice es cuál de dos algoritmos es más rápido de verdad, porque una llamada no cuesta lo mismo que otra y las constantes existen: eso es materia del nivel 27, que además explica por qué el algoritmo con mejor cuenta a veces pierde.
+</Callout>
+
+## Los cuatro patrones que salen casi siempre
+
+Casi todo el código recursivo que se escribe cae en una de estas cuatro formas. Las cifras de la última columna están contadas con un contador dentro de la función, no estimadas.
+
+| recurrencia de coste | de dónde sale | solución | medido |
+| --- | --- | --- | --- |
+| $T(n) = T(n-1) + 1$ | consumir un elemento por llamada | $n + 1$ | 1 001 llamadas con $n = 1000$ |
+| $T(n) = T(n/2) + 1$ | descartar la mitad y no volver | $\lfloor \log_2 n \rfloor + 1$ | 10 llamadas en 1 000 elementos |
+| $T(n) = 2T(n-1) + 1$ | dos ramas sobre casi todo el problema | $2^{n+1} - 1$ | 2 097 151 llamadas con $n = 20$ |
+| $T(n) = 2T(n/2) + n$ | partir por la mitad y recomponer | $2n - 1$ llamadas, $n \log_2 n$ de trabajo | 2 047 llamadas y 10 240 movimientos con $n = 1024$ |
+
+La segunda fila es la búsqueda binaria del nivel 10: sobre un array de mil elementos, buscar el peor caso posible cuesta diez llamadas. La tercera es Hanói y también el recorrido de todos los subconjuntos del nivel 5. La cuarta es la ordenación por mezcla, y sus dos cifras medidas conviene mirarlas juntas: **2 047 llamadas** y **10 240 movimientos de elemento**. El número de llamadas es exactamente $2n - 1$, porque el árbol tiene $n$ hojas y cada nodo interno tiene dos hijos; el trabajo total no es ese, porque cada llamada mueve tantos elementos como recibe.
+
+Las comparaciones son un tercer número distinto: la misma ejecución hizo 8 944, por debajo de las 10 240 porque una mezcla termina antes cuando una de las dos mitades se agota. Tres cuentas sobre la misma ejecución, y cada pregunta tiene la suya.
+
+## El trabajo de las llamadas ya está contado
+
+Aquí está el error que más veces estropea un análisis correcto en todo lo demás. En $T(n) = 2T(n/2) + f(n)$, el término $f(n)$ cuenta **solo lo que hace el cuerpo cuando las llamadas ya han vuelto**. Todo lo que ocurra dentro de ellas está contabilizado en los dos $T(n/2)$, y meterlo otra vez en $f(n)$ es contarlo dos veces.
+
+La versión concreta del error suena razonable: «cada mitad procesa $n/2$ elementos, o sea $n$ entre las dos, y luego la mezcla recorre los $n$; total, $f(n) = 2n$». Es falso. Los elementos de las mitades los procesan las llamadas recursivas, no este cuerpo, que se limita a partir el array y mezclar dos resultados ya ordenados.
+
+| lo que hace el cuerpo | ¿va en $f(n)$? |
+| --- | --- |
+| partir el array en dos mitades | sí |
+| ordenar cada mitad | no: está en $T(n/2)$ |
+| mezclar los dos resultados | sí |
+| las comparaciones dentro de esas mezclas más pequeñas | no: están en $T(n/2)$ |
+| reservar el array de salida de este nivel | sí |
+
+<Callout type="warn" title="El síntoma es que la respuesta sale al doble, no al cuadrado">
+Este error es traicionero porque no produce un disparate evidente. Contar el trabajo de los hijos dos veces no cambia la forma de la solución, la multiplica por una constante, así que la recurrencia mal planteada sigue dando algo con la pinta correcta y el que la escribió no tiene ningún motivo para sospechar. Solo se descubre al contrastar con un contador: la fórmula dice el doble de lo que la máquina cuenta, y esa discrepancia constante es la firma del error. La regla que lo evita es una sola frase, y conviene decirla mientras se escribe la relación: $f(n)$ es lo que costaría el cuerpo si las llamadas recursivas fuesen gratis. Si al leerla en voz alta aparece un «y además cada mitad hace…», sobra todo lo que venga detrás.
+</Callout>
+
+## El coste que no está escrito en la llamada
+
+Contar llamadas es la mitad del trabajo, porque el término $f(n)$ puede esconder mucho más de lo que aparenta. El `reverse` recursivo del nivel 8 es el ejemplo clásico:
+
+```ts
+const reverse = <T>(xs: T[]): T[] =>
+  xs.length === 0 ? [] : reverse(xs.slice(1)).concat([xs[0]])
+```
+
+Hay una llamada, sobre una lista de un elemento menos: $n + 1$ llamadas en total, y la lectura apresurada concluye que el coste es lineal. Pero el cuerpo hace dos cosas que no se ven porque están escritas como métodos: `slice(1)` copia $n-1$ elementos y `concat` construye un array nuevo copiando $n$. El trabajo propio es $2n - 1$ copias, y la recurrencia real es
+
+$$
+C(0) = 0, \qquad C(n) = C(n-1) + 2n - 1
+$$
+
+que desplegada da $C(n) = n^2$. No es una cota: es el número exacto, y un contador de elementos copiados lo confirma en 1 000 000 para $n = 1000$ y 10 000 para $n = 100$. Una función de una línea con $n+1$ llamadas y un millón de copias.
+
+<Callout type="tip" title="Escribe la recurrencia encima de la función y ponle la cuenta al lado">
+Dos costumbres baratas que cierran casi todos los huecos. La primera: un comentario de una línea sobre cada función recursiva con su recurrencia de coste y, si la tienes, su forma cerrada. Se escribe una vez, sobrevive a las revisiones y obliga a mirar el cuerpo entero en vez de la llamada. La segunda: al contar el trabajo propio, desconfiar de toda operación escrita como método. Un bucle explícito enseña su coste; `slice`, `concat`, el operador de propagación, `Object.assign`, `filter` y una comparación de cadenas lo esconden detrás de una palabra corta que parece elemental y no lo es. La pregunta que hay que hacerle a cada línea del cuerpo es cuántos elementos toca esa línea cuando la entrada tiene $n$, y sumar esas respuestas es exactamente $f(n)$.
+</Callout>
+
+<Callout type="dios" title="La recurrencia de coste es lo que convierte un presentimiento en una afirmación comprobable">
+Hay una diferencia de categoría entre decir que una función parece lenta y decir que hace $2^{n+1}-1$ llamadas, y no es una diferencia de precisión sino de tipo. Lo primero es una impresión sobre una ejecución observada; lo segundo es una afirmación sobre todas las ejecuciones posibles, incluidas las entradas que nadie ha probado todavía, y por eso se puede contrastar, refutar y discutir. Ese salto es el que este nivel entrega, y tiene una consecuencia práctica inmediata en cómo se decide qué optimizar. Con la relación delante se ve de dónde viene el coste, y las tres piezas responden a acciones distintas: el coeficiente dice cuántas ramas hay y bajarlo suele exigir podar o memoizar; el tamaño del subproblema dice cuánto se reduce el problema en cada paso y mejorarlo cambia la forma de la solución entera; el término independiente dice cuánto trabaja cada nivel y casi siempre es lo único que se puede afinar sin rediseñar nada. Quien no tiene la relación optimiza el término independiente por defecto, porque es lo que se ve al abrir el fichero, y ahí es donde se pierden las tardes: en una función cuyo problema era el coeficiente, ninguna mejora del cuerpo cambia nada apreciable. Contar antes de tocar no es rigor académico, es la manera de saber cuál de las tres palancas tienes delante. Y la cuenta es barata: un contador, una ejecución y una comparación con la fórmula que has deducido.
+</Callout>
+
+<Challenge title="Cuenta cuatro funciones tuyas">
+1. Con papel: escribe la recurrencia de coste de una búsqueda binaria recursiva y despliégala hasta la fórmula cerrada, indicando de dónde sale el suelo del logaritmo.
+2. Escribe las dos recurrencias de `factorial` recursivo, la del resultado y la del coste, y di cuál de las dos cambia si le añades memoización.
+3. Con teclado: instrumenta `reverse` con un contador de elementos copiados y comprueba que para $n = 100$ y $n = 1000$ salen 10 000 y 1 000 000.
+4. Reescribe ese `reverse` para que el trabajo propio sea constante y vuelve a contar; explica qué término de la recurrencia has cambiado.
+5. Coge una función recursiva de tu código, escribe encima su recurrencia de coste con las tres preguntas, y verifica la fórmula con un contador; si no coinciden, encuentra la operación del cuerpo que habías dado por gratis.
+</Challenge>

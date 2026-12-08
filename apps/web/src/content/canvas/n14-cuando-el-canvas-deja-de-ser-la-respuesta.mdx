@@ -1,0 +1,81 @@
+---
+title: "Cuándo el canvas deja de ser la herramienta adecuada"
+description: "Diagnosticar con dos experimentos qué limita tu fotograma, reconocer las señales que no son de rendimiento, y elegir la salida sabiendo lo que cuesta cada migración."
+level: 14
+order: 5
+position: "14.5"
+duration: "19 min"
+---
+
+## Dos experimentos que responden la pregunta
+
+Antes de discutir tecnologías hay que saber qué limita el fotograma, y se averigua con dos cambios de una línea cada uno.
+
+**Experimento uno: la mitad de resolución.** Fija el búfer a la mitad de ancho y alto sin cambiar el tamaño CSS. Si el tiempo por fotograma se desploma, estás limitado por la cantidad de píxeles que tocas, y ninguna optimización de llamadas te va a ayudar.
+
+```js
+// Diagnostico: mitad de pixeles, misma escena
+canvas.width = Math.round(ancho * dpr * 0.5);
+canvas.height = Math.round(alto * dpr * 0.5);
+ctx.setTransform(dpr * 0.5, 0, 0, dpr * 0.5, 0, 0);
+```
+
+**Experimento dos: la mitad de los objetos.** Si el tiempo baja proporcionalmente, el límite es el número de órdenes de dibujo y el coste por objeto. Si no baja, el trabajo está en otra parte: la actualización del estado, la gestión de la entrada, un recálculo de layout forzado o la recolección de basura.
+
+Con esa clasificación, las decisiones dejan de ser opinión.
+
+**Si el límite es la tasa de relleno**, las salidas por orden de retorno son: reducir la densidad del canvas —dibujar a 1,5 en lugar de a 3 en móviles es apenas perceptible y ahorra la mitad de los píxeles—, eliminar capas translúcidas superpuestas, quitar sombras y desenfoques, y usar la región sucia para tocar menos área. Cambiar a WebGL no arregla esto por sí solo: la GPU es la misma y el relleno cuesta lo mismo.
+
+**Si el límite es el número de órdenes**, las salidas son agrupar por estado, unir figuras en una sola ruta, cachear en mapas de bits, y la región sucia. Cuando todo eso está hecho y el número de objetos sigue creciendo, ahí sí aparece el límite estructural del canvas 2D: una orden de dibujo por objeto, ejecutada desde JavaScript.
+
+Los órdenes de magnitud, medidos en un portátil de escritorio reciente y como referencia aproximada, no como promesa: unas decenas de miles de rectángulos de color plano por fotograma a sesenta hercios; unos pocos miles de rutas complejas con trazo; unos cientos de textos. Un móvil de gama media está entre tres y diez veces por debajo. Si tus números están en el mismo orden que esos, el canvas está haciendo su trabajo y el problema es que le pides demasiado.
+
+## Las señales que no son de rendimiento
+
+Hay razones para abandonar el canvas que no tienen nada que ver con la velocidad, y suelen aparecer tarde en el proyecto, cuando ya duele.
+
+**El contenido tiene que ser accesible de verdad.** No un texto alternativo, sino navegable, leíble y anunciable. La lista completa de lo que sí y lo que no se puede conseguir está en [la accesibilidad del canvas](/guia/canvas/n12-la-accesibilidad-del-canvas/), y el resumen es que un canvas interactivo complejo no llega.
+
+**Hay que imprimir o exportar a PDF.** El canvas se imprime como un mapa de bits a la resolución del búfer, que sobre papel a 300 puntos por pulgada se ve pixelado. Un vector se imprime nítido a cualquier tamaño.
+
+**El texto tiene que ser texto.** Buscable con la búsqueda del navegador, seleccionable, copiable, traducible por el traductor automático, y capaz de reajustarse al tamaño de letra del sistema. Nada de eso existe dentro de un canvas.
+
+**El equipo no puede mantenerlo.** Una escena en canvas es código de dibujo imperativo que solo entiende quien lo escribió. Un gráfico en SVG lo puede tocar un diseñador con CSS. Esto no aparece en ningún análisis técnico y decide muchos proyectos.
+
+**Hace falta indexación o previsualización.** Lo dibujado en un canvas no existe para ningún rastreador ni para ninguna herramienta que lea la página.
+
+## Las alternativas y lo que cuesta cada una
+
+| Salida | Cuándo es la buena | Coste de migrar |
+|---|---|---|
+| CSS con transformaciones | Pocas decenas de elementos que se mueven | Bajo; muchas veces es simplificar |
+| SVG | Cientos de elementos, interacción y accesibilidad | Medio; hay que rehacer el dibujo como datos |
+| Canvas 2D bien optimizado | Miles de elementos, dibujo homogéneo | Ninguno: es donde ya estás |
+| WebGL o WebGPU | Decenas de miles de elementos o efectos por píxel | Alto; se reconstruye todo el dibujo |
+| Renderizado en el servidor | Visualizaciones enormes y estáticas | Medio; cambia la arquitectura, no el cliente |
+
+La primera fila se pasa por alto constantemente y es la que más veces resuelve el problema. **Una transformación de CSS sobre un elemento la ejecuta el compositor, no el hilo principal**, así que animar cincuenta cajas con `transform` es literalmente más barato que dibujarlas en un canvas, y encima son accesibles y estilables. Mucho canvas existe porque alguien asumió que el canvas es lo rápido, sin comprobar que para pocos elementos es justo al revés.
+
+## El enfoque híbrido
+
+La respuesta correcta casi nunca es una tecnología para todo. Es repartir cada parte de la escena a lo que mejor la hace, y ese reparto tiene un patrón que se repite en casi todas las visualizaciones serias del mundo real.
+
+**El canvas dibuja lo denso.** Los cientos de miles de puntos, las líneas del mapa, la imagen de fondo, la capa de datos.
+
+**El DOM pone lo interactivo y lo que lleva texto.** Ejes con sus etiquetas, leyenda, tooltip, botones, campos, menús. Son pocos elementos, cambian poco, y siendo elementos reales salen gratis la accesibilidad, el foco, la selección de texto y el estilado con CSS.
+
+**El SVG cubre las capas intermedias** cuando hacen falta formas vectoriales interactivas encima: una selección, unas guías, un recuadro de zoom.
+
+```html
+<div class="grafico" style="position:relative">
+  <canvas id="datos" style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+  <svg id="seleccion" style="position:absolute;inset:0;width:100%;height:100%;
+                             pointer-events:none"></svg>
+  <div id="ejes" style="position:absolute;inset:0;pointer-events:none"></div>
+  <div id="tooltip" role="status" style="position:absolute;pointer-events:none"></div>
+</div>
+```
+
+Las tres claves de que esto funcione: **el mismo sistema de coordenadas** para todas las capas, con una única función de proyección que las tres consultan; **`pointer-events: none`** en las capas superiores que no deben robar los eventos, dejando que lleguen al canvas; y **una sola fuente de verdad**, el modelo, del que las tres capas se derivan.
+
+El coste de este diseño es tener que sincronizar tres representaciones. La ganancia es que cada problema se resuelve donde es fácil: el tooltip es un `div` con texto real y no una caja dibujada a mano con `fillText` y su medida; la leyenda es una lista con casillas de verificación de verdad; y los doscientos mil puntos siguen siendo un canvas, que es exactamente lo que el canvas hace mejor que nadie.

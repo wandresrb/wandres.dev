@@ -1,0 +1,309 @@
+import PilaYMonton from "../../../../components/learn/tema/rust/PilaYMonton.astro";
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="un-numero-no-se-mueve" titulo="Un número que no se mueve" parte="Copiar">
+
+<Seccion id="copiar" />
+
+En la clase anterior, `let t = s;` movió un `String`, y después `s` ya no valía. Pero en la unidad 0 escribiste cosas como esta, y compilaban:
+
+```rust
+let n = 5;
+let m = n;
+println!("{n} {m}");
+```
+
+`n` se usa después de asignarla. Si asignar moviera siempre, esto sería un E0382. ¿Por qué no lo es?
+
+Vuelve a por qué hacía falta mover. Al asignar un `String` se copian sus tres números de la pila, y el texto del montón queda con dos `ptr` que llevan a él. Dos dueñas para un texto: se liberaría dos veces. Mover existe para evitar eso.
+
+Un `i32` no tiene parte en el montón. Sus 4 bytes en la pila son todo el valor. Copiarlos da otro número completo, que no comparte nada con el primero, y ninguno de los dos tiene memoria que liberar. No hay nada que proteger, así que Rust copia, y las dos variables siguen valiendo.
+
+<PilaYMonton
+  etiqueta="Asignar un número y asignar un String"
+  estados={[
+    {
+      lineas: [2],
+      texto: "<code>n</code> guarda el 5 en sus 4 bytes de la pila. No hay nada en el montón.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "n", nombre: "n", tipo: "i32", valor: "5" }] }],
+      monton: [],
+    },
+    {
+      lineas: [3],
+      texto: "La asignación copia los 4 bytes. Hay dos números, cada uno completo, y <code>n</code> sigue valiendo.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "n", nombre: "n", tipo: "i32", valor: "5" }, { id: "m", nombre: "m", tipo: "i32", valor: "5" }] }],
+      monton: [],
+    },
+    {
+      lineas: [4],
+      texto: "Un <code>String</code>: tres números en la pila y el texto en el montón.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "n", nombre: "n", tipo: "i32", valor: "5" }, { id: "m", nombre: "m", tipo: "i32", valor: "5" }, { id: "s", nombre: "s", tipo: "String", texto: "sol", len: 3, cap: 3 }] }],
+      monton: [{ id: "sol", texto: "sol", cap: 3 }],
+    },
+    {
+      lineas: [5],
+      texto: "Aquí copiar los tres números dejaría dos dueñas del mismo texto. Así que <code>s</code> se mueve, como en la clase anterior.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "n", nombre: "n", tipo: "i32", valor: "5" }, { id: "m", nombre: "m", tipo: "i32", valor: "5" }, { id: "s", nombre: "s", tipo: "String", texto: "sol", movida: true }, { id: "t", nombre: "t", tipo: "String", texto: "sol", len: 3, cap: 3 }] }],
+      monton: [{ id: "sol", texto: "sol", cap: 3 }],
+    },
+    {
+      lineas: [6],
+      texto: "Se pueden usar <code>n</code>, <code>m</code> y <code>t</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "n", nombre: "n", tipo: "i32", valor: "5" }, { id: "m", nombre: "m", tipo: "i32", valor: "5" }, { id: "s", nombre: "s", tipo: "String", texto: "sol", movida: true }, { id: "t", nombre: "t", tipo: "String", texto: "sol", len: 3, cap: 3 }] }],
+      monton: [{ id: "sol", texto: "sol", cap: 3 }],
+      salida: ["5 5 sol"],
+    },
+    {
+      lineas: [7],
+      texto: "Al cerrar <code>main</code>, <code>t</code> libera <code>sol</code>. Los números no liberan nada: se van con la pila.",
+      pila: [],
+      monton: [{ id: "sol", texto: "sol", cap: 3, liberado: true }],
+      salida: ["5 5 sol"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let n = 5;
+    let m = n;
+    let s = String::from("sol");
+    let t = s;
+    println!("{n} {m} {t}");
+}
+```
+
+</PilaYMonton>
+
+A los tipos que se copian así Rust los llama **`Copy`**. Lo son los de la unidad 0: los enteros, `f64`, `bool` y `char`. No lo es `String`, ni nada que sea dueño de memoria en el montón. Por eso el E0382 de la clase anterior decía _which does not implement the `Copy` trait_: `String` no es `Copy`. Un _trait_ es algo que un tipo sabe hacer o no; los verás en la unidad 6.
+
+La regla para reconocerlos: un tipo puede ser `Copy` si copiar sus bytes de la pila basta para tener otro valor completo e independiente. Si una parte del valor vive en otro lugar, como el texto de un `String`, copiar los bytes no basta, y el tipo se mueve.
+
+Tiene un borde. Los tipos que vas a definir tú, en la unidad 3, se mueven aunque solo tengan números dentro, salvo que pidas que sean `Copy`. Y solo puedes pedirlo si cumplen la regla.
+
+<Ejercicio id="que-sigue-valiendo" />
+
+</Paso>
+
+<Paso id="dos-textos" titulo="Cuando de verdad quieres dos textos" parte="Clonar">
+
+<Seccion id="clonar" />
+
+A veces sí necesitas dos textos: el original y uno que vas a cambiar. Mover no sirve, porque deja una sola dueña. Hace falta la primera salida de la clase anterior: copiar también el texto del montón. En Rust esa copia se pide por su nombre, con `clone()`.
+
+<PilaYMonton
+  etiqueta="Qué pasa en memoria al clonar un String"
+  estados={[
+    {
+      lineas: [2],
+      texto: "<code>s</code> es dueña de <code>sol</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "a", len: 3, cap: 3 }] }],
+      monton: [{ id: "a", texto: "sol", cap: 3 }],
+    },
+    {
+      lineas: [3],
+      texto: "<code>clone</code> pide un bloque nuevo al montón y copia ahí los 3 bytes. Ahora hay dos textos, cada uno con su dueña, y <code>s</code> sigue valiendo.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "a", len: 3, cap: 3 }, { id: "t", nombre: "t", tipo: "String", texto: "b", len: 3, cap: 3 }] }],
+      monton: [{ id: "a", texto: "sol", cap: 3 }, { id: "b", texto: "sol", cap: 3 }],
+    },
+    {
+      lineas: [4],
+      texto: "Cambiar <code>t</code> no toca el texto de <code>s</code>: son independientes. El de <code>t</code> crece y reserva 8 bytes.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "a", len: 3, cap: 3 }, { id: "t", nombre: "t", tipo: "String", texto: "b", len: 5, cap: 8 }] }],
+      monton: [{ id: "a", texto: "sol", cap: 3 }, { id: "b", texto: "soles", cap: 8 }],
+    },
+    {
+      lineas: [5],
+      texto: "Se imprimen los dos.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "a", len: 3, cap: 3 }, { id: "t", nombre: "t", tipo: "String", texto: "b", len: 5, cap: 8 }] }],
+      monton: [{ id: "a", texto: "sol", cap: 3 }, { id: "b", texto: "soles", cap: 8 }],
+      salida: ["sol soles"],
+    },
+    {
+      lineas: [6],
+      texto: "Al cerrar <code>main</code>, cada dueña libera su texto: primero <code>t</code> y después <code>s</code>, al revés de como se crearon. Dos textos, dos liberaciones, ninguna repetida.",
+      pila: [],
+      monton: [{ id: "a", texto: "sol", cap: 3, liberado: true }, { id: "b", texto: "soles", cap: 8, liberado: true }],
+      salida: ["sol soles"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let s = String::from("sol");
+    let mut t = s.clone();
+    t.push_str("es");
+    println!("{s} {t}");
+}
+```
+
+</PilaYMonton>
+
+`clone` hace dos cosas: pide un bloque nuevo al montón y copia ahí cada byte del texto. Lo puedes comprobar con `as_ptr()`, que da la dirección donde empieza el texto, el `ptr` de la figura:
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let s = String::from("sol");
+    let t = s.clone();
+    println!("{}", s.as_ptr() == t.as_ptr());
+}
+```
+
+```text title="salida"
+false
+```
+
+Ese trabajo crece con el texto. Clonar un texto de 1 MB copia 1 MB. Si lo clonas en cada vuelta de un bucle de mil vueltas, son mil pedidos al montón y 1000 MB copiados. Mover, en cambio, cuesta siempre lo mismo: los 24 bytes de la pila.
+
+Por eso Rust no copia el montón por su cuenta. Asignar o pasar a una función nunca lo copia: si quieres esa copia, la pides con `clone`, y queda escrita donde se paga.
+
+</Paso>
+
+<Paso id="tres-salidas" titulo="Tres salidas para un valor movido" parte="Decidir">
+
+<Seccion id="decidir" />
+
+Vuelve al programa de la clase anterior, el que perdía el saludo dentro de `exclamar`. El compilador sugería `saludo.clone()`. Hazle caso:
+
+```rust title="src/main.rs" lineNumbers
+fn exclamar(mut texto: String) {
+    texto.push('!');
+}
+
+fn main() {
+    let saludo = String::from("hola");
+    exclamar(saludo.clone());
+    println!("{saludo}");
+}
+```
+
+Compila, y al correr imprime:
+
+```text title="salida"
+hola
+```
+
+¿Y el signo? `exclamar` lo agregó a la copia, que era suya, y la liberó al terminar. `saludo` nunca lo tuvo. El compilador quedó callado, y el programa hace algo distinto de lo que querías.
+
+Ese es el error más común con la propiedad: **clonar para que compile**. A veces el programa queda bien y solo hace trabajo de más. A veces, como aquí, pierde algo.
+
+Antes de clonar, pregúntate si de verdad necesitas dos valores a la vez. Casi siempre hay una salida mejor:
+
+| Lo que pasa | La salida | Por ejemplo |
+| --- | --- | --- |
+| Usas el valor después de moverlo, pero podrías usarlo antes | **Reordenar**: usarlo antes de la línea que lo mueve | contar las letras de un texto antes de pasarlo |
+| La función cambia el valor, y lo que quieres es el cambio | **Usar lo que devuelve**: que la función lo devuelva, y recibirlo | `saludo = exclamar(saludo);`, de la clase anterior |
+| Necesitas el valor como era y también el cambiado | **Clonar**: es el caso en que de verdad hacen falta dos | guardar el original y el exclamado |
+
+Aquí el `clone` compila y el programa hace lo correcto, pero sobra.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Este programa compila, pero el `clone` sobra: hay una sola dueña que hace falta. Quítalo cambiando el orden de las líneas de `main`."
+  inicio={[
+    "fn exclamar(mut texto: String) -> String {",
+    "    texto.push('!');",
+    "    texto",
+    "}",
+    "",
+    "fn main() {",
+    "    let palabra = String::from(\"hola\");",
+    "    let fuerte = exclamar(palabra.clone());",
+    "    println!(\"{} letras\", palabra.len());",
+    "    println!(\"{fuerte}\");",
+    "}",
+  ].join("\n")}
+  solucion={[
+    "fn exclamar(mut texto: String) -> String {",
+    "    texto.push('!');",
+    "    texto",
+    "}",
+    "",
+    "fn main() {",
+    "    let palabra = String::from(\"hola\");",
+    "    println!(\"{} letras\", palabra.len());",
+    "    let fuerte = exclamar(palabra);",
+    "    println!(\"{fuerte}\");",
+    "}",
+  ].join("\n")}
+  reglas={[
+    {
+      contiene: "clone()",
+      ausente: true,
+      mensaje: "Todavía hay un `clone()`. Aquí no hacen falta dos textos: `palabra` solo se usa para contar sus letras, y eso se puede hacer antes de moverla.",
+    },
+    {
+      contiene: "exclamar(palabra)",
+      mensaje: "Pásale `palabra` a `exclamar` sin copiarla. `exclamar(palabra)` la mueve, y aquí está bien que la mueva.",
+    },
+    {
+      contiene: [
+        'println!("{} letras", palabra.len()); let fuerte = exclamar(palabra);',
+        "let letras = palabra.len(); let fuerte = exclamar(palabra);",
+      ],
+      mensaje: "`palabra.len()` tiene que ir antes de la línea que mueve `palabra`. Después de `exclamar(palabra)`, `palabra` está movida y el compilador no te deja leerla.",
+    },
+  ]}
+  bien="Sin `clone`. `palabra` se lee primero y se mueve después: hay un solo texto en el montón, y `fuerte` lo libera al final."
+/>
+
+Ahora con el compilador de verdad, y las tres salidas en el mismo archivo:
+
+<EnLaApp
+  practica="p-donde-va-el-clone"
+  abre="un proyecto con tres funciones que no compilan."
+  veras="el mismo E0382 tres veces, y la misma sugerencia de <code>rustc</code>: agregar un <code>clone()</code>."
+  haces="eliges para cada función una salida distinta: clonar, reordenar o usar lo que devuelve la función. La app corre 7 tests; uno comprueba con <code>as_ptr()</code> que no clonaste donde no hacía falta."
+/>
+
+</Paso>
+
+<Paso id="mensajes-en-espejo" titulo="Mover textos de función en función" parte="Practicar la unidad">
+
+La práctica de la unidad junta las dos clases. Escribes funciones que reciben un `String`, lo cambian y lo devuelven, y las encadenas. La palabra que vas armando se mueve a `invertir`; lo que devuelve `invertir` se mueve a `unir`; y lo que devuelve `unir` vuelve a tu variable. Es `saludo = exclamar(saludo);` muchas veces seguidas.
+
+Dos cosas que vas a necesitar. Una variable movida puede recibir un texto nuevo, si es `mut`: después de mover `palabra`, `palabra = String::new();` la deja lista para la siguiente, sin clonar nada. Y con un solo `clone` en todo el archivo basta: va donde necesitas a la vez una palabra y su versión invertida.
+
+<EnLaApp
+  practica="p-invertir-y-unir-cadenas"
+  abre="un proyecto con cinco funciones que todavía devuelven lo que reciben."
+  veras="14 tests: invertir, unir, cifrar en espejo, poner al revés y reconocer palíndromos, con palabras sueltas y frases largas."
+  haces="las escribes moviendo cada <code>String</code> de una función a otra. Uno de los tests comprueba con <code>as_ptr()</code> que <code>unir</code> agrega la palabra sobre el texto que recibe, sin pedir memoria nueva."
+/>
+
+Vuelve a la pregunta del principio, por qué `let m = n;` deja vivas a las dos. Asignar copia los bytes de la pila. Si eso basta para tener otro valor, el tipo es `Copy` y las dos variables valen. Si no basta, porque una parte vive en el montón, el valor se mueve. Y si de verdad quieres dos, lo pides con `clone` y pagas la copia.
+
+<Espiral
+  viene={[
+    {
+      donde: "La clase anterior",
+      texto: "Mover, y las tres salidas para un texto con dos dueñas. Aquí apareció la primera, <code>clone</code>.",
+    },
+    {
+      donde: "Unidad 0",
+      texto: "Los enteros, <code>f64</code>, <code>bool</code> y <code>char</code>, que ahora sabes que son <code>Copy</code>.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "La salida que casi siempre le gana a <code>clone</code>: prestar el valor para leerlo, sin moverlo ni copiarlo.",
+    },
+    {
+      donde: "Unidad 3, modelar con tipos",
+      texto: "Tus propios tipos, que se mueven salvo que pidas <code>Copy</code> o <code>Clone</code>.",
+    },
+    {
+      donde: "Unidad 6, traits",
+      texto: "Qué es un trait, y por qué <code>Copy</code> y <code>Clone</code> son dos de ellos.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "<code>Rc::clone</code>, un clone que no copia el texto: solo suma uno a una cuenta de dueños.",
+    },
+  ]}
+/>
+
+</Paso>

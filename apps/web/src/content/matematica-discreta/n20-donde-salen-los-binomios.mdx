@@ -1,0 +1,136 @@
+---
+title: "Dónde salen los binomios"
+description: "El nivel 18 demostró que un camino de una rejilla es una palabra y el 19 dejó pendiente cómo se construye directamente la combinación de un índice dado. Esta lección cierra las dos cosas: la tabla de caminos de una rejilla resulta ser el triángulo de Pascal girado, y bloquear una casilla muestra por qué existe la programación dinámica, porque la fórmula cerrada desaparece y la tabla sobrevive. Después cuenta cuántas configuraciones activan exactamente k opciones y construye el sistema de numeración que convierte un índice en una combinación sumando coeficientes binomiales, apoyado en la clasificación por el elemento mayor de la lección anterior."
+level: 20
+order: 5
+position: "20.5"
+duration: "18 min"
+---
+
+<Lead>
+Nadie escribe $\binom{n}{k}$ en un ticket. El coeficiente binomial entra al trabajo diario por otras puertas y sin decir su nombre: como el número de rutas de una cuadrícula, como el contenido de una tabla que se rellena de abajo arriba, como el presupuesto de casos que hay que probar cuando hay veinte opciones y como el índice que permite pedir la combinación número mil millones sin construir las anteriores. Las cuatro lecciones previas han montado el número, su recurrencia, su teorema y sus identidades; esta las gasta. Y en uno de los cuatro sitios, la rejilla, ocurre algo que justifica el nivel entero: al añadir una sola restricción, la fórmula cerrada se cae y la recurrencia se queda de pie, que es exactamente la situación en la que nace una técnica con nombre propio.
+</Lead>
+
+<Goals>
+
+- Reconocer el triángulo de Pascal dentro de una tabla de caminos de una rejilla.
+- Convertir una recurrencia en una tabla que sobreviva a las casillas prohibidas.
+- Estimar cuántas configuraciones activan exactamente $k$ opciones de un conjunto de opciones.
+- Construir la combinación de un índice dado descomponiéndolo en suma de binomios.
+
+</Goals>
+
+## La rejilla es el triángulo girado
+
+El nivel 18, Los principios del conteo, ya estableció lo esencial: un camino que va de una esquina a otra de una rejilla dando solo pasos a la derecha o hacia arriba es una palabra de dos letras, y por tanto los caminos hasta $(a, b)$ son $\binom{a+b}{a}$. Lo que aporta este nivel es lo que se ve al escribir esos números en la propia rejilla, uno en cada cruce:
+
+| altura | $x=0$ | $x=1$ | $x=2$ | $x=3$ |
+| --- | --- | --- | --- | --- |
+| $y=3$ | 1 | 4 | 10 | 20 |
+| $y=2$ | 1 | 3 | 6 | 10 |
+| $y=1$ | 1 | 2 | 3 | 4 |
+| $y=0$ | 1 | 1 | 1 | 1 |
+
+Cada casilla es la suma de la de su izquierda y la de debajo, porque a un cruce solo se llega desde uno de esos dos vecinos y los dos casos son disjuntos. Eso es la regla de Pascal de la lección 20.2 escrita en otras coordenadas: **la rejilla es el triángulo girado cuarenta y cinco grados**, con las dos diagonales de unos convertidas en la fila y la columna del borde, y con las filas del triángulo repartidas por las antidiagonales. Las veinte formas de llegar a la esquina superior derecha son las veinte de $\binom{6}{3}$, y las tres diagonales de la tabla son las tres primeras diagonales del triángulo.
+
+La equivalencia sirve en las dos direcciones. Un problema de rutas se convierte en un binomio, y un binomio que se resiste se puede mirar como un recorrido, que suele ser la forma más rápida de ver por qué una identidad es cierta.
+
+<Callout type="tip" title="Contrasta siempre la tabla contra la fila del triángulo">
+Cualquier código que rellene una rejilla contando caminos admite una prueba que no cuesta nada y que detecta los tres errores habituales: quitarle todas las restricciones y comprobar que la esquina $(a, b)$ devuelve $\binom{a+b}{a}$. Un borde mal inicializado se ve porque la primera fila deja de ser todo unos; un desplazamiento de índice se ve porque el resultado es el de una rejilla vecina, casi siempre $\binom{a+b-1}{a}$; y un orden de recorrido equivocado se ve porque los números se disparan, ya que la casilla suma valores de la fila que se está construyendo en lugar de la anterior. Los tres fallan de una manera distinta y reconocible, así que con dos casos pequeños se diagnostica sin depurador. La misma comprobación vale para casi cualquier tabla de programación dinámica: buscar el caso degenerado que tiene fórmula cerrada conocida y anclar los tests ahí.
+</Callout>
+
+## Bloquea una casilla y la fórmula se cae
+
+Prohíbe un cruce: una obra, un estado inválido de una máquina, una transición que el protocolo no permite. La fórmula cerrada deja de servir de golpe y no hay parche razonable que la salve. La tabla ni se entera: se pone un cero en la casilla prohibida y el resto del cálculo sigue exactamente igual.
+
+```ts
+function caminos(ancho: number, alto: number, bloqueada: (x: number, y: number) => boolean) {
+  const f = new Array(ancho + 1).fill(0)
+  f[0] = 1
+  for (let y = 0; y <= alto; y++)
+    for (let x = 0; x <= ancho; x++)
+      f[x] = bloqueada(x, y) ? 0 : x === 0 ? f[x] : f[x] + f[x - 1]
+  return f[ancho]
+}
+
+caminos(3, 3)                               // 20
+caminos(3, 3, (x, y) => x === 1 && y === 1) // 8
+```
+
+El array `f` guarda una fila y se sobrescribe con la siguiente, igual que el bucle que producía una fila del triángulo en la lección 20.2. Es el mismo código con otro nombre, y la coincidencia no lo es: la recurrencia es la misma.
+
+Conviene detenerse en la desproporción entre las dos magnitudes que aparecen aquí. La tabla de una rejilla de $a$ por $b$ tiene $(a+1)(b+1)$ casillas, un número modesto, y responde una pregunta sobre un conjunto de $\binom{a+b}{a}$ caminos, un número que crece sin control. Hacer un trabajo pequeño para contar una colección enorme sin enumerarla es el negocio entero, y es lo que se pierde en cuanto alguien decide generar los caminos para contarlos.
+
+<Callout type="info" title="Esto es la programación dinámica, y esta rejilla es su ejemplo cero">
+Rellenar una tabla evaluando una recurrencia en cada casilla, en un orden que garantice que las dependencias ya están calculadas y de modo que cada valor se calcule una sola vez, es la definición operativa de la programación dinámica. La rejilla es el caso mínimo donde todas sus piezas se ven a la vez: hay una recurrencia con dos casos, hay solapamiento porque muchas casillas piden la misma vecina, hay un orden de llenado obvio y hay una reducción de memoria porque basta guardar una fila. El nivel 24, Recurrencias, cierra con esa conversión de recurrencia a tabla, y la técnica como disciplina pertenece al track de algoritmos. Lo que aporta este nivel es la explicación de por qué existe: mientras el problema conserva toda su simetría hay fórmula cerrada y la tabla sobra; en cuanto aparece una prohibición, un peso o una restricción cualquiera, la fórmula desaparece y la tabla sigue en pie sin cambiar de forma.
+</Callout>
+
+## Cuántas configuraciones activan exactamente k opciones
+
+Con veinte opciones booleanas independientes hay $2^{20}$ configuraciones, cifra que el nivel 5 ya calificó de intransitable. Los binomios aparecen en cuanto se deja de mirar el total y se pregunta por las configuraciones de un tamaño concreto, que es lo que se hace en la práctica cuando se diseña una batería de pruebas:
+
+| configuraciones de veinte opciones | cuenta | valor |
+| --- | --- | --- |
+| todas | $2^{20}$ | 1 048 576 |
+| las que activan exactamente una | $\binom{20}{1}$ | 20 |
+| las que activan exactamente dos | $\binom{20}{2}$ | 190 |
+| las que activan exactamente tres | $\binom{20}{3}$ | 1140 |
+| las que activan exactamente diez | $\binom{20}{10}$ | 184 756 |
+
+La tabla es una fila del triángulo leída por partes, y las dos cosas que enseña son las dos que hacen falta. La primera es que las filas de arriba son baratas: probar todas las configuraciones con una o dos opciones activas son 210 casos, que caben en una suite. La segunda es que el peso está en el centro, porque $\binom{20}{10}$ es por sí solo algo más de la sexta parte del millón entero; probar «solo las configuraciones con la mitad de las opciones activas» no recorta nada.
+
+De ahí sale la aritmética que sostiene la idea de cobertura por pares que el nivel 18 nombró al contar el espacio de estados de un programa. Conviene ser preciso sobre lo que el binomio dice y lo que no: dice cuántos objetivos hay que cubrir, 190 parejas de opciones, y no dice cuántas ejecuciones hacen falta para cubrirlos, que son bastantes menos porque cada ejecución cubre muchas parejas a la vez. Tampoco dice si cubrir las parejas basta, que es una cuestión empírica.
+
+<Callout type="warn" title="La fórmula cerrada aplicada a un problema que ya no es simétrico">
+El error más caro de esta lección no es de cálculo, es de reutilización. Alguien resuelve el conteo de caminos con $\binom{a+b}{a}$, el problema cambia —se prohíbe una intersección, se limita el número de giros, se exige pasar por un punto—, y la fórmula se conserva porque sigue devolviendo un número plausible. No hay excepción, no hay desbordamiento y no hay ninguna señal: simplemente el número deja de contar lo que se cree que cuenta. Los 20 caminos de la rejilla de tres por tres se quedan en 8 al bloquear el centro, y una fórmula que siga diciendo 20 no parece rota. La defensa es doble y barata: comprobar el caso sin restricciones contra la tabla, que sí debe dar el binomio, y comprobar un caso pequeño con restricciones enumerando a mano. La regla general es que una fórmula cerrada es un privilegio que depende de la simetría del problema, y toda restricción nueva obliga a preguntarse si el privilegio sigue en pie.
+</Callout>
+
+## El índice de una combinación es una suma de binomios
+
+El nivel 19 dejó una promesa: construir directamente la combinación número $N$ sin recorrer las anteriores, apoyándose en identidades de este nivel. Es el momento de cumplirla, y la pieza que hace falta es exactamente la clasificación por el elemento mayor de la lección 20.4.
+
+Ordena las combinaciones de tamaño $k$ por su elemento mayor, y a igualdad de mayor por el siguiente. Con ese orden, las que tienen todos sus elementos por debajo de $m$ ocupan los primeros lugares y son exactamente $\binom{m}{k}$. Eso da un procedimiento voraz: para el índice $N$, el elemento mayor es el mayor $m$ con $\binom{m}{k} \le N$; se resta $\binom{m}{k}$ y se repite con $k-1$.
+
+```ts
+// La combinación de índice N entre las de tamaño k, ordenadas por su mayor
+// elemento. binom es el coeficiente binomial implementado en el nivel 19.
+function combinacionNumero(N: number, k: number): number[] {
+  const c: number[] = []
+  for (let i = k; i >= 1; i--) {
+    let m = i - 1
+    while (binom(m + 1, i) <= N) m++
+    c.push(m)
+    N -= binom(m, i)
+  }
+  return c
+}
+
+combinacionNumero(9, 3) // [4, 3, 2]
+```
+
+El resultado se lee como una descomposición: $9 = \binom{4}{3} + \binom{3}{2} + \binom{2}{1}$, y esa descomposición es única. Cada entero admite una y solo una escritura de esa forma con los índices de arriba estrictamente decrecientes, igual que cada entero admite una sola escritura en base diez, y por eso el procedimiento es una biyección entre los índices y las combinaciones. Se llama sistema de numeración combinatorio. Con él, pedir la combinación número mil millones cuesta lo mismo que pedir la primera, repartir un recorrido entre veinte máquinas es repartir un rango de enteros, y reanudar un trabajo interrumpido es guardar un número.
+
+## El triángulo precalculado responde en un acceso
+
+Queda una decisión de ingeniería que aparece en cuanto los binomios dejan de ser un ejemplo. Calcular un coeficiente suelto con el producto de $k$ factores del nivel 19 es lo correcto cuando hay uno; cuando hay muchos, y sobre todo cuando el mismo $n$ se repite, sale más a cuenta rellenar el triángulo una vez hasta la fila $n$ y consultarlo después.
+
+| lo que hace falta | qué conviene |
+| --- | --- |
+| un coeficiente aislado, con $k$ pequeño | el producto de $k$ factores, sin construir nada |
+| muchas consultas con el mismo $n$ | precalcular el triángulo, $n^2/2$ sumas, y consultar |
+| el valor módulo un primo | el triángulo, que solo suma y por tanto se lleva bien con el módulo |
+| una fila entera de golpe | el bucle de la lección 20.2, que la produce en una pasada |
+
+La tercera fila es la que más veces sorprende. Un cálculo que necesite dividir arrastra el problema de invertir el divisor módulo el primo, mientras que un cálculo que solo suma no lo tiene, y por eso la tabla es la vía habitual cuando los números crecen. Es el mismo argumento de la lección 20.2 aplicado a una situación concreta: la recurrencia sobrevive a cambios de aritmética que la fórmula cerrada no aguanta.
+
+<Callout type="dios" title="El triángulo aparece siempre que un proceso elige entre dos cosas y solo importa cuántas veces eligió cada una">
+Vale la pena preguntarse por qué el mismo número sale en sitios tan distintos como una cuadrícula, una batería de pruebas, un desarrollo algebraico y un índice de acceso aleatorio, porque la respuesta explica el nivel entero y es más sencilla de lo que la variedad sugiere. En los cuatro casos hay un proceso que avanza tomando decisiones binarias —derecha o arriba, dentro o fuera, esta $x$ o esta $y$, este elemento o el siguiente— y una pregunta que no distingue el orden en que se tomaron, solo cuántas veces se eligió cada opción. Esa combinación de circunstancias, ramificación binaria más indiferencia al orden, es de las más frecuentes que hay en un sistema, y siempre que se da produce coeficientes binomiales. De ahí que reconocerla valga más que memorizar cualquier identidad: cuando en un problema aparece una secuencia de decisiones de dos salidas y el resultado depende solo del recuento, no hace falta buscar la fórmula porque ya se sabe cuál es, y cuando aparece pero el resultado sí depende del orden, se sabe que la respuesta será otra y cuál. La misma lectura explica por qué el triángulo está en la tabla de una programación dinámica: una recurrencia que en cada paso decide entre dos alternativas y suma las dos ramas es, literalmente, la regla de Pascal con otros nombres. El nivel no enseña un número, enseña a reconocer una forma de proceso, y esa forma está en más sitios de los que su nombre sugiere.
+</Callout>
+
+<Challenge title="Cuenta antes de construir">
+1. Dibuja en papel una rejilla de tres por tres, escribe en cada cruce el número de caminos que llegan hasta él y comprueba que las antidiagonales son las filas del triángulo de Pascal.
+2. Ejecuta `caminos` bloqueando la casilla central de una rejilla de cuatro por cuatro y comprueba que el resultado, 34, ya no coincide con ningún coeficiente binomial.
+3. Descompón a mano el índice 15 con $k = 3$ en suma de tres binomios decrecientes y comprueba el resultado con `combinacionNumero`.
+4. Genera la tabla de $\binom{20}{k}$ para $k$ de 0 a 20, verifica que suma $2^{20}$ y localiza a partir de qué $k$ deja de caber en una suite de pruebas de tu proyecto.
+5. Busca en tu código un conteo que uses como fórmula cerrada, comprueba si el problema ha adquirido alguna restricción desde que se escribió y contrasta el resultado con una enumeración de un caso pequeño.
+</Challenge>

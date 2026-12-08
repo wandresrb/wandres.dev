@@ -1,0 +1,149 @@
+---
+title: "Caminos aumentantes"
+description: "A un emparejamiento maximal no se le puede añadir ninguna arista, así que mejorarlo exige deshacer parejas para rehacerlas desplazadas. El objeto que codifica ese reajuste es un camino que alterna entre aristas emparejadas y libres y termina en dos vértices sueltos, y el teorema de Berge dice que basta con esos: un emparejamiento es de cardinal máximo si y solo si no existe ningún camino aumentante. La lección define camino alternante y aumentante, demuestra que la diferencia simétrica con el camino sigue siendo un emparejamiento con una arista más, demuestra el teorema entero descomponiendo la diferencia simétrica de dos emparejamientos en caminos y ciclos, e implementa la búsqueda recursiva que resuelve el caso bipartito, con la terminación apoyada en la función de cota del nivel 10."
+level: 36
+order: 2
+position: "36.2"
+duration: "19 min"
+---
+
+<Lead>
+El voraz de la lección anterior deja un emparejamiento al que no se le puede añadir ninguna arista, y esa frase, leída con cuidado, cierra la única puerta obvia: si mejorar significara añadir, ya no habría nada que hacer. La mejora que falta no consiste en meter una arista más, sino en romper alguna de las que ya estaban para que dos huecos que no se tocaban acaben tocándose. Eso suena a búsqueda desesperada entre reajustes arbitrarios, y no lo es en absoluto: todos los reajustes que sirven tienen la misma forma, esa forma es un camino, y existe un criterio exacto que dice cuándo ya no queda ninguno. El criterio es un teorema, no una heurística, y por eso el algoritmo que sale de él sabe cuándo ha terminado.
+</Lead>
+
+<Goals>
+
+- Reconocer un camino alternante y decir cuándo además es aumentante.
+- Aumentar un emparejamiento a lo largo de un camino y justificar que sigue siéndolo.
+- Enunciar el teorema de Berge y usarlo como condición de parada exacta.
+- Implementar la búsqueda recursiva que reasigna parejas hasta encontrar un hueco.
+
+</Goals>
+
+## Alternar es el verbo
+
+Fijado un emparejamiento $M$, un camino del grafo es **alternante** si sus aristas van alternándose entre las que están en $M$ y las que no, y es **aumentante** si además sus dos extremos son vértices libres.
+
+Las dos condiciones juntas fuerzan la aritmética. Si los dos extremos están libres, la primera y la última arista no pueden estar en $M$; como se alternan, un camino aumentante de $2k+1$ aristas tiene $k+1$ fuera de $M$ y $k$ dentro. Siempre hay una más fuera que dentro, y la longitud es siempre impar.
+
+Este es el grafo bipartito de la lección anterior con el resultado del voraz encima. Tres revisores a la izquierda, tres revisiones a la derecha:
+
+<Mermaid code={`flowchart LR
+  R1["r1"] --- P1["p1"]
+  R1 --- P2["p2"]
+  R2["r2"] --- P1
+  R3["r3"] --- P2
+  R3 --- P3["p3"]`} />
+
+El voraz que recorre los revisores en orden asigna `r1` a `p1` y `r3` a `p2`, y entonces `r2`, cuyo único vecino es `p1`, se queda sin nada, y `p3` también. No se puede añadir ninguna arista: los dos vértices libres, `r2` y `p3`, no son vecinos. Pero existe este camino:
+
+$$
+r_2 - p_1 - r_1 - p_2 - r_3 - p_3
+$$
+
+Sus aristas van alternando: $r_2 p_1$ no está en $M$, $p_1 r_1$ sí, $r_1 p_2$ no, $p_2 r_3$ sí, $r_3 p_3$ no. Y sus dos extremos, $r_2$ y $p_3$, están libres. Tres aristas fuera, dos dentro.
+
+## El intercambio, y por qué el resultado sigue siendo un emparejamiento
+
+Aumentar consiste en quitar de $M$ las aristas del camino que estaban y meter las que no. En notación de conjuntos es la **diferencia simétrica** de $M$ con el conjunto $P$ de aristas del camino, es decir, las aristas que están en uno de los dos y no en los dos:
+
+$$
+M' = M \,\triangle\, P
+$$
+
+Sobre el ejemplo: se quitan $r_1 p_1$ y $r_3 p_2$, se meten $r_2 p_1$, $r_1 p_2$ y $r_3 p_3$. El resultado es $\{r_2 p_1,\; r_1 p_2,\; r_3 p_3\}$, que satura los seis vértices. Un solo reajuste ha convertido un emparejamiento de dos aristas en uno perfecto.
+
+Que $M'$ sea siempre un emparejamiento se comprueba mirando el grado de cada vértice en $M'$, y hay exactamente tres casos:
+
+| vértice | sus aristas del camino | grado en $M$ | grado en $M'$ |
+| --- | --- | --- | --- |
+| fuera del camino | ninguna | 0 o 1 | el mismo |
+| interior del camino | dos, una de $M$ y otra no | 1 | 1, la otra |
+| extremo del camino | una, que no está en $M$ | 0 | 1 |
+
+Un vértice interior tiene exactamente dos aristas del camino, una en $M$ y otra no por la alternancia, y la primera es además su única arista de $M$; al intercambiar pierde una y gana una. Un extremo estaba libre y gana la única arista del camino que lo toca. Nadie llega a grado dos, luego $M'$ es un emparejamiento, y su cardinal es $\lvert M \rvert + 1$ porque se han metido $k+1$ aristas y sacado $k$.
+
+<Callout type="info" title="Por qué el reajuste tiene que ser un camino y no cualquier otra cosa">
+Cabe preguntarse por qué se define un objeto tan específico en lugar de buscar «cualquier conjunto de aristas que mejore». La respuesta está en la tabla anterior, leída al revés. Para que el intercambio no rompa el emparejamiento, cada vértice tocado tiene que quedar con grado uno como mucho, y eso obliga a que la estructura intercambiada tenga grado dos como mucho: es decir, a que sea una unión de caminos y de ciclos. Los ciclos quedan descartados por otro motivo: un ciclo alternante tiene longitud par y el mismo número de aristas dentro y fuera de $M$, así que intercambiarlo produce otro emparejamiento del mismo tamaño. Solo queda el camino, y solo gana si sus dos puntas están sueltas. La definición no es una elección de conveniencia, es lo único que sobrevive a las dos exigencias a la vez.
+</Callout>
+
+## El teorema de Berge
+
+**Teorema (Berge, 1957).** Un emparejamiento $M$ es de cardinal máximo si y solo si no existe ningún camino aumentante para $M$.
+
+Una dirección ya está hecha: si existe un camino aumentante, aumentar produce un emparejamiento mayor, luego $M$ no era de cardinal máximo. La otra dirección es la que da valor al teorema, y se demuestra por contrarrecíproco.
+
+Supongamos que $M$ no es de cardinal máximo y sea $M^{*}$ uno con más aristas. Considera el grafo $H$ formado por las aristas de $M \,\triangle\, M^{*}$. Cada vértice tiene como mucho una arista de $M$ y una de $M^{*}$, así que su grado en $H$ es como mucho dos, y un grafo con todos los grados menores o iguales que dos es una unión disjunta de vértices sueltos, caminos y ciclos. Todas esas piezas alternan entre $M$ y $M^{*}$, porque dos aristas consecutivas comparten vértice y no pueden pertenecer las dos al mismo emparejamiento.
+
+En un ciclo alternante el número de aristas de $M$ y el de $M^{*}$ coinciden. Como $\lvert M^{*} \rvert > \lvert M \rvert$, alguna componente tiene que aportar más aristas de $M^{*}$ que de $M$, y por lo anterior esa componente es un camino. Un camino alternante con más aristas de $M^{*}$ que de $M$ empieza y acaba con arista de $M^{*}$.
+
+Falta ver que sus dos extremos están libres en $M$. Sea $u$ uno de ellos y $f$ su única arista de $H$, que está en $M^{*}$. Si $u$ tuviera una arista $e$ de $M$, hay dos posibilidades y las dos son imposibles: si $e$ estuviera también en $M^{*}$, $u$ tendría dos aristas distintas de $M^{*}$; y si no lo estuviera, $e$ pertenecería a $H$ y $u$ tendría grado dos en $H$, contra la hipótesis de que es un extremo. Luego $u$ está libre, e igual el otro extremo. Ese camino es aumentante para $M$.
+
+## El algoritmo que sale del teorema
+
+El teorema regala un algoritmo y, sobre todo, una condición de parada que no es un presupuesto agotado sino una demostración: mientras haya camino aumentante, se aumenta; cuando no lo haya, el emparejamiento es de cardinal máximo y eso está probado, no supuesto.
+
+La terminación es la función de cota del nivel 10 sin disfraz. Cada aumento sube $\lvert M \rvert$ en exactamente uno, y ningún emparejamiento pasa de $\lfloor n/2 \rfloor$ aristas, así que la cantidad
+
+$$
+\lfloor n/2 \rfloor - \lvert M \rvert
+$$
+
+es entera, no negativa y decrece estrictamente en cada vuelta. Hay como mucho $n/2$ aumentos.
+
+En un grafo bipartito, buscar el camino se hace con un recorrido en profundidad desde un vértice libre de la izquierda, y cabe en diez líneas. El recorrido no construye el camino en una lista: lo construye en la pila de llamadas.
+
+```ts
+type Bip = Map<string, string[]> // de cada vertice de L a sus vecinos de R
+
+function aumentar(g: Bip, u: string, pareja: Map<string, string>, visto: Set<string>): boolean {
+  for (const v of g.get(u) ?? []) {
+    if (visto.has(v)) continue
+    visto.add(v)
+    const w = pareja.get(v)
+    if (w === undefined || aumentar(g, w, pareja, visto)) {
+      pareja.set(v, u)
+      return true
+    }
+  }
+  return false
+}
+```
+
+La lectura línea a línea es la definición. El bucle prueba los vecinos de `u`, que son las aristas fuera de $M$; si `v` está libre, el camino termina ahí y era aumentante; si no, saltar a su pareja `w` es recorrer la arista de $M$, y por eso el camino alterna. Cuando la recursión vuelve como `true`, la línea `pareja.set(v, u)` se ejecuta en cada nivel de la pila al desenrollarse, y esa cadena de asignaciones es la diferencia simétrica aplicándose de punta a punta del camino.
+
+```ts
+const emparejar = (g: Bip) => {
+  const pareja = new Map<string, string>() // de cada vertice de R a su pareja de L
+  for (const u of g.keys()) aumentar(g, u, pareja, new Set())
+  return pareja
+}
+```
+
+Cada búsqueda recorre el grafo como mucho una vez, y hay como mucho una por vértice de la izquierda, así que el coste es del orden de $n \cdot m$. Se puede mejorar buscando en cada fase todos los caminos aumentantes más cortos a la vez, lo que da el algoritmo de Hopcroft y Karp y un coste del orden de $m \sqrt{n}$; se nombra y no se desarrolla aquí.
+
+<Callout type="warn" title="El conjunto de visitados se reinicia en cada intento, no en cada ejecución">
+El error clásico al escribir este algoritmo es sacar el `new Set()` del bucle y compartirlo entre todos los intentos, por ahorrar. El resultado no es una excepción ni un bucle infinito: es un emparejamiento más pequeño de lo que debería, devuelto con toda naturalidad. La razón es que `visto` no marca vértices ya emparejados sino vértices ya explorados **durante esta búsqueda concreta**, y un vértice que no sirvió para recolocar a `r1` puede ser justo el que sirva para `r2` por otra ruta. Compartir el conjunto poda caminos aumentantes que existían, y el algoritmo pierde su garantía sin perder su apariencia. Es un fallo desagradable porque solo se manifiesta en instancias con suficiente estructura: los grafos pequeños de los tests suelen dar el mismo resultado con la versión rota y con la buena.
+</Callout>
+
+<Callout type="tip" title="A mano se busca desde un hueco y se para en el siguiente hueco">
+Para encontrar un camino aumentante sobre el papel no hace falta ninguna sistemática. Se empieza en un vértice libre, se sale por una arista que no esté en el emparejamiento, y al llegar al otro lado hay dos casos: si el vértice al que se ha llegado está libre, ese es el camino; si está ocupado, no hay elección, se sigue por su arista del emparejamiento y se vuelve a empezar. La única decisión de todo el recorrido es qué arista libre coger. Cuando se agota sin llegar a ningún vértice libre, no es que no lo hayas encontrado: es que no existe, y el conjunto de vértices alcanzados es justamente lo que la lección 36.3 convierte en un certificado.
+</Callout>
+
+## Fuera de lo bipartito hay flores
+
+El código anterior es correcto en grafos bipartitos y falso en general, y el motivo conecta con el nivel 35, Coloreado. En un grafo con un ciclo impar, un mismo vértice puede alcanzarse por un recorrido alternante de longitud par y por otro de longitud impar, y el recorrido de arriba, que solo guarda si un vértice fue visto, no distingue las dos cosas: acaba descartando caminos aumentantes que existen. Edmonds lo resolvió en 1965 contrayendo cada ciclo impar alternante —una **flor**— en un solo vértice; el algoritmo se nombra y su desarrollo pertenece a otro track.
+
+Que lo bipartito sea precisamente la ausencia de ciclos impares, la caracterización de la lección 35.3, deja de ser un dato de clasificación y pasa a ser la hipótesis que hace correcto tu código. La misma frontera aparece por otro lado: el emparejamiento bipartito máximo es un caso particular de flujo máximo, con una fuente unida a $L$, un sumidero unido desde $R$ y todas las capacidades a uno. Los flujos se nombran aquí y se tratan fuera del track.
+
+<Callout type="dios" title="Un algoritmo vale lo que valga su condición de parada">
+Conviene mirar qué ha cambiado entre la lección anterior y esta, porque el algoritmo casi no ha cambiado: el voraz también repetía un paso hasta que no podía más, también terminaba y también devolvía algo válido. La diferencia entera está en qué significa «no puedo más». Para el voraz significaba que no quedaba ninguna arista con las dos puntas libres, que es una afirmación sobre lo que ese procedimiento sabe mirar; para el aumento significa que no existe ningún camino aumentante, y el teorema de Berge convierte esa afirmación local sobre la búsqueda en una afirmación global sobre el grafo. La parada deja de ser el agotamiento del método y pasa a ser un certificado de optimalidad. Esa distinción separa dos clases de software que desde fuera se parecen mucho: el que termina porque ya no se le ocurre nada y el que termina porque ha demostrado que no queda nada. Casi todos los bucles de mejora que un programador escribe son del primer tipo, y no porque el segundo sea imposible, sino porque nadie preguntó si existía un teorema que convirtiera el criterio de parada en una garantía. Cuando existe, el precio suele ser ridículo comparado con lo que otorga: aquí ha costado cambiar un bucle por una recursión de diez líneas y ha convertido una aproximación del cincuenta por ciento en el óptimo exacto. La pregunta que conviene llevarse no es cómo se busca un camino aumentante, sino qué certifica el `break` de cada bucle de mejora que ya tienes en producción.
+</Callout>
+
+<Challenge title="Aumenta hasta que no puedas">
+1. Sobre el grafo de la lección, con el emparejamiento del voraz, escribe en papel todos los caminos alternantes que salen de `r2` y señala cuál es el único aumentante.
+2. Implementa `aumentar` y `emparejar`, y comprueba sobre ese grafo que devuelven un emparejamiento de tres aristas.
+3. Instrumenta `emparejar` con una comprobación de que cada llamada con éxito sube el tamaño del emparejamiento en exactamente uno, y ejecútala sobre grafos bipartitos aleatorios de treinta vértices por lado.
+4. Saca el `new Set()` del bucle de `emparejar`, ejecuta las dos versiones sobre cien grafos aleatorios y cuenta en cuántos el resultado es menor.
+5. Construye un emparejamiento no maximal y un camino aumentante de longitud uno para él, y explica por qué añadir una arista es el caso más corto de aumentar.
+</Challenge>

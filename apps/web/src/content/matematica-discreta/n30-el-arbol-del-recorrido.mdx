@@ -1,0 +1,118 @@
+---
+title: "El árbol del recorrido"
+description: "El mapa de padres que los dos recorridos van rellenando sin coste extra es un árbol de expansión del trozo de grafo alcanzado, y en él se lee cosas distintas según qué recorrido lo haya construido: en el de BFS la profundidad de un vértice es su distancia al origen y ninguna arista salta más de un nivel, mientras que en el de DFS la profundidad no significa nada y lo que se lee es la relación de antepasado, caracterizada por el teorema del camino blanco. La lección demuestra las dos lecturas, muestra sobre el mismo grafo cómo el orden de las listas de adyacencia cambia el árbol, y separa lo que cambia con ese orden de lo que no."
+level: 30
+order: 3
+position: "30.3"
+duration: "17 min"
+---
+
+<Lead>
+Los dos recorridos dejan escrito, casi por accidente, un objeto que no se les había pedido: el mapa que asocia a cada vértice descubierto el vértice desde el que se le descubrió. Ese mapa es un árbol, y contiene bastante más información que la lista de vértices visitados. En el caso de BFS es un árbol de caminos mínimos y su profundidad es la distancia; en el de DFS es un árbol que puede ser una cadena larguísima en un grafo donde todo está a dos pasos, y su profundidad no significa nada, pero su relación de antepasado lo significa todo. Distinguir qué se puede leer en cada uno, y qué de eso sobrevive a cambiar el orden en que se recorren las listas de adyacencia, es lo que separa usar un recorrido de confiar en él.
+</Lead>
+
+<Goals>
+
+- Extraer el árbol del recorrido del mapa de padres y contar sus aristas.
+- Justificar que la profundidad en el árbol de BFS coincide con la distancia al origen.
+- Caracterizar los descendientes en el árbol de DFS con el teorema del camino blanco.
+- Distinguir qué propiedades del árbol dependen del orden de visita y cuáles no.
+
+</Goals>
+
+## El árbol está escrito en el mapa de padres
+
+Cada vértice descubierto que no sea una raíz tiene exactamente un padre, asignado una sola vez, en el instante de su descubrimiento y nunca reescrito. Las aristas $(p, v)$ que ese mapa define forman un **árbol de expansión** del conjunto de vértices alcanzados: si el recorrido arrancó de una sola raíz y llegó a $r$ vértices, hay $r - 1$ aristas, no hay ciclos porque cada vértice se añade colgando de otro ya presente, y hay un único camino de la raíz a cada vértice. Con varias raíces salen tantos árboles como relanzamientos, y el conjunto se llama **bosque**. El nivel 32 estudia los árboles como objeto y demuestra que esas caracterizaciones son equivalentes; aquí basta con que el recorrido produce uno.
+
+```ts
+function aristasDelArbol(padre: Map<string, string | null>) {
+  return [...padre].filter(([, p]) => p != null).map(([v, p]) => [p!, v])
+}
+
+function profundidad(padre: Map<string, string | null>, v: string) {
+  let k = 0
+  for (let x = padre.get(v); x != null; x = padre.get(x)!) k++
+  return k
+}
+```
+
+Las aristas del grafo que no están en el árbol no desaparecen: son las que la lección 30.4 clasifica, y su reparto es distinto en cada recorrido.
+
+## Lo que se lee en el árbol de BFS
+
+Que la profundidad en el árbol de BFS es la distancia al origen no hay que demostrarlo otra vez: el padre de $v$ se fijó en el mismo momento que su etiqueta, y esa etiqueta valía la del padre más uno, así que subir un nivel resta uno tanto a la profundidad como a la etiqueta, y la lección 30.1 ya probó que la etiqueta es la distancia. El camino de la raíz a $v$ en el árbol es, por tanto, un camino mínimo concreto, y la altura del árbol es la mayor distancia desde el origen.
+
+Hay un segundo hecho, menos citado y muy útil: **para toda arista $uv$ del grafo, las profundidades de $u$ y $v$ en el árbol de BFS difieren como mucho en uno**. Se sigue de que las profundidades son distancias y de que una arista no puede acortar más de un paso, $d(s,v) \le d(s,u) + 1$ y al revés. En palabras: el árbol de BFS está tan aplanado que ninguna arista del grafo salta de nivel; o une dos vértices de la misma capa, o une capas contiguas. Sobre este grafo no dirigido, con las listas en orden alfabético y arrancando en `a`:
+
+<Mermaid code={`flowchart LR
+  A["a"] --- B["b"]
+  A --- C["c"]
+  B --- D["d"]
+  C --- D
+  C --- E["e"]
+  D --- F["f"]
+  E --- F`} />
+
+| vértice | profundidad en BFS | profundidad en DFS | distancia a `a` |
+| --- | --- | --- | --- |
+| `a` | 0 | 0 | 0 |
+| `b` | 1 | 1 | 1 |
+| `c` | 1 | 3 | 1 |
+| `d` | 2 | 2 | 2 |
+| `e` | 2 | 4 | 2 |
+| `f` | 3 | 5 | 3 |
+
+<Callout type="info" title="Por qué el árbol de DFS de este grafo es una cadena">
+Las dos columnas del medio salen del mismo grafo y no se parecen. La de DFS vale 5 para `f` porque el recorrido en profundidad entra en `b`, baja a `d`, y desde `d` sigue a `c`, que es vecino de la raíz y por tanto estaba a un paso; al llegar por ahí queda colgado a profundidad 3. DFS no vuelve nunca a acortar un camino ya construido, porque el padre se fija en el descubrimiento y no se revisa. Ese comportamiento no es un defecto que se pueda corregir: es lo que significa agotar una rama antes de abrir la siguiente, y es la misma disciplina de la que salen los intervalos anidados de la lección 30.2. Un recorrido no puede repartir distancias y anidamientos a la vez.
+</Callout>
+
+## Lo que se lee en el árbol de DFS
+
+En el árbol de DFS la profundidad no dice nada, pero la relación de antepasado dice mucho, y hay una caracterización exacta de quién cuelga de quién que no menciona el algoritmo.
+
+**Teorema del camino blanco.** $v$ es descendiente de $u$ en el bosque de DFS si y solo si, en el instante $d_u$, existe un camino de $u$ a $v$ formado enteramente por vértices todavía sin descubrir.
+
+De ida es directo. Si $v$ desciende de $u$, el camino que los une dentro del árbol pasa por vértices que se descubrieron dentro de la llamada de $u$, es decir, después de $d_u$; en ese instante todos eran blancos.
+
+De vuelta hay que trabajar un poco. Sea $u = x_0, x_1, \dots, x_k = v$ un camino blanco en el instante $d_u$, y supongamos que alguno de sus vértices no acaba siendo descendiente de $u$; tomemos el primero, $x_i$, con $i$ mayor que cero. Su predecesor $x_{i-1}$ sí desciende de $u$, luego su intervalo está dentro del de $u$. La arista de $x_{i-1}$ a $x_i$ se examina durante la llamada de $x_{i-1}$, y en ese momento hay dos posibilidades: si $x_i$ sigue blanco, pasa a ser hijo suyo y por tanto descendiente de $u$; y si ya está descubierto, su descubrimiento ocurrió después de $d_u$ —era blanco entonces— y antes del cierre de $x_{i-1}$, que a su vez es anterior al de $u$, de modo que su intervalo cae dentro del de $u$ y el teorema de los paréntesis lo hace descendiente. Las dos posibilidades contradicen la elección de $x_i$.
+
+La lección 30.4 usa esta caracterización para demostrar que un ciclo dirigido siempre produce una arista hacia atrás, que es el resultado del que vive el nivel 33.
+
+<Callout type="warn" title="El camino del árbol de DFS no es un camino corto, y se usa como si lo fuera">
+El árbol de DFS es cómodo de construir y tentador de reutilizar: ya está ahí, ya tiene un camino único de la raíz a cada vértice y ese camino existe de verdad en el grafo. Lo que no tiene es ninguna relación con la distancia. En la tabla de arriba el camino a `f` mide 5 aristas cuando hay uno de 3, y el ejemplo se estira todo lo que se quiera: en un grafo donde todo está a dos pasos del origen, DFS puede devolver una cadena de longitud $n-1$. El síntoma en producción es una traza de dependencias o una explicación de por qué algo está incluido que son correctas y absurdamente largas, y el diagnóstico casi siempre es que alguien reutilizó el árbol que ya tenía en vez de lanzar el que hacía falta.
+</Callout>
+
+## El árbol depende del orden; lo que se lee, no siempre
+
+El grafo no determina el árbol. Basta reordenar una lista de adyacencia para que salga otro. Con `c` antes que `b` en la lista de `a`:
+
+| se visita primero | aristas del árbol de BFS | aristas del árbol de DFS |
+| --- | --- | --- |
+| `b` antes que `c` | `ab ac bd ce df` | `ab bd dc ce ef` |
+| `c` antes que `b` | `ac ab cd ce df` | `ac cd db df fe` |
+
+Los dos árboles de BFS son distintos y, sin embargo, las profundidades de los seis vértices son las mismas en ambos, porque son distancias y la distancia es una propiedad del grafo, no del recorrido. Los dos árboles de DFS son distintos y sus profundidades también lo son: `b` cuelga a profundidad 1 en el primero y a profundidad 3 en el segundo.
+
+De ahí sale un criterio para escribir pruebas que no se rompan sin motivo. Comparar el árbol devuelto contra un árbol esperado es frágil, porque cualquier cambio en el orden de las listas —un `Set` que itera distinto, una consulta sin `order by`— lo invalida sin que nada esté mal. Lo que se comprueba es lo invariante: que las aristas del árbol sean aristas del grafo, que la profundidad de BFS coincida con la distancia, que los intervalos de DFS estén anidados. El número de árboles de expansión de un grafo es enorme, y el nivel 32 lo cuenta.
+
+<Callout type="tip" title="La raíz elegida cambia el árbol mucho más que el orden de las listas">
+Al depurar algo que se apoya en un recorrido conviene probar primero con otra raíz, no con otro orden. Cambiar el orden de las listas mueve aristas de sitio pero conserva la forma general; cambiar la raíz reordena el árbol entero y, en un grafo dirigido, cambia incluso qué vértices se alcanzan. Si un resultado depende de la raíz sin que el problema mencione ninguna, hay un error de modelado antes que uno de implementación: alguien está resolviendo «alcanzable desde aquí» donde la pregunta era sobre el grafo entero, y la respuesta correcta pasa por relanzar el recorrido desde cada vértice sin descubrir.
+</Callout>
+
+## Un árbol de expansión, y nada más
+
+Conviene cerrar la puerta a tres lecturas de más. El árbol del recorrido es de expansión, pero no es mínimo en ningún sentido: con pesos en las aristas, nada garantiza que la suma sea la menor posible, y el árbol de expansión mínimo se construye con otros algoritmos que el nivel 32 presenta. Tampoco es único. Y en un grafo dirigido no es un árbol de expansión del grafo, sino del conjunto alcanzable desde la raíz, que puede ser una parte pequeña.
+
+Lo que sí sale del bosque es la partición en trozos inconexos: cuando el grafo no es dirigido, cada relanzamiento del recorrido cubre exactamente una componente, y el bosque es la partición. Ese es el punto de entrada del nivel 31.
+
+<Callout type="dios" title="El recorrido no descubre un árbol que estuviera en el grafo: le impone uno">
+Merece la pena resistirse a la imagen que la palabra «árbol» sugiere. Nada en el grafo señala a estas aristas y no a otras; el árbol no estaba escondido esperando a que alguien lo encontrara. Es un artefacto del recorrido, y de dos recorridos salen dos árboles distintos sobre el mismo grafo, tan legítimos el uno como el otro. Lo interesante es que ese artefacto arbitrario sirve para demostrar cosas que no son arbitrarias en absoluto. La profundidad en el árbol de BFS es la distancia, que es una propiedad del grafo y no del recorrido; el teorema del camino blanco caracteriza los descendientes en el árbol de DFS mediante una condición que solo habla de caminos y de instantes, sin mencionar la implementación. Ese es el patrón, y aparece por todas partes en matemática discreta: se elige una estructura auxiliar con una decisión libre —qué vecino primero, qué raíz, qué orden—, se demuestra que cierta lectura de esa estructura no depende de la decisión, y con eso se convierte una construcción en un teorema. Un lector con el ojo entrenado hace siempre la misma pregunta ante un objeto construido: qué parte de esto sobrevive a haber elegido de otra manera. Lo que sobrevive es el resultado; lo que no, es andamiaje. Y confundir las dos cosas es exactamente el error de quien fija en una prueba el árbol concreto que su implementación devolvía el martes.
+</Callout>
+
+<Challenge title="Construye los dos árboles">
+1. Dibuja con papel el árbol de BFS y el de DFS del grafo de la lección arrancando en `d`, y anota las profundidades de los seis vértices.
+2. Comprueba en ese árbol de BFS que ninguna arista del grafo une vértices cuya profundidad difiera en más de uno.
+3. Encuentra un vértice cuya profundidad en el árbol de DFS de esa raíz sea mayor que su distancia, y da el camino corto que el recorrido no usó.
+4. Implementa una comprobación que verifique, para un árbol de DFS cualquiera, que todo par de intervalos es disjunto o está anidado.
+5. Ejecuta tu BFS dos veces invirtiendo el orden de todas las listas de adyacencia y comprueba que el árbol cambia y las profundidades no.
+</Challenge>

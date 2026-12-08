@@ -1,0 +1,611 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import Intercalado from "../../../../components/learn/tema/rust/Intercalado";
+import VidaDeLosHilos from "../../../../components/learn/tema/rust/VidaDeLosHilos.astro";
+
+<Paso id="otro-hilo" titulo="Un programa que usa un núcleo de diez" parte="Lanzar un hilo">
+
+<Seccion id="lanzar-un-hilo" />
+
+Todos los programas de esta ruta hacen una cosa detrás de otra. `main` llama a una función, espera a que vuelva y sigue con la siguiente línea.
+
+El computador donde corren no trabaja así. Tiene varios **núcleos**: procesadores completos que ejecutan instrucciones al mismo tiempo, cada uno por su cuenta. La Mac donde se probaron los ejemplos de esta clase tiene diez. Un programa que hace una cosa detrás de otra usa uno, y los otros nueve esperan.
+
+Para usar más de uno, el programa necesita más de una secuencia de instrucciones en marcha. Cada una de esas secuencias es un **hilo**. Todo programa empieza con uno, el que corre `main`, y puede pedir más.
+
+Un hilo tiene su propia pila: sus variables locales y su cadena de llamadas, como la pila de la unidad 1. Lo demás es común. Todos los hilos de un programa ven el mismo montón y las mismas funciones. Es la diferencia con lanzar dos programas: dos hilos pueden mirar los mismos datos.
+
+En Rust, un hilo nuevo se pide con `std::thread::spawn`. Recibe un closure, como los de la unidad 7, y lo corre en el hilo nuevo:
+
+```rust title="src/main.rs"
+use std::thread;
+
+fn main() {
+    let hilo = thread::spawn(|| {
+        for i in 1..=3 {
+            println!("  otro hilo: {i}");
+        }
+    });
+    for i in 1..=3 {
+        println!("main: {i}");
+    }
+    hilo.join().unwrap();
+}
+```
+
+`spawn` vuelve enseguida, sin esperar a que el closure termine. Desde ese momento hay dos hilos: el nuevo corre el closure y `main` sigue con su propio bucle.
+
+Lo que devuelve `spawn` es un `JoinHandle`, un asa para el hilo que acaba de nacer. `hilo.join()` espera a que ese hilo termine.
+
+Este programa se corrió varias veces sin cambiar nada. Estas son dos de las salidas:
+
+```cargo title="cargo run -q"
+main: 1
+main: 2
+main: 3
+  otro hilo: 1
+  otro hilo: 2
+  otro hilo: 3
+```
+
+```cargo title="cargo run -q"
+main: 1
+main: 2
+  otro hilo: 1
+  otro hilo: 2
+  otro hilo: 3
+main: 3
+```
+
+Nada en el código dice quién va primero. Lo decide el **planificador** del sistema operativo, la parte que reparte los núcleos entre todos los hilos de todos los programas. Puede pausar un hilo entre dos instrucciones cualesquiera para dejar correr a otro, y sus decisiones dependen de cosas que tu programa no ve: qué más está corriendo, qué núcleo quedó libre, cuánto tardó la terminal en escribir.
+
+Así que el orden entre dos hilos no es parte del programa. Cambia de una corrida a otra, y un programa correcto no puede depender de él.
+
+`join` sirve para algo más que esperar. Mira qué pasa si se quita la última línea:
+
+```cargo title="cargo run -q"
+main: 1
+main: 2
+main: 3
+  otro hilo: 
+```
+
+El hilo nuevo alcanzó a escribir la mitad de una línea. Cuando `main` termina, el programa entero termina, y se lleva a todos sus hilos con él, estén donde estén. `join` es la forma de decir «no sigas hasta que ese hilo acabe».
+
+`join` además entrega lo que devolvió el closure. Devuelve un `Result`, como los de la unidad 5: `Ok` con ese valor, o `Err` si el hilo entró en pánico. Un pánico en un hilo termina ese hilo, no el programa, y `join` es donde te enteras. Aquí el closure no devuelve nada; en el paso siguiente devuelve una suma.
+
+</Paso>
+
+<Paso id="vive-mas" titulo="Un hilo no sabe cuándo termina quien lo lanzó" parte="Lanzar un hilo">
+
+Ahora un trabajo de verdad: sumar un vector en dos mitades, la izquierda en un hilo nuevo y la derecha en `main`.
+
+```rust title="src/main.rs"
+use std::thread;
+
+fn main() {
+    let numeros: Vec<i64> = (1..=10).collect();
+    let izquierda = thread::spawn(|| {
+        let mitad = numeros.len() / 2;
+        numeros[..mitad].iter().sum::<i64>()
+    });
+    let mitad = numeros.len() / 2;
+    let derecha: i64 = numeros[mitad..].iter().sum();
+    let total = izquierda.join().unwrap() + derecha;
+    println!("total: {total}");
+}
+```
+
+El closure lee `numeros` y devuelve la suma de su mitad. `join().unwrap()` espera al hilo y saca ese número del `Ok`. No compila:
+
+```cargo title="cargo run -q"
+error[E0373]: closure may outlive the current function, but it borrows `numeros`, which is owned by the current function
+ --> src/main.rs:5:35
+  |
+5 |     let izquierda = thread::spawn(|| {
+  |                                   ^^ may outlive borrowed value `numeros`
+6 |         let mitad = numeros.len() / 2;
+  |                     ------- `numeros` is borrowed here
+  |
+note: function requires argument type to outlive `'static`
+ --> src/main.rs:5:21
+  |
+5 |       let izquierda = thread::spawn(|| {
+  |  _____________________^
+6 | |         let mitad = numeros.len() / 2;
+7 | |         numeros[..mitad].iter().sum::<i64>()
+8 | |     });
+  | |______^
+help: to force the closure to take ownership of `numeros` (and any other referenced variables), use the `move` keyword
+  |
+5 |     let izquierda = thread::spawn(move || {
+  |                                   ++++
+
+For more information about this error, try `rustc --explain E0373`.
+error: could not compile `hilos` (bin "hilos") due to 1 previous error
+```
+
+Es el E0373 de la unidad 7. El closure solo lee `numeros`, así que guarda un préstamo `&Vec<i64>`. Y el closure puede vivir más que `numeros`.
+
+La nota del medio es la nueva: `spawn` pide que el closure dure `'static`, la vida de todo el programa, de la unidad 4. Dicho de otra forma: el closure no puede llevar ningún préstamo de algo que pueda morir antes que él.
+
+¿Por qué tan estricto? Porque `spawn` no sabe cuándo va a terminar el hilo. Nada obliga a quien lo lanzó a llamar a `join`. Si esto pasara en una función cualquiera, la función podría volver y liberar `numeros` mientras el hilo sigue leyéndolo. El compilador no intenta adivinar si llegará un `join`: exige que el hilo no dependa de nada que pueda desaparecer.
+
+<VidaDeLosHilos
+  paneles={[
+    {
+      titulo: "Con <code>thread::spawn</code>",
+      filas: [
+        { nombre: "la función", desde: 0, hasta: 60 },
+        { nombre: "<code>numeros</code>", desde: 4, hasta: 60, tipo: "dato", nota: "se libera al volver" },
+        { nombre: "el hilo nuevo", desde: 22, hasta: 100, tipo: "incierto", nota: "¿hasta cuándo?" },
+      ],
+      marcas: [{ en: 22, texto: "spawn" }, { en: 60, texto: "vuelve" }],
+    },
+    {
+      titulo: "Con <code>thread::scope</code>",
+      marco: { desde: 18, hasta: 78, texto: "thread::scope" },
+      filas: [
+        { nombre: "la función", desde: 0, hasta: 92 },
+        { nombre: "<code>numeros</code>", desde: 4, hasta: 92, tipo: "dato" },
+        { nombre: "hilo 1", desde: 22, hasta: 58 },
+        { nombre: "hilo 2", desde: 22, hasta: 74 },
+      ],
+      marcas: [{ en: 78, texto: "el scope esperó" }],
+    },
+  ]}
+  pie="Arriba, nada dice cuándo termina el hilo nuevo: puede seguir leyendo <code>numeros</code> después de que se liberó. Abajo, el scope no termina hasta que terminen todos sus hilos, así que <code>numeros</code> dura más que ellos."
+/>
+
+Hay dos salidas, y cada una corresponde a uno de los dos dibujos.
+
+**La primera: que el hilo se lleve sus datos.** `move`, la sugerencia de rustc, hace que el closure se quede con `numeros` en lugar de prestarlo. Pero entonces `main` ya no lo tiene:
+
+```cargo title="cargo run -q"
+error[E0382]: borrow of moved value: `numeros`
+ --> src/main.rs:9:17
+  |
+4 |     let numeros: Vec<i64> = (1..=10).collect();
+  |         ------- move occurs because `numeros` has type `Vec<i64>`, which does not implement the `Copy` trait
+5 |     let izquierda = thread::spawn(move || {
+  |                                   ------- value moved into closure here
+6 |         let mitad = numeros.len() / 2;
+  |                     ------- variable moved due to use in closure
+...
+9 |     let mitad = numeros.len() / 2;
+  |                 ^^^^^^^ value borrowed here after move
+  |
+help: consider cloning the value before moving it into the closure
+  |
+5 ~     let value = numeros.clone();
+6 ~     let izquierda = thread::spawn(move || {
+7 ~         let mitad = value.len() / 2;
+  |
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `hilos` (bin "hilos") due to 1 previous error
+```
+
+La sugerencia de clonar copiaría el vector entero para que un hilo lea la mitad. Con diez números da igual; con diez millones, no. Es clonar para callar al compilador, el error típico de la unidad 1.
+
+Lo que de verdad hace falta es que cada hilo tenga su mitad. `split_off(k)` corta un vector: el original se queda con los primeros `k` elementos y devuelve un vector nuevo con el resto, que copia ahí. Cada mitad se mueve a su propio hilo:
+
+```rust title="src/main.rs"
+use std::thread;
+
+fn main() {
+    let mut izquierda: Vec<i64> = (1..=10).collect();
+    let derecha = izquierda.split_off(izquierda.len() / 2);
+    let h1 = thread::spawn(move || izquierda.iter().sum::<i64>());
+    let h2 = thread::spawn(move || derecha.iter().sum::<i64>());
+    let total = h1.join().unwrap() + h2.join().unwrap();
+    println!("total: {total}");
+}
+```
+
+```cargo title="cargo run -q"
+total: 55
+```
+
+Cada hilo es dueño de lo que usa. Nadie más lo toca, y el hilo puede durar lo que quiera.
+
+**La segunda: que la función espere a sus hilos.** Si el compilador supiera que los hilos terminan antes que `numeros`, prestar sería seguro. Eso es `thread::scope`:
+
+```rust title="src/main.rs"
+use std::thread;
+
+fn main() {
+    let numeros: Vec<i64> = (1..=10).collect();
+    let (izquierda, derecha) = numeros.split_at(numeros.len() / 2);
+    let total = thread::scope(|s| {
+        let h1 = s.spawn(|| izquierda.iter().sum::<i64>());
+        let h2 = s.spawn(|| derecha.iter().sum::<i64>());
+        h1.join().unwrap() + h2.join().unwrap()
+    });
+    println!("total: {total}");
+    println!("numeros sigue aquí: {} elementos", numeros.len());
+}
+```
+
+```cargo title="cargo run -q"
+total: 55
+numeros sigue aquí: 10 elementos
+```
+
+`thread::scope` recibe un closure con un parámetro, `s`, que lanza hilos con `s.spawn`. Esos hilos tienen una promesa que los de `thread::spawn` no tienen: `thread::scope` no vuelve hasta que todos terminen, aunque olvides llamar a `join`. El compilador lo sabe, así que deja que los closures presten. `split_at` parte el vector en dos slices, dos préstamos de la unidad 2, sin copiar nada.
+
+¿Cuál usar? Si el trabajo de los hilos empieza y termina dentro de una función, como esta suma, `thread::scope` es lo más simple: prestas y listo. Si el hilo tiene que seguir vivo después, como uno que atiende pedidos mientras el programa corre, `thread::spawn` con `move`, y el hilo es dueño de lo suyo.
+
+<EnLaApp
+  practica="p-sumar-en-dos-hilos"
+  abre="una función <code>sumar_en_dos_hilos</code> que recibe los números prestados, como <code>&[i64]</code>."
+  veras="9 tests. Además de las sumas, comprueban que cada mitad se sumó en un hilo distinto, y que ninguno es el hilo que llama."
+  haces="eliges cómo lanzar los hilos, escribes la función y guardas. Si pruebas <code>thread::spawn</code> con trozos prestados, rustc da un error que no viste aquí, el E0521: es la misma regla del <code>'static</code>."
+/>
+
+</Paso>
+
+<Paso id="una-cuenta-compartida" titulo="Dos hilos que suman uno a la misma cuenta" parte="Lo que puede cruzar">
+
+<Seccion id="lo-que-puede-cruzar" />
+
+En el paso anterior, cada hilo tenía sus propios números o un préstamo que el scope cuidaba. Ahora un caso que la unidad 8 resolvía con `Rc`: un vector grande que varios dueños leen, sin copiarlo y sin saber cuál termina último.
+
+```rust title="src/main.rs"
+use std::rc::Rc;
+use std::thread;
+
+fn main() {
+    let numeros: Rc<Vec<i64>> = Rc::new((1..=10).collect());
+    let copia = Rc::clone(&numeros);
+    let h = thread::spawn(move || copia.iter().sum::<i64>());
+    println!("total: {}", h.join().unwrap());
+    println!("dueños: {}", Rc::strong_count(&numeros));
+}
+```
+
+El closure se lleva su `copia` con `move`, así que el `'static` está cumplido. Aun así, no compila:
+
+```cargo title="cargo run -q"
+error[E0277]: `Rc<Vec<i64>>` cannot be sent between threads safely
+ --> src/main.rs:7:27
+  |
+7 |     let h = thread::spawn(move || copia.iter().sum::<i64>());
+  |             ------------- -------^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |             |             |
+  |             |             `Rc<Vec<i64>>` cannot be sent between threads safely
+  |             |             within this `{closure@src/main.rs:7:27: 7:34}`
+  |             required by a bound introduced by this call
+  |
+  = help: within `{closure@src/main.rs:7:27: 7:34}`, the trait `Send` is not implemented for `Rc<Vec<i64>>`
+note: required because it's used within this closure
+ --> src/main.rs:7:27
+  |
+7 |     let h = thread::spawn(move || copia.iter().sum::<i64>());
+  |                           ^^^^^^^
+note: required by a bound in `spawn`
+ --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/thread/functions.rs:125:0
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `hilos` (bin "hilos") due to 1 previous error
+```
+
+La regla es otra: un `Rc` no se puede mandar a otro hilo. El vector no tiene nada de malo. El problema es la cuenta.
+
+Recuerda la unidad 8: un `Rc` lleva la cuenta de sus dueños. `Rc::clone` le suma 1, cada `drop` le resta 1, y cuando llega a 0 el valor se libera. Ahora mira cómo suma 1. Por dentro, simplificado de la biblioteca estándar, `Rc::clone` hace esto con su cuenta:
+
+```rust
+let n = cuenta.get();
+cuenta.set(n + 1);
+```
+
+Son dos pasos: leer el número y escribir el nuevo. Con un solo hilo, nada puede pasar entre los dos. Con dos hilos, el planificador puede pausar uno justo entre ellos.
+
+Aquí `numeros` tiene un dueño, así que la cuenta está en 1, y dos hilos hacen `Rc::clone` a la vez. Al terminar debería valer 3. Tú haces de planificador: elige qué hilo da cada paso. Prueba primero uno detrás de otro, y después que los dos lean antes de que alguno escriba.
+
+<Intercalado
+  client:visible
+  etiqueta="Dos hilos que hacen Rc::clone sobre la misma cuenta"
+  escenario={{
+    hilos: [
+      {
+        nombre: "hilo 1",
+        pasos: [
+          { codigo: "let n = cuenta.get();", op: { lee: "cuenta", en: "n" } },
+          { codigo: "cuenta.set(n + 1);", op: { escribe: "cuenta", desde: "n", mas: 1 } },
+        ],
+      },
+      {
+        nombre: "hilo 2",
+        pasos: [
+          { codigo: "let n = cuenta.get();", op: { lee: "cuenta", en: "n" } },
+          { codigo: "cuenta.set(n + 1);", op: { escribe: "cuenta", desde: "n", mas: 1 } },
+        ],
+      },
+    ],
+    valores: { cuenta: 1 },
+    espera: { variable: "cuenta", valor: 3 },
+  }}
+/>
+
+Cuando los dos leen antes de escribir, los dos leen 1 y los dos escriben 2. La segunda escritura pisa a la primera sin haberla visto. Hay tres dueños y la cuenta dice 2.
+
+Sigue la historia. Dos de esos dueños terminan y hacen `drop`: la cuenta baja a 0 y el vector se libera. El tercer dueño sigue ahí, con un `Rc` que apunta a memoria liberada, y la próxima vez que la lea encontrará lo que otro haya escrito encima. Es justo lo que Rust promete que no puede pasar.
+
+A esto se le llama una **carrera de datos**: dos hilos usan la misma memoria al mismo tiempo, al menos uno escribe, y nada ordena sus accesos. El resultado depende del orden que eligió el planificador.
+
+Aquí el modelo exagera en algo. En él, cada paso es una oportunidad de cambiar de hilo. En una máquina real, el cambio justo entre esas dos líneas es raro: el programa puede correr bien mil veces y fallar en la mil una, en otra máquina, sin que nadie pueda repetirlo. Por eso una carrera de datos no se encuentra probando. Hay que impedirla antes.
+
+</Paso>
+
+<Paso id="send-y-sync" titulo="Send y Sync: la marca que el compilador revisa" parte="Lo que puede cruzar">
+
+El compilador no analizó la carrera de tu programa. No simuló hilos ni buscó órdenes peligrosos. Hizo algo mucho más simple: miró una marca en el tipo.
+
+Esas marcas son dos traits, como los de la unidad 6, pero sin métodos. No dicen qué sabe hacer un tipo, sino qué es seguro hacer con él:
+
+- **`Send`**: un valor de este tipo se puede mover a otro hilo.
+- **`Sync`**: un valor de este tipo se puede usar desde varios hilos a la vez, a través de `&`. Dicho con la otra marca: `T` es `Sync` si `&T` es `Send`.
+
+`thread::spawn` pide que el closure sea `Send`, y un closure es `Send` si todo lo que captura lo es. `Rc` no es `Send`: si un clon se va a otro hilo, quedan dos hilos tocando la misma cuenta, como en el paso anterior. Por eso el error decía *the trait `Send` is not implemented for `Rc<Vec<i64>>`*.
+
+Para compartir entre hilos existe **`Arc`**, de `std::sync`. Es el mismo `Rc`, con una diferencia: su cuenta cambia con **operaciones atómicas**. Una operación atómica es una instrucción que el procesador ejecuta como un solo paso indivisible: leer, sumar 1 y escribir ocurren juntos, y ningún otro hilo puede meterse en medio. En el modelo de arriba, el `get` y el `set` se vuelven un único botón, y la cuenta siempre llega a 3.
+
+```rust title="src/main.rs"
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let numeros: Arc<Vec<i64>> = Arc::new((1..=10).collect());
+    let copia = Arc::clone(&numeros);
+    let h = thread::spawn(move || copia.iter().sum::<i64>());
+    println!("total: {}", h.join().unwrap());
+    println!("dueños: {}", Arc::strong_count(&numeros));
+}
+```
+
+```cargo title="cargo run -q"
+total: 55
+dueños: 1
+```
+
+La A es de *atomic*. Si `Arc` es más seguro, ¿para qué existe `Rc`? Porque una operación atómica cuesta más: el procesador tiene que coordinarse con los otros núcleos. Con un solo hilo, ese costo no compra nada, y `Rc` no lo paga.
+
+Nadie escribe `impl Send for` en su código. El compilador pone las dos marcas solo, mirando los campos: un struct es `Send` si todos sus campos lo son. Por eso un `Rc` escondido en un struct también lo detiene:
+
+```rust title="src/main.rs"
+use std::rc::Rc;
+use std::thread;
+
+struct Pedido {
+    id: u32,
+    cliente: Rc<String>,
+}
+
+fn describir(p: Pedido) -> String {
+    format!("pedido {} para {}", p.id, p.cliente)
+}
+
+fn main() {
+    let cliente = Rc::new(String::from("Ada"));
+    let p = Pedido { id: 7, cliente: Rc::clone(&cliente) };
+    let h = thread::spawn(move || describir(p));
+    println!("{}", h.join().unwrap());
+}
+```
+
+```cargo title="cargo run -q"
+error[E0277]: `Rc<String>` cannot be sent between threads safely
+  --> src/main.rs:16:27
+   |
+16 |     let h = thread::spawn(move || describir(p));
+   |             ------------- -------^^^^^^^^^^^^^
+   |             |             |
+   |             |             `Rc<String>` cannot be sent between threads safely
+   |             |             within this `{closure@src/main.rs:16:27: 16:34}`
+   |             required by a bound introduced by this call
+   |
+   = help: within `{closure@src/main.rs:16:27: 16:34}`, the trait `Send` is not implemented for `Rc<String>`
+note: required because it appears within the type `Pedido`
+  --> src/main.rs:4:8
+   |
+ 4 | struct Pedido {
+   |        ^^^^^^
+note: required because it's used within this closure
+  --> src/main.rs:16:27
+   |
+16 |     let h = thread::spawn(move || describir(p));
+   |                           ^^^^^^^
+note: required by a bound in `spawn`
+  --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/thread/functions.rs:125:0
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `hilos` (bin "hilos") due to 1 previous error
+```
+
+Las notas cuentan la cadena de adentro hacia afuera: el `Rc<String>` no es `Send`, está dentro de `Pedido`, `Pedido` está dentro del closure, y `spawn` pide que el closure lo sea.
+
+Con `RefCell` las dos marcas se separan. Su registro de préstamos, el de la unidad 8, es otra cuenta como la de `Rc`: si dos hilos pidieran `borrow_mut` al mismo tiempo, los dos podrían leer «nadie escribe» antes de que alguno se anotara. Por eso un `RefCell` no es `Sync`: no se puede usar desde dos hilos a la vez. Pero sí es `Send`: si se mueve entero a otro hilo, solo ese hilo lo usa, y su registro funciona como siempre.
+
+Y `Arc` solo cruza si lo que lleva adentro se puede compartir. Esto es lo que pasa al intentar lo mismo que en la unidad 8, un contador `Rc<RefCell<i32>>`, cambiando solo `Rc` por `Arc`:
+
+```rust title="src/main.rs"
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let cuenta = Arc::new(RefCell::new(0));
+    let otra = Arc::clone(&cuenta);
+    let h = thread::spawn(move || *otra.borrow_mut() += 1);
+    *cuenta.borrow_mut() += 1;
+    h.join().unwrap();
+    println!("cuenta: {}", cuenta.borrow());
+}
+```
+
+```cargo title="cargo run -q"
+error[E0277]: `RefCell<i32>` cannot be shared between threads safely
+ --> src/main.rs:8:27
+  |
+8 |     let h = thread::spawn(move || *otra.borrow_mut() += 1);
+  |             ------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `RefCell<i32>` cannot be shared between threads safely
+  |             |
+  |             required by a bound introduced by this call
+  |
+  = help: the trait `Sync` is not implemented for `RefCell<i32>`
+  = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` instead
+  = note: required for `Arc<RefCell<i32>>` to implement `Send`
+note: required because it's used within this closure
+ --> src/main.rs:8:27
+  |
+8 |     let h = thread::spawn(move || *otra.borrow_mut() += 1);
+  |                           ^^^^^^^
+note: required by a bound in `spawn`
+ --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/thread/functions.rs:125:0
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `hilos` (bin "hilos") due to 1 previous error
+```
+
+*Required for `Arc<RefCell<i32>>` to implement `Send`*: un `Arc` es `Send` solo si lo que lleva es `Sync`, porque después del clon varios hilos lo usan a la vez. La nota sugiere `RwLock`; la próxima clase ve su pariente más directo, `Mutex`.
+
+Así quedan los tipos que conoces:
+
+| Tipo | `Send`: moverlo a otro hilo | `Sync`: compartirlo con `&` |
+| --- | --- | --- |
+| `i64`, `bool`, `String` | sí | sí |
+| `Vec<T>`, `Box<T>` | si `T` es `Send` | si `T` es `Sync` |
+| `Rc<T>` | no | no |
+| `Arc<T>` | si `T` es `Send` y `Sync` | si `T` es `Send` y `Sync` |
+| `RefCell<T>` | si `T` es `Send` | no |
+| `&T` | si `T` es `Sync` | si `T` es `Sync` |
+
+Con eso se contesta la pregunta de esta unidad: ¿este valor puede ir a otro hilo? Decide cada caso antes de abrirlo.
+
+<details>
+<summary>Un `Vec<String>` que se mueve con `move` a un hilo de `thread::spawn`.</summary>
+
+Sí. `String` es `Send`, así que `Vec<String>` también. Después del `move`, solo el hilo nuevo lo tiene: no hay nada compartido.
+
+</details>
+
+<details>
+<summary>Un `RefCell<Vec<String>>` que se mueve entero a un hilo de `thread::spawn`, que le hace `borrow_mut` y lo devuelve al terminar.</summary>
+
+Sí. `RefCell` es `Send`. Después del `move` solo lo usa ese hilo, y su registro de préstamos nunca ve dos hilos.
+
+</details>
+
+<details>
+<summary>El mismo `RefCell`, pero prestado con `&` a un hilo de `thread::scope` mientras `main` lo sigue teniendo.</summary>
+
+No. Prestar `&RefCell` a otro hilo exige que `&RefCell` sea `Send`, y eso pide que `RefCell` sea `Sync`, que no lo es. rustc lo rechaza con *`RefCell<Vec<String>>` cannot be shared between threads safely* y la nota *required for `&RefCell<Vec<String>>` to implement `Send`*.
+
+</details>
+
+<details>
+<summary>Un `Arc<String>` clonado para tres hilos que solo leen el texto.</summary>
+
+Sí. `String` es `Send` y `Sync`, así que `Arc<String>` también. Es el uso típico de `Arc`: muchos que leen, nadie que escribe.
+
+</details>
+
+Ahora arréglalo tú. Este programa cuenta las palabras de un texto en otro hilo y no compila por el E0277 del `Rc`. El editor revisa lo que escribes sin compilarlo.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Haz que el texto se comparta con el hilo sin copiarlo, con un tipo que sí pueda cruzar."
+  inicio={'use std::rc::Rc;\nuse std::thread;\n\nfn main() {\n    let texto = Rc::new(String::from("el río suena"));\n    let copia = Rc::clone(&texto);\n    let h = thread::spawn(move || copia.split(\' \').count());\n    println!("{} palabras en «{}»", h.join().unwrap(), texto);\n}'}
+  solucion={'use std::sync::Arc;\nuse std::thread;\n\nfn main() {\n    let texto = Arc::new(String::from("el río suena"));\n    let copia = Arc::clone(&texto);\n    let h = thread::spawn(move || copia.split(\' \').count());\n    println!("{} palabras en «{}»", h.join().unwrap(), texto);\n}'}
+  reglas={[
+    {
+      contiene: ["Rc::new", "Rc::clone", "rc::Rc"],
+      ausente: true,
+      mensaje: "Mientras quede un `Rc`, su cuenta se cambia en dos pasos y no puede cruzar a otro hilo. Cámbialo entero, también el `use`.",
+    },
+    {
+      contiene: ["use std::sync::Arc;", "use std::sync::{Arc"],
+      mensaje: "`Arc` vive en `std::sync`, no en `std::rc`: `use std::sync::Arc;`.",
+    },
+    {
+      contiene: "Arc::new(String::from(",
+      mensaje: "Crea el texto dentro de un `Arc`: `Arc::new(String::from(...))`.",
+    },
+    {
+      contiene: "Arc::clone(&texto)",
+      mensaje: "El hilo necesita su propio dueño del mismo texto: `Arc::clone(&texto)`, igual que hacías con `Rc::clone`. Clonar el `String` copiaría el texto.",
+    },
+    {
+      contiene: "thread::spawn(move ||",
+      mensaje: "Deja el `move`: el closure tiene que llevarse su `copia` para cumplir el `'static`.",
+    },
+  ]}
+  bien="Eso es. `Arc` cuenta sus dueños con operaciones atómicas, así que el clon puede ir al otro hilo. El texto existe una sola vez y lo leen los dos hilos."
+/>
+
+Fíjate en lo que estas marcas prometen y en lo que no. Prometen que un programa que compila no tiene carreras de datos: dos hilos no pueden tocar la misma memoria sin que algo ordene sus accesos. No prometen que el programa haga lo que querías. Dos hilos todavía pueden hacer las cosas en un orden que no esperabas, o quedarse esperándose el uno al otro para siempre. La próxima clase muestra las dos cosas en programas que compilan.
+
+Y hay una puerta de salida: un tipo propio puede declarar `unsafe impl Send` cuando su autor sabe algo que el compilador no puede comprobar. La palabra `unsafe` dice que la prueba queda a cargo de quien la escribe. Es la unidad 11.
+
+</Paso>
+
+<Paso id="vale-la-pena" titulo="¿Cuándo vale la pena otro hilo?" parte="Dónde termina">
+
+La clase empezó con nueve núcleos esperando. ¿Usarlos hace el programa más rápido? Depende de cuánto trabajo le toca a cada hilo.
+
+Estos tiempos se midieron en la Mac de diez núcleos, con `cargo run --release`, que compila con optimizaciones. Cada fila reparte el mismo trabajo en trozos iguales con `thread::scope`, como la suma del paso 2. La primera fila suma mil números. La segunda calcula, para cada número de 1 a un millón, cuántos pasos de la conjetura de Collatz necesita para llegar a 1: dividir entre 2 si es par, o multiplicar por 3 y sumar 1 si es impar. Es un cálculo pesado, y cada número es independiente de los demás.
+
+| Trabajo | 1 hilo | 2 hilos | 4 hilos |
+| --- | --- | --- | --- |
+| sumar mil números | 0.1 µs | 29.3 µs | 46.7 µs |
+| pasos de Collatz de un millón de números | 96.3 ms | 51.5 ms | 28.0 ms |
+
+Con mil números, dos hilos tardan casi trescientas veces más que uno. Crear un hilo, esperarlo y juntar su resultado cuesta decenas de microsegundos, y sumar mil números cuesta una décima. El trabajo no alcanzaba para pagar los hilos.
+
+Con el cálculo pesado, cada vez que se duplican los hilos el tiempo baja casi a la mitad. Ahí los núcleos que esperaban sí trabajan.
+
+No siempre baja así. Con un vector enorme, sumar es tan barato que lo que limita es lo rápido que llegan los números desde la memoria, y todos los núcleos comparten ese camino: más hilos casi no ayudan. Saber cuándo un programa está limitado por la memoria y no por el cálculo es tema de la ruta de arquitectura de computadoras.
+
+Lo que sí vale siempre es lo que hizo el compilador en esta clase. Cada valor que cruzó a otro hilo lo hizo con permiso: o era del hilo, o lo prestaba un scope que espera, o se compartía con una cuenta atómica. La pregunta «¿este valor puede ir a otro hilo?» tiene respuesta en el tipo, antes de correr nada.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 7, closures",
+      texto: "<code>move</code> y el E0373: un closure que vive más que lo que presta. Un hilo es el caso extremo, porque nadie sabe cuánto vive.",
+    },
+    {
+      donde: "Unidad 4, vidas con nombre",
+      texto: "<code>'static</code>, la vida de todo el programa, que <code>spawn</code> pide a todo lo que el hilo usa.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "La cuenta de <code>Rc</code> y el registro de <code>RefCell</code>: dos contadores que cambian en dos pasos y por eso no cruzan.",
+    },
+    {
+      donde: "Unidad 6, traits",
+      texto: "<code>Send</code> y <code>Sync</code> son traits sin métodos que el compilador pone solo.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Canales para pasar valores entre hilos mientras corren, y <code>Mutex</code> para que varios escriban lo mismo sin carreras.",
+    },
+    {
+      donde: "Unidad 10, async",
+      texto: "Un runtime como tokio, que reparte tareas entre varios hilos, pide que cada tarea sea <code>Send</code>, por la misma razón.",
+    },
+    {
+      donde: "Ruta de concurrencia",
+      texto: "Carreras de datos, operaciones atómicas y el orden en que los núcleos ven las escrituras de otros.",
+    },
+    {
+      donde: "Ruta de sistemas operativos",
+      texto: "Qué es un hilo para el sistema operativo y cómo decide el planificador quién corre.",
+    },
+  ]}
+/>
+
+</Paso>

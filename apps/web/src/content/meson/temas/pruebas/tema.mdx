@@ -1,0 +1,216 @@
+<Paso id="problema" titulo="Tres programas y una tarde perdida" parte="Que el build sepa qué pruebas existen">
+
+<Seccion id="pruebas-en-meson" />
+
+Tu proyecto tiene tres programas de prueba. El primero sale con 0 si todo va bien. El segundo tarda un minuto. El tercero escribe en un archivo temporal, y si corre junto a otro igual, los dos fallan. Hoy los corres a mano, uno tras otro. Esto se rompe pronto:
+
+- Alguien olvida compilar y prueba el binario de ayer.
+- Una prueba se cuelga en CI, y el trabajo espera hasta que alguien lo mata.
+- Una prueba falla y no queda nada: la salida se perdió en la terminal.
+- Dos pruebas compiten por un recurso y fallan una de cada veinte veces.
+- Correr todo tarda veinte minutos, y quieres solo las rápidas antes de subir un cambio.
+
+Ninguno es de escribir pruebas: son de **correrlas**. La ruta de Pruebas de software estudia qué probar. Aquí importa la otra mitad.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="declarar" titulo="Una prueba es un programa con un nombre" parte="Que el build sepa qué pruebas existen">
+
+Por defecto, el programa pasa si termina con 0 y falla con cualquier otro código. Mira cómo se llena la lista y qué hace `meson test`.
+
+<EscenaPruebas capitulo="declarar" />
+
+```meson
+calc = static_library('calc', 'src/calc.cpp')
+
+prueba_suma = executable('prueba_suma', 'pruebas/suma.cpp',
+  link_with: calc,
+)
+
+test('suma', prueba_suma)
+```
+
+El primer argumento es el nombre de los informes. El segundo es lo que se corre: casi siempre un `executable`, y también un guion o un programa de `find_program`. `args` llega al programa como argumentos, `env` añade variables de entorno y `workdir` fija la carpeta de trabajo, con una ruta absoluta. `meson test -C build` corre desde fuera de la carpeta, y `--no-rebuild` se salta la compilación previa.
+
+</Paso>
+
+<Paso id="suites" titulo="Elegir qué correr" parte="Suites y tiempos">
+
+Una **suite** es una etiqueta para un grupo de pruebas. Predice qué corre cada orden.
+
+<EscenaPruebas capitulo="suites" />
+
+</Paso>
+
+<Paso id="tiempos" titulo="Quién espera a quién" parte="Suites y tiempos">
+
+Meson corre tantas pruebas a la vez como núcleos tenga la máquina. Se cambia con `-j`, o con la variable `MESON_TESTTHREADS`. Cada barra es una prueba, y el tiempo va en turnos del modelo.
+
+<EscenaPruebas capitulo="tiempos" />
+
+</Paso>
+
+<Paso id="priority" titulo="Quién arranca antes" parte="Suites y tiempos">
+
+Una corrida larga da la mala noticia tarde si la prueba que suele fallar va al final. Mira cuándo llega el `FAIL`, y cambia la prioridad.
+
+<EscenaPruebas capitulo="prioridad" />
+
+</Paso>
+
+<Paso id="resultados" titulo="Cuatro maneras de terminar" parte="Qué significa cada resultado">
+
+El código de salida tiene tres valores con significado especial. Antes de mirar la tabla, predice.
+
+<EscenaPruebas capitulo="resultados" />
+
+</Paso>
+
+<Paso id="tabla" titulo="La tabla de los códigos" parte="Qué significa cada resultado">
+
+| Código | Resultado | Para qué sirve |
+|---|---|---|
+| 0 | `OK` | la prueba pasó |
+| 77 | `SKIP` | la prueba no aplica aquí: falta algo, otra plataforma |
+| 99 | `ERROR` | error grave: la prueba no pudo comprobar nada |
+| cualquier otro | `FAIL` | la prueba falló |
+
+Tres nombres más no salen solo del código:
+
+| Resultado | Qué significa | Cuenta como |
+|---|---|---|
+| `TIMEOUT` | se pasó de su límite y Meson la mató | fallo |
+| `EXPECTEDFAIL` | declaró `should_fail` y falló, como se esperaba | acierto |
+| `UNEXPECTEDPASS` | declaró `should_fail` y pasó | fallo |
+
+```meson
+test('rechaza-basura', parser, args: ['basura.txt'], should_fail: true)
+```
+
+En Meson 1.11, `should_fail` pasó a llamarse `expected_fail`, y el nombre viejo quedó obsoleto. La misma versión añadió `expected_exitcode`, para exigir un código concreto. Si tu proyecto declara un `meson_version` menor que 1.11, usa `should_fail`. Si ya exige 1.11, usa el nombre nuevo.
+
+</Paso>
+
+<Paso id="tap" titulo="Cuando una prueba tiene muchas" parte="Qué significa cada resultado">
+
+Un programa con doscientos casos da un solo código de salida. Si falla, no sabes cuál. **TAP**, *Test Anything Protocol*, es un formato de texto: una línea por caso. `protocol` le dice a Meson cómo leer el resultado.
+
+<EscenaPruebas capitulo="tap" />
+
+| Protocolo | Cómo se lee |
+|---|---|
+| `exitcode` | el código de salida; es el valor por defecto |
+| `tap` | el formato TAP en la salida estándar |
+| `gtest` | el informe de GoogleTest |
+| `rust` | la salida de las pruebas de Rust |
+
+Para una biblioteca como `doctest` o GoogleTest, comprueba qué informa y elige el protocolo.
+
+</Paso>
+
+<Paso id="logs" titulo="Lo que queda cuando falla" parte="Cuando falla">
+
+Una prueba falla, y su programa escribió por qué. Mira qué llega a la terminal con cada bandera, y qué queda en `build/meson-logs/`.
+
+<EscenaPruebas capitulo="logs" />
+
+</Paso>
+
+<Paso id="wrapper" titulo="La prueba que falla a veces" parte="Cuando falla">
+
+Un fallo intermitente pasa casi siempre. Correrla una vez no dice nada. Mira qué hace `--repeat`.
+
+<EscenaPruebas capitulo="repetir" />
+
+</Paso>
+
+<Paso id="setup" titulo="Una configuración guardada" parte="Cuando falla">
+
+`--wrapper=valgrind` y un límite más largo se escriben juntos cada vez. `add_test_setup` los guarda en el proyecto con un nombre, y `meson test --setup=valgrind` los usa. `exe_wrapper` es el programa que va delante, `timeout_multiplier` da más tiempo, `exclude_suites` quita suites e `is_default: true` la usa cuando no pasas `--setup`.
+
+<EscenaPruebas capitulo="setup" />
+
+</Paso>
+
+<Paso id="sanitizadores" titulo="Un chequeo compilado dentro" parte="Cuando falla">
+
+Valgrind corre sobre un programa ya compilado. Un **sanitizador**, como viste en C23, se compila dentro del programa. Por eso se activa al configurar, en una carpeta aparte: `build/` y `build-san/` conviven, y `meson.build` no cambia.
+
+<EscenaPruebas capitulo="sanitizadores" />
+
+Con clang y bibliotecas compartidas añade `-Db_lundef=false`: ahí el chequeo de símbolos sin definir choca con el sanitizador de direcciones.
+
+</Paso>
+
+<Paso id="cobertura" titulo="Qué líneas se ejecutaron" parte="Cuando falla">
+
+La **cobertura** mide qué líneas ejecutan tus pruebas. Se configura en otra carpeta con `-Db_coverage=true`, y `ninja coverage-html` deja el informe en `meson-logs`; necesita tener instalado `gcovr` o `lcov`. Mira qué cuenta.
+
+<EscenaPruebas capitulo="cobertura" />
+
+</Paso>
+
+<Paso id="benchmark" titulo="Medir no es probar" parte="Cuando falla">
+
+Una medición de rendimiento se declara con `benchmark()`, con los mismos argumentos que `test()`, y se corre con `meson test --benchmark`. Mira cómo corren. Las mediciones se hacen en una carpeta de build optimizada: una con sanitizadores no sirve para medir.
+
+<EscenaPruebas capitulo="benchmark" />
+
+</Paso>
+
+<Paso id="taller" titulo="La corrida es tuya" parte="Cuando falla">
+
+Esta es la biblioteca `texto` entera: tres pruebas rápidas en un programa, `red`, que abre el puerto 8080 y tarda cerca de un minuto, y `unicode`, que escribe TAP. La escena añade `api`, otra prueba del mismo puerto.
+
+```meson
+project('texto', 'cpp', version: '1.0',
+  default_options: ['cpp_std=c++23'])
+
+texto = static_library('texto', 'src/texto.cpp')
+
+rapidas = executable('rapidas', 'pruebas/rapidas.cpp', link_with: texto)
+red = executable('red', 'pruebas/red.cpp', link_with: texto)
+unicode = executable('unicode', 'pruebas/unicode.cpp', link_with: texto)
+
+foreach caso : ['partir', 'unir', 'recortar']
+  test(caso, rapidas, args: [caso], suite: 'rapida')
+endforeach
+
+test('red', red, suite: 'lenta', timeout: 120, is_parallel: false)
+
+test('unicode', unicode, protocol: 'tap', suite: 'rapida')
+```
+
+`red` lleva más tiempo porque tarda un minuto, e `is_parallel: false` porque el puerto no se comparte. Las rápidas corren en cada cambio, y todo en CI. Cambia los núcleos, la suite y las banderas de `red`. Meson vuelve a correr todo con cada cambio.
+
+<EscenaPruebas capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde-se-usa" titulo="Dónde vive esto" parte="Cuando falla">
+
+**Dónde se usa:** Mesa, GStreamer y systemd corren sus pruebas con `meson test`. GLib hace que sus programas escriban TAP y los declara con `protocol: 'tap'`. PostgreSQL, al adoptar Meson como build alternativo, corre sus suites de regresión con `meson test`, separadas por suite.
+
+Esta clase retoma pruebas de la ruta de Pruebas de software, sanitizadores de C23 y el grafo de Ninja, porque `meson test` compila lo que necesita gracias a él.
+
+Volverá en **instalación**, porque `meson dist` corre estas mismas pruebas sobre el archivo que vas a publicar, y en **C++ con Meson**, que junta sanitizadores, advertencias y opciones en un proyecto de verdad.
+
+</Paso>
+
+<Paso id="p-declarar" titulo="Declara una prueba" parte="Declarar pruebas y leer resultados" modo="practicar">
+
+<Seccion id="ejercicios-pruebas" />
+
+Estos ejercicios usan solo lo que acabas de ver. Para los de resultados, ten a mano la tabla de los códigos de salida.
+
+<Practica forma="declarar-prueba" />
+
+</Paso>
+
+<Paso id="p-leer" titulo="Lee un resultado" parte="Declarar pruebas y leer resultados" modo="practicar">
+
+<Practica forma="leer-resultado" />
+
+</Paso>

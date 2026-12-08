@@ -1,0 +1,323 @@
+<Paso id="problema" titulo="Hacer el trabajo dos veces" parte="Robar en vez de copiar">
+
+<Seccion id="robar-en-vez-de-copiar" />
+
+Una función construye un vector con un millón de cadenas y lo devuelve. Antes de C++11, ese `return` podía copiar el vector entero: reservar memoria para cada cadena, copiar todos los bytes y, una línea después, destruir el original.
+
+Lo mismo pasa cuando crece un vector de cadenas: cada una tiene su bloque en el montón, y lo único que debería cambiar es quién lo apunta.
+
+Hay un problema más grave. En RAII prohibiste copiar `Archivo` para que un recurso tuviera un solo dueño. Pero entonces una variable `Archivo` no se puede devolver, ni guardarse en un vector: quedaría atada para siempre al bloque donde nació.
+
+Copiar responde a «quiero dos». Muchas veces quieres otra cosa: «que este valor pase de aquí a allá, y lo que deja atrás ya no me importa». C++11 lo llamó **mover**.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="robar" titulo="Robar el puntero" parte="Robar en vez de copiar">
+
+`Buffer` guarda un array en el montón: un vector muy simple. Compara qué cuesta cada línea.
+
+<EscenaBuffer capitulo="robar" />
+
+```cpp
+Buffer(Buffer&& otro) noexcept                 // constructor de movimiento
+    : datos_(otro.datos_), n_(otro.n_) {
+    otro.datos_ = nullptr;
+    otro.n_ = 0;
+}
+```
+
+`&&` es la **referencia a rvalue** del tema anterior: por eso el compilador elige este constructor cuando el origen es un temporal o algo declarado prescindible.
+
+</Paso>
+
+<Paso id="sin-nullptr" titulo="Por qué vaciar el origen" parte="Robar en vez de copiar">
+
+El origen sigue siendo un objeto vivo, y su destructor correrá. ¿Qué pasa si el constructor de movimiento olvida la última parte?
+
+<EscenaBuffer capitulo="sin-nullptr" />
+
+La biblioteca escribe el mismo patrón con `std::exchange`, de `<utility>` (C++14), que asigna un valor nuevo y devuelve el viejo en una sola expresión:
+
+```cpp
+Buffer(Buffer&& otro) noexcept
+    : datos_(std::exchange(otro.datos_, nullptr)),
+      n_(std::exchange(otro.n_, 0)) {}
+```
+
+</Paso>
+
+<Paso id="const" titulo="El const que te quita el movimiento" parte="Robar en vez de copiar">
+
+`std::move` no mueve: convierte su argumento en rvalue, y lo que mueve es el constructor elegido gracias a eso. Léelo como «permito que me roben esto». Como es solo una conversión, puede no pasar nada.
+
+<EscenaBuffer capitulo="const" />
+
+Con un vector pasa igual: si `a` es `const`, `v.push_back(std::move(a))` copia.
+
+</Paso>
+
+<Paso id="nombre" titulo="Dentro de la función" parte="Robar en vez de copiar">
+
+El segundo caso que sorprende ya lo viste en categorías de valor, ahora con su costo.
+
+<EscenaBuffer capitulo="nombre" />
+
+</Paso>
+
+<Paso id="origen" titulo="Qué queda en el origen" parte="Robar en vez de copiar">
+
+Después de `Buffer c = std::move(a);`, `a` sigue vivo. La pregunta es en qué estado queda.
+
+<EscenaBuffer capitulo="origen" />
+
+| Operación                        | ¿Se puede?                              |
+| -------------------------------- | --------------------------------------- |
+| Destruirlo                       | sí, siempre ocurre                      |
+| Asignarle un valor nuevo         | sí, y vuelve a ser útil                 |
+| Llamar a `size()` o `empty()`    | sí, pero el resultado no dice nada útil |
+| Llamar a `front()` o leer `v[0]` | no: exigen que no esté vacío            |
+
+Un `std::string` movido puede estar vacío o no: la norma no lo promete. En tus clases, tú defines ese estado: el destructor y la asignación deben funcionar. Lo más simple es dejarlo como un objeto vacío, que es lo que hace `Buffer`.
+
+</Paso>
+
+<Paso id="barato" titulo="Mover no siempre es barato" parte="Robar en vez de copiar">
+
+Mover cuesta O(1) cuando el objeto guarda sus datos detrás de un puntero. Si los guarda dentro de sí mismo, no hay puntero que robar.
+
+<EscenaBuffer capitulo="dentro" />
+
+Mover un objeto de 24 bytes siempre cuesta como copiar 24 bytes. La ganancia está en no tocar lo que hay más allá.
+
+</Paso>
+
+<Paso id="sin-pedirlo" titulo="Cuándo mueve sin que se lo pidas" parte="Robar en vez de copiar">
+
+Hay dos situaciones donde no hace falta escribir `std::move`.
+
+**Un temporal.** `Buffer b = crear();` y `v.push_back(Buffer(8));` trabajan sobre un valor sin nombre, que nadie más puede ver.
+
+**El `return` de una variable local.** El compilador construye en el lugar del resultado, y si no puede, mueve:
+
+```cpp
+Buffer crear() {
+    Buffer b(100);
+    rellenar(b);
+    return b;              // bien: elisión, o movimiento implícito
+}
+```
+
+<EscenaElision capitulo="con-move" />
+
+`return std::move(b);` es peor: impide la elisión y obliga a llamar al constructor de movimiento. Clang y GCC avisan con `-Wpessimizing-move`.
+
+</Paso>
+
+<Paso id="noexcept" titulo="Un vector que crece" parte="Robar en vez de copiar">
+
+`noexcept` marca una función que promete no lanzar excepciones. Vuelve al vector dinámico: al llenarse, reserva un bloque mayor y pasa sus elementos.
+
+<EscenaCrecer capitulo="rapido" />
+
+</Paso>
+
+<Paso id="lento" titulo="Por qué vector no te hace caso" parte="Robar en vez de copiar">
+
+Ahora los mismos elementos, con una sola palabra menos.
+
+<EscenaCrecer capitulo="lento" />
+
+Medido con Apple clang 21, añadiendo mil elementos sin reservar:
+
+| Tipo           | Copias | Movimientos |
+| -------------- | ------ | ----------- |
+| sin `noexcept` | 1023   | 0           |
+| con `noexcept` | 0      | 1023        |
+
+1023 viene de crecer duplicando desde 1: 1 + 2 + 4 + … + 512. Lo importante es la columna en la que cae.
+
+</Paso>
+
+<Paso id="falla" titulo="La razón de esa decisión" parte="Robar en vez de copiar">
+
+El vector no es caprichoso: tiene una promesa que cumplir.
+
+<EscenaCrecer capitulo="falla" />
+
+La regla: el constructor de movimiento y la asignación por movimiento se marcan `noexcept`. Casi siempre se puede, porque solo intercambian punteros y no reservan memoria.
+
+</Paso>
+
+<Paso id="banco" titulo="Muévelo tú" parte="Robar en vez de copiar">
+
+Un búfer, y lo que quede de él.
+
+<EscenaBuffer capitulo="libre" />
+
+</Paso>
+
+<Paso id="banco-vector" titulo="Una palabra de diferencia" parte="Robar en vez de copiar">
+
+Aquí eliges tú si el constructor de movimiento promete no lanzar.
+
+<EscenaCrecer capitulo="libre" />
+
+</Paso>
+
+<Paso id="cinco" titulo="Cinco funciones" parte="Los cinco especiales">
+
+<Seccion id="los-cinco-especiales" />
+
+Cinco **funciones miembro especiales** controlan cómo se copia, se mueve y se destruye un objeto. La norma cuenta una sexta, el constructor sin argumentos, que aquí no interviene. El compilador puede generarlas. Mira cuándo corre cada una.
+
+<EscenaBuffer capitulo="cinco" />
+
+La versión generada trabaja campo por campo. Para una clase cuyos campos saben cuidarse, es lo correcto. Con un puntero crudo es desastroso: la copia generada copia el puntero, como viste en RAII.
+
+</Paso>
+
+<Paso id="destructor" titulo="La fila que muerde" parte="Los cinco especiales">
+
+Declarar una de estas funciones cambia si el compilador genera las otras. Empezamos por la más traicionera.
+
+<EscenaEspeciales capitulo="destructor" />
+
+</Paso>
+
+<Paso id="movimiento" titulo="La inversa" parte="Los cinco especiales">
+
+Ahora al revés: escribes un movimiento.
+
+<EscenaEspeciales capitulo="movimiento" />
+
+Para pedir la versión generada de forma explícita se escribe `= default`. Para prohibirla, `= delete`, como hiciste en RAII:
+
+```cpp
+class Vigilado {
+public:
+    ~Vigilado() { registrar_cierre(); }
+    Vigilado(const Vigilado&) = default;
+    Vigilado& operator=(const Vigilado&) = default;
+    Vigilado(Vigilado&&) noexcept = default;
+    Vigilado& operator=(Vigilado&&) noexcept = default;
+};
+```
+
+</Paso>
+
+<Paso id="cero" titulo="La regla de cero" parte="Los cinco especiales">
+
+¿Cuántas de las cinco deberías escribir? La mejor respuesta es **ninguna**.
+
+<EscenaEspeciales capitulo="cero" />
+
+Esto es lo que RAII te compra: si cada recurso tiene su propio objeto, las clases que los componen no tienen nada que escribir, y no se pueden equivocar. Escribir un destructor aquí incluso quitaría el movimiento.
+
+</Paso>
+
+<Paso id="regla-cinco" titulo="La regla de cinco" parte="Los cinco especiales">
+
+Las pocas clases que gestionan un recurso crudo siguen la otra regla (C.21 de las C++ Core Guidelines): si declaras una de las cinco, declara las cinco, aunque sea con `= default` o `= delete`.
+
+```cpp
+class Buffer {
+public:
+    explicit Buffer(std::size_t n) : datos_(new int[n]{}), n_(n) {}
+    ~Buffer() { delete[] datos_; }
+
+    Buffer(const Buffer& o) : datos_(new int[o.n_]), n_(o.n_) {
+        std::copy_n(o.datos_, n_, datos_);
+    }
+    Buffer& operator=(const Buffer& o) {
+        if (this == &o) return *this;
+        Buffer copia(o);               // si falla, *this sigue intacto
+        std::swap(datos_, copia.datos_);
+        std::swap(n_, copia.n_);
+        return *this;                  // copia libera lo viejo
+    }
+
+    Buffer(Buffer&& o) noexcept
+        : datos_(std::exchange(o.datos_, nullptr)),
+          n_(std::exchange(o.n_, 0)) {}
+    Buffer& operator=(Buffer&& o) noexcept;   // el paso siguiente
+
+private:
+    int* datos_;
+    std::size_t n_;
+};
+```
+
+La asignación por copia crea primero la copia. Mira por qué.
+
+<EscenaBuffer capitulo="copia-primero" />
+
+</Paso>
+
+<Paso id="asignar" titulo="La asignación por movimiento" parte="Los cinco especiales">
+
+Falta la quinta. A diferencia del constructor, aquí el destino ya tiene algo.
+
+<EscenaBuffer capitulo="asignar" />
+
+Una regla de diseño: si tu clase de negocio necesita un recurso crudo, no le pongas cinco funciones. Escribe una clase pequeña que solo envuelva el recurso y úsala como campo: la de negocio queda en regla de cero.
+
+</Paso>
+
+<Paso id="archivo" titulo="El Archivo que ahora sí viaja" parte="Los cinco especiales">
+
+Vuelve a la clase de RAII, cuyas variables no se podían devolver. Con movimiento dejan de estar atadas a su bloque: `Archivo a(ruta); return a;` compila, y `std::vector<Archivo>` también.
+
+<EscenaBuffer capitulo="archivo" />
+
+Un dueño sigue siendo uno. Lo que cambió es que puede cambiar de manos.
+
+</Paso>
+
+<Paso id="banco-cinco" titulo="Declara tú" parte="Los cinco especiales">
+
+Marca lo que declaras. La tabla sale de la norma y coincide con 32 clases compiladas, una por cada combinación.
+
+<EscenaEspeciales capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Los cinco especiales">
+
+- Cualquier **`std::vector`** de objetos con recursos depende de esto en cada crecimiento. `performance-noexcept-move-constructor`, de clang-tidy, busca movimientos sin `noexcept`.
+- **`std::unique_ptr`**, `std::jthread`, `std::fstream` y `std::future` son solo movibles: un hilo no se duplica, pero sí se guarda en un contenedor.
+- **Rust** decide al revés: mover es lo que ocurre por defecto, copiar se pide con `.clone()` y el origen queda inaccesible.
+- La **fuga de rendimiento silenciosa**: un `const` local, un destructor vacío o un `noexcept` que falta no cambian el resultado, solo el costo.
+
+Esta clase retoma **RAII**, **categorías de valor** y el **vector dinámico**. Vuelve en **propiedad y vistas**, con `unique_ptr`; en **plantillas**, con el reenvío; y en **errores y excepciones**, con `noexcept`.
+
+</Paso>
+
+<Paso id="p-copia" titulo="¿Copia o movimiento?" parte="Robar en vez de copiar" modo="practicar">
+
+<Seccion id="ejercicios-mover" />
+
+<Practica forma="copia-o-movimiento" />
+
+</Paso>
+
+<Paso id="p-estado" titulo="¿Qué queda?" parte="Robar en vez de copiar" modo="practicar">
+
+<Practica forma="estado-tras-mover" />
+
+</Paso>
+
+<Paso id="p-genera" titulo="¿Qué genera el compilador?" parte="Los cinco especiales" modo="practicar">
+
+<Seccion id="ejercicios-cero-y-cinco" />
+
+<Practica forma="que-genera-el-compilador" />
+
+</Paso>
+
+<Paso id="p-cero" titulo="¿Cero o cinco?" parte="Los cinco especiales" modo="practicar">
+
+<Practica forma="elegir-cero-o-cinco" />
+
+</Paso>

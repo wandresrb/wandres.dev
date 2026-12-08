@@ -1,0 +1,440 @@
+---
+import "./RecorridoBloque.css";
+interface Bloque {
+  id: string;
+  titulo: string;
+  huecos: readonly (string | null)[];
+  liberado?: boolean;
+  cambia?: readonly number[];
+  alerta?: readonly number[];
+}
+interface Suelto {
+  nombre: string;
+  a: string;
+  hueco?: number;
+  alerta?: boolean;
+}
+interface Parada {
+  titulo: string;
+  texto: string;
+  lineas: readonly number[];
+  len: number;
+  cap: number;
+  ptr?: string;
+  cambia?: readonly ("ptr" | "len" | "cap")[];
+  bloques: readonly Bloque[];
+  sueltos?: readonly Suelto[];
+  invariante?: readonly { texto: string; cumple: boolean }[];
+  imprime?: readonly string[];
+}
+interface Props {
+  etiqueta: string;
+  nombre: string;
+  paradas: readonly Parada[];
+}
+const { etiqueta, nombre, paradas } = Astro.props;
+
+const ANCHO = 360;
+const CARRIL = 30;
+const CAMPO = 58;
+const ARRIBA_CAMPOS = 22;
+const ALTO_CAMPO = 42;
+const INICIO_BLOQUES = 100;
+const ALTO_BLOQUE = 104;
+const ALTO_HUECO = 40;
+const SUELTO_X = 214;
+const SUELTO_W = 92;
+
+const maxBloques = Math.max(...paradas.map((p) => p.bloques.length));
+const ALTO = INICIO_BLOQUES + maxBloques * ALTO_BLOQUE - 14;
+
+const anchoHueco = (n: number) => Math.min(40, (ANCHO - CARRIL - 6) / n);
+const yBloque = (k: number) => INICIO_BLOQUES + k * ALTO_BLOQUE;
+const yHuecos = (k: number) => yBloque(k) + 10;
+const xHueco = (n: number, i: number) => CARRIL + i * anchoHueco(n);
+
+const campoX = (c: "ptr" | "len" | "cap") =>
+  ({ ptr: 0, len: CAMPO, cap: 2 * CAMPO })[c];
+
+const flechaPtr = (k: number) => {
+  const x0 = CAMPO / 2;
+  const y0 = ARRIBA_CAMPOS + ALTO_CAMPO - 12;
+  const yh = yHuecos(k) + ALTO_HUECO / 2;
+  const xl = 10;
+  const x1 = CARRIL - 1;
+  return {
+    d: `M ${x0} ${y0 + 4} C ${x0} ${y0 + 24}, ${xl} ${y0 + 16}, ${xl} ${y0 + 40} L ${xl} ${yh - 14} Q ${xl} ${yh}, ${x1 - 6} ${yh}`,
+    punta: `${x1},${yh} ${x1 - 9},${yh - 4.5} ${x1 - 9},${yh + 4.5}`,
+  };
+};
+
+const flechaSuelto = (j: number, k: number, n: number, hueco: number) => {
+  const x0 = SUELTO_X + j * (SUELTO_W + 10) + SUELTO_W / 2;
+  const y0 = ARRIBA_CAMPOS + ALTO_CAMPO - 8;
+  const x1 = xHueco(n, hueco) + anchoHueco(n) / 2;
+  const y1 = yHuecos(k) - 2;
+  return {
+    d: `M ${x0} ${y0} C ${x0} ${y0 + 30}, ${x1} ${y1 - 34}, ${x1} ${y1 - 6}`,
+    punta: `${x1},${y1} ${x1 - 4.5},${y1 - 9} ${x1 + 4.5},${y1 - 9}`,
+  };
+};
+
+let impreso: string[] = [];
+const capas = paradas.map((p, i) => {
+  impreso = [...impreso, ...(p.imprime ?? [])];
+  const kPtr = p.bloques.findIndex((b) => b.id === p.ptr);
+  const resumen = [
+    `${nombre}: ${kPtr >= 0 ? `ptr al ${p.bloques[kPtr]!.titulo}` : "ptr sin bloque"}, len ${p.len}, cap ${p.cap}`,
+    ...p.bloques.map(
+      (b) =>
+        `${b.titulo}${b.liberado ? ", liberado" : ""}: ${b.huecos.map((h) => h ?? "sin valor").join(", ")}`,
+    ),
+    ...(p.sueltos ?? []).map((s) => {
+      const b = p.bloques.find((x) => x.id === s.a);
+      return `${s.nombre} apunta al lugar ${s.hueco ?? 0} del ${b?.titulo ?? s.a}${b?.liberado ? ", liberado" : ""}`;
+    }),
+  ].join(". ");
+  return {
+    i,
+    resumen,
+    salida: [...impreso],
+    kPtr,
+    bloques: p.bloques.map((b, k) => ({
+      b,
+      k,
+      n: b.huecos.length,
+      conLen: k === kPtr,
+    })),
+    sueltos: (p.sueltos ?? []).map((s, j) => {
+      const k = p.bloques.findIndex((b) => b.id === s.a);
+      const n = p.bloques[k]!.huecos.length;
+      return { s, j, ...flechaSuelto(j, k, n, s.hueco ?? 0) };
+    }),
+  };
+});
+const conSalida = capas.some((c) => c.salida.length > 0);
+const conInvariante = paradas.some((p) => p.invariante?.length);
+---
+
+<div
+  class="bloque not-prose"
+  data-bloque={JSON.stringify(paradas.map((p) => p.lineas))}
+>
+  <div class="bloque-guia">
+    <div class="bloque-puntos" data-puntos hidden>
+      {paradas.map((p, i) => (
+        <button
+          type="button"
+          class="bloque-punto focus-ring"
+          data-ir={i}
+          aria-label={`Momento ${i + 1}: ${p.titulo}`}
+        >
+          {i + 1}
+        </button>
+      ))}
+    </div>
+    <ol class="bloque-paradas" aria-live="polite">
+      {paradas.map((p, i) => (
+        <li class="bloque-parada" data-parada={i}>
+          <p class="bloque-titulo">
+            <span class="bloque-n" aria-hidden="true">
+              {i + 1}
+            </span>
+            {p.titulo}
+          </p>
+          <p class="bloque-texto" set:html={p.texto} />
+        </li>
+      ))}
+    </ol>
+  </div>
+  <div class="bloque-cuerpo">
+    <div class="bloque-codigo">
+      <slot />
+    </div>
+    <div class="bloque-capas">
+      {capas.map((capa) => {
+        const p = paradas[capa.i]!;
+        const cambia = new Set(capa.i > 0 ? (p.cambia ?? []) : []);
+        return (
+          <figure class="bloque-capa" data-capa={capa.i}>
+            <svg
+              viewBox={`0 0 ${ANCHO} ${ALTO}`}
+              role="img"
+              aria-label={`${etiqueta}. Momento ${capa.i + 1}: ${capa.resumen}.`}
+              class="bloque-svg"
+            >
+              <text x="0" y="13" class="bloque-variable">
+                {nombre}
+              </text>
+              {(["ptr", "len", "cap"] as const).map((c) => (
+                <g
+                  class="bloque-campo"
+                  data-cambia={cambia.has(c) ? "" : undefined}
+                >
+                  <rect
+                    x={campoX(c)}
+                    y={ARRIBA_CAMPOS}
+                    width={CAMPO}
+                    height={ALTO_CAMPO}
+                  />
+                  <text
+                    x={campoX(c) + 8}
+                    y={ARRIBA_CAMPOS + 14}
+                    class="bloque-etiqueta"
+                  >
+                    {c}
+                  </text>
+                  {c === "ptr" ? (
+                    capa.kPtr >= 0 ? (
+                      <circle
+                        cx={CAMPO / 2}
+                        cy={ARRIBA_CAMPOS + ALTO_CAMPO - 12}
+                        r="4"
+                        class="bloque-punta"
+                      />
+                    ) : (
+                      <text
+                        x={campoX(c) + 8}
+                        y={ARRIBA_CAMPOS + 33}
+                        class="bloque-valor bloque-nulo"
+                      >
+                        nulo
+                      </text>
+                    )
+                  ) : (
+                    <text
+                      x={campoX(c) + 8}
+                      y={ARRIBA_CAMPOS + 33}
+                      class="bloque-valor"
+                    >
+                      {c === "len" ? p.len : p.cap}
+                    </text>
+                  )}
+                </g>
+              ))}
+              {capa.sueltos.map(({ s, j }) => (
+                <g
+                  class="bloque-suelto"
+                  data-alerta={s.alerta ? "" : undefined}
+                >
+                  <text
+                    x={SUELTO_X + j * (SUELTO_W + 10)}
+                    y="13"
+                    class="bloque-variable"
+                  >
+                    {s.nombre}
+                  </text>
+                  <rect
+                    x={SUELTO_X + j * (SUELTO_W + 10)}
+                    y={ARRIBA_CAMPOS}
+                    width={SUELTO_W}
+                    height={ALTO_CAMPO - 12}
+                  />
+                  <circle
+                    cx={SUELTO_X + j * (SUELTO_W + 10) + SUELTO_W / 2}
+                    cy={ARRIBA_CAMPOS + (ALTO_CAMPO - 12) / 2}
+                    r="4"
+                    class="bloque-punta"
+                  />
+                </g>
+              ))}
+              {capa.bloques.map(({ b, k, n, conLen }) => {
+                const w = anchoHueco(n);
+                const y = yHuecos(k);
+                const xLen = xHueco(n, p.len);
+                return (
+                  <g
+                    class="bloque-memoria"
+                    data-liberado={b.liberado ? "" : undefined}
+                  >
+                    {CARRIL + n * w + 110 <= ANCHO ? (
+                      <text
+                        x={CARRIL + n * w + 12}
+                        y={y + ALTO_HUECO / 2 - (b.liberado ? 8 : 0)}
+                        dominant-baseline="central"
+                        class="bloque-nombre"
+                      >
+                        {b.titulo}
+                        {b.liberado && (
+                          <tspan x={CARRIL + n * w + 12} dy="17">
+                            liberado
+                          </tspan>
+                        )}
+                      </text>
+                    ) : (
+                      <text x={CARRIL} y={yBloque(k) + 2} class="bloque-nombre">
+                        {b.titulo}
+                        {b.liberado ? " · liberado" : ""}
+                      </text>
+                    )}
+                    {b.huecos.map((h, i) => (
+                      <g
+                        class="bloque-hueco"
+                        data-vacio={h === null ? "" : undefined}
+                        data-fuera={conLen && i >= p.len ? "" : undefined}
+                        data-cambia={
+                          capa.i > 0 && b.cambia?.includes(i) ? "" : undefined
+                        }
+                        data-alerta={b.alerta?.includes(i) ? "" : undefined}
+                      >
+                        <rect
+                          x={xHueco(n, i) + 1}
+                          y={y}
+                          width={w - 2}
+                          height={ALTO_HUECO}
+                          rx="5"
+                        />
+                        <text
+                          x={xHueco(n, i) + w / 2}
+                          y={y + ALTO_HUECO / 2}
+                          text-anchor="middle"
+                          dominant-baseline="central"
+                          class="bloque-dato"
+                        >
+                          {h ?? "?"}
+                        </text>
+                        <text
+                          x={xHueco(n, i) + w / 2}
+                          y={y + ALTO_HUECO + 12}
+                          text-anchor="middle"
+                          class="bloque-indice"
+                        >
+                          {i}
+                        </text>
+                      </g>
+                    ))}
+                    {conLen && p.len > 0 && (
+                      <g class="bloque-len">
+                        <path
+                          d={`M ${CARRIL + 2} ${y + ALTO_HUECO + 18} v 5 H ${xLen - 2} v -5`}
+                        />
+                        <text
+                          x={(CARRIL + xLen) / 2}
+                          y={y + ALTO_HUECO + 36}
+                          text-anchor="middle"
+                        >
+                          len {p.len}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+              {capa.kPtr >= 0 &&
+                (() => {
+                  const f = flechaPtr(capa.kPtr);
+                  return (
+                    <g
+                      class="bloque-flecha"
+                      data-nueva={cambia.has("ptr") ? "" : undefined}
+                    >
+                      <path d={f.d} />
+                      <polygon points={f.punta} />
+                    </g>
+                  );
+                })()}
+              {capa.sueltos.map(({ s, d, punta }) => (
+                <g
+                  class="bloque-flecha"
+                  data-cruda=""
+                  data-alerta={s.alerta ? "" : undefined}
+                >
+                  <path d={d} />
+                  <polygon points={punta} />
+                </g>
+              ))}
+            </svg>
+            {conInvariante && (
+              <ul class="bloque-invariante" aria-label="El invariante">
+                {(p.invariante ?? []).map((c) => (
+                  <li data-cumple={c.cumple ? "" : undefined}>
+                    <span class="bloque-marca" aria-hidden="true">
+                      {c.cumple ? "✓" : "✗"}
+                    </span>
+                    <span class="sr-only">
+                      {c.cumple ? "Se cumple:" : "No se cumple:"}
+                    </span>
+                    <span set:html={c.texto} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {conSalida && (
+              <div
+                class="bloque-salida"
+                aria-label="Lo que imprimió el programa"
+              >
+                <span class="bloque-salida-titulo">salida</span>
+                {capa.salida.length ? (
+                  capa.salida.map((l) => <code>{l}</code>)
+                ) : (
+                  <code class="bloque-vacia">nada todavía</code>
+                )}
+              </div>
+            )}
+          </figure>
+        );
+      })}
+    </div>
+  </div>
+</div>
+
+<script>
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  for (const raiz of document.querySelectorAll<HTMLElement>("[data-bloque]")) {
+    const lineas: number[][] = JSON.parse(raiz.dataset.bloque!);
+    const pre = raiz.querySelector<HTMLElement>(".bloque-codigo pre");
+    const filas = pre ? [...pre.querySelectorAll<HTMLElement>(".line")] : [];
+    const puntos = raiz.querySelector<HTMLElement>("[data-puntos]")!;
+    const items = [...raiz.querySelectorAll<HTMLElement>("[data-parada]")];
+    const capas = [...raiz.querySelectorAll<HTMLElement>("[data-capa]")];
+    const botones = [...raiz.querySelectorAll<HTMLButtonElement>("[data-ir]")];
+    const vistas = new Set<number>();
+    let i = 0;
+
+    const mostrar = (k: number) => {
+      i = Math.max(0, Math.min(lineas.length - 1, k));
+      vistas.add(i);
+      items.forEach((it, j) => it.toggleAttribute("data-activa", j === i));
+      capas.forEach((c, j) => {
+        c.toggleAttribute("data-activa", j === i);
+        c.setAttribute("aria-hidden", String(j !== i));
+      });
+      botones.forEach((b, j) => {
+        if (j === i) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+        b.toggleAttribute("data-visto", vistas.has(j));
+      });
+      const foco = new Set(lineas[i]!.map((n) => n - 1));
+      filas.forEach((l, j) => l.classList.toggle("focused", foco.has(j)));
+      pre?.classList.toggle("has-focused", foco.size > 0);
+      avisar();
+    };
+
+    raiz.setAttribute("data-listo", "");
+    puntos.hidden = false;
+    botones.forEach((b, j) => b.addEventListener("click", () => mostrar(j)));
+    const paso = raiz.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= lineas.length - 1) return false;
+          mostrar(i + 1);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          mostrar(i - 1);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: lineas.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+    mostrar(0);
+  }
+</script>

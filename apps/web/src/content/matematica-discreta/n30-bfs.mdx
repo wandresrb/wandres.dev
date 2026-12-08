@@ -1,0 +1,145 @@
+---
+title: "BFS: repartir por distancia"
+description: "Todos los recorridos de un grafo comparten el mismo esqueleto —una marca para no repetir y una frontera de vértices pendientes— y lo único que los distingue es qué estructura guarda esa frontera. Con una cola aparece un hecho que casi nadie demuestra y que todo el mundo usa: el número que cada vértice recibe al ser descubierto es exactamente su distancia en aristas al origen. La lección escribe el recorrido, enuncia la invariante que lo sostiene —la cola nunca contiene más de dos distancias consecutivas— y la demuestra con las tres obligaciones del nivel 10, además de dar la comprobación local que certifica cualquier implementación."
+level: 30
+order: 1
+position: "30.1"
+duration: "19 min"
+---
+
+<Lead>
+Recorrer un array no obliga a decidir nada: hay un orden y se sigue. Recorrer un grafo sí, porque de cada vértice salen varias aristas y hay que elegir por cuál continuar. Esa elección no es un detalle de implementación: es lo único que distingue un recorrido de otro, y de ella depende qué se puede afirmar del resultado. El esqueleto es común —una marca para no visitar dos veces y una estructura que guarda los vértices ya vistos pero todavía sin expandir— y cambiar esa estructura cambia el teorema. Con una cola ocurre algo que se repite en todas partes sin demostración: el número que cada vértice recibe al ser descubierto es su distancia mínima en aristas al origen. Eso hay que ganárselo.
+</Lead>
+
+<Goals>
+
+- Escribir el recorrido en anchura con la marca puesta en el momento del descubrimiento.
+- Enunciar la invariante de BFS sobre el contenido de la cola y las distancias asignadas.
+- Demostrar que el valor asignado a cada vértice es su distancia en aristas al origen.
+- Certificar un etiquetado de distancias comprobando una condición local sobre cada arista.
+
+</Goals>
+
+## Una marca y una frontera
+
+Todo recorrido mantiene dos cosas. La **marca** registra qué vértices han sido ya descubiertos, y sin ella un grafo con un ciclo hace girar el programa para siempre. La **frontera** guarda los vértices descubiertos que aún no se han expandido, donde expandir significa mirar la lista de vecinos, que en la representación del nivel 29 es una lectura directa.
+
+El bucle es siempre el mismo: sacar un vértice de la frontera, recorrer sus vecinos y meter en ella los que todavía no llevan marca, marcándolos al meterlos. Cuando la frontera se vacía, se han alcanzado exactamente los vértices a los que hay camino desde el origen, y el coste es $\Theta(n + m)$ con listas de adyacencia, o $\Theta(n^2)$ con matriz. Lo único que queda por decidir es de dónde se saca. Si la frontera es una cola —primero en entrar, primero en salir— el recorrido se llama **en anchura**, o BFS.
+
+## Con una cola salen capas
+
+La implementación no necesita una clase: el array que acumula el orden de descubrimiento sirve de cola si se lleva un índice que señala la cabeza. El prefijo anterior al índice son los expandidos; el sufijo desde el índice es la cola.
+
+```ts
+type Grafo = Map<string, string[]>
+
+function bfs(g: Grafo, s: string) {
+  const dist = new Map<string, number>([[s, 0]])
+  const padre = new Map<string, string | null>([[s, null]])
+  const orden = [s]
+  for (let i = 0; i < orden.length; i++) {
+    const u = orden[i]
+    for (const w of g.get(u) ?? []) {
+      if (dist.has(w)) continue
+      dist.set(w, dist.get(u)! + 1)
+      padre.set(w, u)
+      orden.push(w)
+    }
+  }
+  return { dist, padre, orden }
+}
+```
+
+Sobre este grafo no dirigido, con las listas en orden alfabético y arrancando en `a`:
+
+<Mermaid code={`flowchart LR
+  A["a"] --- B["b"]
+  A --- C["c"]
+  B --- D["d"]
+  C --- D
+  C --- E["e"]
+  D --- F["f"]
+  E --- F`} />
+
+| paso | se expande | descubre | la cola queda |
+| --- | --- | --- | --- |
+| 1 | `a` con 0 | `b` con 1, `c` con 1 | `b c` |
+| 2 | `b` con 1 | `d` con 2 | `c d` |
+| 3 | `c` con 1 | `e` con 2 | `d e` |
+| 4 | `d` con 2 | `f` con 3 | `e f` |
+| 5 | `e` con 2 | nada | `f` |
+| 6 | `f` con 3 | nada | vacía |
+
+La última columna enseña de golpe lo que hay que demostrar: en ningún momento conviven en la cola tres valores distintos, sino todos iguales o dos consecutivos. Los vértices salen agrupados en **capas**, la capa $k$ formada por los que están a distancia $k$, y una capa no empieza a salir hasta que la anterior se ha vaciado.
+
+<Callout type="info" title="La cola no almacena: ordena">
+Cabría pensar que la frontera es un contenedor cualquiera y que cualquiera valdría, porque el conjunto de vértices alcanzados no depende de ella. Y es verdad: con una pila, con un montón o con una bolsa que devuelva elementos al azar, el recorrido termina habiendo tocado los mismos vértices y con el mismo coste. Lo que se pierde es la afirmación sobre los números. La disciplina FIFO es lo único que impide que un vértice a distancia 5 salga antes que uno a distancia 2, y por tanto lo único que impide asignarle a alguien un valor mayor que su distancia real.
+</Callout>
+
+## La invariante
+
+Llamemos $d(s,v)$ a la distancia de $s$ a $v$, el mínimo número de aristas de un camino entre los dos e infinito si no hay ninguno, y sea $k$ el valor `dist` de la cabeza de la cola, infinito si está vacía. La afirmación que se mantiene, evaluada antes de cada comprobación de la guarda, tiene tres cláusulas:
+
+1. `dist[v]` $= d(s,v)$ para todo vértice ya descubierto.
+2. Los valores `dist` de la cola, leídos de la cabeza al final, no decrecen, y el último menos el primero vale 0 o 1.
+3. Todo vértice a distancia menor que $k$ ha sido ya expandido.
+
+De la tercera sale un corolario que hace falta enseguida: **todo vértice a distancia menor o igual que $k$ está ya descubierto**. Si $d(s,x) = j \le k$ con $j$ positivo, el penúltimo vértice de un camino mínimo hasta $x$ está a distancia $j - 1 < k$, luego ya fue expandido, y expandirlo descubrió a $x$.
+
+**Inicialización.** La cola contiene solo a $s$ con valor 0. La primera cláusula se cumple porque $d(s,s) = 0$; la segunda, porque hay un elemento; la tercera, porque no hay vértices a distancia menor que 0.
+
+**Conservación.** Se entra con la cola no vacía. Sale $u$, la cabeza, con `dist[u]` $= k$. Para cada vecino $w$ sin marca se asigna `dist[w]` $= k+1$ y se encola.
+
+- Primera. Hay un camino de $k$ aristas hasta $u$ más la arista $uw$, así que $d(s,w) \le k+1$. Y si fuera $d(s,w) \le k$, el corolario diría que $w$ está descubierto, y no lo está. Las dos desigualdades fijan $d(s,w) = k+1$.
+- Segunda. Quitar la cabeza no altera el orden, y lo nuevo se añade al final con valor $k+1$, mayor o igual que todo lo que había. La nueva cabeza vale $k$ o $k+1$, así que la diferencia con el final sigue siendo 0 o 1.
+- Tercera. Si la nueva cabeza sigue valiendo $k$, no se exige nada nuevo. Si vale $k+1$, hay que ver que todos los de distancia $k$ están expandidos: descubiertos lo están por el corolario, y ninguno queda en la cola, porque la cola no decrece y su cabeza ya vale $k+1$.
+
+**Terminación.** Se sale con la cola vacía, es decir con $k$ infinito. La tercera cláusula dice entonces que todo vértice a distancia finita ha sido expandido, y la primera, que su etiqueta es su distancia. Los que quedaron sin marca no tienen camino desde $s$.
+
+Falta la otra demostración, la de que el bucle acaba, que el nivel 10.3 separó de esta a propósito. La función de cota es $2p + c$, con $p$ los vértices sin descubrir y $c$ el tamaño de la cola: cada vuelta desencola uno, lo que resta uno, y cada descubrimiento mueve un vértice de $p$ a $c$, lo que resta otro. Es un entero no negativo que decrece siempre, así que hay como mucho $n$ vueltas.
+
+<Callout type="tip" title="Dos condiciones locales certifican un etiquetado entero">
+Un etiquetado `dist` es el de las distancias desde $s$ si y solo si cumple tres cosas: `dist[s]` vale 0; para toda arista $uv$ los valores difieren como mucho en 1; y todo vértice distinto de $s$ tiene algún vecino con valor exactamente uno menos. Las dos primeras dan que ningún valor se queda corto; la tercera, que ninguno se pasa, porque encadenando vecinos se baja hasta cero y sale un camino de esa longitud. Comprobarlo cuesta un recorrido de las aristas y no usa nada del algoritmo, así que verifica cualquier implementación, incluida una que no sea BFS.
+</Callout>
+
+## Marcar al descubrir, no al expandir
+
+El detalle que más se falla al escribir BFS de memoria es dónde va la marca. Arriba, `dist.set(w, ...)` ocurre en el descubrimiento, antes de encolar. La alternativa aparente es encolar sin marcar y marcar al desencolar, saltándose los que ya lo estén.
+
+| dónde se marca | cota del tamaño de la cola | ¿distancias correctas? |
+| --- | --- | --- |
+| al descubrir | $n$ | sí |
+| al desencolar, comprobando | $m$ | sí, si no se reescribe la etiqueta |
+| al desencolar, sin comprobar | ninguna | el bucle no termina si hay un ciclo |
+
+La segunda fila es la peligrosa porque funciona. Un vértice con muchos vecinos entra en la cola una vez por cada arista que llega a él, y la cola pasa de estar acotada por los vértices a estarlo por las aristas. Con $n$ del orden de un millón y $m$ de cien millones, eso es la diferencia entre una cola que cabe y un proceso que muere por memoria a mitad del recorrido, y la versión pequeña del grafo, la de las pruebas, no enseña nada.
+
+<Callout type="warn" title="Con pesos, este teorema es falso">
+BFS minimiza el número de aristas, y esa es toda su promesa. En cuanto las aristas tienen un coste asociado —milisegundos, kilómetros, euros— el camino con menos aristas y el camino más barato dejan de coincidir, y el ejemplo mínimo cabe en tres vértices: una arista de $s$ a $t$ que cuesta 100 y dos aristas de coste 1 que pasan por un intermedio. BFS devuelve la primera, porque tiene una arista y la otra ruta tiene dos. El fallo es difícil de ver porque el resultado casi siempre es plausible. Los caminos con pesos necesitan otra frontera, ordenada por coste acumulado en vez de por orden de llegada, y eso es Dijkstra, que pertenece al track de algoritmos.
+</Callout>
+
+## Lo que sale gratis
+
+El mapa `padre` no ha costado nada y trae el camino, no solo su longitud: subiendo de padre en padre desde $v$ hasta la raíz y dando la vuelta al resultado sale un camino mínimo concreto.
+
+```ts
+function camino(padre: Map<string, string | null>, v: string) {
+  const ruta = [v]
+  for (let x = padre.get(v); x != null; x = padre.get(x)!) ruta.push(x)
+  return ruta.reverse()
+}
+```
+
+Que ese camino sea mínimo es inmediato con la invariante ya demostrada: cada paso baja la etiqueta en uno, y la etiqueta es la distancia. El conjunto de aristas que `padre` define es el árbol del recorrido, asunto de la lección 30.3. Lo que no sale gratis es todo lo demás. BFS no dice nada sobre en qué orden se terminan de procesar los vértices, ni distingue un vecino que cierra un ciclo de uno que no, ni sirve para detectar ciclos en un grafo dirigido. Esas preguntas se contestan con el otro recorrido, el que cambia la cola por una pila y reparte tiempos en vez de distancias.
+
+<Callout type="dios" title="La cola no es una elección de implementación: es la que ordena el descubrimiento por distancia">
+Hay dos maneras de leer este algoritmo y solo una sirve. La primera lo deja en ingeniería: hacen falta los pendientes en algún sitio, se usa una cola, y ya. La segunda observa que la demostración de arriba no menciona ni una vez el código; menciona que la estructura es FIFO, saca de ahí que sus etiquetas nunca abarcan más de dos enteros consecutivos, y de ahí todo lo demás. Cambiando la cola por una pila el programa sigue recorriendo el grafo entero, sigue costando lo mismo y sigue sin repetir vértices. Lo único que se rompe es el teorema. Esa disociación entre funcionar y garantizar es lo que hay que llevarse, porque en grafos sale cara: recorrer es fácil y hay diez formas de escribirlo, mientras que recorrer certificando una propiedad del resultado solo admite una, y la razón de que sea esa vive en una invariante de tres líneas, no en la estructura de datos. De ahí sale un criterio bastante severo. Cuando alguien toca un BFS para que vaya más rápido y le mete una pila, una lista de prioridades improvisada o un salto que se cuela por delante, no está optimizando: está cambiando de teorema, casi siempre por uno que no ha enunciado y que no piensa demostrar. Detectarlo a tiempo exige tener escrita la afirmación que el recorrido promete, porque un cambio que la respeta es seguro y uno que no la respeta es otro algoritmo con el mismo nombre.
+</Callout>
+
+<Challenge title="Etiqueta y certifica">
+1. Ejecuta BFS con papel sobre el grafo de la lección arrancando en `f`, anotando la cola tras cada expansión, y comprueba que nunca hay tres valores distintos a la vez.
+2. Implementa las tres condiciones del certificado y pásaselas al resultado de tu BFS sobre un grafo con al menos un ciclo.
+3. Mueve la marca de `dist.set` al momento de desencolar sin comprobar nada y describe qué ocurre.
+4. Añade un tope de profundidad que impida expandir vértices con etiqueta mayor que $r$ y comprueba que devuelve la bola de radio $r$ alrededor de `s`.
+5. Construye un grafo con pesos de tres vértices en el que el camino de BFS sea el más caro, y calcula cuánto se pierde.
+</Challenge>

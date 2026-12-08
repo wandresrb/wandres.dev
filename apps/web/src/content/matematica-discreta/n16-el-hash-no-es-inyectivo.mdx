@@ -1,0 +1,117 @@
+---
+title: "El hash no es inyectivo, y tiene consecuencias"
+description: "Ninguna función de un dominio grande en un codominio pequeño puede ser inyectiva, así que las colisiones no son un defecto del algoritmo sino un hecho sobre los conjuntos que ningún algoritmo futuro va a arreglar. La lección deduce de ahí lo que un hash autoriza a concluir —que dos huellas distintas vienen de entradas distintas, y nada más— y lo que no, que resulta ser la falacia de afirmar el consecuente del nivel 1; lee el cubo de una tabla hash como la fibra de la lección 16.2; pone cifras a cuántos elementos hacen probable una colisión en un identificador truncado; y ordena las tres respuestas de diseño posibles diciendo qué compra y qué cuesta cada una."
+level: 16
+order: 5
+position: "16.5"
+duration: "18 min"
+---
+
+<Lead>
+Una función de hash toma una cadena de bytes de cualquier longitud y devuelve un número de sesenta y cuatro bits, o de doscientos cincuenta y seis. El conjunto de partida es infinito y el de llegada tiene un tamaño fijo, y de esos dos datos se sigue, sin mirar el algoritmo ni una sola línea, que hay entradas distintas con la misma salida. Las colisiones no son un fallo de implementación, ni una limitación de la generación actual de funciones, ni algo que se pueda arreglar con más ingenio: son un hecho sobre los conjuntos, y cualquier función que alguien escriba mañana lo cumplirá igual. Lo que cambia en la práctica es qué se puede prometer a partir de una huella, y la respuesta honesta es incómoda: solo la conclusión negativa sale gratis.
+</Lead>
+
+<Goals>
+
+- Justificar por qué ninguna función de un dominio mayor en uno menor puede ser inyectiva.
+- Leer el cubo de una tabla hash como una fibra y la reducción módulo el número de cubos como una composición.
+- Separar las dos afirmaciones que una huella autoriza de las dos que no.
+- Elegir entre las tres respuestas de diseño a una colisión sabiendo qué compra y qué cuesta cada una.
+
+</Goals>
+
+## Si la llegada es menor, no hay inyección posible
+
+Sean $A$ y $B$ finitos con $\lvert A \rvert > \lvert B \rvert$. Entonces ninguna función $f : A \to B$ es inyectiva. La demostración es el principio del palomar y la da el nivel 22, que además lo enuncia en la generalidad que hace falta para contar; aquí se usa la conclusión, que es lo que gobierna el diseño. En el caso del hash ni siquiera hace falta esa versión, porque la desigualdad no es ajustada: el dominio son todas las cadenas de bytes de cualquier longitud, que son infinitas, y una función inyectiva de un conjunto infinito en uno finito lo metería dentro sin colapsar nada, lo que obligaría al primero a ser finito.
+
+| lo que resume | llegada declarada | cuántos valores |
+| --- | --- | --- |
+| un `hashCode` de la biblioteca estándar | enteros de 32 bits | unos 4 300 millones |
+| una tabla hash de $m$ cubos | $\{0, 1, \dots, m-1\}$ | $m$ |
+| un identificador abreviado a siete dígitos hexadecimales | 28 bits | unos 268 millones |
+| SHA-256 | cadenas de 256 bits | $2^{256}$ |
+
+Las cuatro tienen el mismo dominio infinito y las cuatro son no inyectivas por el mismo motivo. La diferencia entre ellas no está en si hay colisiones, sino en cuántos elementos hay que juntar para tropezar con una, y esa es otra pregunta.
+
+Conviene separarlas, porque toda la criptografía vive en esa separación. El teorema dice que **existen** dos entradas con la misma huella; no dice que sea fácil encontrarlas. De SHA-256 se sabe con certeza que tiene colisiones y no se conoce ninguna. Confundir «no existe» con «nadie sabe exhibirla» convierte una decisión de ingeniería en una creencia.
+
+<Callout type="info" title="Una buena función de hash no evita las colisiones: reparte las fibras">
+Si la no inyectividad está garantizada de antemano, cabe preguntarse qué distingue a una función de hash buena de una mala, y la respuesta aclara para qué sirven. Lo que se optimiza es la forma de las fibras de la lección 16.2: una mala deja fibras enormes junto a fibras vacías, y una buena reparte las entradas que de verdad aparecen en fibras de tamaño parecido. Una función criptográfica añade un objetivo más fuerte: que sea impracticable construir dos entradas de la misma fibra a propósito. Ninguno de los dos es la inyectividad, descartada por los conjuntos y no por la calidad del código. Por eso decir que un algoritmo se ha «roto» nunca significa que le hayan aparecido colisiones: significa que alguien ha encontrado cómo fabricarlas.
+</Callout>
+
+## El cubo es una fibra
+
+Una tabla hash no usa la huella directamente: usa $h = r \circ H$, donde $H$ es la función de hash y $r$ reduce a los $m$ cubos disponibles. Es una composición en el sentido de la lección 16.4, y de allí sale lo que importa: si el primer tramo ya colapsa, ningún tramo posterior lo arregla. Aquí colapsan los dos. La reducción manda al mismo cubo todas las huellas congruentes, así que por buena que sea $H$ el resultado no puede ser inyectivo.
+
+El cubo de índice $k$ es exactamente $h^{-1}[\{k\}]$, la fibra de la lección 16.2. De esa lectura salen tres cosas sin trabajo adicional. Cada clave está en un cubo y solo en uno, que es la partición en fibras, que a su vez es la totalidad y la unicidad de la lección 16.1. El peor caso de una búsqueda ocurre cuando una fibra se lleva todas las claves, y deja de ser hipotético en cuanto alguien elige las entradas a propósito. Y la que sorprende: cambiar $m$ cambia $r$, luego $h$, luego todas las fibras a la vez, de modo que redimensionar una tabla hash no es reacomodar unos elementos sino recalcular la partición entera.
+
+Lo que la estructura hace después con esas fibras pertenece al track de estructuras de datos. Aquí interesa el reparto, que es lo que decide todo lo demás.
+
+## Lo que una huella autoriza a concluir
+
+| afirmación | ¿vale? | por qué |
+| --- | --- | --- |
+| entradas iguales dan huellas iguales | sí | es la unicidad de la lección 16.1: es una función |
+| huellas distintas vienen de entradas distintas | sí | es el contrarrecíproco de la anterior |
+| huellas iguales vienen de entradas iguales | no | eso es la inyectividad, y no la hay |
+| entradas distintas dan huellas distintas | no | es la anterior contrapuesta |
+
+Las dos filas de abajo son las dos falacias del nivel 1, Proposiciones, aplicadas aquí. Concluir que las entradas son iguales porque las huellas lo son es afirmar el consecuente, el mismo error que dar por buena una causa porque el síntoma encaja; concluir que las huellas difieren porque las entradas difieren es negar el antecedente.
+
+Solo la segunda fila sale gratis, y con ella se hacen más cosas de las que parece. Sincronizar dos árboles de ficheros comparando huellas de bloques, saltarse un paso de compilación porque la huella de las entradas no ha cambiado, descartar una respuesta cacheada porque el `ETag` es otro: todos son usos de la conclusión negativa y todos son correctos sin hipótesis añadidas. En cuanto uno de esos sistemas da el paso contrario y concluye que dos cosas son iguales porque su huella coincide, deja de apoyarse en un teorema y pasa a apoyarse en un supuesto de dificultad. El supuesto suele ser razonable; lo que no lo es, es no saber que está ahí.
+
+## Tres consecuencias que se pagan
+
+**Deduplicar.** Contar `new Set(items.map(huella)).size` cuenta huellas distintas, no elementos distintos, y si además se borra lo que sobra se están borrando datos diferentes que casualmente coincidieron. Es contar la imagen creyendo contar el dominio, que es la asimetría de la lección 16.2 con factura.
+
+**Clavar una caché.** Una clave de caché es una función de la petición, y casi siempre una que ignora campos a propósito para aumentar los aciertos. Cada campo ignorado es una no inyectividad decidida por ti, no por el algoritmo, y su consecuencia es que dos peticiones distintas comparten entrada.
+
+**Recortar un identificador.** Un identificador derivado de una huella truncada tiene un umbral por encima del cual la colisión deja de ser improbable, y ese umbral está mucho más abajo que el número de valores posibles. La cuenta que lo justifica pertenece al bloque de conteo, del nivel 18 en adelante; las cifras se dan aquí sin demostrar porque son las que se usan al decidir cuántos bits poner.
+
+| bits del identificador | valores posibles | elementos para que la colisión sea probable |
+| --- | --- | --- |
+| 28, siete dígitos hexadecimales | $2^{28}$, unos 268 millones | $2^{14}$, unos 16 000 |
+| 32 | $2^{32}$, unos 4 300 millones | $2^{16}$, unos 65 000 |
+| 64 | $2^{64}$ | $2^{32}$, unos 4 300 millones |
+| 128 | $2^{128}$ | $2^{64}$ |
+
+La primera fila explica un cambio que quizá hayas notado sin buscarle motivo: los siete dígitos con los que se abreviaba un identificador de commit dejan de bastar en cuanto el repositorio pasa de unas decenas de miles de objetos, y por eso esa longitud dejó de ser fija y pasó a ajustarse al tamaño del repositorio.
+
+<Callout type="warn" title="La clave de caché que ignora un campo es una no inyectividad que has decidido tú">
+Las colisiones de un hash criptográfico no van a arruinarte el día; las de tus propias claves derivadas, sí. Una clave construida con la ruta y el idioma, pero no con el identificador de la sesión, declara que todas las peticiones que coinciden en ruta e idioma son intercambiables, y esa es una afirmación sobre la aplicación entera que casi nunca se escribió en ningún sitio. Cuando deja de ser cierta, porque alguien añadió un dato personalizado a la respuesta, el fallo no aparece en el código nuevo sino en la capa de caché, y se manifiesta como usuarios que ven datos de otros. La comprobación que lo evita es la de la lección 16.3 aplicada a la función que construye la clave: si dos peticiones que deben recibir respuestas distintas pueden producir la misma clave, esa función no es inyectiva sobre lo que importa y la caché es incorrecta aunque no haya fallado todavía.
+</Callout>
+
+## Las tres respuestas, y qué cuesta cada una
+
+| respuesta | qué compra | qué cuesta |
+| --- | --- | --- |
+| comparar el valor completo cuando las huellas coinciden | corrección exacta | hay que conservar el valor entero y poder leerlo |
+| ampliar la llegada hasta que la colisión sea impracticable | quita el problema en la práctica | es un supuesto sobre el adversario, y los supuestos caducan |
+| aceptar la colisión y gestionarla | corrección por construcción | la estructura crece y el peor caso empeora |
+
+La primera es la que usa toda tabla hash bien escrita y cabe en una línea:
+
+```ts
+const mismoContenido = (a: Uint8Array, b: Uint8Array) =>
+  huella(a) === huella(b) && iguales(a, b)
+```
+
+El orden de los dos operandos no es una optimización: es la estructura lógica de la tabla anterior. La comparación barata solo puede descartar, así que va primera y decide el no; la cara decide el sí.
+
+La segunda es legítima si se toma sabiendo lo que se firma. MD5 y SHA-1 se usaron durante años como si la coincidencia de huellas implicara igualdad, y de las dos se han publicado colisiones explícitas construidas a propósito. Lo que se rompió no fue la inyectividad, que nunca existió: fue la dificultad de exhibir el testigo. Un sistema que depende de esa dificultad tiene una fecha de caducidad no escrita, y la única defensa razonable es poder cambiar de función sin rehacer el sistema.
+
+<Callout type="tip" title="La huella solo autoriza el no">
+Guárdate una sola frase de esta lección y que sea esta: una huella distinta demuestra que las entradas son distintas, y una huella igual no demuestra nada. Cada vez que veas una comparación de huellas en un `if`, mira cuál de las dos ramas se apoya en el teorema y cuál en un supuesto. La del `!==` es gratis. La del `===` necesita o una comparación completa detrás, o una declaración explícita de que asumes que nadie fabricará una colisión. Las dos son válidas; lo que no vale es no saber cuál has elegido.
+</Callout>
+
+<Callout type="dios" title="Comprimir es elegir qué distinciones dejas de poder hacer">
+Un hash es el caso extremo y limpio de algo que haces todo el rato sin llamarlo así: mandar muchas cosas a pocas. Una clave de caché, un identificador abreviado, un enum que resume estados, una categoría de error, un redondeo, un índice sobre un prefijo: todas son funciones hacia un conjunto más pequeño que su dominio, y de todas se sigue lo mismo por el mismo argumento. Al elegir la llegada estás eligiendo, sin decirlo, qué pares de entradas dejarán de ser distinguibles para todo lo que venga después, y esa elección es irreversible aguas abajo: ningún código posterior recupera una distinción que ya se perdió. Lo que el nivel aporta aquí no es una advertencia contra comprimir, que sería inútil porque comprimir es lo que hace manejables los sistemas, sino la costumbre de hacer explícita la pregunta cuando todavía se puede contestar: qué entradas quiero que colapsen y cuáles no. Planteada a tiempo, la respuesta se escribe en el diseño y se comprueba; no planteada, la da el algoritmo por su cuenta y aparece más tarde en forma de dos registros que se creen el mismo o dos peticiones que comparten respuesta. Las cinco lecciones del nivel se resumen en la disciplina de mirar una flecha de $A$ en $B$ y preguntar siempre las dos cosas: si sale una salida por entrada, y cuántas entradas caen en cada salida.
+</Callout>
+
+<Challenge title="Colisiona a propósito">
+1. Define a mano una función de hash de juguete —la suma de los códigos de los caracteres, módulo 16— y encuentra dos palabras con la misma huella; escribe cuántas fibras tiene y cuál es la más poblada.
+2. Cuenta los objetos de un repositorio tuyo y compara la cifra con los 16 000 de la primera fila de la tabla; decide si siete dígitos le bastarían.
+3. Busca en tu código una deduplicación o una comparación que use solo una huella y añade detrás la comprobación de igualdad completa.
+4. Coge una clave de caché de tu sistema, escribe la función que la construye y decide si es inyectiva sobre las peticiones que de verdad recibes.
+5. Elige uno de tus identificadores derivados, di cuál de las tres respuestas de diseño estás usando y escribe en una frase qué supuesto queda sin comprobar.
+</Challenge>

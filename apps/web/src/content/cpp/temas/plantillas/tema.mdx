@@ -1,0 +1,297 @@
+<Paso id="problema" titulo="Dos caminos, y los dos pagan" parte="Generar código por tipo">
+
+<Seccion id="generar-codigo-por-tipo" />
+
+Necesitas una función que devuelva el mayor de dos valores, para enteros, para `double` y para `std::string`. En C hay dos caminos. El primero es una macro:
+
+```c
+#define MAYOR(a, b) ((a) < (b) ? (b) : (a))
+
+int x = MAYOR(i++, j);   // i se incrementa dos veces
+```
+
+Sirve para todos los tipos porque es sustitución de texto. Por eso mismo no sabe nada de tipos, evalúa sus argumentos dos veces y el depurador no la ve.
+
+El segundo es borrar el tipo con `void*`, como `qsort`:
+
+```c
+int compara(const void *a, const void *b) {
+    return *(const int *)a - *(const int *)b;
+}
+qsort(datos, n, sizeof(int), compara);
+```
+
+Esto sí es una función. Pero si le pasas `sizeof(int)` y un array de `double`, compila y da basura. Y cada comparación es una llamada a través de un puntero, que no se puede expandir en línea, es decir, sustituir por el cuerpo de la función.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="receta" titulo="Una receta genera funciones" parte="Generar código por tipo">
+
+Quieres escribir el algoritmo **una vez**, con el tipo a la vista del compilador. Una **plantilla de función** es una receta: `T` es un **parámetro de plantilla**, un hueco para un tipo.
+
+<EscenaInstancias capitulo="llamadas" />
+
+Sustituir `T` y compilar la función se llama **instanciación**, y su resultado es una **instancia** o **especialización**. Hay una por cada combinación distinta de argumentos de plantilla. `typename` se puede cambiar por `class`: aquí significan lo mismo.
+
+Es código máquina distinto: `mayor<int>` compara con una instrucción de enteros y `mayor<double>` con una de coma flotante. Con `std::string`, la instancia llamaría a su `operator<`.
+
+</Paso>
+
+<Paso id="monomorfizacion" titulo="Cada decisión tiene su precio" parte="Generar código por tipo">
+
+Generar una copia por tipo se llama **monomorfización**. En Java, `List<Integer>` y `List<String>` comparten un solo código compilado, y el tipo se borra. En C++, `std::vector<int>` y `std::vector<std::string>` son dos tipos sin ninguna relación.
+
+|                       | Plantillas de C++                           | Genéricos con borrado de tipos      |
+| --------------------- | ------------------------------------------- | ----------------------------------- |
+| Velocidad             | sin indirección, se puede expandir en línea | una llamada indirecta por operación |
+| Tamaño del binario    | crece con cada instancia                    | un solo código                      |
+| Tiempo de compilación | se compila cada instancia                   | se compila una vez                  |
+| Mensajes de error     | en el cuerpo de la plantilla                | en la firma                         |
+
+Por eso `std::sort` suele ser más rápido que `qsort` sobre los mismos datos: la comparación es parte del código generado. La plantilla no es más lenta que el código escrito a mano, porque **es** código escrito a mano, solo que lo escribió el compilador.
+
+</Paso>
+
+<Paso id="deduccion" titulo="Cómo se llena T" parte="Generar código por tipo">
+
+El compilador deduce `T` mirando los argumentos. Cada argumento propone un tipo. ¿Y si no coinciden?
+
+<EscenaInstancias capitulo="deduccion" />
+
+</Paso>
+
+<Paso id="plantilla-de-clase" titulo="Una clase también es una receta" parte="Generar código por tipo">
+
+Es lo que hace `std::vector`. `Pila` a secas no es un tipo. `Pila<int>` sí, y `Pila<double>` es otro, tan distinto como `int` y `double`: no puedes pasar uno donde se espera el otro.
+
+<EscenaInstancias capitulo="perezosa" />
+
+La regla: **las funciones miembro de una plantilla de clase solo se instancian si se usan.** Por eso un contenedor funciona con tipos que solo cumplen parte de lo que pide.
+
+Desde C++17 el compilador también deduce los argumentos de una plantilla de clase a partir del constructor. Esto se llama **deducción de argumentos de plantilla de clase**, y por eso `std::vector v{1, 2, 3};` compila sin `<int>`.
+
+</Paso>
+
+<Paso id="valores" titulo="Parámetros que no son tipos" parte="Generar código por tipo">
+
+Un parámetro de plantilla también puede ser un valor conocido al compilar.
+
+<EscenaInstancias capitulo="valores" />
+
+</Paso>
+
+<Paso id="mundo-aparte" titulo="Cada instancia es un mundo aparte" parte="Generar código por tipo">
+
+Como cada instancia es código distinto, también tiene sus propias variables `static`. Quien cree que una plantilla es una sola cosa con un tipo que cambia se lleva una sorpresa.
+
+<EscenaInstancias capitulo="contadores" />
+
+</Paso>
+
+<Paso id="dos-fases" titulo="Se revisa dos veces" parte="Generar código por tipo">
+
+Una plantilla se revisa al leerla y otra vez al instanciarla. Esta función no hace nada, y aun así hay algo que el compilador puede juzgar.
+
+<EscenaInstancias capitulo="fases" />
+
+Las dos lecturas explican una palabra que parece ruido. Dentro de una plantilla, el compilador no sabe si `C::value_type` es un tipo o un valor, porque depende de `C`. Por defecto supone que es un valor, y tú debes aclararlo:
+
+```cpp
+template <typename C>
+void primero(C& c) {
+    typename C::value_type x = c[0];    // sin typename: error
+}
+```
+
+Un nombre que depende de un parámetro de plantilla se llama **nombre dependiente**. Sin `typename`, Clang responde `missing 'typename' prior to dependent type name`.
+
+</Paso>
+
+<Paso id="encabezados" titulo="Por qué van en los encabezados" parte="Generar código por tipo">
+
+En C23 viste que cada archivo se compila por separado y que el enlazador une símbolos al final. Mira qué pasa si declaras una plantilla en un encabezado y la defines en un `.cpp`.
+
+<EscenaInstancias capitulo="enlace" />
+
+Por eso las plantillas se definen completas en el encabezado. `extern template` (C++11) permite decir «esta instancia ya está en otro archivo», y los módulos atacan el problema desde otro lado, como verás en **módulos**.
+
+</Paso>
+
+<Paso id="especializar" titulo="Una receta distinta para un tipo" parte="Generar código por tipo">
+
+A veces un tipo necesita otra implementación. `cuantos_bytes` da el tamaño de un valor, y con una cadena quieres su longitud.
+
+<EscenaInstancias capitulo="especializar" />
+
+</Paso>
+
+<Paso id="libre-instancias" titulo="Genera las tuyas" parte="Generar código por tipo">
+
+La receta es la misma de antes. Di cuántas funciones esperas antes de cada llamada.
+
+<EscenaInstancias capitulo="libre" />
+
+</Paso>
+
+<Paso id="firma" titulo="Lo que la firma no dice" parte="Generar código por tipo">
+
+Mira otra vez la firma: `template <typename T> T mayor(T a, T b)`. No dice que `T` necesita `<`. Eso solo se sabe leyendo el cuerpo.
+
+Si la llamas con un tipo sin `<`, el error sale dentro del cuerpo, y en una biblioteca real puede salir veinte niveles más abajo. Es la consecuencia de que la comprobación ocurre al instanciar. El tema siguiente, **conceptos**, resuelve esto.
+
+</Paso>
+
+<Paso id="pasar" titulo="Una función que solo pasa argumentos" parte="Reenviar sin perder nada">
+
+<Seccion id="reenvio-perfecto" />
+
+`std::make_unique<T>(...)` pasa sus argumentos al constructor de `T`. En ese viaje, un rvalue (un temporal que se puede vaciar) debe seguir siéndolo. `R` imprime cuándo se copia y cuándo se mueve, y `Caja` tiene dos constructores. Prueba tres parámetros.
+
+<EscenaReenvio capitulo="ingenuas" />
+
+| Parámetro                 | Con un lvalue                        | Con un rvalue                         |
+| ------------------------- | ------------------------------------ | ------------------------------------- |
+| `T x`                     | copia al entrar, y otra vez al pasar | entra sin copiar, y copia al pasar    |
+| `const T& x`              | copia al pasar                       | copia al pasar: perdió que era rvalue |
+| `R&& x`, con el tipo fijo | no compila                           | bien                                  |
+
+Hace falta un parámetro que acepte las dos cosas y recuerde cuál era.
+
+</Paso>
+
+<Paso id="referencia-de-reenvio" titulo="T guarda qué era" parte="Reenviar sin perder nada">
+
+Si `T` se está deduciendo **en esa función**, `T&&` no es una referencia a rvalue. Es una **referencia de reenvío**, que se ata a cualquier cosa. Mira qué se deduce para `T`.
+
+<EscenaReenvio capitulo="colapso" />
+
+Una referencia a una referencia no se escribe a mano, pero aparece al sustituir. La regla de **colapso de referencias** (C++11) dice que basta con que haya un `&` para que el resultado sea `&`:
+
+| `T`   | `T&&` queda |
+| ----- | ----------- |
+| `R&`  | `R&`        |
+| `R&&` | `R&&`       |
+| `R`   | `R&&`       |
+
+</Paso>
+
+<Paso id="senales" titulo="Dos señales" parte="Reenviar sin perder nada">
+
+No todo `&&` con plantilla es de reenvío. Hay dos señales: la forma exacta `T&&`, o `auto&&` (C++20), y que el tipo se deduzca en esa misma firma. Clasifica cada una.
+
+<EscenaReenvio capitulo="senales" />
+
+</Paso>
+
+<Paso id="forward" titulo="Restaurar lo perdido" parte="Reenviar sin perder nada">
+
+Dentro de la función, `x` tiene nombre, y por tanto es un lvalue. Si lo pasas tal cual, se copia siempre. `T` guardó qué era el argumento, y `std::forward<T>(x)` (C++11, en `<utility>`) usa esa información.
+
+<EscenaReenvio capitulo="forward" />
+
+`std::forward` es una conversión condicional:
+
+- Si `T` es `R&`, devuelve un lvalue.
+- Si `T` es `R`, devuelve un rvalue, igual que `std::move`.
+
+`std::move` convierte siempre. `std::forward` convierte solo si el argumento original era un rvalue. Sin él, el programa compila y da el resultado correcto, solo que más lento.
+
+</Paso>
+
+<Paso id="paquete" titulo="Con muchos argumentos" parte="Reenviar sin perder nada">
+
+`make_unique` acepta cualquier número de argumentos. Para eso se usa un **paquete de parámetros** de plantilla: un nombre para cero o más tipos o valores. Aquí basta con leer la forma:
+
+```cpp
+template <typename T>
+class Pila {
+public:
+    template <typename... Args>
+    T& emplace(Args&&... args) {
+        return datos_.emplace_back(std::forward<Args>(args)...);
+    }
+private:
+    std::vector<T> datos_;
+};
+
+Pila<std::string> p;
+p.emplace(5, 'x');       // construye "xxxxx" dentro del vector
+p.emplace("hola");       // sin crear un std::string aparte
+```
+
+Los puntos suspensivos significan «repite el patrón para cada argumento».
+
+<EscenaPaquete capitulo="reenviar" />
+
+Cada argumento conserva si era lvalue o rvalue. Es el **reenvío perfecto**: la función intermedia desaparece, y el constructor de `T` ve lo que escribió quien llamó. Así, `emplace` construye el objeto en su sitio definitivo, sin crear ninguno temporal. **Cálculo en compilación** lo explica a fondo.
+
+</Paso>
+
+<Paso id="reenviar-dos-veces" titulo="Reenviar dos veces" parte="Reenviar sin perder nada">
+
+`std::forward` puede vaciar el argumento, igual que `std::move`. Mira qué recibe cada vector.
+
+<EscenaReenvio capitulo="dos-veces" />
+
+</Paso>
+
+<Paso id="gana-demasiado" titulo="La referencia de reenvío gana demasiado" parte="Reenviar sin perder nada">
+
+Acepta cualquier cosa, y por eso compite mal contra otras sobrecargas. Este constructor de `Persona` parece inofensivo.
+
+<EscenaSobrecarga capitulo="persona" />
+
+`p` no es `const`. La plantilla deduce `S` como `Persona&`, que encaja exactamente. El constructor de copia pide `const Persona&`, que necesita añadir `const`. Gana la plantilla, y trata de construir un `std::string` a partir de una `Persona`.
+
+Clang dice `no matching constructor for initialization of 'std::string'`, en una línea que parecía una copia normal. Con un `const Persona&` sí corre la copia. La solución limpia dice «`S` debe poder convertirse en cadena»: es el `requires` de la escena, y lo que permiten los conceptos, el tema siguiente.
+
+</Paso>
+
+<Paso id="libre-reenvio" titulo="Elige la función" parte="Reenviar sin perder nada">
+
+Elige un parámetro y un argumento, y predice qué imprime antes de mirar la consola.
+
+<EscenaReenvio capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Reenviar sin perder nada">
+
+- Toda la familia **`emplace`** (`emplace_back`, `try_emplace`), `std::make_unique`, `std::make_shared` y `std::thread` usan reenvío perfecto.
+- **`std::sort`**, los contenedores y `std::function` son plantillas. Una parte grande del tiempo de compilar C++ se va en instanciarlas.
+- **`extern template`** aparece en bibliotecas grandes: la propia `std::string` suele declararse así, para que no se instancie en cada archivo.
+- **Rust** también monomorfiza sus genéricos, y comparte con C++ la velocidad y el problema del tamaño. Su diferencia está en la comprobación: un genérico se revisa una vez contra los _traits_ que declara.
+
+Esta clase retoma **compilación y enlace** de C23, **categorías de valor** y **semántica de movimiento**. Vuelve en **conceptos**, que llevan a la firma lo que el cuerpo pide, y en **cálculo en compilación**, con `<type_traits>` y los paquetes. El costo de las instancias reaparece en **compilación y ODR** y en **módulos**, y **polimorfismo** comparará la generación por tipo con el despacho en ejecución.
+
+</Paso>
+
+<Paso id="p-contar" titulo="¿Cuántas instancias?" parte="Generar código por tipo" modo="practicar">
+
+<Seccion id="ejercicios-instanciacion" />
+
+<Practica forma="contar-instancias" />
+
+</Paso>
+
+<Paso id="p-no-compila" titulo="¿Por qué no compila?" parte="Generar código por tipo" modo="practicar">
+
+<Practica forma="por-que-no-compila" />
+
+</Paso>
+
+<Paso id="p-reenvio" titulo="¿Reenvío o rvalue?" parte="Reenviar sin perder nada" modo="practicar">
+
+<Seccion id="ejercicios-reenvio" />
+
+<Practica forma="reenvio-o-rvalue" />
+
+</Paso>
+
+<Paso id="p-trazar" titulo="Sigue el reenvío" parte="Reenviar sin perder nada" modo="practicar">
+
+<Practica forma="trazar-reenvio" />
+
+</Paso>

@@ -1,0 +1,362 @@
+<Paso id="problema" titulo="Entregar una línea y seguir" parte="El marco y el generador">
+
+<Seccion id="marco" />
+
+Quieres recorrer las líneas de un archivo enorme, una por una, sin cargarlo entero en memoria. Quien las usa debe poder escribir un bucle sencillo y detenerse cuando quiera. Escribir el lector como bucle es fácil:
+
+```cpp
+void lineas(std::istream& in) {
+    std::string linea;
+    while (std::getline(in, linea)) {
+        // aquí quisiera entregar `linea` a quien me llamó,
+        // y seguir en este mismo punto cuando me pida otra
+    }
+}
+```
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="normal" titulo="Una función no recuerda" parte="El marco y el generador">
+
+Una función tiene una sola salida. Las variables locales viven en la pila.
+
+<EscenaCorrutina capitulo="normal" />
+
+</Paso>
+
+<Paso id="a-mano" titulo="La máquina escrita a mano" parte="El marco y el generador">
+
+Para entregar y seguir, hay que partir el bucle y guardar a mano lo que la función recordaba.
+
+<EscenaCorrutina capitulo="a-mano" />
+
+Esa máquina la podría escribir un compilador por ti. Eso da una **corrutina**: una función que se detiene a mitad de camino, devuelve el control y se retoma en la misma línea, con sus variables intactas. Llegaron con C++20.
+
+</Paso>
+
+<Paso id="tres-palabras" titulo="Tres palabras" parte="El marco y el generador">
+
+Una función es corrutina si su cuerpo usa una de tres palabras. `co_yield` entrega un valor y se detiene. `co_await` espera algo. `co_return` termina. No puede serlo cualquier función.
+
+<EscenaAwaiter capitulo="palabras" />
+
+</Paso>
+
+<Paso id="promesa" titulo="Quién manda" parte="El marco y el generador">
+
+El compilador busca, dentro del tipo que devuelve la corrutina, un tipo anidado `promise_type`. Sus métodos son las respuestas a lo que el compilador pregunta. Por fuera, un `std::coroutine_handle`, que llamaremos **mango**, es un puntero al marco: `h.resume()` la retoma, `h.done()` dice si terminó y `h.destroy()` la destruye.
+
+```cpp
+template <typename T>
+class Generador {
+public:
+    struct promise_type {
+        T valor{};
+        Generador get_return_object() {
+            return Generador(Mango::from_promise(*this));
+        }
+        std::suspend_always initial_suspend() noexcept { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        std::suspend_always yield_value(T v) {
+            valor = std::move(v);
+            return {};
+        }
+        void return_void() {}
+        void unhandled_exception() { std::terminate(); }
+    };
+    using Mango = std::coroutine_handle<promise_type>;
+
+    explicit Generador(Mango m) : mango_(m) {}
+    Generador(Generador&& o) noexcept
+        : mango_(std::exchange(o.mango_, {})) {}
+    ~Generador() {
+        if (mango_) mango_.destroy();
+    }
+
+    bool siguiente() {
+        mango_.resume();
+        return !mango_.done();
+    }
+    const T& actual() const { return mango_.promise().valor; }
+
+private:
+    Mango mango_;
+};
+```
+
+La **promesa** de aquí no tiene relación con `std::promise`. `std::suspend_always` significa «detente», y `std::suspend_never`, lo contrario.
+
+</Paso>
+
+<Paso id="preguntas" titulo="Seis preguntas" parte="El marco y el generador">
+
+Lee `promise_type` como respuestas: el compilador pregunta, y cada método contesta.
+
+<EscenaAwaiter capitulo="preguntas" />
+
+Con ese tipo, el lector queda como querías:
+
+```cpp
+Generador<std::string> lineas(std::istream& in) {
+    std::string linea;
+    while (std::getline(in, linea)) co_yield linea;
+}
+```
+
+</Paso>
+
+<Paso id="traza" titulo="Dónde se guarda lo que recordaba" parte="El marco y el generador">
+
+Al empezar, el compilador reserva un bloque, normalmente en el montón, y coloca ahí lo que debe sobrevivir a una pausa. Es el **marco de la corrutina**. Guarda una copia de los parámetros, las locales vivas, la promesa y el punto donde se detuvo.
+
+<EscenaCorrutina capitulo="traza" />
+
+</Paso>
+
+<Paso id="arranca" titulo="Si respondiera otra cosa" parte="El marco y el generador">
+
+¿Y si `initial_suspend` respondiera `suspend_never`? El cuerpo correría hasta el primer `co_yield` antes de volver.
+
+<EscenaCorrutina capitulo="arranca" />
+
+</Paso>
+
+<Paso id="final" titulo="La última parada" parte="El marco y el generador">
+
+`final_suspend` debe detenerse si alguien va a preguntar `done()`. Mira qué pasa si no.
+
+<EscenaCorrutina capitulo="final" />
+
+</Paso>
+
+<Paso id="dueno" titulo="Quién es el dueño del marco" parte="El marco y el generador">
+
+El mango no es dueño de nada. En RAII aprendiste la solución: `Generador` es el dueño, y su destructor llama a `destroy`. `Ruidoso` es una clase que imprime al morir.
+
+<EscenaCorrutina capitulo="dueno" />
+
+</Paso>
+
+<Paso id="fuga" titulo="Sin dueño" parte="El marco y el generador">
+
+Copiar un mango no copia el marco, y destruirlo no libera nada. Un compañero quita el destructor de `Generador`.
+
+<EscenaCorrutina capitulo="fuga" />
+
+</Paso>
+
+<Paso id="parametro" titulo="La trampa de los parámetros" parte="El marco y el generador">
+
+El marco copia los parámetros. Con uno **por referencia**, copia la referencia, no el objeto.
+
+<EscenaCorrutina capitulo="parametro" />
+
+Sin un sanitizador, esto puede incluso parecer que funciona.
+
+</Paso>
+
+<Paso id="por-valor" titulo="Por valor" parte="El marco y el generador">
+
+La misma llamada, recibiendo el texto por valor: se copia o se mueve al marco.
+
+<EscenaCorrutina capitulo="por-valor" />
+
+Lo mismo vale para las capturas de una lambda que es corrutina: la lambda puede morir antes que su marco.
+
+</Paso>
+
+<Paso id="banco-marco" titulo="Llama tú" parte="El marco y el generador">
+
+`hasta(2)`, y tú decides cuándo seguir y cuándo destruirla. Mira el marco mientras la pila sube y baja.
+
+<EscenaCorrutina capitulo="libre" />
+
+</Paso>
+
+<Paso id="costo" titulo="Qué cuesta" parte="El marco y el generador">
+
+Crear una corrutina suele reservar memoria en el montón, y cada pausa es poco más que una llamada indirecta.
+
+<EscenaMedidas capitulo="corrutina" />
+
+El compilador puede eliminar la reserva y colocar el marco en la pila de quien llama, si demuestra que la corrutina no sobrevive a esa función y conoce su tamaño. La norma lo permite y no lo promete.
+
+C++23 añadió `std::generator`, que hace lo mismo que este `Generador` y además admite referencias y anidar generadores. Según cppreference, está en libstdc++ desde GCC 14. En Apple clang 21 no existe: por eso aquí se escribe a mano, y porque entender esas cuarenta líneas es entender corrutinas.
+
+</Paso>
+
+<Paso id="esperar" titulo="Diez mil conexiones" parte="Esperar sin ocupar un hilo">
+
+<Seccion id="esperas" />
+
+El otro gran uso de la pausa es **esperar**. Un servidor con diez mil conexiones casi siempre espera a la red. Con un hilo por conexión tendrías diez mil hilos dormidos.
+
+<EscenaAwaiter capitulo="bloquear" />
+
+Cada hilo dormido cuesta su pila. Con corrutinas, una conexión que espera se detiene y el hilo queda libre.
+
+Medido en un Mac: 101 ms y 219 ms. Suspender no crea paralelismo: un hilo con mil corrutinas ejecuta una a la vez.
+
+</Paso>
+
+<Paso id="protocolo" titulo="El protocolo de co_await" parte="Esperar sin ocupar un hilo">
+
+`co_await x` significa «espera a `x`». Depende de tres métodos del objeto que se espera, llamado **awaiter**:
+
+```cpp
+struct Ejemplo {
+    bool await_ready();                          // ¿ya está listo?
+    void await_suspend(std::coroutine_handle<>); // me detuve: ¿ahora qué?
+    int  await_resume();                         // el valor de co_await
+};
+```
+
+<EscenaAwaiter capitulo="espera" />
+
+</Paso>
+
+<Paso id="listo" titulo="Cuando ya está listo" parte="Esperar sin ocupar un hilo">
+
+`await_ready` sirve para no pagar la suspensión cuando el resultado ya está.
+
+<EscenaAwaiter capitulo="listo" />
+
+</Paso>
+
+<Paso id="perdido" titulo="El mango perdido" parte="Esperar sin ocupar un hilo">
+
+El trabajo de `await_suspend` es dejar el mango donde alguien lo encuentre: una cola, un temporizador, el registro de una lectura de red.
+
+<EscenaAwaiter capitulo="perdido" />
+
+</Paso>
+
+<Paso id="todo-sale" titulo="Todo sale del mismo protocolo" parte="Esperar sin ocupar un hilo">
+
+`std::suspend_always` es un awaiter cuyo `await_ready` devuelve falso, y `std::suspend_never` uno que devuelve verdadero. `co_yield x` es, literalmente, `co_await promesa.yield_value(x)`.
+
+Prueba las combinaciones.
+
+<EscenaAwaiter capitulo="libre" />
+
+</Paso>
+
+<Paso id="planificador" titulo="Un planificador completo" parte="Esperar sin ocupar un hilo">
+
+Un **planificador** es una cola de mangos: toma el primero, lo retoma y sigue. A diferencia de `Generador`, `Tarea` no es dueña: no tiene destructor y se detiene al final. Solo entrega su mango público al planificador, que destruye el marco cuando `done()` es cierto.
+
+<EscenaPlanificador capitulo="dueno" />
+
+```cpp
+class Planificador {
+public:
+    void encola(std::coroutine_handle<> h) { cola_.push_back(h); }
+    void corre() {
+        while (!cola_.empty()) {
+            auto h = cola_.front();
+            cola_.pop_front();
+            h.resume();
+            if (h.done()) h.destroy();
+        }
+    }
+private:
+    std::deque<std::coroutine_handle<>> cola_;
+};
+
+struct Ceder {
+    Planificador& plan;
+    bool await_ready() const noexcept { return false; }
+    void await_suspend(std::coroutine_handle<> h) { plan.encola(h); }
+    void await_resume() const noexcept {}
+};
+
+Tarea trabajador(Planificador& plan, char nombre, int pasos) {
+    for (int i = 1; i <= pasos; ++i) {
+        std::printf("%c%d ", nombre, i);
+        co_await Ceder{plan};
+    }
+}
+
+Planificador plan;
+plan.encola(trabajador(plan, 'a', 2).mango);
+plan.encola(trabajador(plan, 'b', 3).mango);
+plan.corre();
+```
+
+</Paso>
+
+<Paso id="turnos" titulo="Dos tareas, un hilo" parte="Esperar sin ocupar un hilo">
+
+`Ceder` se detiene siempre y, al detenerse, se pone al final de la cola. Sigue la cola con la escena.
+
+<EscenaPlanificador capitulo="ceder" />
+
+</Paso>
+
+<Paso id="sin-ceder" titulo="Sin pausa no hay turnos" parte="Esperar sin ocupar un hilo">
+
+Si `await_ready` devolviera verdadero, `Ceder` no se detendría nunca.
+
+<EscenaPlanificador capitulo="listo" />
+
+</Paso>
+
+<Paso id="banco-plan" titulo="Lleva la cola" parte="Esperar sin ocupar un hilo">
+
+Hay un solo hilo y nada corre en paralelo. Aun así las tareas avanzan intercaladas.
+
+<EscenaPlanificador capitulo="libre" />
+
+Con la cola despertada por el sistema operativo cuando llega un paquete, esto es un bucle de eventos. Un `await_suspend` real registra el mango en `epoll` o `kqueue`.
+
+</Paso>
+
+<Paso id="varios-hilos" titulo="Con varios hilos" parte="Esperar sin ocupar un hilo">
+
+Si varios hilos retoman corrutinas, otro hilo podría retomarla y hasta destruirla antes de que `await_suspend` termine.
+
+<EscenaAwaiter capitulo="varios" />
+
+C++20 dio el lenguaje y casi nada de biblioteca. C++23 añadió `std::generator`. Hasta C++23 no hay un tipo estándar para tareas asíncronas, y cada proyecto usa el suyo. El borrador de C++26 incluye `std::execution::task`, junto con `std::execution`, que tiene su propio tema al final de esta ruta.
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Esperar sin ocupar un hilo">
+
+**Boost.Asio** ofrece `asio::awaitable`, corrutinas para red sobre su bucle de eventos. **cppcoro** y **libunifex** dieron forma a las ideas que hoy están en la norma. El `async` de **Rust** y el de **Swift** son también funciones que se detienen y se retoman. En Rust, el compilador las convierte en máquinas de estados y guarda el estado en un valor, sin reservar memoria por defecto.
+
+Esta clase retoma **RAII**, porque el marco necesita un dueño; **semántica de movimiento**, porque ese dueño se mueve y no se copia; la **cola** de Estructuras de datos, y **tiempo de vida**: el parámetro por referencia es el fallo de siempre, escondido por una pausa.
+
+Volverá en **comportamiento indefinido**, porque retomar una corrutina terminada lo es, y en **senders**, que compone esperas como estas sin escribir la máquina a mano.
+
+</Paso>
+
+<Paso id="p-trazar" titulo="Traza la pausa" parte="Ejercicios: el marco y su dueño" modo="practicar">
+
+<Seccion id="ejercicios-marco" />
+
+<Practica forma="trazar-suspension" />
+
+</Paso>
+
+<Paso id="p-dueno" titulo="¿Quién posee el marco?" parte="Ejercicios: el marco y su dueño" modo="practicar">
+
+<Practica forma="quien-posee-el-marco" />
+
+</Paso>
+
+<Paso id="p-espera" titulo="El protocolo de espera" parte="Ejercicios: el protocolo de espera" modo="practicar">
+
+<Seccion id="ejercicios-esperas" />
+
+<Practica forma="protocolo-de-espera" />
+
+</Paso>
+
+<Paso id="p-bloquear" titulo="¿Suspender o bloquear?" parte="Ejercicios: el protocolo de espera" modo="practicar">
+
+<Practica forma="suspender-no-es-bloquear" />
+
+</Paso>

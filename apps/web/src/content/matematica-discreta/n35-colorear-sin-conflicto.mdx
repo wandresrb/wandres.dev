@@ -1,0 +1,147 @@
+---
+title: "Colorear sin conflicto"
+description: "Repartir exámenes en franjas, antenas en canales o variables en registros son el mismo problema con tres vocabularios distintos: asignar un recurso a cada objeto de modo que dos objetos en conflicto nunca reciban el mismo. La lección define el coloreado propio y el número cromático, enseña que un coloreado no es más que una partición del grafo en conjuntos independientes, y desmonta las dos confusiones que arruinan el modelo antes de empezar: poner la arista donde hay afinidad en lugar de donde hay conflicto, y creer que los colores significan algo. Termina midiendo la distancia entre comprobar un coloreado y encontrar el mejor."
+level: 35
+order: 1
+position: "35.1"
+duration: "18 min"
+---
+
+<Lead>
+Cinco exámenes, unas pocas franjas horarias y alumnos matriculados en varias asignaturas a la vez. Cuatro antenas, un puñado de canales y la condición de que dos que se solapen no emitan en el mismo. Una función con quince variables vivas y un procesador con dieciséis registros. Los tres enunciados vienen de mundos que no se hablan entre sí y son el mismo problema, con la misma pregunta debajo: cuántos recursos hacen falta como mínimo para que ningún par en conflicto comparta uno. La palabra «color» que la matemática le puso a ese recurso es un accidente de origen —viene de pintar mapas— y despista, porque sugiere que hay algo que mirar donde solo hay una etiqueta. Lo que sí decide el resultado, y es donde se pierde casi todo el mundo, es qué se declara vértice y qué se declara arista.
+</Lead>
+
+<Goals>
+
+- Traducir un problema de recursos en conflicto a un grafo diciendo qué es vértice, arista y color.
+- Comprobar si un coloreado es propio y calcular el número cromático de los grafos pequeños.
+- Leer un coloreado propio como una partición del grafo en conjuntos independientes.
+- Separar el coste de verificar un coloreado del coste de encontrar el mínimo.
+
+</Goals>
+
+## El conflicto es la arista
+
+La traducción tiene tres piezas y solo una es delicada. Los objetos que hay que repartir son los vértices; los recursos, los colores; y hay arista entre dos vértices exactamente cuando **no pueden compartir recurso**. Esa tercera frase es la que hay que grabar, porque la tentación de dibujar la arista donde hay relación o afinidad es enorme y produce un grafo que responde a otra pregunta.
+
+| problema | vértice | arista | color |
+| --- | --- | --- | --- |
+| horario de exámenes | asignatura | un alumno matriculado en las dos | franja horaria |
+| asignación de frecuencias | antena | alcances que se solapan | canal |
+| reserva de salas | reunión | horarios que se pisan | sala |
+| registros del procesador | variable | vivas en el mismo instante | registro |
+| sudoku | casilla | misma fila, columna o cuadro | cifra del 1 al 9 |
+
+La última fila merece un segundo. Un sudoku es un grafo de 81 vértices donde cada uno tiene 20 vecinos, y resolverlo es colorearlo con nueve colores partiendo de un coloreado parcial ya dado. Que un pasatiempo de periódico y el asignador de registros de un compilador sean el mismo objeto es lo que este track existe para hacer visible.
+
+Sobre el ejemplo de los exámenes, con las coincidencias de matrícula como aristas:
+
+<Mermaid code={`flowchart LR
+  R["Redes"] --- C["Compiladores"]
+  R --- G["Grafos"]
+  C --- G
+  G --- S["Sistemas"]
+  S --- B["Bases"]
+  B --- R`} />
+
+Tres franjas bastan y dos no. Redes, Compiladores y Grafos se piden mutuamente franjas distintas, así que con dos es imposible; y con tres se consigue poniendo Sistemas en la de Redes y Bases en la de Compiladores. Ese «tres bastan y dos no» es todo lo que el problema pregunta, y tiene nombre.
+
+## Coloreado propio y número cromático
+
+Sea $G = (V, E)$ un grafo no dirigido y simple. Un **coloreado con $k$ colores** es una función $c : V \to \{1, \dots, k\}$, sin más. Es **propio** cuando cumple una única condición:
+
+$$
+\forall\, uv \in E : \; c(u) \ne c(v)
+$$
+
+El **número cromático** $\chi(G)$ es el menor $k$ para el que existe un coloreado propio con $k$ colores, y se dice que $G$ es **$k$-coloreable** cuando admite uno con $k$ o menos. Nótese que la condición no exige nada a los pares de vértices sin arista: pueden compartir color y de hecho tienen que hacerlo, porque si no cada vértice se llevaría el suyo y $\chi$ valdría siempre $n$.
+
+| grafo | $\chi$ | por qué |
+| --- | --- | --- |
+| $n$ vértices sin aristas | 1 | no hay ninguna condición que cumplir |
+| grafo completo $K_n$ | $n$ | todos adyacentes, ningún color se repite |
+| camino de al menos dos vértices | 2 | alternar los dos |
+| ciclo de longitud par | 2 | alternar y el cierre encaja |
+| ciclo de longitud impar | 3 | alternar y el cierre choca |
+| árbol de al menos dos vértices | 2 | alternar por niveles desde la raíz |
+| Petersen | 3 | tiene ciclos de cinco, y tres bastan |
+
+Dos observaciones que se usan constantemente. La primera: $\chi$ **crece con las aristas**. Si $H$ es un subgrafo de $G$, entonces $\chi(H) \le \chi(G)$, porque un coloreado propio de $G$ restringido a los vértices de $H$ sigue siendo propio. La segunda: $\chi(G) = 1$ si y solo si $G$ no tiene aristas, y $\chi(G) \le 2$ si y solo si $G$ es bipartito, que es toda la lección 35.3.
+
+Comprobar un coloreado propuesto no tiene ninguna dificultad y conviene tener la función escrita antes que ninguna otra:
+
+```ts
+type Grafo = Map<string, string[]>
+
+const esPropio = (g: Grafo, c: Map<string, number>) =>
+  [...g].every(([u, vecinos]) =>
+    c.has(u) && vecinos.every((v) => c.get(u) !== c.get(v)))
+
+const cuantosColores = (c: Map<string, number>) => new Set(c.values()).size
+```
+
+<Callout type="info" title="Por qué la condición solo mira a los adyacentes">
+Cabría pedir algo más fuerte, del estilo de que dos vértices a distancia dos tampoco compartan color, y esa variante existe y tiene nombre. Pero entonces se estaría modelando otra cosa: el enunciado real dice que dos exámenes con un alumno común no pueden ir a la vez, y no dice nada de dos exámenes que comparten alumno con un tercero. La definición se ajusta exactamente al conflicto que hay, y esa correspondencia estricta es lo que permite leer el resultado como respuesta al problema de partida. Cuando aparece una restricción que la arista no captura, lo correcto es añadir aristas, no endurecer la definición de coloreado.
+</Callout>
+
+## Un coloreado es una partición en independientes
+
+Hay una segunda lectura de la misma definición que resulta más útil que la primera. Un conjunto de vértices es **independiente** cuando entre dos cualesquiera de sus elementos no hay arista. Dado un coloreado propio, la clase $c^{-1}(i)$ de todos los vértices del color $i$ es un conjunto independiente, y esto es una equivalencia y no una casualidad: pedir que ninguna arista tenga los dos extremos del mismo color es literalmente pedir que cada clase de color sea independiente.
+
+De ahí sale una definición alternativa de $\chi(G)$: el menor número de conjuntos independientes en los que se puede partir $V$. La relación «tiene el mismo color» es de equivalencia, sus clases son la partición, y el teorema del nivel 13 garantiza que las dos formas de decirlo son la misma.
+
+La consecuencia práctica es inmediata: **los colores no se distinguen entre sí**. Dos coloreados que solo difieren en una permutación de los nombres son la misma solución, porque inducen la misma partición. El espacio de búsqueda no es $k^n$ sino el número de particiones en como mucho $k$ bloques, el conteo de los números de Stirling del nivel 23, bastante menor. Quien escriba una búsqueda exhaustiva sin tenerlo en cuenta explorará $k!$ copias idénticas de cada solución.
+
+<Callout type="tip" title="Fija el color del primer vértice y ahorra un factorial">
+Como los colores son intercambiables, se puede exigir sin pérdida de generalidad que el primer vértice lleve el color 1, que el segundo lleve el 1 o el 2, y en general que un vértice nunca estrene un color con número mayor que uno más el máximo ya usado. Esa restricción no descarta ninguna partición alcanzable y elimina de golpe todas las variantes que solo cambian nombres. Es la primera regla que aplica cualquier resolvedor serio, cuesta tres líneas y, en una búsqueda con vuelta atrás sobre un grafo de veinte vértices, es la diferencia entre terminar y no terminar.
+</Callout>
+
+## Qué guarda el modelo y qué tira
+
+El grafo de conflictos es una abstracción muy agresiva, y saber qué ha tirado por el camino evita usarlo donde no sirve.
+
+De la estructura del grafo se cae la dirección, porque el conflicto es simétrico, y se caen las aristas repetidas, porque dos motivos para el mismo conflicto imponen la misma restricción que uno. Los bucles son fatales: un vértice adyacente a sí mismo no admite ningún coloreado propio, así que si aparece uno, lo que hay es un error de modelado y no un grafo difícil.
+
+Del problema real se cae algo más serio. Los colores no tienen orden, ni coste, ni preferencia: la franja de las ocho de la mañana y la de las once valen lo mismo para el modelo. En cuanto un recurso es peor que otro, el problema deja de ser coloreado a secas y pasa a ser una optimización con restricciones, que es otro territorio.
+
+| decisión del problema real | cómo entra en el grafo | qué se pierde |
+| --- | --- | --- |
+| dos objetos no pueden compartir | una arista | por qué no pueden |
+| hay $k$ recursos disponibles | el $k$ de la pregunta | cuál es mejor que cuál |
+| algunos recursos ya están asignados | un coloreado parcial fijado | nada, se modela bien |
+| un recurso es más caro | no entra | toda la diferencia de coste |
+| el conflicto depende del momento | no entra | la dimensión temporal |
+
+Las dos últimas filas son las que dejan corto a un modelo de coloreado en producción, y tienen la misma salida: o se demuestra que el caso propio no las necesita, o el problema no era este.
+
+<Callout type="warn" title="Poner la arista donde hay afinidad da un grafo que contesta lo contrario">
+Es el error de modelado número uno y no avisa, porque el programa termina y devuelve un coloreado válido de un grafo bien construido. Alguien quiere agrupar tareas que se llevan bien y dibuja una arista entre las que conviene juntar; al colorear, el algoritmo se dedica a **separarlas** con todas sus fuerzas, justo lo contrario del encargo. La comprobación cabe en una frase: lee tu arista en voz alta y tiene que decir «estos dos no pueden compartir». Si dice «estos dos van juntos», el problema no es de coloreado sino de agrupamiento, y el grafo que hace falta es el complementario.
+</Callout>
+
+## Verificar cuesta una pasada; decidir, no
+
+La asimetría de la lección 34.4 reaparece intacta. Dado un coloreado candidato, `esPropio` lo valida en una pasada por las aristas, coste $\Theta(n + m)$, y ese es todo el trabajo. Producir el candidato es lo que no se sabe hacer barato.
+
+| pregunta | coste conocido |
+| --- | --- |
+| verificar un coloreado dado | lineal |
+| decidir si $\chi(G) \le 1$ | mirar si hay alguna arista |
+| decidir si $\chi(G) \le 2$ | lineal, con el recorrido de la lección 35.3 |
+| decidir si $\chi(G) \le 3$ | NP-completo |
+| calcular $\chi(G)$ | al menos tan duro como lo anterior |
+
+El salto entre las filas tercera y cuarta es el abismo del nivel 34, y esta es la versión donde más de cerca se puede mirar: no cambia el grafo, no cambia el algoritmo, cambia un número de dos a tres. La lección 34.4 ya dijo qué significa y qué no significa esa clasificación, y aquí se aplica sin variación: un «sí» viene con recibo, el coloreado, y un «no» en general no lo tiene. La lección 35.2 estudia los pocos casos en que sí se puede certificar que un número de colores no basta.
+
+Queda un cabo suelto que conviene atar: el teorema de los cuatro colores dice que todo grafo dibujable en el plano sin cruces admite cuatro, y se retoma en el nivel 37, porque su enunciado no es sobre coloreado sino sobre dónde vive el grafo.
+
+<Callout type="dios" title="Colorear es lo que queda de un conflicto cuando se le quita el dominio">
+Merece la pena detenerse en lo que ha ocurrido al construir el grafo, porque es la operación intelectual que este track entrena y aquí se ve en estado puro. Un horario de exámenes tiene alumnos, aulas, profesores, calendarios y un reglamento; un asignador de registros tiene instrucciones, tipos, convenios de llamada y una arquitectura. De todo eso la traducción conserva una sola cosa: qué pares no pueden coincidir. Lo demás se tira, y lo que queda cabe en dos conjuntos. El precio es real y hay que cobrarlo por adelantado, porque el modelo deja de saber que la franja nocturna es peor y que un registro es más caro de salvar que otro. La ganancia es que el mismo teorema, el mismo algoritmo y la misma cota sirven de golpe para los cinco problemas de la tabla del principio y para varios centenares más que nadie ha escrito todavía. Ese intercambio —perder los detalles del dominio a cambio de heredar todo lo que se sabe de una estructura— es la razón de reconocer estructuras, y explica por qué el reflejo útil ante un problema nuevo no es preguntarse qué algoritmo aplicarle, sino de qué objeto conocido es un disfraz. Cuando la respuesta es «de un grafo de conflictos», el trabajo restante lleva un siglo hecho.
+</Callout>
+
+<Challenge title="Traduce un conflicto">
+1. Con papel, dibuja el grafo de los cinco exámenes de la lección y demuestra que dos franjas no bastan señalando el subgrafo que lo impide.
+2. Escribe `esPropio` y pásale un coloreado con tres colores del grafo anterior y otro al que le hayas cambiado un solo vértice; comprueba que el segundo falla y en qué arista.
+3. Coge tres restricciones de tu propio sistema del tipo «esto y esto no pueden ir a la vez» y construye el grafo de conflictos, diciendo en voz alta qué es cada arista.
+4. Calcula con papel el número cromático del ciclo de cinco vértices y el del ciclo de seis, y explica en una frase de dónde sale la diferencia.
+5. Cuenta cuántos coloreados propios con tres colores tiene un triángulo y cuántas particiones distintas representan; el cociente es el factorial que la simetría de color regala.
+</Challenge>

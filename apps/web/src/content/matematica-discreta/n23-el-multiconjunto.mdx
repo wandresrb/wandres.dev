@@ -1,0 +1,130 @@
+---
+title: "El multiconjunto"
+description: "El mapa de elemento a cuenta con el que todo el mundo lleva un inventario, un histograma o una bolsa de palabras tiene definición matemática propia: es un multiconjunto, y lo que lo define es su función de multiplicidad. La lección lo separa del conjunto y de la lista, monta sus cuatro operaciones —unión por máximo, intersección por mínimo, suma y diferencia truncada— y explica por qué unir y concatenar dejan de ser lo mismo en cuanto la repetición es un dato, que es exactamente la distancia entre UNION y UNION ALL. Termina en el error de guardar multiplicidades a cero y en la comparación de dos bolsas en tiempo lineal, sin ordenar nada."
+level: 23
+order: 1
+position: "23.1"
+duration: "18 min"
+---
+
+<Lead>
+El nivel 3 puso cuatro colecciones en una tabla y dejó una sin desarrollar: la que no guarda el orden pero sí las repeticiones. Es la que más se usa y la que peor tratada está, porque casi nadie la nombra. El recuento de palabras de un documento, las unidades de cada referencia en un almacén, cuántas respuestas hubo de cada código HTTP: en los tres casos el objeto natural no es un conjunto, que olvidaría las cuentas, ni una lista, que afirmaría un orden inventado. Es un multiconjunto, y tiene definición, igualdad y álgebra propias. La sorpresa llega con el álgebra: unir dos multiconjuntos no es juntar sus elementos, y confundir esas dos operaciones es un error que en la práctica se paga contando el doble.
+</Lead>
+
+<Goals>
+
+- Definir un multiconjunto por su función de multiplicidad y calcular su cardinal.
+- Distinguir la unión, la suma y la diferencia de dos multiconjuntos.
+- Reconocer un multiconjunto disfrazado de conjunto o de lista en un tipo real.
+- Comparar dos bolsas sin ordenarlas y sin construir ninguna cadena.
+
+</Goals>
+
+## Lo que sobra en una lista y lo que falta en un conjunto
+
+Una consulta sin `order by` y sin `distinct` devuelve algo como `ES`, `FR`, `ES`, `ES`, `DE`. Las dos preguntas del nivel 3 dan aquí respuestas cruzadas: barajar el resultado no cambia nada, porque nadie prometió un orden, pero borrar los repetidos lo destruye, porque las repeticiones son justo lo que se iba a contar. Ninguna de las dos estructuras habituales encaja.
+
+| cómo se guarda | qué queda del resultado | qué se pierde |
+| --- | --- | --- |
+| un `Set` | tres países | cuántas veces aparece cada uno |
+| un array | cinco elementos en un orden | nada, pero afirma un orden que no existe |
+| un multiconjunto | tres países y cinco elementos | nada |
+
+La tercera fila es la única honesta, y la diferencia con la segunda importa más de lo que parece. Un array no pierde información: inventa. Quien lo reciba puede escribir `resultado[0]` y obtener una respuesta que el sistema no ha prometido, y el día que el motor cambie de plan esa respuesta cambiará sin que nada falle. Perder información se nota antes o después; inventarla no se nota nunca.
+
+Un **multiconjunto** sobre un universo $U$ es una función $m$ de $U$ en los naturales con el cero incluido. El valor $m(x)$ es la **multiplicidad** de $x$, el conjunto de los elementos con multiplicidad no nula es el **soporte**, y el **cardinal** del multiconjunto es la suma de todas las multiplicidades.
+
+$$
+\lvert M \rvert \;=\; \sum_{x \in U} m(x)
+$$
+
+En el ejemplo, el soporte tiene tres elementos y el cardinal vale cinco. Son dos números distintos y los dos hacen falta: el primero contesta cuántos países hay, el segundo cuántas filas.
+
+<Callout type="info" title="La definición es una función porque así la igualdad sale gratis">
+Cabría definir el multiconjunto como una lista a la que se le prohíbe distinguir el orden, y es como suele explicarse de palabra. Esa vía funciona pero arrastra un coste: dos listas representan el mismo objeto cuando una es reordenación de la otra, así que la igualdad deja de ser directa y pasa a ser la de las clases de una relación de equivalencia, con todo lo que el nivel 13, Equivalencia, exige comprobar cada vez. Definirlo como función de multiplicidad evita ese rodeo entero. Dos multiconjuntos son iguales cuando sus funciones coinciden punto a punto, que es la igualdad de funciones de siempre, y no hay ninguna clase que manejar. De regalo, el conjunto queda dentro como caso particular —es el multiconjunto cuya multiplicidad solo toma los valores cero y uno— y las operaciones se definen punto a punto en lugar de sobre representantes. La elección entre las dos definiciones no cambia qué objetos hay; cambia cuánto trabajo cuesta hablar de ellos.
+</Callout>
+
+## La multiplicidad es toda la definición
+
+Escribir un multiconjunto entre llaves, como $\{a, a, b\}$, es un abuso de notación: el nivel 3 estableció que esa expresión denota el conjunto $\{a, b\}$, y aquí se está usando para otra cosa. La notación sin ambigüedad es la función, y la implementación evidente es un mapa de elemento a cuenta.
+
+```ts
+type Bolsa = Map<string, number>
+
+const anadir = (b: Bolsa, x: string, n = 1) => b.set(x, (b.get(x) ?? 0) + n)
+const cardinal = (b: Bolsa) => [...b.values()].reduce((s, n) => s + n, 0)
+
+const iguales = (a: Bolsa, b: Bolsa) =>
+  a.size === b.size && [...a].every(([x, n]) => b.get(x) === n)
+```
+
+`a.size` es el cardinal del soporte y `cardinal` es el del multiconjunto; que las dos cosas necesiten dos funciones distintas es la señal de que la estructura no es un conjunto. Y `iguales` es correcta bajo una condición que el tipo no expresa: que ninguna clave guarde un cero.
+
+<Callout type="warn" title="Una multiplicidad cero no es lo mismo que una ausencia">
+El mapa admite dos representaciones del mismo multiconjunto, una con la clave ausente y otra con la clave a cero, y la definición matemática no distingue entre ellas porque una función que vale cero en un punto es la misma función. El código sí distingue, y ahí aparece el fallo. `iguales` devuelve `false` para dos bolsas que representan lo mismo, `a.size` cuenta un soporte que incluye elementos que no están, y un recorrido del mapa emite entradas vacías. La versión de producción de este error es un inventario que ofrece una referencia con cero unidades, un panel que dibuja una barra de altura nula para un código de respuesta que nunca ocurrió, o un vocabulario que crece con cada palabra que alguna vez estuvo y ya no está. La regla que lo cierra es una sola línea en el punto de resta: si la multiplicidad resultante es cero, se borra la clave. Mantener esa invariante es lo que hace que el mapa y el objeto matemático sean la misma cosa, y no dos cosas parecidas.
+</Callout>
+
+## Unir no es concatenar en cuanto la repetición cuenta
+
+Las operaciones se definen multiplicidad a multiplicidad, y ahí aparece lo que no tiene análogo en el nivel 4. Con dos multiconjuntos de funciones $m$ y $m'$:
+
+| operación | multiplicidad del resultado | con $m(a) = 3$ y $m'(a) = 1$ |
+| --- | --- | --- |
+| unión | el máximo de las dos | 3 |
+| intersección | el mínimo de las dos | 1 |
+| suma | la suma de las dos | 4 |
+| diferencia | la resta, truncada en cero | 2 |
+
+La fila que sobra respecto a los conjuntos es la tercera. Sobre conjuntos, unir dos colecciones y juntar sus elementos dan lo mismo, así que la distinción no existe y nadie la aprende. Sobre multiconjuntos son operaciones diferentes con resultados diferentes, y hay que elegir. La unión responde a «qué hay disponible entre los dos almacenes si son el mismo material contado dos veces»; la suma responde a «cuánto hay en total si son dos almacenes distintos». Ninguna de las dos es la correcta por defecto: lo correcto depende de si las dos fuentes describen las mismas unidades o unidades distintas, que es una pregunta sobre el mundo y no sobre la estructura.
+
+El nivel 5 ya señaló que lo que devuelve una consulta es un multiconjunto y que por eso `union` y `union all` son operaciones distintas. Ahora se puede decir con precisión cuáles: la primera es la unión de la tabla, con multiplicidad el máximo, y la segunda es la suma. La contención también cambia de forma: $M$ está contenido en $M'$ cuando $m(x) \le m'(x)$ para todo $x$, es decir, cuando ninguna multiplicidad se pasa.
+
+Que la unión sea el máximo y la intersección el mínimo no es un capricho: es la única elección que conserva las propiedades que se le piden a esos nombres, entre ellas que unir un multiconjunto consigo mismo lo deje igual. El nivel 15, Retículos, ya montó ese esquema completo: las funciones a los naturales con máximo y mínimo punto a punto forman un retículo, y el contador que allí convergía fusionando por máximo es literalmente un multiconjunto que solo crece.
+
+## Dónde aparece sin que nadie lo llame así
+
+El multiconjunto es probablemente la estructura discreta que más veces se implementa sin nombrarla. En cuanto un programa cuenta ocurrencias, ha construido uno.
+
+| lo que se maneja | universo | qué es la multiplicidad |
+| --- | --- | --- |
+| el histograma de códigos de respuesta | 200, 404, 500, … | cuántas respuestas hubo |
+| el inventario de un almacén | las referencias del catálogo | unidades en existencias |
+| la bolsa de palabras de un documento | el vocabulario | frecuencia del término |
+| las dependencias resueltas de un proyecto | los paquetes con versión | cuántas veces se instala |
+| la firma de un anagrama | las letras | veces que aparece la letra |
+
+La última fila cierra un asunto del nivel 13, Equivalencia: dos palabras son anagramas exactamente cuando sus multiconjuntos de letras son iguales, y el representante canónico que allí se elegía —las letras ordenadas— no es más que una forma de escribir esa función de multiplicidad en una cadena. La comparación directa de las dos funciones evita la escritura y el orden.
+
+```ts
+const bolsa = (s: string) => {
+  const b: Bolsa = new Map()
+  for (const c of s) anadir(b, c)
+  return b
+}
+
+iguales(bolsa('roma'), bolsa('amor'))   // true
+```
+
+Comparar así cuesta un recorrido de cada palabra y una tabla; comparar ordenando cuesta además el orden, y exige que los elementos sean ordenables, cosa que no siempre son. Para decidir si dos bolsas son iguales basta con poder preguntar si dos elementos lo son.
+
+<Callout type="tip" title="Para comparar dos bolsas, cuenta; no ordenes">
+El reflejo habitual ante dos colecciones que hay que comparar sin mirar el orden es ordenarlas y comparar las listas resultantes, y funciona, pero paga dos precios innecesarios. El primero es el coste del orden, que sobra porque la pregunta no lo menciona. El segundo es más serio y menos visible: ordenar exige un criterio total sobre los elementos, y muchas veces no lo hay o hay que inventarlo, con lo que la corrección de la comparación pasa a depender de un detalle arbitrario. Contar solo exige saber cuándo dos elementos son el mismo, que es exactamente la información que la pregunta contiene. La regla práctica es mirar qué operación aparece en el enunciado: si dice «las mismas cosas con las mismas repeticiones», la implementación no debería contener ninguna llamada a `sort`. Y si el enunciado es «los mismos elementos» a secas, tampoco debería contener ningún contador.
+</Callout>
+
+## El objeto que el resto del nivel cuenta
+
+Con la definición en pie, las tres lecciones siguientes son preguntas sobre multiconjuntos, y conviene distinguirlas porque suenan parecidas y tienen respuestas distintas. Dado un multiconjunto concreto, cuántas maneras hay de escribir sus elementos en fila; ese es el conteo con repetición del apartado siguiente. Dado un número de tipos y un tamaño, cuántos multiconjuntos distintos hay; eso es lo que resuelven las barras y las estrellas. Y dado un conjunto de objetos y unas cajas, cuántos repartos hay según qué se distinga; esa es la tabla que cierra el nivel.
+
+Las tres preguntas se apoyan en la misma decisión que se acaba de tomar: declarar que dos colecciones con los mismos elementos y las mismas repeticiones son la misma cosa. Contar multiconjuntos es contar bajo esa declaración.
+
+<Callout type="dios" title="Un conjunto es un multiconjunto que ha decidido no contar, y esa decisión hay que tomarla mirando">
+Las tres colecciones de la primera tabla no son tres estructuras de datos entre las que se elige por comodidad: son tres decisiones distintas sobre cuándo dos resultados cuentan como el mismo, y cada una determina qué preguntas quedan contestables después. El conjunto declara que las repeticiones no significan nada, y a cambio de esa pérdida obtiene una igualdad barata y un álgebra sencilla. La lista declara que el orden significa algo, y a cambio de esa afirmación arrastra la obligación de mantenerlo. El multiconjunto está exactamente en medio y suele ser el que corresponde al conocimiento real que se tiene, porque lo habitual es haber contado sin tener ningún motivo para ordenar. Lo que conviene llevarse no es la definición sino el hábito de notar cuál de las tres se está usando, y sobre todo de notar cuándo se está usando una y necesitando otra. La señal es siempre la misma y es fácil de reconocer una vez descrita: un conjunto al que se le añade un mapa paralelo con las cuentas, una lista que se ordena antes de compararla, un identificador que se construye concatenando en el orden en que llegaron los datos. Cada uno de esos parches es una estructura equivocada pidiendo ser sustituida por la que le corresponde, y la sustitución no se hace por elegancia: se hace porque el parche siempre olvida un caso, y el caso olvidado aparece en producción.
+</Callout>
+
+<Challenge title="Cuenta sin ordenar">
+1. Escribe en papel la función de multiplicidad de la palabra `MISSISSIPPI`, y da su soporte y su cardinal.
+2. Calcula a mano la unión, la suma y la diferencia de las bolsas de `roma` y `amoral`, y comprueba que los tres resultados son distintos.
+3. Implementa `union`, `suma` e `interseccion` sobre `Bolsa` y comprueba sobre un ejemplo que la unión de una bolsa consigo misma la deja igual y la suma no.
+4. Añade a `anadir` la variante que resta y borra la clave al llegar a cero, y comprueba que `iguales` deja de fallar en el caso de la multiplicidad nula.
+5. Busca en tu código un `Set` acompañado de un mapa de cuentas, o un array que se ordena solo para compararlo, y decide si lo que había ahí era un multiconjunto.
+</Challenge>

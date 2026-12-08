@@ -1,0 +1,1057 @@
+---
+import { courseHref, studyCourses } from "@lib/study/courses";
+import { metroDe } from "@lib/study/metro";
+import type { RouteUnit, RouteView } from "@lib/study/study-view";
+import { subrutaAncla, type Subruta } from "@lib/study/subrutas";
+import type { AreaId } from "./routes";
+
+interface Props {
+  titulo: string;
+  lineas?: Record<string, AreaId> | undefined;
+  units: RouteUnit[];
+  subrutas: Subruta[];
+  view?: RouteView | undefined;
+}
+const { titulo, lineas = {}, units, subrutas, view } = Astro.props;
+const metro = metroDe(units, subrutas, view);
+const lineaDe = (r: (typeof metro.ramales)[number]) => lineas[r.id] ?? "base";
+const { estaciones, transbordos } = metro.core;
+const actual = estaciones.find((e) => e.estado === "en-curso");
+const hechas = estaciones.filter((e) => e.estado === "hecha").length;
+const hrefDe = (ruta?: string) => {
+  const course = ruta && studyCourses.find((c) => c.trackId === ruta);
+  return course ? courseHref(course) : undefined;
+};
+const estadoTexto = {
+  publicada: "Disponible",
+  retenida: "En preparación",
+  planeada: "Planeada",
+  nueva: "Planeada",
+};
+const ultima = estaciones.at(-1);
+const origenes = new Set(metro.ramales.map((r) => r.origen));
+const nombres: Record<string, string> = {
+  cpp: "C++",
+  c23: "C23",
+  webgpu: "WebGPU",
+  ios: "iOS",
+};
+const humano = (id: string) =>
+  nombres[id] ?? id.charAt(0).toUpperCase() + id.slice(1).replaceAll("-", " ");
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const textoVertical = new Map<string, "izq" | "der" | "centro">();
+for (const lado of ["arriba", "abajo"] as const) {
+  const verticales = metro.ramales
+    .filter((r) => r.sentido === "vertical" && r.lado === lado)
+    .sort((a, b) => a.fin.x - b.fin.x);
+  verticales.forEach((r, k) =>
+    textoVertical.set(
+      r.id,
+      verticales.length > 1 && k === 0
+        ? "izq"
+        : k < verticales.length - 1
+          ? "centro"
+          : "der",
+    ),
+  );
+}
+const rotulos = (r: (typeof metro.ramales)[number]) => {
+  const arriba = r.lado === "arriba";
+  if (r.sentido !== "vertical") {
+    const izq = r.sentido === "izquierda";
+    return {
+      ix: r.fin.x + (izq ? 11 : -11),
+      iy: r.fin.y - 20,
+      nx: r.fin.x + (izq ? 27 : -27),
+      ny: r.fin.y - 15,
+      ancla: izq ? "start" : "end",
+      tope: `M ${r.fin.x} ${r.fin.y - 10} V ${r.fin.y + 10}`,
+    };
+  }
+  const texto = textoVertical.get(r.id) ?? "der";
+  const iy = r.fin.y + (arriba ? -27 : 27);
+  return {
+    ix: r.fin.x,
+    iy,
+    nx: r.fin.x + (texto === "izq" ? -17 : texto === "der" ? 17 : 0),
+    ny: texto === "centro" ? iy + (arriba ? -18 : 30) : iy + 5,
+    ancla: texto === "izq" ? "end" : texto === "der" ? "start" : "middle",
+    tope: `M ${r.fin.x - 10} ${r.fin.y} H ${r.fin.x + 10}`,
+  };
+};
+const porNumero = [...metro.ramales].sort((a, b) => a.numero - b.numero);
+---
+
+<div class="metro" data-metro data-nivel="red" data-vista="metro">
+  <div class="barra">
+    <div class="vistas" role="group" aria-label="Vista">
+      <button
+        type="button"
+        class="vista focus-ring"
+        data-vista-boton="metro"
+        aria-pressed="true"
+      >
+        Metro
+      </button>
+      <button
+        type="button"
+        class="vista focus-ring"
+        data-vista-boton="tarjetas"
+        aria-pressed="false"
+      >
+        Tarjetas
+      </button>
+    </div>
+    <button type="button" class="volver focus-ring" data-volver hidden>
+      ← Toda la red
+    </button>
+  </div>
+
+  <div class="lienzo" data-lienzo>
+    <svg
+      class="mapa"
+      data-mapa
+      viewBox={`0 0 ${metro.ancho} ${metro.alto}`}
+      preserveAspectRatio="xMidYMid meet"
+      data-x0={estaciones[0]?.x ?? 0}
+      data-xfin={ultima?.x ?? 0}
+      data-hasta={metro.core.hasta}
+      data-y={metro.alto / 2}
+      data-hay-avance={actual || hechas > 0 ? "" : undefined}
+      role="group"
+      aria-label={`Red de ${titulo}: el core y sus ${metro.ramales.length} ramales`}
+    >
+      <defs>
+        <pattern
+          id="metro-curso"
+          width="6"
+          height="6"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <rect width="3" height="6" class="rayas" />
+        </pattern>
+      </defs>
+      <rect
+        class="fondo"
+        data-fondo
+        x="0"
+        y="0"
+        width={metro.ancho}
+        height={metro.alto}
+      />
+
+      <g
+        class="core"
+        data-core
+        tabindex="0"
+        role="button"
+        aria-label={`El core de ${titulo}: abrir`}
+      >
+        <path class="toque" d={metro.core.d} />
+        <path class="via-core" d={metro.core.d} />
+        <path
+          class="avance"
+          d={`M ${estaciones[0]?.x ?? 0} ${metro.alto / 2} H ${metro.core.hasta}`}
+        />
+        {estaciones[0] && (
+          <>
+            <path
+              class="tope-core"
+              d={`M ${estaciones[0].x} ${metro.alto / 2 - 14} V ${metro.alto / 2 + 14}`}
+            />
+            <text class="rotulo" x={estaciones[0].x} y={metro.alto / 2 - 22}>
+              {titulo} · core
+            </text>
+          </>
+        )}
+        {estaciones.map((e, i) => (
+          <g
+            class="estacion"
+            data-indice={i}
+            data-estado={e.estado}
+            data-trasbordo={origenes.has(i) ? "" : undefined}
+          >
+            <circle cx={e.x} cy={e.y} r="9" />
+            <text
+              class="etiqueta"
+              x={e.x + 6}
+              y={e.y - 20}
+              transform={`rotate(-38 ${e.x + 6} ${e.y - 20})`}
+            >
+              {e.titulo}
+            </text>
+          </g>
+        ))}
+        {actual && (
+          <g class="tren" transform={`translate(${actual.x} ${actual.y - 22})`}>
+            <rect x="-9" y="-9" width="18" height="12" rx="4" />
+          </g>
+        )}
+        {ultima && <circle class="nudo" cx={ultima.x} cy={ultima.y} r="14" />}
+      </g>
+
+      <g class="ramales">
+        {metro.ramales.map((r) => {
+          const arriba = r.lado === "arriba";
+          const vertical = r.sentido === "vertical";
+          const etiquetaIzq = vertical && textoVertical.get(r.id) === "izq";
+          const t = rotulos(r);
+          return (
+            <g
+              class="ramal"
+              id={subrutaAncla(r.id)}
+              data-ramal={r.id}
+              data-tipo={r.tipo}
+              data-lado={r.lado}
+              data-sentido={r.sentido}
+              data-origen={r.origen}
+              data-linea={lineaDe(r)}
+              tabindex="0"
+              role="button"
+              aria-label={`Línea ${r.numero}, ${r.titulo}: abrir`}
+            >
+              <path class="toque" d={r.d} />
+              <path class="via" d={r.d} />
+              {r.tipo === "herramienta" && <path class="hueco" d={r.d} />}
+              <path class="tope" d={t.tope} />
+              {r.estaciones.map((e) =>
+                vertical ? (
+                  <g class="parada">
+                    <circle cx={e.x} cy={e.y} r="5" />
+                    <text
+                      class="etiqueta-r"
+                      x={e.x + (etiquetaIzq ? -13 : 13)}
+                      y={e.y + 4}
+                      text-anchor={etiquetaIzq ? "end" : "start"}
+                    >
+                      {mayuscula(e.titulo)}
+                    </text>
+                  </g>
+                ) : (
+                  <g class="parada">
+                    <circle cx={e.x} cy={e.y} r="5" />
+                    <text
+                      class="etiqueta-r"
+                      x={e.x + 4}
+                      y={e.y + (arriba ? -12 : 20)}
+                      transform={`rotate(${arriba ? -38 : 38} ${e.x + 4} ${e.y + (arriba ? -12 : 20)})`}
+                    >
+                      {mayuscula(e.titulo)}
+                    </text>
+                  </g>
+                ),
+              )}
+              {r.proyecto && (
+                <rect
+                  class="terminal"
+                  x={r.fin.x - 7}
+                  y={r.fin.y - 7}
+                  width="14"
+                  height="14"
+                  rx="2"
+                  transform={`rotate(45 ${r.fin.x} ${r.fin.y})`}
+                />
+              )}
+              <g class="insignia">
+                <circle cx={t.ix} cy={t.iy} r="10" />
+                <text x={t.ix} y={t.iy + 4} text-anchor="middle">
+                  {r.numero}
+                </text>
+              </g>
+              <text class="rotulo-r" x={t.nx} y={t.ny} text-anchor={t.ancla}>
+                {r.titulo}
+              </text>
+              {vertical ? (
+                <text class="nombre" x={t.nx} y={t.ny} text-anchor={t.ancla}>
+                  {r.titulo}
+                </text>
+              ) : (
+                <text
+                  class="nombre"
+                  x={t.nx}
+                  y={r.fin.y + (arriba ? 30 : -18)}
+                  text-anchor={t.ancla}
+                >
+                  {r.titulo}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </g>
+
+      <g class="transbordos" aria-hidden="true">
+        {transbordos.map((t) => (
+          <rect
+            class="transbordo"
+            data-transbordo={t.indice}
+            x={t.x - 11}
+            y={metro.alto / 2 - 11}
+            width={t.ancho + 22}
+            height="22"
+            rx="11"
+          />
+        ))}
+      </g>
+    </svg>
+    <canvas class="luz" data-luz aria-hidden="true"></canvas>
+  </div>
+
+  <div class="tarjetas" data-tarjetas>
+    <button type="button" class="tarjeta core-t focus-ring" data-abrir="core">
+      <span class="tipo">Core</span>
+      <span class="t-titulo">{titulo}</span>
+      <span class="t-meta">
+        {hechas} de {estaciones.length} unidades
+      </span>
+    </button>
+    {metro.ramales.map((r) => (
+      <button
+        type="button"
+        class="tarjeta focus-ring"
+        data-abrir={r.id}
+        data-tipo={r.tipo}
+      >
+        <span class="tipo">
+          {r.tipo === "especialidad" ? "Especialidad" : "Otra ruta"}
+        </span>
+        <span class="t-titulo">{r.titulo}</span>
+      </button>
+    ))}
+  </div>
+
+  <section class="ficha vidrio" data-ficha="core" hidden aria-live="polite">
+    <span class="tipo">Core</span>
+    <h3 class="type-title">{titulo}</h3>
+    <p class="type-body text-secondary-foreground">
+      {estaciones.length} unidades que todos hacen.
+      {hechas > 0 || actual
+        ? ` Llevas ${hechas} hechas${actual ? `; vas en ${actual.titulo}` : ""}.`
+        : ""}
+    </p>
+    <a href="#temario" class="enlace type-body-sm self-start">
+      Ver el temario
+    </a>
+  </section>
+  {metro.ramales.map((r) => {
+    const destino = r.tipo === "herramienta" ? hrefDe(r.ruta) : undefined;
+    return (
+      <section
+        class="ficha vidrio"
+        data-ficha={r.id}
+        data-linea={lineaDe(r)}
+        hidden
+        aria-live="polite"
+      >
+        <span class="tipo">
+          <span class="insignia-g" aria-hidden="true">
+            {r.numero}
+          </span>
+          Línea {r.numero} ·{" "}
+          {r.tipo === "especialidad" ? "Especialidad" : "Otra ruta"} ·{" "}
+          {estadoTexto[r.estado]}
+        </span>
+        <h3 class="type-title">{r.titulo}</h3>
+        <p class="type-body text-secondary-foreground max-w-[60ch]">
+          {r.descripcion}
+        </p>
+        {r.tipo === "especialidad" && (
+          <dl class="datos">
+            <div>
+              <dt>Sale de</dt>
+              <dd>{estaciones[r.origen]?.titulo}</dd>
+            </div>
+            {r.retoma.length > 0 && (
+              <div>
+                <dt>Retoma</dt>
+                <dd>{r.retoma.map(humano).join(", ")}</dd>
+              </div>
+            )}
+            {r.estaciones.length > 0 && (
+              <div>
+                <dt>Temas</dt>
+                <dd>{r.estaciones.length}</dd>
+              </div>
+            )}
+            {r.proyecto && (
+              <div class="ancho">
+                <dt>Proyecto</dt>
+                <dd>{r.proyecto}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {destino && (
+          <a href={destino} class="enlace type-body-sm self-start">
+            Ir a la ruta
+          </a>
+        )}
+      </section>
+    );
+  })}
+
+  <section class="guia" data-guia aria-label="Guía del mapa">
+    <div class="guia-bloque">
+      <h3 class="guia-titulo">Líneas</h3>
+      <ol class="lineas">
+        <li>
+          <button
+            type="button"
+            class="linea-g focus-ring"
+            data-abrir="core"
+            data-linea="core"
+          >
+            <svg class="muestra" viewBox="0 0 44 20" aria-hidden="true">
+              <path d="M3 10 H41" />
+              <path d="M3 3 V17" />
+            </svg>
+            <span class="l-texto">
+              <span class="l-nombre">{titulo} · core</span>
+              <span class="l-ruta">
+                {estaciones[0]?.titulo} → {ultima?.titulo} · {estaciones.length}{" "}
+                estaciones
+              </span>
+            </span>
+          </button>
+        </li>
+        {porNumero.map((r) => (
+          <li>
+            <button
+              type="button"
+              class="linea-g focus-ring"
+              data-abrir={r.id}
+              data-linea={lineaDe(r)}
+              data-tipo={r.tipo}
+            >
+              <span class="insignia-g" aria-hidden="true">
+                {r.numero}
+              </span>
+              <span class="l-texto">
+                <span class="l-nombre">{r.titulo}</span>
+                <span class="l-ruta">
+                  {estaciones[r.origen]?.titulo}
+                  {r.estaciones.length > 0
+                    ? ` → ${mayuscula(r.estaciones.at(-1)?.titulo ?? "")}`
+                    : ""}
+                  {r.estaciones.length > 0
+                    ? ` · ${r.estaciones.length} estaciones`
+                    : ""}
+                  {r.tipo === "herramienta" ? " · otra ruta" : ""}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+    <div class="guia-bloque">
+      <h3 class="guia-titulo">Símbolos</h3>
+      <ul class="simbolos">
+        <li>
+          <svg viewBox="0 0 44 24" aria-hidden="true">
+            <path class="s-linea" d="M0 12 H44" />
+            <rect
+              class="s-transbordo"
+              x="8"
+              y="5"
+              width="28"
+              height="14"
+              rx="7"
+            />
+          </svg>
+          Transferencia: la ruta sale de esa unidad del core
+        </li>
+        <li>
+          <svg viewBox="0 0 44 24" aria-hidden="true">
+            <path class="s-linea" d="M0 12 H44" />
+            <circle class="s-estacion" cx="22" cy="12" r="4" />
+          </svg>
+          Estación: una unidad o un tema
+        </li>
+        <li>
+          <svg viewBox="0 0 44 24" aria-hidden="true">
+            <path class="s-linea" d="M0 12 H38" />
+            <path class="s-linea" d="M38 3 V21" />
+          </svg>
+          Terminal: donde termina la línea
+        </li>
+        <li>
+          <svg viewBox="0 0 44 24" aria-hidden="true">
+            <path class="s-linea" d="M0 12 H44" />
+            <rect
+              class="s-proyecto"
+              x="16"
+              y="6"
+              width="12"
+              height="12"
+              rx="2"
+              transform="rotate(45 22 12)"
+            />
+          </svg>
+          Proyecto final de la especialidad
+        </li>
+        <li>
+          <svg viewBox="0 0 44 24" aria-hidden="true">
+            <path class="s-linea" d="M0 12 H44" />
+            <path class="s-hueco" d="M0 12 H44" />
+          </svg>
+          Otra ruta del sitio
+        </li>
+        <li>
+          <svg viewBox="0 0 44 24" aria-hidden="true">
+            <path class="s-area" d="M0 12 H44" />
+          </svg>
+          El color es el área de la ruta que retoma
+        </li>
+        <li>
+          <svg viewBox="0 0 44 24" aria-hidden="true">
+            <path class="s-avance" d="M0 12 H44" />
+          </svg>
+          Tu avance en el core
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <p class="pista type-caption" data-pista>
+    Haz clic en el core o en una ruta para ver sus estaciones. Clic en el vacío
+    o Esc para volver.
+  </p>
+</div>
+
+<script>
+  import { iniciarMetros } from "./metro-navegacion";
+  iniciarMetros();
+</script>
+
+<style>
+  .metro {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--stack-md);
+  }
+  .barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--stack-md);
+  }
+  .vistas {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: var(--radius-full);
+    background: var(--muted);
+  }
+  .vista {
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border-radius: var(--radius-full);
+    font-family: var(--font-family-heading);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+  .vista[aria-pressed="true"] {
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow: 0 1px 2px
+      color-mix(in oklab, var(--foreground) 14%, transparent);
+  }
+  .volver {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: var(--radius-full);
+    font-family: var(--font-family-heading);
+    font-size: 0.875rem;
+    color: var(--secondary-foreground);
+  }
+  .volver:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .lienzo {
+    position: relative;
+  }
+  .mapa {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 72vh;
+    font-family: var(--font-family-heading);
+  }
+  .luz {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .fondo {
+    fill: transparent;
+  }
+  .toque {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 26;
+    stroke-linecap: round;
+  }
+  [data-linea="core"] {
+    --linea: var(--tone);
+  }
+  [data-linea="base"] {
+    --linea: var(--area-base);
+  }
+  [data-linea="lang"] {
+    --linea: var(--area-lang);
+  }
+  [data-linea="sys"] {
+    --linea: var(--area-sys);
+  }
+  [data-linea="maq"] {
+    --linea: var(--area-maq);
+  }
+  [data-linea="estado"] {
+    --linea: var(--area-estado);
+  }
+  [data-linea="gfx"] {
+    --linea: var(--area-gfx);
+  }
+  [data-linea="plat"] {
+    --linea: var(--area-plat);
+  }
+  [data-linea="taller"] {
+    --linea: var(--area-taller);
+  }
+  .via {
+    fill: none;
+    stroke: var(--linea);
+    stroke-width: 7;
+    stroke-linejoin: round;
+    transition: stroke-width var(--duration-base) var(--ease-standard);
+  }
+  .hueco {
+    fill: none;
+    stroke: var(--background);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  .tope {
+    fill: none;
+    stroke: var(--linea);
+    stroke-width: 7;
+  }
+  .ramal[data-tipo="herramienta"] .tope {
+    stroke-width: 5;
+  }
+  .terminal {
+    fill: var(--background);
+    stroke: var(--linea);
+    stroke-width: 3;
+    opacity: 0;
+  }
+  .nombre {
+    font-size: 18px;
+    font-weight: 600;
+    fill: var(--foreground);
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-standard);
+    pointer-events: none;
+  }
+  .parada circle {
+    fill: var(--background);
+    stroke: var(--linea);
+    stroke-width: 3;
+  }
+  .etiqueta-r {
+    font-size: 12px;
+    font-weight: 500;
+    fill: var(--secondary-foreground);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .rotulo-r {
+    font-size: 14px;
+    font-weight: 600;
+    fill: var(--secondary-foreground);
+    pointer-events: none;
+    transition:
+      fill var(--duration-base) var(--ease-standard),
+      opacity var(--duration-base) var(--ease-standard);
+  }
+  .datos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: var(--stack-md) var(--group, 1.5rem);
+    margin: 0;
+  }
+  .datos .ancho {
+    grid-column: 1 / -1;
+  }
+  .datos dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .datos dd {
+    margin: 0.25rem 0 0;
+    font-size: 0.9375rem;
+  }
+  .ramal {
+    cursor: pointer;
+    outline: none;
+  }
+  .ramal:hover .via,
+  .ramal:focus-visible .via {
+    stroke-width: 10;
+  }
+  .ramal:hover .rotulo-r,
+  .ramal:focus-visible .rotulo-r {
+    fill: var(--foreground);
+  }
+  .ramal:focus-visible .tope {
+    stroke: var(--ring);
+  }
+  .metro:not([data-nivel="red"]) .rotulo-r {
+    opacity: 0;
+  }
+  .parada circle {
+    transition:
+      r var(--duration-base) var(--ease-standard),
+      stroke-width var(--duration-base) var(--ease-standard);
+  }
+  .metro[data-nivel="red"] .parada circle {
+    r: 2.2px;
+    stroke-width: 0;
+    fill: var(--background);
+  }
+  .insignia {
+    pointer-events: none;
+  }
+  .insignia circle {
+    fill: var(--linea);
+  }
+  .insignia text {
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    fill: var(--background);
+  }
+  .metro[data-nivel="rama"] .ramal[data-activo] .etiqueta-r,
+  .metro[data-nivel="rama"] .ramal[data-activo] .terminal,
+  .metro[data-nivel="rama"] .ramal[data-activo] .nombre {
+    opacity: 1;
+  }
+
+  .core {
+    cursor: pointer;
+    outline: none;
+  }
+  .via-core {
+    fill: none;
+    stroke: var(--tone);
+    stroke-width: 12;
+  }
+  .tope-core {
+    fill: none;
+    stroke: var(--tone);
+    stroke-width: 12;
+  }
+  .avance {
+    fill: none;
+    stroke: var(--progress-done);
+    stroke-width: 12;
+  }
+  .core:hover .via-core {
+    stroke-width: 15;
+  }
+  .core:focus-visible .via-core {
+    stroke: var(--ring);
+  }
+  .estacion circle {
+    fill: var(--background);
+    stroke: var(--foreground);
+    stroke-width: 3;
+  }
+  .estacion[data-estado="hecha"] circle {
+    fill: var(--progress-done);
+    stroke: var(--background);
+  }
+  .estacion[data-estado="en-curso"] circle {
+    fill: url(#metro-curso);
+    stroke: var(--foreground);
+  }
+  .estacion[data-trasbordo] circle {
+    stroke-width: 4;
+  }
+  .estacion[data-origen-activo] circle {
+    stroke-width: 5;
+  }
+  .rayas {
+    fill: var(--progress-done);
+  }
+  .etiqueta {
+    font-size: 13px;
+    font-weight: 500;
+    fill: var(--secondary-foreground);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .rotulo {
+    font-size: 16px;
+    font-weight: 700;
+    fill: var(--foreground);
+    pointer-events: none;
+    transition: opacity var(--duration-base) var(--ease-standard);
+  }
+  .nudo {
+    fill: var(--background);
+    stroke: var(--tone);
+    stroke-width: 6;
+  }
+  .tren rect {
+    fill: var(--foreground);
+  }
+  .transbordo {
+    fill: var(--background);
+    stroke: var(--foreground);
+    stroke-width: 3.5;
+    pointer-events: none;
+    transition: opacity var(--duration-base) var(--ease-standard);
+  }
+  .estacion circle {
+    transition:
+      r var(--duration-base) var(--ease-standard),
+      stroke-width var(--duration-base) var(--ease-standard);
+  }
+  .metro[data-nivel="red"] .estacion circle {
+    r: 3.2px;
+    stroke-width: 0;
+    fill: var(--background);
+  }
+  .metro[data-nivel="red"] .tren,
+  .metro[data-nivel="red"] .nudo {
+    opacity: 0;
+  }
+  .metro:not([data-nivel="red"]) .transbordo,
+  .metro:not([data-nivel="red"]) .rotulo {
+    opacity: 0;
+  }
+  .metro[data-nivel="core"] .etiqueta {
+    opacity: 1;
+  }
+
+  .guia {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--stack-lg, 2rem) var(--group, 2rem);
+    padding-top: var(--stack-md);
+    border-top: 1px solid var(--outline-pending, var(--border));
+  }
+  .metro:not([data-nivel="red"]) .guia,
+  .metro[data-vista="tarjetas"] .guia {
+    display: none;
+  }
+  .guia-titulo {
+    margin: 0 0 var(--stack-sm, 0.75rem);
+    font-family: var(--font-family-heading);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .lineas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: 2px var(--stack-md);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .linea-g {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: var(--radius-item);
+    text-align: left;
+  }
+  .linea-g:hover {
+    background: var(--muted);
+  }
+  .insignia-g {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--radius-full);
+    background: var(--linea);
+    color: var(--background);
+    font-family: var(--font-family-heading);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .linea-g[data-tipo="herramienta"] .insignia-g {
+    background: var(--background);
+    box-shadow: inset 0 0 0 3px var(--linea);
+    color: var(--foreground);
+  }
+  .muestra {
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: none;
+    stroke: var(--linea);
+    stroke-width: 6;
+  }
+  .l-texto {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+  .l-nombre {
+    font-family: var(--font-family-heading);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+  .l-ruta {
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+  .simbolos {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.875rem;
+    color: var(--secondary-foreground);
+  }
+  .simbolos li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .simbolos svg {
+    flex: none;
+    width: 2.75rem;
+    height: 1.5rem;
+    overflow: visible;
+  }
+  .s-linea {
+    fill: none;
+    stroke: var(--muted-foreground);
+    stroke-width: 6;
+  }
+  .s-hueco {
+    fill: none;
+    stroke: var(--background);
+    stroke-width: 2.5;
+  }
+  .s-area {
+    fill: none;
+    stroke: var(--area-sys);
+    stroke-width: 6;
+  }
+  .s-avance {
+    fill: none;
+    stroke: var(--progress-done);
+    stroke-width: 6;
+  }
+  .s-transbordo,
+  .s-estacion,
+  .s-proyecto {
+    fill: var(--background);
+    stroke: var(--foreground);
+    stroke-width: 2.5;
+  }
+  .s-estacion {
+    stroke: none;
+  }
+  .ficha .tipo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  @media (max-width: 48rem) {
+    .guia {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .tarjetas {
+    display: none;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: var(--stack-md);
+  }
+  .metro[data-vista="tarjetas"] .tarjetas {
+    display: grid;
+  }
+  .metro[data-vista="tarjetas"] .lienzo,
+  .metro[data-vista="tarjetas"] .pista {
+    display: none;
+  }
+  .metro[data-vista="tarjetas"]:not([data-nivel="red"]) .tarjetas {
+    display: none;
+  }
+  .tarjeta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--stack-xs);
+    min-height: 4.5rem;
+    padding: var(--inset-sm);
+    border-radius: var(--radius-item);
+    background: var(--glass);
+    box-shadow: var(--vidrio-borde);
+    text-align: left;
+  }
+  .tarjeta:hover {
+    background: var(--glass-strong);
+  }
+  .tipo {
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .t-titulo {
+    font-family: var(--font-family-heading);
+    font-weight: 600;
+  }
+  .t-meta {
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+  .ficha {
+    display: flex;
+    flex-direction: column;
+    gap: var(--stack-md);
+    padding: var(--inset-md);
+    border-radius: var(--radius-panel);
+  }
+  .pista {
+    color: var(--muted-foreground);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .via,
+    .nombre,
+    .rotulo,
+    .rotulo-r,
+    .transbordo {
+      transition: none;
+    }
+  }
+</style>

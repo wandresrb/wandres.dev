@@ -1,0 +1,125 @@
+---
+title: "Warshall y el alcanzable desde"
+description: "Calcular la clausura transitiva potencia a potencia cuesta n a la cuarta, y el algoritmo de Warshall hace lo mismo en n al cubo sin usar ninguna estructura de datos ni ningún truco de implementación: lo único que cambia es por qué variable se induce, la longitud del camino por el conjunto de vértices intermedios permitidos. La lección construye la invariante que lo justifica, la demuestra por inducción sobre esa variable con el recorte de bucles de la lección anterior, explica por qué la matriz se puede actualizar en el sitio sin copia, muestra el bug silencioso que produce sacar el bucle de k de su posición, y compara el coste con el de recorrer el grafo desde cada vértice, que gana en cuanto la relación es dispersa."
+level: 12
+order: 4
+position: "12.4"
+duration: "19 min"
+---
+
+<Lead>
+La fórmula de la lección anterior contesta qué es la clausura transitiva y deja el cálculo en el peor sitio posible: $n$ productos de matrices booleanas, $n^4$ operaciones para responder a la pregunta más frecuente que se le hace a un grafo de dependencias. Warshall lo resuelve en $n^3$ con tres bucles anidados y un condicional, sin estructuras auxiliares ni astucias de implementación. Lo que cambia no está en el código sino antes: el método ingenuo organiza el trabajo por longitud de camino, y descubre primero lo que está a un paso, luego a dos, luego a tres. Warshall lo organiza por otra variable —qué vértices se permite usar como escala— y con ese cambio de eje cada camino se descubre una sola vez. El algoritmo es corto hasta la sospecha, y toda su corrección vive en una invariante de una línea que hay que enunciar antes de escribirlo.
+</Lead>
+
+<Goals>
+
+- Enunciar la invariante de Warshall sobre el conjunto de vértices intermedios permitidos.
+- Ejecutar el algoritmo a mano sobre un grafo de cuatro vértices anotando los pares nuevos.
+- Justificar por qué la matriz puede actualizarse en el sitio sin copia auxiliar.
+- Elegir entre Warshall y un recorrido por vértice a partir de la densidad de la relación.
+
+</Goals>
+
+## Ir por longitudes sale caro
+
+El método directo evalúa $R \cup R^2 \cup \dots \cup R^n$ multiplicando matrices booleanas. Cada producto cuesta $n^3$ y hay $n$ de ellos, así que salen $n^4$ operaciones. Se puede mejorar: como interesa la unión y no cada potencia, basta elevar $I_A \cup R$ al cuadrado repetidamente, y con $\lceil \log_2 n \rceil$ productos ya están todos los caminos. Eso deja $n^3 \log n$, que sigue por encima de lo necesario.
+
+El despilfarro se ve por dentro. Un camino de cinco pasos aparece por primera vez en $R^5$, pero sus prefijos se recalcularon en $R^2$, $R^3$ y $R^4$, y cada producto recorre la matriz entera aunque casi nada haya cambiado. Se indexa el trabajo por una variable —la longitud— que no reparte los casos de forma disjunta.
+
+## Permitir los intermediarios de uno en uno
+
+Fíjese un orden de los elementos, $v_1, \dots, v_n$, como el que la lección 11.3 exigía para escribir la matriz. Llamemos **intermedio** de un camino a cualquier vértice que no sea ni el primero ni el último. Y defínase, para cada $k$ entre $0$ y $n$, una matriz $M^{(k)}$ con esta regla: la casilla $M^{(k)}_{ij}$ vale uno cuando existe algún camino de $v_i$ a $v_j$ cuyos intermedios estén todos entre los $k$ primeros elementos, y vale cero cuando no.
+
+Los dos extremos de esa familia son lo que hace falta. Con $k = 0$ no se permite ningún intermedio, así que $M^{(0)}$ contiene los caminos de un paso, que son las aristas: es la matriz de $R$. Con $k = n$ vale cualquier vértice, de modo que $M^{(n)}$ contiene todos los caminos que existen: es la matriz de $R^+$, la clausura transitiva.
+
+Entre un escalón y el siguiente hay una recurrencia de una línea. Un camino de $v_i$ a $v_j$ con intermedios hasta $v_k$ o bien no usa $v_k$, y ya estaba contado en $M^{(k-1)}$, o bien lo usa, y se parte en dos tramos por ese vértice:
+
+$$
+M^{(k)}_{ij} = M^{(k-1)}_{ij} \lor \big( M^{(k-1)}_{ik} \land M^{(k-1)}_{kj} \big)
+$$
+
+La palabra que sostiene el corte es «se parte». Si $v_k$ apareciera varias veces, los dos tramos no tendrían sus intermedios por debajo de $k$. La salida es la de la lección anterior: entre la primera y la última aparición de $v_k$ hay un tramo cerrado que se recorta sin cambiar los extremos, y ya solo aparece una vez. El tramo de antes va de $v_i$ a $v_k$, el de después de $v_k$ a $v_j$, y ninguno usa $v_k$ como intermedio.
+
+## El algoritmo, y por qué termina donde termina
+
+La recurrencia se convierte en tres bucles. El de $k$ va por fuera porque hace de inducción; los otros dos recorren la matriz para cada valor suyo. Los índices del código empiezan en cero y los del texto en uno.
+
+```ts
+const warshall = (M: boolean[][]) => {
+  const n = M.length
+  for (let k = 0; k < n; k++)
+    for (let i = 0; i < n; i++)
+      if (M[i][k])
+        for (let j = 0; j < n; j++)
+          if (M[k][j]) M[i][j] = true
+  return M
+}
+```
+
+La condición `if (M[i][k])` no es cosmética: si $v_i$ no llega a $v_k$, el bucle interior entero sobra, y en una relación dispersa esa línea se salta la mayoría del trabajo.
+
+Sobre el grafo $R = \{(1,2),(2,3),(3,4),(4,2)\}$, con la matriz escrita fila a fila y las columnas en el orden 1, 2, 3, 4:
+
+<Mermaid code={`flowchart LR
+  U["1"] --> D["2"]
+  D --> T["3"]
+  T --> C["4"]
+  C --> D`} />
+
+| paso | fila 1 | fila 2 | fila 3 | fila 4 | pares nuevos |
+| --- | --- | --- | --- | --- | --- |
+| inicio | 0100 | 0010 | 0001 | 0100 | los cuatro de $R$ |
+| $k = 1$ | 0100 | 0010 | 0001 | 0100 | ninguno |
+| $k = 2$ | 0110 | 0010 | 0001 | 0110 | $(1,3)$, $(4,3)$ |
+| $k = 3$ | 0111 | 0011 | 0001 | 0111 | $(1,4)$, $(2,4)$, $(4,4)$ |
+| $k = 4$ | 0111 | 0111 | 0111 | 0111 | $(2,2)$, $(3,2)$, $(3,3)$ |
+
+El paso $k = 1$ no cambia nada porque la columna 1 está vacía: nadie llega al 1, luego no puede hacer de escala. Al final hay doce pares donde había cuatro: desde cualquier vértice se alcanzan el 2, el 3 y el 4, y a ninguno se llega al 1. La diagonal terminó con un uno en el 2, el 3 y el 4, que son los vértices del ciclo. Esa lectura es la que la lección 12.5 convierte en detector de dependencias circulares.
+
+<Callout type="info" title="Se puede escribir sobre la misma matriz, y eso no es evidente">
+El código no guarda $M^{(k-1)}$ para calcular $M^{(k)}$: machaca la matriz en el sitio, y aun así el resultado es correcto. La razón es que durante la pasada $k$ ni la fila $k$ ni la columna $k$ cambian. Para la fila, la actualización sería $M_{kj} = M_{kj} \lor (M_{kk} \land M_{kj})$, y ese segundo término no aporta nada que el primero no tenga; para la columna, $M_{ik} = M_{ik} \lor (M_{ik} \land M_{kk})$, igual. Como los dos únicos valores que el paso consulta son los de esa fila y esa columna, da igual que sean los viejos o los nuevos: coinciden. Sin esa comprobación, escribir en el sitio sería una optimización de fe.
+</Callout>
+
+## La invariante y la inducción
+
+La afirmación que hay que demostrar es la que ya se ha usado como definición: **tras la pasada $k$, la matriz contiene $(v_i, v_j)$ si y solo si hay un camino de $v_i$ a $v_j$ cuyos intermedios están todos entre $v_1$ y $v_k$**. Es una invariante de bucle del nivel 10 y se demuestra por inducción del nivel 8 sobre $k$.
+
+La base es $k = 0$, antes de entrar al bucle: los caminos sin ningún intermedio son las aristas, y la matriz de partida es la de $R$. El paso supone la invariante cierta tras la pasada $k-1$ y comprueba las dos direcciones. Si el algoritmo pone un uno en $(i,j)$, es porque encontró $M_{ik}$ y $M_{kj}$ a uno; por hipótesis eso son dos caminos con intermedios hasta $k-1$, y pegarlos da uno con intermedios hasta $k$. Y si existe un camino con intermedios hasta $k$, o no usa $v_k$ y ya estaba puesto, o lo usa y se parte por él en dos tramos que la hipótesis garantiza puestos.
+
+Al salir con $k = n$ no queda ninguna restricción sobre los intermedios, y la invariante dice literalmente que la matriz es la de la clausura transitiva. La terminación no necesita argumento: los tres bucles son de longitud fija, así que el coste es $\Theta(n^3)$ **siempre**, con cuatro pares o con un millón.
+
+<Callout type="warn" title="Si el bucle de k no va por fuera, el resultado sale corto y verde">
+Escribir los bucles en el orden natural de lectura, con $i$ y $j$ fuera y $k$ dentro, produce un programa que compila, termina y devuelve una relación plausible: más o menos $R \cup R^2$. Faltan las dependencias que están a tres o más saltos, y solo esas. El fallo no aparece en la batería de pruebas, porque los grafos escritos a mano tienen cuatro nodos y cadenas de dos pasos; aparece con el grafo real, como invalidación de caché a medias o lista de afectados sin los profundos. El parche habitual —envolverlo en un `while` que repite hasta que no cambie nada— es correcto y vuelve a costar $n^4$. La corrección de verdad es una: el bucle que hace de inducción es el de $k$ y tiene que ser el más externo, porque la hipótesis dice «los intermedios hasta $k-1$ están resueltos para toda la matriz».
+</Callout>
+
+## Cuándo Warshall no es la respuesta
+
+El coste cúbico es fijo y corta en las dos direcciones: no hay peor caso que temer ni mejor caso que aprovechar. La alternativa es no calcular la clausura entera, sino recorrer el grafo desde cada vértice, que es material del nivel 30, Recorridos.
+
+| método | operaciones | memoria | dónde gana |
+| --- | --- | --- | --- |
+| potencias sucesivas | $n^4$ | $n^2$ | en ningún sitio |
+| cuadrados repetidos | $n^3 \log n$ | $n^2$ | en ningún sitio |
+| Warshall | $n^3$ siempre | $n^2$ bits | denso, o si hacen falta todos los pares |
+| recorrido desde cada vértice | $n \cdot (n + m)$ | $n + m$ | disperso, que es el caso normal |
+| un solo recorrido desde $a$ | $n + m$ | $n + m$ | si solo interesa una fila |
+
+Con $m$ del orden de $n$, que es lo que tiene cualquier grafo de dependencias real, el recorrido por vértice queda en $n^2$ frente a los $n^3$ de Warshall, y con $n = 10^4$ la diferencia es entre segundos y horas. Warshall gana en el terreno opuesto: matriz que cabe, densidad alta y necesidad de todos los pares a la vez. Ahí tiene una ventaja que la tabla no muestra: su bucle interior es un `o` lógico de dos filas enteras, así que guardando cada fila como palabras de sesenta y cuatro bits el coste real baja a $n^3/64$, y una matriz de cuatro mil vértices se cierra en dos megabytes.
+
+Warshall lo publicó en 1962 para alcanzabilidad; Floyd adaptó el esquema cambiando el `o` por un mínimo y el `y` por una suma, y con eso las casillas dejan de decir si hay camino y pasan a decir cuánto mide el más corto. Mismo algoritmo, otras dos operaciones debajo: la distinción entre matriz booleana y matriz de números de la lección 11.3.
+
+<Callout type="tip" title="Comprueba tu implementación con una cadena y con un ciclo">
+Dos casos de prueba bastan para pillar casi cualquier error. El primero es una cadena de cinco vértices: la clausura tiene que tener exactamente diez pares, los $\binom{5}{2}$ en orden creciente, y la diagonal a cero. Si salen menos, el bucle de $k$ no está por fuera; si sale algún par hacia atrás, se han intercambiado los índices de la lección 11.3. El segundo es un ciclo de tres vértices más un cuarto colgando: la diagonal debe valer uno exactamente en los tres del ciclo. Y una comprobación que vale siempre: el número de unos no puede bajar de una pasada a la siguiente, porque el algoritmo solo añade.
+</Callout>
+
+<Callout type="dios" title="Warshall no es más listo: induce por otra variable">
+Lo que separa el algoritmo ingenuo del de Warshall no es una estructura de datos, ni un truco de bits, ni una constante mejor. Los dos hacen el mismo trabajo conceptual —descubrir todos los caminos— y los dos son inducciones. La diferencia entera está en sobre qué se induce. El ingenuo induce sobre la longitud del camino, y esa variable reparte mal, porque un camino largo contiene a sus propios prefijos y cada nivel vuelve a mirar lo que el anterior miró. Warshall induce sobre el conjunto de vértices que se permite usar como escala, y esa sí reparte: cada camino se descubre cuando se autoriza el mayor de sus intermedios, exactamente una vez. Cambiar el eje de la inducción vale un factor $n$ y no cuesta una línea más. Esa es la operación que está debajo de casi toda la programación dinámica: el problema no era demasiado grande, estaba partido por la variable equivocada. Cuando algo va lento y el perfilado no señala ninguna tontería, lo que suele desatascarlo no es cambiar de estructura, sino preguntarse por qué variable recorres el espacio de subproblemas. Hay una segunda enseñanza igual de rentable: aquí la invariante no es un comentario que se añade al terminar, es lo primero que se escribe, porque el algoritmo no se puede ni ordenar sin ella. El orden de los bucles es consecuencia de la hipótesis de inducción, y quien escribe el código sin enunciarla tiene una posibilidad entre seis de acertar.
+</Callout>
+
+<Challenge title="Cierra un grafo a mano y en código">
+1. Ejecuta Warshall en papel sobre $\{(1,2),(2,3),(3,1),(3,4)\}$ anotando la matriz tras cada una de las cuatro pasadas.
+2. Comprueba en ese resultado qué vértices tienen un uno en la diagonal y explica en una frase qué tienen en común.
+3. Implementa el algoritmo y verifícalo con la cadena de cinco vértices: tienen que salir diez pares y la diagonal a cero.
+4. Cambia el orden de los bucles poniendo el de $k$ dentro, ejecútalo sobre una cadena de cinco y cuenta cuántos pares faltan.
+5. Estima en un grafo tuyo el coste de Warshall y el de un recorrido por vértice, con tus valores de $n$ y $m$.
+</Challenge>

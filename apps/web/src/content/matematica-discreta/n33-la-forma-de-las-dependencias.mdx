@@ -1,0 +1,110 @@
+---
+title: "La forma de todo sistema de dependencias"
+description: "Un sistema de compilación, un gestor de paquetes, una hoja de cálculo y un ejecutor de migraciones guardan el mismo objeto y fallan de la misma manera: son grafos dirigidos acíclicos, y todo lo que saben hacer se sigue de esa palabra en negativo. La lección separa el ciclo dirigido, que está prohibido, del rombo, que está permitido y es el motivo de que un DAG no sea un árbol; recorre seis sistemas nombrando qué es vértice, qué es arista y qué afirma el aciclismo en cada uno; identifica la alcanzabilidad de un DAG con el orden parcial estricto del nivel 14, con la reducción transitiva como diagrama de Hasse; y cierra con las cinco operaciones que dejan de estar definidas en cuanto aparece un ciclo, incluido el conteo de referencias que no libera la memoria."
+level: 33
+order: 1
+position: "33.1"
+duration: "18 min"
+---
+
+<Lead>
+Un sistema de compilación, un gestor de paquetes, una hoja de cálculo y un ejecutor de migraciones no comparten ni el lenguaje, ni el dominio, ni la década en que se escribieron, y aun así fallan exactamente igual: el día que alguien introduce una dependencia circular, los cuatro se quedan sin nada que hacer. No es una coincidencia de implementación. Los cuatro guardan la misma estructura y los cuatro se apoyan en una propiedad suya que se enuncia en negativo y que por eso se lee como una condición técnica menor, cuando en realidad es lo único que hay: quitada, no queda ninguna operación en pie. Esta lección mira de frente esa estructura y esa palabra, antes de que el resto del nivel les ponga algoritmo, recuento y mensaje de error.
+</Lead>
+
+<Goals>
+
+- Reconocer un DAG en un sistema que no lo llama así, nombrando qué es vértice y qué es arista.
+- Distinguir un ciclo dirigido de un rombo y justificar por qué solo el primero está prohibido.
+- Traducir un DAG en su orden parcial de alcanzabilidad y volver desde el orden al grafo.
+- Enumerar las operaciones que dejan de estar definidas en cuanto aparece un ciclo.
+
+</Goals>
+
+## Un grafo dirigido al que le falta algo
+
+Un **grafo dirigido acíclico** —DAG, por las siglas inglesas que usa todo el mundo— es un grafo dirigido $G = (V, E)$ que no contiene ningún ciclo dirigido: no hay ninguna sucesión de aristas que salga de un vértice y vuelva a él respetando el sentido de todas.
+
+La definición es una prohibición y no una construcción, y conviene notarlo: un árbol se define por lo que tiene, un DAG por lo que no tiene. La palabra «dirigido» aparece dos veces y las dos hacen falta: el grafo lleva flechas, y lo prohibido es un ciclo que las respeta.
+
+Hay una pregunta de lectura que decide el signo de todo lo demás y que casi ninguna herramienta documenta: **hacia dónde apuntan las flechas**. Una arista de $a$ a $b$ puede significar «$a$ necesita a $b$» o «$a$ habilita a $b$», y las dos convenciones están en uso: un objetivo de `make` apunta a sus prerrequisitos y un commit de Git a sus padres, mientras que un planificador de tareas suele apuntar al revés. El grafo es el mismo dado la vuelta —la inversa de la relación, del nivel 11— y el aciclismo no se entera, pero cualquier frase sobre «lo que va antes» cambia de sentido. Aquí y en el resto del nivel, $a \to b$ significa **$a$ va antes que $b$**.
+
+## El rombo está permitido, y es el motivo de todo
+
+El error de intuición más caro con los DAG es tratarlos como árboles con otro nombre. En un árbol dirigido cada vértice tiene un solo padre; en un DAG puede tener los que quiera, y esa diferencia es el caso normal.
+
+<Mermaid code={`flowchart TD
+  APP["app"] --> UI["ui"]
+  APP --> API["api"]
+  UI --> UTIL["util"]
+  API --> UTIL`} />
+
+Aquí `util` tiene dos predecesores y no hay ningún ciclo dirigido: para volver de `util` a `app` habría que recorrer alguna arista al revés. El dibujo tiene un ciclo si se borran las flechas y no lo tiene si se respetan, y esa distinción es la que separa la estructura útil de la imposible.
+
+| estructura | varios predecesores | ciclo dirigido | caminos entre dos vértices | ejemplo |
+| --- | --- | --- | --- | --- |
+| árbol dirigido | no | no | como mucho uno | la jerarquía de directorios |
+| DAG | sí | no | cualquier número finito | el grafo de imports |
+| dirigido general | sí | sí | infinitos si hay ciclo | el grafo de llamadas con recursión |
+
+La tercera columna esconde una cifra que sorprende. Encadenando $k$ rombos uno detrás de otro se obtiene un DAG de $3k + 1$ vértices con $2^k$ caminos distintos del primero al último, porque cada rombo duplica las posibilidades por la regla del producto del nivel 18. Un grafo pequeño y sin ciclos puede tener un número astronómico de caminos, y por eso todo algoritmo sensato sobre un DAG recorre **vértices** y no caminos.
+
+De ahí sale también el problema del rombo que todo el mundo ha sufrido sin nombrarlo: cuando dos paquetes dependen de un tercero, el gestor decide entre una sola copia compartida, que es lo que dice el grafo, o una copia por rama, que es lo que dice el árbol. El árbol que imprimen estas herramientas es una comodidad, no el objeto: al aplanar un DAG, un vértice con dos predecesores aparece dos veces.
+
+<Callout type="info" title="Por qué se prohíbe el ciclo dirigido y no el otro">
+Cabría pensar que el aciclismo del grafo no dirigido de debajo sería una condición más limpia, y de hecho lo sería: eso es exactamente un bosque, la estructura del nivel 32. El problema es que deja fuera el caso normal. Prohibir los rombos significa prohibir que dos módulos compartan una biblioteca o que dos celdas lean la misma entrada, y ningún sistema real sobrevive a esa restricción. Lo que hace daño no es que dos caminos vuelvan a juntarse, sino que uno vuelva al punto de partida: lo primero es reutilización y lo segundo es una definición que se muerde la cola. La palabra «dirigido» dentro de «ciclo dirigido» es la que hace toda la distinción, y también la que más se cae al leer en diagonal.
+</Callout>
+
+## Seis sistemas y el mismo objeto
+
+El nivel 12, Propiedades y clausuras, ya recorrió una lista parecida para preguntarle a cada sistema qué le pedía a la clausura transitiva. Aquí la columna que interesa es la otra: qué frase concreta se vuelve falsa el día que aparece un ciclo.
+
+| sistema | vértice | la arista de $a$ a $b$ | qué afirma el aciclismo |
+| --- | --- | --- | --- |
+| compilación | objetivo | $b$ se construye a partir de $a$ | ningún artefacto se necesita a sí mismo |
+| módulos | fichero | $b$ importa a $a$ | ningún módulo se inicializa antes que sí mismo |
+| migraciones | migración | $b$ exige que $a$ ya esté aplicada | existe un primer paso que se puede dar |
+| hoja de cálculo | celda | la fórmula de $b$ menciona a $a$ | toda celda tiene un valor calculable |
+| historial de Git | commit | $b$ tiene a $a$ como padre | ningún commit es antepasado de sí mismo |
+| infraestructura | recurso | $b$ necesita el identificador de $a$ | el plan se puede empezar a aplicar |
+
+Las seis frases de la derecha son la misma frase, y todas se convierten en la misma frase operativa: existe una manera de hacer el trabajo en fila, una cosa detrás de otra, sin que nada se necesite antes de existir. Que esa manera exista siempre que no hay ciclos es el teorema de la lección 33.2, y no es evidente.
+
+## Un DAG es un orden parcial dibujado
+
+Sobre un DAG, defínase $u \prec v$ cuando hay un camino dirigido de $u$ a $v$ de longitud uno o más. Esa relación es transitiva, porque concatenar dos caminos da un camino, y es irreflexiva, porque un camino de $u$ a $u$ sería precisamente un ciclo. Irreflexiva y transitiva implica antisimétrica, así que lo que hay es un **orden parcial estricto**: el objeto del nivel 14, Órdenes parciales, con otro nombre y otro dibujo.
+
+La vuelta es donde está lo interesante, porque muchos DAG distintos generan el mismo orden. El grafo con `a` antes que `b` y `b` antes que `c`, y ese mismo grafo con la arista añadida de `a` a `c`, afirman lo mismo sobre quién va antes que quién y solo se distinguen en cuántas aristas lo dicen. Esa familia tiene un máximo y un mínimo: el máximo es la clausura transitiva del nivel 12, que dibuja todas las comparaciones, y el mínimo es la **reducción transitiva**, que quita toda arista deducible de las demás y que en un DAG es única. La reducción es exactamente lo que el nivel 14 dibujaba como diagrama de Hasse, y de ahí sale una lectura práctica: en un fichero que declara que $a$ necesita a $b$, que $b$ necesita a $c$ y que $a$ necesita a $c$, la tercera línea es redundante y borrarla no cambia ni un solo orden de ejecución válido.
+
+<Callout type="tip" title="La pregunta que identifica un DAG escondido">
+Ante cualquier sistema en el que unas cosas se definen a partir de otras, la pregunta que revela la estructura es corta: si tuviera que calcular esto a mano, con papel y sin ordenador, ¿por dónde empezaría? Si la respuesta es «por lo que no depende de nada», hay un DAG y hay un orden. Si es «no puedo empezar por ningún sitio», hay un ciclo, y el sistema no está lento ni mal implementado: está pidiendo algo que no está definido. Sirve para vistas SQL apoyadas unas en otras, para configuraciones con herencia, para plantillas que se incluyen entre sí y para los tipos de un lenguaje; en los cuatro casos el vértice es la unidad que se define y la arista es la mención.
+</Callout>
+
+## Qué compra el aciclismo
+
+La variedad de lo que deja de estar definido cuando aparece un ciclo explica por qué esta estructura sale en sitios tan distintos.
+
+| operación | por qué necesita el aciclismo | qué ocurre con un ciclo |
+| --- | --- | --- |
+| evaluar con memoización | cada valor depende de valores ya terminados | recursión infinita o valor a medio calcular |
+| ejecutar en una secuencia | existe un orden que respeta todas las aristas | no existe ninguno |
+| recompilar solo lo afectado | la propagación del cambio termina | se propaga en círculo indefinidamente |
+| liberar por conteo de referencias | algún contador llega a cero | nadie llega a cero y la memoria se queda |
+| razonar por inducción estructural | hay una medida que decrece | no hay caso base sobre el que apoyarse |
+
+La última fila conecta con el nivel 9, Inducción fuerte y estructural: un DAG finito es un orden bien fundado dado la vuelta, y por eso toda definición por recursión sobre él termina. Las cuatro anteriores son casos particulares de eso mismo.
+
+<Callout type="warn" title="El conteo de referencias es un DAG que se cree un DAG">
+El conteo de referencias funciona con un argumento que es puro aciclismo: si nadie apunta a un objeto, se libera; al liberarlo se decrementan los contadores de aquello a lo que apuntaba, y la cascada continúa. Sobre un DAG de referencias el argumento es correcto y la memoria se recupera entera. Con un ciclo, los dos objetos de una pareja mutua se mantienen vivos el uno al otro con contador uno, nadie los alcanza desde fuera y nunca se liberan. Es la fuga clásica de Swift y Objective-C con ARC, la que obliga a marcar una de las dos referencias como débil, y la razón de que Python lleve un recolector de ciclos aparte. En estos lenguajes el grafo de propiedad tiene que ser un DAG por diseño, y `weak` es la herramienta con la que se le quita una arista.
+</Callout>
+
+<Callout type="dios" title="Un DAG no es un tipo de grafo: es la condición para que una definición recursiva signifique algo">
+La costumbre es leer el aciclismo como un requisito de las herramientas, algo que un compilador exige por comodidad de implementación y que con más esfuerzo podría haberse evitado. Vale la pena invertir esa lectura, porque lo que hay debajo es más fuerte. Cuando algo se define en términos de otras cosas, la definición solo denota alguna cosa si la relación «se define a partir de» está bien fundada; en un universo finito, bien fundada y acíclica son la misma condición. Un ciclo no hace lento el cálculo: lo deja sin objeto. La frase «el valor de $A$ es el de $B$ más uno y el valor de $B$ es el de $A$ más uno» no describe ninguna pareja de números, y ninguna implementación por astuta que sea va a encontrar la que no existe. Por eso las herramientas rechazan los ciclos, y por eso el rechazo no es una limitación que se pueda levantar con más ingeniería. El cambio en la forma de razonar se nota enseguida: ante cualquier sistema de definiciones —vistas que se apoyan unas en otras, configuraciones que heredan, tipos que se mencionan, tareas que se esperan— la primera pregunta deja de ser cómo se calcula y pasa a ser cuál es la relación de dependencia y si tiene ciclos. Cuando los tiene, no hay nada que optimizar; hay algo que redefinir. Y cuando un sistema sí le da significado a un ciclo, como hacen las hojas de cálculo con el cálculo iterativo, lo paga con una construcción distinta y explícita que la lección 33.4 nombra.
+</Callout>
+
+<Challenge title="Encuentra tus DAG">
+1. Dibuja en papel los seis primeros pasos de tu despliegue y comprueba si algún par está unido en las dos direcciones.
+2. Encadena tres rombos en papel y enumera todos los caminos del primer vértice al último: tienen que salir ocho.
+3. Imprime con tu gestor de paquetes el árbol de dependencias y localiza un paquete que aparezca dos veces: es un rombo aplanado.
+4. Escribe dos celdas de una hoja de cálculo que se mencionen mutuamente y copia el mensaje exacto que devuelve.
+5. Elige tres vistas SQL de tu proyecto, dibuja su grafo y decide si es la reducción transitiva o le sobran aristas.
+</Challenge>

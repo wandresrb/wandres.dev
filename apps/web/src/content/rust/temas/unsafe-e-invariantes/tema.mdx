@@ -1,0 +1,448 @@
+import RecorridoBloque from "../../../../components/learn/tema/rust/RecorridoBloque.astro";
+
+<Paso id="dos-mitades" titulo="Dos mitades que no se tocan y un compilador que no lo sabe" parte="Lo que el compilador no puede probar">
+
+<Seccion id="lo-que-no-puede-probar" />
+
+En la unidad 9, `split_at` partió un vector en dos slices para que dos hilos sumaran cada mitad. Los hilos solo leían. Si cada uno tuviera que escribir en su mitad, por ejemplo para ordenarla, harían falta dos préstamos `&mut` al mismo tiempo, uno por mitad.
+
+Con los slices de la unidad 2 parece fácil. `partir` recibe un `&mut [i32]` y una posición, y devuelve dos préstamos mutables: uno a lo que está antes de esa posición y otro a lo que está desde ahí.
+
+```rust title="src/main.rs"
+fn partir(v: &mut [i32], mitad: usize) -> (&mut [i32], &mut [i32]) {
+    (&mut v[..mitad], &mut v[mitad..])
+}
+
+fn main() {
+    let mut v = [1, 2, 3, 4, 5, 6];
+    let (izq, der) = partir(&mut v, 3);
+    izq[0] = der[0];
+    println!("{v:?}");
+}
+```
+
+rustc lo rechaza:
+
+```cargo title="cargo run -q"
+error[E0499]: cannot borrow `*v` as mutable more than once at a time
+ --> src/main.rs:2:28
+  |
+1 | fn partir(v: &mut [i32], mitad: usize) -> (&mut [i32], &mut [i32]) {
+  |              - let's call the lifetime of this reference `'1`
+2 |     (&mut v[..mitad], &mut v[mitad..])
+  |     -----------------------^----------
+  |     |     |                |
+  |     |     |                second mutable borrow occurs here
+  |     |     first mutable borrow occurs here
+  |     returning this value requires that `*v` is borrowed for `'1`
+  |
+  = help: use `.split_at_mut(position)` to obtain two mutable non-overlapping sub-slices
+
+For more information about this error, try `rustc --explain E0499`.
+error: could not compile `partir` (bin "partir") due to 1 previous error
+```
+
+Es la regla de la unidad 2: un solo `&mut` a la vez. El compilador ve `&mut v[..mitad]` y `&mut v[mitad..]` como dos préstamos mutables de `v`, y para él es lo mismo que pedir dos veces `&mut v`.
+
+Pero el programa es correcto. `..mitad` va de 0 hasta `mitad`, sin incluirla, y `mitad..` empieza justo en `mitad`. Las dos partes no comparten ni un elemento: escribir en una no puede cambiar la otra.
+
+¿Por qué no lo ve? Porque saber que no se tocan depende de cuánto vale `mitad`, y ese número llega mientras el programa corre. El revisor de préstamos razona con nombres y tipos, no con valores. Sabe que los dos préstamos salen de `v`, pero no hace cuentas con las posiciones.
+
+No es un descuido. Un revisor que promete que nunca habrá dos `&mut` al mismo dato tiene que rechazar todo lo que no logra demostrar. Por eso rechaza algunos programas correctos: los que son correctos por una razón que él no sabe probar.
+
+El `help` del error apunta a la salida: la biblioteca estándar trae `split_at_mut`, que hace justo esto. Pero `split_at_mut` también está escrita en Rust. Si el compilador no deja escribir `partir`, ¿cómo la escribieron?
+
+</Paso>
+
+<Paso id="punteros-crudos" titulo="Una dirección que no promete nada" parte="Lo que el compilador no puede probar">
+
+Una referencia es una dirección de memoria que viene con promesas, y el compilador comprueba cada una. Un `&mut [i32]` promete que apunta a valores `i32` que existen, que esa memoria no se libera mientras la referencia viva, como viste con las vidas en la unidad 4, y que nadie más la usa a la vez.
+
+Rust tiene otra clase de dirección que no promete nada: el **puntero crudo**. Se escribe `*const T` si solo sirve para leer y `*mut T` si también sirve para escribir. Es la dirección y nada más.
+
+| Lo que garantiza | Referencia | Puntero crudo |
+|---|---|---|
+| Apunta a un valor que existe | sí | no |
+| No es nulo, es decir, no es la dirección 0 | sí | no |
+| La memoria sigue viva mientras se usa | sí | no |
+| Muchos leen o uno escribe, nunca las dos cosas | sí | no |
+| Quién lo comprueba | el compilador | nadie |
+
+Crear un puntero crudo es inofensivo: tener una dirección anotada no rompe nada. `v.as_mut_ptr()` da la dirección del primer elemento de un slice, y `&raw mut x` la de una variable. Lo peligroso es usarla para leer o escribir. Por eso el compilador deja crearlo y no deja usarlo:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut x = 5;
+    let p = &raw mut x;
+    *p += 1;
+    println!("{x}");
+}
+```
+
+```cargo title="cargo run -q"
+error[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+ --> src/main.rs:4:5
+  |
+4 |     *p += 1;
+  |     ^^ dereference of raw pointer
+  |
+  = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+
+For more information about this error, try `rustc --explain E0133`.
+error: could not compile `crudo` (bin "crudo") due to 1 previous error
+```
+
+La nota dice qué puede salir mal. El puntero puede ser nulo. Puede estar **colgando**, es decir, apuntar a memoria que ya se liberó. Puede estar **desalineado**: un `i32` ocupa 4 bytes y tiene que empezar en una dirección múltiplo de 4, y un puntero crudo puede apuntar a la mitad de uno. Puede romper la regla de muchos que leen o uno que escribe. Y dos hilos pueden escribir a la vez por él, una carrera de datos como las de la unidad 9.
+
+Todo eso es **comportamiento indefinido**. No es un pánico ni un error con mensaje: es un programa que deja de tener significado. El compilador genera el código suponiendo que esas cosas nunca pasan. Si pasan, lo que hace el programa ya no depende de lo que escribiste, sino de cómo quedó la memoria, de qué optimizó el compilador y de la máquina.
+
+Para usar el puntero hay que decir que asumes ese riesgo, con un bloque `unsafe`:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut x = 5;
+    let p = &raw mut x;
+    unsafe {
+        *p += 1;
+    }
+    println!("{x}");
+}
+```
+
+```cargo title="cargo run -q"
+6
+```
+
+`unsafe` quiere decir «aquí la comprobación la hago yo». Con esa palabra, el compilador deja hacer cinco cosas que no deja hacer en ninguna otra parte:
+
+- leer o escribir a través de un puntero crudo;
+- llamar a una función marcada `unsafe fn`;
+- leer o cambiar una variable global mutable, `static mut`;
+- implementar un trait marcado `unsafe`, como `Send` y `Sync` de la unidad 9;
+- leer un campo de una `union`, un tipo que guarda en el mismo lugar valores de tipos distintos.
+
+Nada más cambia. Dentro de un bloque `unsafe`, los tipos, los préstamos y las vidas se revisan igual que fuera. Esta clase usa las dos primeras.
+
+</Paso>
+
+<Paso id="partir-a-mano" titulo="partir, escrita con punteros, y la prueba que te toca" parte="Lo que el compilador no puede probar">
+
+Con un puntero crudo, `partir` se puede escribir. La idea es salir del slice a su dirección, donde el revisor de préstamos ya no mira, y volver a armar dos slices desde ahí:
+
+```rust title="src/main.rs"
+use std::slice;
+
+fn partir(v: &mut [i32], mitad: usize) -> (&mut [i32], &mut [i32]) {
+    let largo = v.len();
+    assert!(mitad <= largo);
+    let p = v.as_mut_ptr();
+    unsafe {
+        (
+            slice::from_raw_parts_mut(p, mitad),
+            slice::from_raw_parts_mut(p.add(mitad), largo - mitad),
+        )
+    }
+}
+
+fn main() {
+    let mut v = [1, 2, 3, 4, 5, 6];
+    let (izq, der) = partir(&mut v, 3);
+    for (a, b) in izq.iter_mut().zip(der.iter()) {
+        *a += *b;
+    }
+    println!("{v:?}");
+}
+```
+
+```cargo title="cargo run -q"
+[5, 7, 9, 4, 5, 6]
+```
+
+Cada mitad de la izquierda recibió la suma de su pareja de la derecha. Las piezas nuevas son tres:
+
+- `v.as_mut_ptr()` es la dirección del primer elemento, un `*mut i32`.
+- `p.add(mitad)` es la dirección que está `mitad` elementos más adelante. Cuenta elementos, no bytes: con `i32`, cada paso avanza 4 bytes.
+- `slice::from_raw_parts_mut(p, n)` arma un `&mut [i32]` con una dirección y un largo. Es una `unsafe fn`: una función con condiciones que el compilador no puede comprobar, y por eso solo se llama dentro de `unsafe`. Su documentación las dice: `p` tiene que apuntar a `n` valores seguidos que existan, y mientras viva el slice que devuelve, nadie más puede usar esa memoria.
+
+Ahora el compilador ya no comprueba que las dos mitades sean legítimas. Esa prueba es tuya, y tiene tres partes:
+
+1. **Las dos partes caen dentro de `v`.** Una va de 0 a `mitad` y la otra de `mitad` a `largo`. Las dos están dentro solo si `mitad <= largo`.
+2. **No se tocan.** Una termina justo donde empieza la otra.
+3. **Nadie más usa `v` mientras vivan.** `partir` recibió `v` como `&mut`, y por la regla de elisión de la unidad 4 los dos slices que devuelve tienen la vida de ese préstamo. Mientras existan, quien llamó no puede tocar `v`. Esta parte la sigue comprobando el compilador.
+
+La parte 2 vale en cualquier llamada. La parte 1 no: depende de lo que pase quien llama. Con `partir(&mut v, 10)` sobre seis elementos, la segunda mitad empezaría después del final. Para eso está el `assert!`. Convierte lo que no puedes garantizar en una comprobación: si no se cumple, el programa entra en pánico antes de tocar la memoria. Un pánico detiene el programa con un mensaje. El comportamiento indefinido lo deja seguir haciendo cualquier cosa.
+
+Lo que tiene que ser cierto para que un bloque `unsafe` sea correcto, y que el compilador no comprueba, se llama **invariante**. El de `partir` es «`mitad` no pasa de `largo`, y las dos partes no se tocan». `unsafe` no quita la prueba: la pasa del compilador a ti.
+
+En Rust se acostumbra escribir esa prueba en un comentario que empieza con `SAFETY:`, justo encima del bloque, para que quien revise el código la pueda comprobar. La prueba es tan buena como tu razonamiento: si te equivocas, nada te avisa.
+
+Ahora otra función con el mismo problema. `dos_mut(v, i, j)` devuelve un `&mut` a `v[i]` y otro a `v[j]`, para cambiar dos elementos a la vez. Antes de escribirla, decide qué tiene que ser cierto de `i` y de `j`.
+
+<details>
+<summary>Ver el invariante de `dos_mut`</summary>
+
+Las dos posiciones tienen que caer dentro: `i < v.len()` y `j < v.len()`. Fíjate en el `<`: la posición `v.len()` ya está fuera.
+
+Y tienen que ser distintas. Si `i == j`, quien llama tendría dos `&mut` al mismo elemento, justo lo que la regla de la unidad 2 prohíbe. El compilador genera el código suponiendo que eso nunca pasa.
+
+Las tres condiciones dependen de lo que pase quien llama, así que las tres se comprueban con `assert!` antes del bloque `unsafe`.
+
+</details>
+
+<EnLaApp
+  practica="p-puntero-crudo"
+  abre="un proyecto con la firma de <code>dos_mut</code> y el cuerpo sin escribir."
+  veras="6 tests. Tres cambian elementos a través de las dos referencias. Los otros tres llaman con posiciones que no sirven y esperan un pánico que deje el slice como estaba."
+  haces="escribes las comprobaciones y, después, el bloque <code>unsafe</code> con un puntero crudo, como en <code>partir</code>. Guardas y la app corre los tests."
+/>
+
+</Paso>
+
+<Paso id="unsafe-no-calla" titulo="unsafe no calla al compilador" parte="Cuando la prueba es falsa">
+
+<Seccion id="cuando-la-prueba-es-falsa" />
+
+Cuando el compilador rechaza algo, aparece una tentación: envolverlo en `unsafe` para que pase. Con la primera versión de `partir`:
+
+```rust title="src/main.rs"
+fn partir(v: &mut [i32], mitad: usize) -> (&mut [i32], &mut [i32]) {
+    unsafe { (&mut v[..mitad], &mut v[mitad..]) }
+}
+```
+
+```cargo title="cargo run -q"
+warning: unnecessary `unsafe` block
+ --> src/main.rs:2:5
+  |
+2 |     unsafe { (&mut v[..mitad], &mut v[mitad..]) }
+  |     ^^^^^^ unnecessary `unsafe` block
+  |
+  = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+error[E0499]: cannot borrow `*v` as mutable more than once at a time
+ --> src/main.rs:2:37
+  |
+1 | fn partir(v: &mut [i32], mitad: usize) -> (&mut [i32], &mut [i32]) {
+  |              - let's call the lifetime of this reference `'1`
+2 |     unsafe { (&mut v[..mitad], &mut v[mitad..]) }
+  |              -----------------------^----------
+  |              |     |                |
+  |              |     |                second mutable borrow occurs here
+  |              |     first mutable borrow occurs here
+  |              returning this value requires that `*v` is borrowed for `'1`
+  |
+  = help: use `.split_at_mut(position)` to obtain two mutable non-overlapping sub-slices
+
+For more information about this error, try `rustc --explain E0499`.
+error: could not compile `partir` (bin "partir") due to 1 previous error; 1 warning emitted
+```
+
+El error sigue igual. Y rustc agrega un aviso: el bloque `unsafe` sobra, porque dentro no hay ninguna de las cinco operaciones. `unsafe` no apaga reglas, solo habilita esas cinco.
+
+Lo que sí funciona es pasar por un puntero crudo, como hizo `partir`, para que el revisor de préstamos deje de ver el préstamo. La diferencia está en si hay prueba. En `partir` la había.
+
+Este programa no la tiene. En la unidad 7, el compilador rechazó con E0502 guardar `&palabras[0]` y después hacer `push`, porque `push` puede mudar los elementos a otro bloque. Con un puntero crudo, el mismo programa compila sin una queja:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut numeros = vec![1, 2, 3, 4];
+    let primero = numeros.as_ptr();
+    numeros.push(5);
+    println!("{}", unsafe { *primero });
+}
+```
+
+```cargo title="cargo run -q"
+2
+```
+
+El primer número era 1, e imprime 2. Recorre lo que pasó en la memoria. Arriba quedan las variables: los tres campos de `numeros` y el puntero `primero`. Abajo, los bloques del montón con sus lugares.
+
+<RecorridoBloque
+  etiqueta="Un puntero crudo que sobrevive a su bloque"
+  nombre="numeros"
+  paradas={[
+    {
+      titulo: "Un bloque lleno",
+      lineas: [2],
+      texto: "<code>vec![1, 2, 3, 4]</code> pide un bloque con lugar para 4 y lo llena. <code>numeros</code> guarda la dirección del bloque (<code>ptr</code>), cuántos hay (<code>len</code>) y cuántos caben (<code>cap</code>).",
+      len: 4,
+      cap: 4,
+      ptr: "a",
+      bloques: [{ id: "a", titulo: "bloque A", huecos: ["1", "2", "3", "4"] }],
+    },
+    {
+      titulo: "Una dirección anotada",
+      lineas: [3],
+      texto: "<code>as_ptr()</code> da la dirección del lugar 0 como <code>*const i32</code>. <code>primero</code> es solo ese número: no presta <code>numeros</code>, así que el compilador no le sigue la pista.",
+      len: 4,
+      cap: 4,
+      ptr: "a",
+      bloques: [{ id: "a", titulo: "bloque A", huecos: ["1", "2", "3", "4"] }],
+      sueltos: [{ nombre: "primero", a: "a", hueco: 0 }],
+    },
+    {
+      titulo: "push muda los elementos",
+      lineas: [4],
+      texto: "El 5 no cabe. <code>push</code> pide un bloque para 8, copia ahí los cuatro, escribe el 5 y devuelve el bloque A. <code>numeros</code> actualiza su <code>ptr</code>. <code>primero</code> no se entera: sigue apuntando al bloque A.",
+      len: 5,
+      cap: 8,
+      ptr: "b",
+      cambia: ["ptr", "len", "cap"],
+      bloques: [
+        { id: "a", titulo: "bloque A", huecos: [null, null, null, null], liberado: true },
+        {
+          id: "b",
+          titulo: "bloque B",
+          huecos: ["1", "2", "3", "4", "5", null, null, null],
+          cambia: [4],
+        },
+      ],
+      sueltos: [{ nombre: "primero", a: "a", hueco: 0, alerta: true }],
+    },
+    {
+      titulo: "Leer lo que ya no es de nadie",
+      lineas: [5],
+      texto: "<code>*primero</code> lee el lugar 0 del bloque A, que ya se devolvió. El asignador, la parte del programa que reparte y recibe bloques, puede haberlo usado para sus propias cuentas. Aquí quedó un 2, pero nadie promete qué hay.",
+      len: 5,
+      cap: 8,
+      ptr: "b",
+      bloques: [
+        { id: "a", titulo: "bloque A", huecos: [null, null, null, null], liberado: true, alerta: [0] },
+        { id: "b", titulo: "bloque B", huecos: ["1", "2", "3", "4", "5", null, null, null] },
+      ],
+      sueltos: [{ nombre: "primero", a: "a", hueco: 0, alerta: true }],
+      imprime: ["2"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+fn main() {
+    let mut numeros = vec![1, 2, 3, 4];
+    let primero = numeros.as_ptr();
+    numeros.push(5);
+    println!("{}", unsafe { *primero });
+}
+```
+
+</RecorridoBloque>
+
+En la unidad 7 el compilador tenía razón, y el puntero crudo no cambió los hechos: solo los escondió. Eso es usar `unsafe` para callar al compilador.
+
+Lo grave no es el 2. Es que no hay garantía de nada. Con otra versión del compilador, con `--release` o en otra máquina, el mismo programa puede imprimir 1, otro número, o caerse. Y si alguna vez imprime 1, el error pasa las pruebas y espera.
+
+Antes de escribir `unsafe`, la pregunta es la misma de `partir`: ¿qué invariante tengo que sostener, y lo puedo probar? Si la respuesta es «ninguno, solo quiero que compile», el compilador está viendo algo que tú no.
+
+</Paso>
+
+<Paso id="prueba-o-silencio" titulo="¿Prueba o silencio?" parte="Cuando la prueba es falsa">
+
+Las tres funciones de este paso compilan sin errores ni avisos. Cada una tiene un bloque `unsafe`. Para cada una, decide si el invariante se sostiene con cualquier argumento, o si hay una llamada que lleva a comportamiento indefinido.
+
+```rust title="ultimo"
+fn ultimo(v: &[i32]) -> i32 {
+    assert!(!v.is_empty());
+    unsafe { *v.as_ptr().add(v.len() - 1) }
+}
+```
+
+<details>
+<summary>Ver si es prueba o silencio</summary>
+
+Es una prueba. El bloque lee la posición `v.len() - 1`, que está dentro si el slice tiene al menos un elemento. El `assert!` lo comprueba antes, así que ninguna llamada lee fuera.
+
+Es correcta, pero `v[v.len() - 1]` hace lo mismo sin `unsafe`, y `v.last()` devuelve `None` en vez de entrar en pánico. Si existe una forma segura que el compilador acepta, esa es la buena: no deja nada por revisar.
+
+</details>
+
+```rust title="duplicar_todos"
+fn duplicar_todos(v: &mut [i32]) {
+    let p = v.as_mut_ptr();
+    for i in 0..=v.len() {
+        unsafe {
+            *p.add(i) *= 2;
+        }
+    }
+}
+```
+
+<details>
+<summary>Ver si es prueba o silencio</summary>
+
+Es silencio. `0..=v.len()` incluye `v.len()`, así que la última vuelta escribe un lugar después del final, en memoria que no es del slice. Con `0..v.len()` sería correcta.
+
+Con un `v[i] *= 2` normal, ese error habría sido un pánico con mensaje, porque cada acceso con índice comprueba que la posición exista. El puntero crudo se saltó esa comprobación.
+
+</details>
+
+```rust title="primero_y_resto"
+fn primero_y_resto(v: &mut Vec<i32>) -> (&mut i32, &mut Vec<i32>) {
+    let p = v.as_mut_ptr();
+    unsafe { (&mut *p, v) }
+}
+```
+
+<details>
+<summary>Ver si es prueba o silencio</summary>
+
+Es silencio, y por dos razones.
+
+Si `v` está vacío, `p` no apunta a ningún elemento y `&mut *p` arma una referencia a nada.
+
+Si no está vacío, quien llama recibe un `&mut` al primer elemento y otro `&mut` a todo el `Vec`, que también contiene ese elemento: dos `&mut` a lo mismo. Con el segundo puede hacer `push`, mudar el bloque, y el primero queda colgando, como `primero` en el paso anterior.
+
+</details>
+
+</Paso>
+
+<Paso id="lo-que-queda-por-revisar" titulo="Lo que queda por revisar" parte="Cuando la prueba es falsa">
+
+Al principio, `partir` no se podía escribir. Ahora existe, y su bloque `unsafe` tiene dos llamadas. La prueba cubre esas dos llamadas, y el `assert!` cubre lo único que depende de quien llama.
+
+Quien usa `partir` no escribe `unsafe`, y no puede provocar comportamiento indefinido con ningún argumento: o recibe dos mitades legítimas, o el programa se detiene con un mensaje. Si algún día un programa que usa `partir` lee memoria ajena, no hace falta revisar el programa entero: basta con revisar ese bloque y su prueba.
+
+Eso es lo que da `unsafe`. No quita el riesgo. Lo encierra en un lugar marcado, del tamaño de una prueba que una persona puede revisar.
+
+La biblioteca estándar está hecha así. `split_at_mut`, `Vec`, `String`, `Rc` y `RefCell` tienen bloques `unsafe` por dentro, detrás de funciones que usas desde la unidad 0 sin escribir `unsafe` ni una vez. La próxima clase hace eso a propósito: escribir el lado de afuera de una función para que nadie la pueda usar mal, y llamar a C, donde todo puntero es crudo.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "La regla de muchos que leen o uno que escribe. <code>partir</code> la sostiene a mano donde el compilador no puede.",
+    },
+    {
+      donde: "Unidad 4, vidas",
+      texto: "Una referencia no sobrevive a su dato. Un puntero crudo no tiene vida, y por eso puede quedar colgando.",
+    },
+    {
+      donde: "Unidad 7, colecciones",
+      texto: "El <code>push</code> que muda los elementos a otro bloque, y el E0502 que no dejaba guardar una referencia a través de él.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "<code>RefCell</code> comprueba la regla de préstamos al correr. Por dentro está hecho con un bloque <code>unsafe</code> y esa misma prueba.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Llamar a funciones de C y escribir funciones seguras alrededor. Y un <code>Vec</code> propio, cuyo invariante tienes que sostener en cada método.",
+    },
+    {
+      donde: "Ruta de C23, punteros y comportamiento indefinido",
+      texto: "En C todo puntero es crudo. El compilador asume que tu programa nunca hace algo indefinido, y optimiza con esa suposición.",
+    },
+    {
+      donde: "Ruta de compiladores, optimizaciones",
+      texto: "Por qué suponer que algo nunca pasa le deja al optimizador borrar comprobaciones y reordenar lecturas.",
+    },
+    {
+      donde: "Ruta de seguridad de software",
+      texto: "Por qué la mayoría de las vulnerabilidades graves de C son de memoria, y qué cambia cuando el código que puede causarlas cabe en unos bloques marcados.",
+    },
+  ]}
+/>
+
+</Paso>

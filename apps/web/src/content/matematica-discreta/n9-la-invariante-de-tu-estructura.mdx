@@ -1,0 +1,141 @@
+---
+title: "Demostrar la invariante de tu estructura"
+description: "La condición que casi todo el mundo recita para un árbol binario de búsqueda, que el hijo izquierdo es menor y el derecho mayor, es falsa como invariante: hay árboles que la cumplen en cada nodo y en los que buscar una clave que está devuelve que no está. Esta lección enuncia el invariante correcto en sus dos formas equivalentes, demuestra por inducción estructural que el recorrido en orden de un árbol válido sale estrictamente creciente, y comprueba que la inserción lo conserva. Por el camino aparece dos veces el mismo movimiento del nivel: reforzar el enunciado con la parte que dice cuáles son las claves, sin la cual ninguna de las dos inducciones cierra."
+level: 9
+order: 5
+position: "9.5"
+duration: "19 min"
+---
+
+<Lead>
+El árbol binario de búsqueda es la primera estructura que casi todo el mundo implementa a mano, y la condición que se recita al explicarla —el hijo izquierdo es menor que el nodo, el derecho es mayor— es falsa. No incompleta ni imprecisa: falsa. Existen árboles que la cumplen en todos y cada uno de sus nodos y en los que buscar una clave presente devuelve que no está. El fallo no lo caza un test de inserción y consulta, porque la inserción nunca fabrica uno de esos árboles; aparece cuando alguien construye un nodo a mano o cuando una rotación se escribe con un hijo cambiado. Enunciar bien el invariante, demostrarlo y saber qué lo rompe es lo que convierte una estructura que funciona en una estructura de la que uno se fía.
+</Lead>
+
+<Goals>
+
+- Distinguir la condición local de la condición global en un árbol de búsqueda.
+- Enunciar el invariante en sus dos formas equivalentes y traducirlo a una comprobación ejecutable.
+- Demostrar por inducción estructural que el recorrido en orden de un árbol válido es creciente.
+- Identificar qué operaciones conservan el invariante y cuáles lo rompen sin avisar.
+
+</Goals>
+
+## El invariante que casi todo el mundo enuncia mal
+
+Sea el tipo de siempre.
+
+```ts
+type Bst = null | { izq: Bst; clave: number; der: Bst }
+```
+
+Y sea el árbol siguiente, donde cada nodo cumple escrupulosamente que su hijo izquierdo es menor y el derecho mayor.
+
+<Mermaid code={`flowchart TD
+  a((8)) --> b((3))
+  a --> c((10))
+  b --> d((1))
+  b --> e((9))
+`} />
+
+Compruébese nodo a nodo: bajo el 8 están el 3 a la izquierda y el 10 a la derecha; bajo el 3 están el 1 a la izquierda y el 9 a la derecha, y 1 es menor que 3 mientras que 9 es mayor. La condición local se cumple en todas partes. Ahora búsquese el 9 con el algoritmo estándar.
+
+```ts
+const buscar = (t: Bst, x: number): boolean =>
+  t === null ? false : x === t.clave ? true : buscar(x < t.clave ? t.izq : t.der, x)
+```
+
+Como 9 es mayor que 8, la búsqueda baja a la derecha, llega al 10, ve que 9 es menor y baja a la izquierda, que está vacía, y devuelve `false`. El 9 está en el árbol y la estructura afirma que no. El problema es que el 9 vive en el subárbol izquierdo del 8, y ese subárbol entero tiene que estar por debajo de 8, no solo su raíz.
+
+<Callout type="warn" title="Una condición sobre vecinos nunca captura una propiedad del subárbol">
+Este es el patrón, y se repite en muchas más estructuras que en los árboles de búsqueda. La condición local es fácil de escribir, fácil de comprobar y se cumple en contraejemplos; la global es la que el algoritmo realmente necesita. La que hay que enunciar es siempre la que usa el código: `buscar` descarta un subárbol **entero** al elegir una rama, así que el invariante tiene que garantizar algo sobre ese subárbol entero. Cada vez que una comprobación mira solo a los vecinos inmediatos de un nodo, conviene preguntarse qué descarta exactamente el algoritmo que la consume, porque eso es lo que hay que exigir.
+</Callout>
+
+## Las dos formulaciones que sí valen
+
+Escribiendo $N(a, x, b)$ para el nodo de subárbol izquierdo $a$, clave $x$ y subárbol derecho $b$, y $C(t)$ para el conjunto de claves que aparecen en $t$, el invariante $I(t)$ se define por inducción estructural, exactamente como manda la lección 9.3:
+
+- $I$ del árbol vacío se cumple siempre.
+- $I(N(a, x, b))$ se cumple cuando valen $I(a)$ e $I(b)$, cuando todo $y \in C(a)$ cumple $y < x$, y cuando todo $z \in C(b)$ cumple $z > x$.
+
+| formulación | qué exige | cómo se comprueba |
+| --- | --- | --- |
+| local, y por tanto falsa | la clave del hijo izquierdo es menor y la del derecho mayor | mirando cada nodo y sus dos hijos |
+| global recursiva | todas las claves de cada subárbol quedan del lado que les toca | por inducción estructural |
+| por recorrido | el recorrido en orden es estrictamente creciente | recorriendo una vez y comparando consecutivos |
+
+Las dos últimas son equivalentes, y demostrarlo es el contenido de la sección siguiente. La primera no equivale a ninguna: el árbol del diagrama la cumple y no cumple las otras.
+
+## El recorrido en orden sale ordenado
+
+Sea $R(t)$ el recorrido en orden, definido como el recorrido del subárbol izquierdo, luego la clave, luego el del derecho.
+
+```ts
+const enOrden = (t: Bst): number[] =>
+  t === null ? [] : [...enOrden(t.izq), t.clave, ...enOrden(t.der)]
+```
+
+**Teorema.** Si $I(t)$, entonces $R(t)$ es estrictamente creciente **y** sus elementos son exactamente los de $C(t)$.
+
+Que el enunciado lleve dos cosas no es descuido de redacción: es lo que lo hace demostrable, y merece verse en acción.
+
+**Demostración.** Por inducción estructural sobre $t$.
+
+Caso del árbol vacío. $R$ es la lista vacía, que es creciente por vacuidad —la del nivel 1— y cuyos elementos forman el conjunto vacío, que es $C$ del árbol vacío.
+
+Caso $N(a, x, b)$. De $I(t)$ se sigue $I(a)$ e $I(b)$, así que las dos hipótesis de inducción se aplican: $R(a)$ es creciente con elementos $C(a)$, y $R(b)$ es creciente con elementos $C(b)$. El recorrido del nodo es $R(a)$, luego $x$, luego $R(b)$. Para que la lista completa sea creciente hacen falta tres cosas: que $R(a)$ lo sea, que $R(b)$ lo sea, y que las dos costuras encajen, es decir, que el último elemento de $R(a)$ sea menor que $x$ y que $x$ sea menor que el primero de $R(b)$.
+
+Y aquí es donde entra la segunda mitad del enunciado. El último elemento de $R(a)$ es un elemento de $R(a)$, y por hipótesis los elementos de $R(a)$ son exactamente $C(a)$; por $I(t)$, todo elemento de $C(a)$ es menor que $x$. La costura izquierda encaja, y si $a$ es vacío no hay costura que comprobar. La derecha, igual con $C(b)$. Los elementos de la lista completa son los de $C(a)$, más $x$, más los de $C(b)$, que es precisamente $C(t)$.
+
+<Callout type="info" title="Sin la segunda mitad del enunciado, la inducción no cierra">
+Pruébese a demostrar solo «el recorrido es creciente». La hipótesis entrega entonces que $R(a)$ crece y que $R(b)$ crece, y con eso no hay absolutamente nada que decir sobre cómo se relaciona el último elemento de $R(a)$ con $x$: la hipótesis no habla de qué elementos hay, solo de en qué orden salen. La demostración se queda a un paso y no hay forma de darlo. Añadir «y sus elementos son $C(t)$» hace el enunciado más difícil y la demostración posible, que es exactamente el movimiento de la lección 9.2 con la conjunción acumulada. Es la segunda vez que aparece en este nivel y volverá en el 10 con las invariantes de bucle: cuando una inducción se atasca justo al final, la sospecha por defecto es que falta información en el propio enunciado.
+</Callout>
+
+## Insertar sin romperlo
+
+```ts
+function insertar(t: Bst, x: number): Bst {
+  if (t === null) return { izq: null, clave: x, der: null }
+  if (x < t.clave) return { ...t, izq: insertar(t.izq, x) }
+  if (x > t.clave) return { ...t, der: insertar(t.der, x) }
+  return t
+}
+```
+
+**Teorema.** Si $I(t)$, entonces $I$ del árbol devuelto por `insertar`, y su conjunto de claves es el de $t$ con $x$ añadido.
+
+Otra vez el enunciado reforzado, y otra vez por el mismo motivo. La demostración va por inducción estructural sobre $t$. El caso del árbol vacío devuelve un nodo con dos hijos vacíos, que cumple $I$ sin nada que comprobar, y cuyo conjunto de claves es el vacío con $x$ añadido.
+
+En el caso $N(a, y, b)$ con $x$ menor que $y$, la función devuelve un nodo con la misma clave, el mismo subárbol derecho y el izquierdo sustituido por el resultado de insertar en $a$. Para concluir $I$ del nodo nuevo hay que comprobar que todas las claves del subárbol izquierdo nuevo siguen siendo menores que $y$. La hipótesis dice cuáles son esas claves: las de $a$ más $x$. Las de $a$ son menores que $y$ por $I(t)$, y $x$ es menor que $y$ por la condición del `if` que se acaba de tomar. El caso simétrico es idéntico, y el caso de igualdad devuelve $t$ sin tocar nada, con lo que ambas partes se conservan trivialmente.
+
+Lo que hay que llevarse de aquí no es el resultado, que era esperable, sino de dónde ha salido la premisa que faltaba: de la comparación del `if`. La línea que elige la rama no está ahí por eficiencia, está ahí porque es la que aporta el dato que la demostración necesita para cerrar el caso. Corrección y elección de rama son la misma decisión.
+
+<Callout type="tip" title="El test que comprueba el invariante de verdad ocupa una línea">
+Comprobar el invariante nodo a nodo es engorroso y, si se hace con la condición local, inútil. La versión por recorrido es una línea y cubre el invariante entero: `enOrden(t).every((v, i, a) => i === 0 || a[i - 1] < v)`. Detecta el árbol del diagrama, que ninguna comprobación local detecta, y de paso es un ejemplo más de verdad vacía, porque devuelve `true` para el árbol vacío, que es lo correcto. Vale la pena dejarlo escrito como aserción activable en desarrollo: convierte cada operación sobre la estructura en una comprobación del teorema de esta lección.
+</Callout>
+
+## Qué operación lo rompe, y qué no dice el invariante
+
+| operación | ¿conserva $I$? | qué ocurre si no |
+| --- | --- | --- |
+| `insertar` como arriba | sí, demostrado | — |
+| construir un nodo a mano | no garantizado | el árbol del diagrama, con claves invisibles para `buscar` |
+| mutar la clave de un nodo interno | **no** | el nodo se queda donde estaba y deja de cumplir la condición de sus antepasados |
+| `insertar` con la misma comparación en las dos ramas | depende | duplicados repartidos entre los dos lados; borrar uno deja el otro |
+| rotar para equilibrar | sí, y hay que demostrarlo | una rotación con un hijo cambiado conserva la forma y rompe el orden |
+| `map` sobre las claves | solo si la función es creciente | reordena las claves sin mover los nodos |
+
+Las dos últimas filas son las que muerden en la práctica. Una rotación mal escrita produce un árbol con la misma silueta y el mismo número de nodos, así que cualquier test de tamaño o altura pasa; solo el recorrido en orden detecta el fallo. Y aplicar una función a todas las claves conservando la estructura es correcto exactamente cuando esa función respeta el orden, algo que nadie documenta.
+
+Queda una honestidad final: el invariante $I$ no dice **nada** sobre el coste. Un árbol perfectamente válido puede ser una lista disfrazada, con un millón de nodos colgando cada uno del anterior y una búsqueda de un millón de pasos. Acotar el coste exige un invariante adicional sobre la altura, y mantenerlo es el trabajo de las variantes equilibradas —AVL, rojinegro—, que pertenecen a las estructuras de datos y no a este track. El patrón sí es de aquí: cada garantía que se quiera dar es un invariante más que enunciar, demostrar y conservar en cada operación.
+
+<Callout type="dios" title="Una estructura de datos es una forma más una promesa, y solo la promesa hace trabajo">
+Conviene mirar de frente lo que distingue a un árbol binario de búsqueda de un árbol binario cualquiera, porque la respuesta no está en la memoria. Los dos ocupan los mismos bytes, tienen los mismos punteros y admiten las mismas operaciones de recorrido. Lo único que los separa es una afirmación que no aparece en ninguna parte del programa: la promesa de que las claves están colocadas de cierta manera. Esa promesa es lo único que autoriza a `buscar` a tirar medio árbol a la basura en cada paso sin mirarlo; retírese, y el mismo código sigue compilando, sigue ejecutándose y devuelve respuestas equivocadas. De ahí se sigue algo que cambia la forma de trabajar: cada operación que se añade a una estructura no es solo código nuevo, es una obligación de demostración que se acepta, y la lista de esas obligaciones es la definición real de lo que la estructura es. Los errores más caros de este terreno no son fallos de lógica dentro de una función, sino operaciones añadidas más tarde por alguien que conocía la forma y no la promesa, porque nadie la había escrito en ningún sitio. Escribir el invariante —en un comentario, en una aserción, en el tipo cuando el lenguaje lo permite— convierte «esto está roto y no sé por qué» en «qué operación ha violado esta línea», que es una pregunta con un número finito de sospechosos. El nivel 10 lleva la misma idea al interior de un bucle, donde la promesa hay que mantenerla vuelta a vuelta.
+</Callout>
+
+<Challenge title="Rompe el árbol">
+1. Construye a mano el árbol del diagrama, ejecuta `buscar` con la clave 9 y comprueba que devuelve `false`; después ejecuta la comprobación por recorrido y comprueba que sí lo detecta.
+2. Con papel, escribe el enunciado del invariante para un montículo binario de mínimos y decide si es una condición local o global; compáralo con el del árbol de búsqueda y explica la diferencia.
+3. Demuestra por inducción estructural que el número de nodos que visita `buscar` en un árbol válido está acotado por la altura del árbol más uno.
+4. Implementa la rotación a la derecha, escribe una propiedad que genere árboles al azar, rote y compruebe el recorrido en orden; luego introduce a propósito un hijo cambiado y verifica que la propiedad lo caza.
+5. Elige una estructura de tu propio código que mantenga una condición no trivial —una caché con orden de uso, una lista ordenada, un índice invertido— y escribe su invariante en una frase, más la comprobación de una línea que lo verifique.
+</Challenge>

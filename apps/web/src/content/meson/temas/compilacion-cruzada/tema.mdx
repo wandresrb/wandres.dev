@@ -1,0 +1,205 @@
+<Paso id="problema" titulo="Dos minutos o una hora" parte="Tres máquinas">
+
+<Seccion id="maquinas" />
+
+Tu programa debe correr en una placa con procesador ARM, de esas que van dentro de un router o de una cámara. Puedes compilarlo en la propia placa, pero tarda una hora y tiene poca memoria. Tu portátil lo compila en dos minutos.
+
+La solución obvia es compilar en el portátil y copiar el binario. Eso se llama **compilación cruzada**: producir en una máquina un programa que corre en otra.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="cuatro-fallos" titulo="Una variable CXX y cuatro fallos" parte="Tres máquinas">
+
+Instalas un compilador que genera código ARM y lo pones en la variable `CXX`. El primer archivo compila. El proyecto entero, no: un generador deja de correr, una comprobación da una respuesta falsa, las pruebas no arrancan y el enlazador recibe la biblioteca equivocada.
+
+Antes de ver por qué, reparte cada pieza en su máquina.
+
+<EscenaMaquinas capitulo="fallos" />
+
+</Paso>
+
+<Paso id="dos-maquinas" titulo="El portátil y la placa" parte="Tres máquinas">
+
+En un build normal, todas estas preguntas tienen la misma respuesta. Al cruzar se separan. Míralo en un visor de imágenes cuya paleta de colores calcula un generador.
+
+La **host**, o anfitriona, es la máquina donde correrá el resultado, no «donde estoy trabajando». El nombre viene de las GNU Autotools, y Meson lo conserva. Un build es **nativo** cuando la máquina de build y la host son la misma, y **cruzado** cuando no. Todos los proyectos que has hecho en esta ruta eran nativos.
+
+<EscenaMaquinas capitulo="maquinas" />
+
+</Paso>
+
+<Paso id="target" titulo="La tercera máquina: target" parte="Tres máquinas">
+
+Un compilador es un programa que produce programas. Si lo que compilas es un compilador, aparece una tercera pregunta: ¿para qué máquina generará código? Esa es la **máquina objetivo**, *target*.
+
+<EscenaMaquinas capitulo="target" />
+
+| Caso | Build | Host | Target |
+|---|---|---|---|
+| En tu Mac, un programa para tu Mac | Mac | Mac | no importa |
+| En tu Mac, un programa para una placa ARM con Linux | Mac | placa | no importa |
+| Un servidor x86 compila para Windows con MinGW | servidor | Windows | no importa |
+| En Linux, un compilador de Windows que genera MIPS | Linux | Windows | MIPS |
+
+</Paso>
+
+<Paso id="preguntar" titulo="build_machine y host_machine" parte="Tres máquinas">
+
+Meson expone dos objetos con los mismos métodos: `system()`, `cpu_family()`, `cpu()` y `endian()`. Compara lo que contestan.
+
+<EscenaMaquinas capitulo="preguntar" />
+
+```meson
+if host_machine.system() == 'linux'
+  fuentes += files('src/epoll.cpp')
+endif
+```
+
+</Paso>
+
+<Paso id="otras-llamadas" titulo="native en otras llamadas" parte="Tres máquinas">
+
+`executable` no es la única llamada con `native`. `dependency`, `meson.get_compiler`, `find_program` y las bibliotecas hacen la misma pregunta. Sin `native`, la respuesta es la host.
+
+<EscenaMaquinas capitulo="native" />
+
+</Paso>
+
+<Paso id="archivo" titulo="Dónde se escribe el compilador de ARM" parte="El archivo de máquina">
+
+<Seccion id="archivos-de-maquina" />
+
+En el `meson.build` no: tu proyecto no debe saber en qué máquinas se compilará, y mañana alguien lo cruzará a RISC-V sin tocarlo. Un **archivo cruzado** describe la host y las herramientas para llegar a ella, y se pasa una vez, al configurar:
+
+```sh
+meson setup build-arm --cross-file aarch64.ini
+meson compile -C build-arm
+```
+
+Parece un archivo INI, pero los valores se escriben como en Meson: los textos llevan comillas. Está adaptado del que da la documentación de Mesa para ARM de 64 bits. Cada paso enciende una línea y su respuesta.
+
+<EscenaMaquinas capitulo="archivo" />
+
+</Paso>
+
+<Paso id="propiedades" titulo="sys_root y pkg_config_libdir" parte="El archivo de máquina">
+
+`[properties]` también dice dónde buscar bibliotecas. Mira qué encuentra `pkg-config` con cada propiedad.
+
+<EscenaMaquinas capitulo="pkgconfig" />
+
+Una propiedad tuya se lee con un respaldo, para el build que no tiene archivo:
+
+```meson
+colores = meson.get_external_property('colores_paleta', 16)
+```
+
+</Paso>
+
+<Paso id="constantes" titulo="Un archivo común y uno por placa" parte="El archivo de máquina">
+
+Un archivo puede guardar textos en `[constants]`, y se pueden pasar varios archivos a la vez.
+
+<EscenaMaquinas capitulo="capas" />
+
+</Paso>
+
+<Paso id="nativo" titulo="Fijar clang++-21 sin cruzar nada" parte="El archivo de máquina">
+
+El mismo formato sirve para la máquina de build, y se llama **archivo nativo**. Habla de la máquina de build y no lleva `[host_machine]`.
+
+<EscenaMaquinas capitulo="nativo" />
+
+</Paso>
+
+<Paso id="carpetas" titulo="Tres carpetas, un solo código" parte="El archivo de máquina">
+
+Cada carpeta de build tiene su configuración. Esa es la ventaja de haber separado configurar y compilar en el primer tema:
+
+```text
+proyecto/
+├── meson.build
+├── build/          ← nativo, para trabajar
+├── build-arm/      ← --cross-file aarch64.ini
+└── build-win/      ← --cross-file mingw.ini
+```
+
+Si editas el archivo de máquina, Meson lo nota y vuelve a configurar al compilar. Pero el compilador se detecta una sola vez: para cambiarlo, configura una carpeta nueva o usa `meson setup --wipe`.
+
+Si el archivo está en `~/.local/share/meson/cross`, basta su nombre. Las distribuciones pueden instalar los suyos en `/usr/share/meson/cross`, y Meson busca primero en la carpeta local. Si tu entorno ya define `CC`, `CXX` y compañía, `meson env2mfile` genera un archivo de máquina a partir de ellos.
+
+</Paso>
+
+<Paso id="dos-preguntas" titulo="is_cross_build o can_run_host_binaries" parte="El archivo de máquina">
+
+`meson.is_cross_build()` responde si el build es cruzado. `meson.can_run_host_binaries()` responde si los binarios de la host se pueden ejecutar aquí. Para una prueba, importa la segunda.
+
+<EscenaMaquinas capitulo="preguntas" />
+
+</Paso>
+
+<Paso id="taller" titulo="Crúzalo tú" parte="El archivo de máquina">
+
+El visor completo solo añade dos líneas que ya debían estar: la propiedad con respaldo y la prueba condicionada. `custom_target` recibe textos en `command`, por eso el entero se convierte:
+
+```meson
+command: [gen_paleta, colores.to_string(), '@OUTPUT@'],
+```
+
+```sh
+meson setup build-arm --cross-file aarch64.ini
+meson compile -C build-arm
+meson test -C build-arm
+```
+
+`meson setup` detecta dos compiladores, uno por máquina. Ahora decides tú cómo es el build: cambia los interruptores, compila y mira qué se detiene, y dónde.
+
+<EscenaMaquinas capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="Mesa, QEMU y las distribuciones" parte="El archivo de máquina">
+
+**Mesa** documenta archivos cruzados para x86 de 32 bits, ARM de 64 bits y Windows con MinGW, este con Wine como `exe_wrapper`. Su guía distingue: necesitas versiones cruzadas de las dependencias de ejecución, pero no de las herramientas que solo corren durante el build, como Python, Bison o Flex.
+
+**QEMU** compila firmware y pruebas para muchas arquitecturas. Su guion `configure` deja el resultado en `config-meson.cross`, un archivo cruzado que luego lee Meson.
+
+**Las distribuciones** pueden instalar archivos cruzados en las rutas compartidas, y la documentación las anima a hacerlo.
+
+Esta clase retoma **generar código**, `pkg-config` de **dependencias** y, de **compilación y enlace** en C23, por qué un objeto de otra arquitectura no se puede enlazar. Vuelve en **C++ con Meson**, porque banderas como `-march` y los sanitizadores dependen de la máquina; en **proyectos reales**, con QEMU; y en la ruta **build**, donde un artefacto reproducible no puede depender de la máquina que lo produjo.
+
+</Paso>
+
+<Paso id="p-nombrar" titulo="Nombra las máquinas" parte="Qué es build y qué es host" modo="practicar">
+
+<Seccion id="ejercicios-maquinas" />
+
+Si dudas, di en voz alta la frase: el build compila, el host ejecuta.
+
+<Practica forma="nombrar-las-maquinas" />
+
+</Paso>
+
+<Paso id="p-native" titulo="Elige native" parte="Qué es build y qué es host" modo="practicar">
+
+<Practica forma="elegir-native" />
+
+</Paso>
+
+<Paso id="p-leer" titulo="Lee un archivo de máquina" parte="Leer un archivo de máquina" modo="practicar">
+
+<Seccion id="ejercicios-archivos-de-maquina" />
+
+Mira primero qué pregunta hace el proyecto y después qué le contesta el archivo.
+
+<Practica forma="leer-archivo-cruzado" />
+
+</Paso>
+
+<Paso id="p-correr" titulo="Corre lo cruzado" parte="Leer un archivo de máquina" modo="practicar">
+
+<Practica forma="correr-lo-cruzado" />
+
+</Paso>

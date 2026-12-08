@@ -1,0 +1,246 @@
+---
+import "./RecorridoError.css";
+type Marca = readonly [number, string?];
+interface Parada {
+  titulo: string;
+  texto: string;
+  salida: readonly Marca[];
+  codigo?: readonly Marca[];
+}
+interface Props {
+  paradas: readonly Parada[];
+}
+const { paradas } = Astro.props;
+---
+
+<div
+  class="recorrido not-prose"
+  data-recorrido={JSON.stringify(
+    paradas.map((p) => ({ salida: p.salida, codigo: p.codigo ?? [] })),
+  )}
+>
+  <div class="recorrido-guia">
+    <div class="recorrido-puntos" data-puntos hidden>
+      {paradas.map((p, i) => (
+        <button
+          type="button"
+          class="recorrido-punto focus-ring"
+          data-ir={i}
+          aria-label={`Parte ${i + 1}: ${p.titulo}`}
+        >
+          {i + 1}
+        </button>
+      ))}
+    </div>
+    <ol class="recorrido-paradas" aria-live="polite">
+      {paradas.map((p, i) => (
+        <li class="recorrido-parada" data-parada={i}>
+          <p class="recorrido-titulo">
+            <span class="recorrido-n" aria-hidden="true">
+              {i + 1}
+            </span>
+            {p.titulo}
+          </p>
+          <p class="recorrido-texto" set:html={p.texto} />
+        </li>
+      ))}
+    </ol>
+  </div>
+  <div class="recorrido-bloques">
+    <slot />
+  </div>
+</div>
+
+<script>
+  import { gsap } from "gsap";
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  type Marca = [number, string?];
+  type Parada = { salida: Marca[]; codigo: Marca[] };
+
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function rectDe(linea: HTMLElement, texto?: string) {
+    const completo = linea.textContent ?? "";
+    const desde = texto ? completo.indexOf(texto) : completo.search(/\S/);
+    if (desde < 0) return undefined;
+    const hasta = texto ? desde + texto.length : completo.trimEnd().length;
+    const rango = document.createRange();
+    let visto = 0;
+    const caminante = document.createTreeWalker(linea, NodeFilter.SHOW_TEXT);
+    for (let n = caminante.nextNode(); n; n = caminante.nextNode()) {
+      const largo = n.textContent!.length;
+      if (desde >= visto && desde <= visto + largo)
+        rango.setStart(n, desde - visto);
+      if (hasta >= visto && hasta <= visto + largo) {
+        rango.setEnd(n, hasta - visto);
+        break;
+      }
+      visto += largo;
+    }
+    return rango.getBoundingClientRect();
+  }
+
+  function caja(pre: HTMLElement, lineas: HTMLElement[], marcas: Marca[]) {
+    const rects = marcas
+      .map(([n, texto]) => lineas[n - 1] && rectDe(lineas[n - 1]!, texto))
+      .filter((r): r is DOMRect => Boolean(r && r.width));
+    if (!rects.length) return undefined;
+    const base = pre.getBoundingClientRect();
+    const izq = Math.min(...rects.map((r) => r.left));
+    const arr = Math.min(...rects.map((r) => r.top));
+    const der = Math.max(...rects.map((r) => r.right));
+    const aba = Math.max(...rects.map((r) => r.bottom));
+    return {
+      x: izq - base.left + pre.scrollLeft - 2,
+      y: arr - base.top + pre.scrollTop - 2,
+      width: der - izq + 4,
+      height: aba - arr + 4,
+    };
+  }
+
+  for (const raiz of document.querySelectorAll<HTMLElement>(
+    "[data-recorrido]",
+  )) {
+    const paradas: Parada[] = JSON.parse(raiz.dataset.recorrido!);
+    const pres = [
+      ...raiz.querySelectorAll<HTMLElement>(".recorrido-bloques pre"),
+    ];
+    if (pres.length < 2) continue;
+    const [preCodigo, preSalida] = pres as [HTMLElement, HTMLElement];
+    const lineasDe = (pre: HTMLElement) => [
+      ...pre.querySelectorAll<HTMLElement>(".line"),
+    ];
+    const lineasCodigo = lineasDe(preCodigo);
+    const lineasSalida = lineasDe(preSalida);
+    const luz = (pre: HTMLElement) => {
+      const el = document.createElement("span");
+      el.className = "recorrido-luz";
+      el.setAttribute("aria-hidden", "true");
+      el.innerHTML = '<span class="recorrido-luz-n"></span>';
+      pre.prepend(el);
+      return el;
+    };
+    const luzCodigo = luz(preCodigo);
+    const luzSalida = luz(preSalida);
+    const puntos = raiz.querySelector<HTMLElement>("[data-puntos]")!;
+    const items = [...raiz.querySelectorAll<HTMLElement>("[data-parada]")];
+    const botones = [...raiz.querySelectorAll<HTMLButtonElement>("[data-ir]")];
+    const vistas = new Set<number>();
+    let i = 0;
+
+    const enfocar = (
+      pre: HTMLElement,
+      lineas: HTMLElement[],
+      el: HTMLElement,
+      marcas: Marca[],
+    ) => {
+      const destino = caja(pre, lineas, marcas);
+      const enFoco = new Set(marcas.map(([n]) => n - 1));
+      lineas.forEach((l, k) => l.classList.toggle("focused", enFoco.has(k)));
+      pre.classList.toggle("has-focused", Boolean(destino));
+      el.querySelector(".recorrido-luz-n")!.textContent = String(i + 1);
+      if (!destino) {
+        gsap.to(el, { opacity: 0, duration: reducido ? 0 : 0.2 });
+        return;
+      }
+      const aparece = Number(gsap.getProperty(el, "opacity")) < 0.1;
+      if (aparece || reducido)
+        gsap.set(el, { ...destino, opacity: reducido ? 1 : 0, scale: 1 });
+      gsap.to(el, {
+        ...destino,
+        opacity: 1,
+        duration: reducido ? 0 : 0.55,
+        ease: "power3.inOut",
+      });
+      if (!reducido)
+        gsap.fromTo(
+          el,
+          {
+            boxShadow:
+              "0 0 0 6px color-mix(in oklab, var(--gold-text) 35%, transparent)",
+          },
+          {
+            boxShadow: "0 0 0 1.5px var(--gold-text)",
+            duration: 0.8,
+            delay: 0.45,
+          },
+        );
+    };
+
+    const guia = raiz.querySelector<HTMLElement>(".recorrido-guia")!;
+    const aLaVista = (pre: HTMLElement, marcas: Marca[]) => {
+      const destino = caja(pre, lineasDe(pre), marcas);
+      if (!destino) return;
+      const base = pre.getBoundingClientRect();
+      const arriba = base.top + destino.y - pre.scrollTop;
+      const abajo = arriba + destino.height;
+      const techo =
+        parseFloat(getComputedStyle(guia).top) + guia.offsetHeight + 12;
+      const piso = innerHeight - 110;
+      const delta =
+        abajo > piso ? abajo - piso : arriba < techo ? arriba - techo : 0;
+      if (delta)
+        scrollBy({ top: delta, behavior: reducido ? "auto" : "smooth" });
+    };
+
+    const mostrar = (k: number, mover = false) => {
+      i = Math.max(0, Math.min(paradas.length - 1, k));
+      vistas.add(i);
+      const p = paradas[i]!;
+      items.forEach((it, j) => it.toggleAttribute("data-activa", j === i));
+      botones.forEach((b, j) => {
+        if (j === i) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+        b.toggleAttribute("data-visto", vistas.has(j));
+      });
+      enfocar(preSalida, lineasSalida, luzSalida, p.salida);
+      enfocar(preCodigo, lineasCodigo, luzCodigo, p.codigo);
+      if (mover) aLaVista(preSalida, p.salida);
+      if (!reducido)
+        gsap.fromTo(
+          items[i]!,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+        );
+      avisar();
+    };
+
+    raiz.setAttribute("data-listo", "");
+    puntos.hidden = false;
+    botones.forEach((b, j) =>
+      b.addEventListener("click", () => mostrar(j, true)),
+    );
+    const paso = raiz.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= paradas.length - 1) return false;
+          mostrar(i + 1, true);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          mostrar(i - 1, true);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: paradas.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+    const pasoEl = raiz.closest<HTMLElement>("[data-paso]");
+    const recolocar = () => {
+      if (!pasoEl || pasoEl.hasAttribute("data-activo")) mostrar(i);
+    };
+    if (pasoEl)
+      new MutationObserver(recolocar).observe(pasoEl, {
+        attributes: true,
+        attributeFilter: ["data-activo"],
+      });
+    addEventListener("resize", recolocar);
+    recolocar();
+  }
+</script>

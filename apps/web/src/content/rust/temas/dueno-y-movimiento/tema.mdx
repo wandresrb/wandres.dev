@@ -1,0 +1,551 @@
+import PilaYMonton from "../../../../components/learn/tema/rust/PilaYMonton.astro";
+
+<Paso id="un-texto-que-crece" titulo="Un texto que crece no tiene tamaño fijo" parte="Dónde vive un texto">
+
+<Seccion id="el-dueno" />
+
+En la unidad 0, todas tus variables tenían un tamaño fijo. Un `i32` ocupa 4 bytes, un `f64` ocupa 8 y un `bool`, 1. El compilador lo sabe antes de correr el programa, así que puede reservarles su espacio de antemano.
+
+Un texto no funciona así. Mira este programa:
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let mut saludo = String::from("hola");
+    saludo.push_str(", Ada");
+    println!("{saludo}");
+}
+```
+
+`String` es el tipo de Rust para un texto que puede cambiar. `String::from("hola")` crea uno con el texto `hola`, y `push_str` le agrega más texto al final. El programa imprime `hola, Ada`.
+
+¿Cuántos bytes necesita `saludo`? Al principio, 4. Después de `push_str`, 9. Y si el nombre lo escribiera alguien con el teclado, nadie lo sabría hasta que el programa corra. Un espacio reservado de antemano no sirve para algo que no tiene tamaño fijo.
+
+Por eso un programa usa dos lugares de memoria:
+
+- **La pila.** Cuando una función empieza, recibe un trozo de memoria para sus variables, con un tamaño que el compilador calculó antes de correr. Cuando la función termina, el trozo entero se devuelve de una vez. Se llama pila porque los trozos se apilan: si `main` llama a otra función, el trozo de esa función queda encima, y se quita cuando termina.
+- **El montón.** Es memoria que el programa pide mientras corre, del tamaño que haga falta en ese momento. No se devuelve sola cuando una función termina: sigue ocupada hasta que alguien la devuelve.
+
+Un `String` usa los dos. En la pila, la variable guarda tres números: `ptr`, la dirección del montón donde empieza el texto; `len`, cuántos bytes usa; y `cap`, cuántos bytes tiene reservados. El texto mismo vive en el montón. Esos tres números ocupan siempre lo mismo, 24 bytes en un computador de 64 bits, por largo que sea el texto.
+
+Recorre el programa con «Siguiente» o tocando los números, y mira las dos memorias a la vez.
+
+<PilaYMonton
+  etiqueta="La pila y el montón mientras corre el programa del saludo"
+  estados={[
+    {
+      lineas: [2],
+      texto: "<code>String::from(\"hola\")</code> pide 4 bytes al montón y copia ahí el texto. En la pila, <code>saludo</code> guarda dónde empieza (<code>ptr</code>), cuántos bytes usa (<code>len</code>) y cuántos tiene reservados (<code>cap</code>). La flecha es <code>ptr</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "t1", len: 4, cap: 4 }] }],
+      monton: [{ id: "t1", texto: "hola", cap: 4 }],
+    },
+    {
+      lineas: [3],
+      texto: "<code>push_str</code> agrega 5 bytes, y no caben en los 4 reservados. El <code>String</code> pide más memoria al montón y ahora reserva 9. En la pila solo cambian <code>len</code> y <code>cap</code>: la variable sigue ocupando lo mismo.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "t1", len: 9, cap: 9 }] }],
+      monton: [{ id: "t1", texto: "hola, Ada", cap: 9 }],
+    },
+    {
+      lineas: [4],
+      texto: "<code>println!</code> sigue <code>ptr</code> hasta el montón y lee los <code>len</code> bytes que encuentra ahí.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "t1", len: 9, cap: 9 }] }],
+      monton: [{ id: "t1", texto: "hola, Ada", cap: 9 }],
+      salida: ["hola, Ada"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let mut saludo = String::from("hola");
+    saludo.push_str(", Ada");
+    println!("{saludo}");
+}
+```
+
+</PilaYMonton>
+
+Los números de `cap` son los que da `rustc` 1.99 si le preguntas con `saludo.capacity()`. Cuánto reservar lo decide `String`: a veces reserva de más, para no pedir memoria cada vez que agregas una letra.
+
+Falta una cosa. Un texto entre comillas, como `"hola"`, no es un `String`: es texto fijo que viaja dentro del programa y no puede crecer. `String::from` lo copia al montón para que sí pueda. El tipo de `"hola"` tiene su propio nombre, y lo verás en la unidad 2.
+
+Queda la pregunta de esta clase. Cuando `main` termina, su trozo de pila se devuelve, y con él los 24 bytes de `saludo`. ¿Y los 9 bytes del montón?
+
+</Paso>
+
+<Paso id="devolver-la-memoria" titulo="Alguien tiene que devolver esa memoria" parte="El dueño">
+
+El montón no sabe cuándo dejaste de usar un texto. Si nadie le devuelve esos 9 bytes, siguen ocupados mientras el programa corra. Eso es una **fuga de memoria**. Un programa que corre un segundo no lo nota. Un servidor que pierde unos bytes en cada petición se queda sin memoria en unos días.
+
+Los lenguajes han dado dos respuestas a quién devuelve la memoria del montón:
+
+| Quién la devuelve | Cómo | Qué puede salir mal |
+| --- | --- | --- |
+| Quien programa, a mano | escribe la instrucción que la devuelve cuando ya no la usa | olvidarlo deja una fuga; hacerlo dos veces corrompe el montón; usar el texto después lee memoria que ya es de otro |
+| Un recolector de basura | mientras el programa corre, busca lo que ya nadie puede alcanzar y lo devuelve | nada de lo anterior, pero el recolector trabaja mientras corre tu programa y no decides cuándo |
+
+Rust toma un tercer camino, con una regla que el compilador comprueba antes de correr:
+
+**Cada valor tiene un solo dueño, la variable que lo guarda. Cuando el dueño sale de su bloque, Rust libera el valor.**
+
+Un bloque es lo que va entre `{` y `}`: el cuerpo de una función, o un bloque que abres tú dentro de ella. En la `}` que cierra el bloque del dueño, el compilador agrega por su cuenta el código que devuelve la memoria. Es el mismo trabajo de devolver la memoria a mano, pero no lo escribes tú, así que no puedes olvidarlo ni ponerlo dos veces. Ese momento se llama **drop**, soltar en inglés.
+
+Aquí hay dos dueñas, cada una en su bloque:
+
+<PilaYMonton
+  etiqueta="Dos textos con dueñas en bloques distintos"
+  estados={[
+    {
+      lineas: [2],
+      texto: "<code>a</code> es dueña de <code>pan</code>. Su bloque es el de <code>main</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "a", nombre: "a", tipo: "String", texto: "pan", len: 3, cap: 3 }] }],
+      monton: [{ id: "pan", texto: "pan", cap: 3 }],
+    },
+    {
+      lineas: [4],
+      texto: "Dentro del bloque que abre la línea 3 nace <code>b</code>, dueña de <code>queso</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "a", nombre: "a", tipo: "String", texto: "pan", len: 3, cap: 3 }, { id: "b", nombre: "b", tipo: "String", texto: "queso", len: 5, cap: 5 }] }],
+      monton: [{ id: "pan", texto: "pan", cap: 3 }, { id: "queso", texto: "queso", cap: 5 }],
+    },
+    {
+      lineas: [5],
+      texto: "Se usan las dos.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "a", nombre: "a", tipo: "String", texto: "pan", len: 3, cap: 3 }, { id: "b", nombre: "b", tipo: "String", texto: "queso", len: 5, cap: 5 }] }],
+      monton: [{ id: "pan", texto: "pan", cap: 3 }, { id: "queso", texto: "queso", cap: 5 }],
+      salida: ["pan y queso"],
+    },
+    {
+      lineas: [6],
+      texto: "Se cierra el bloque de <code>b</code>. Aquí el compilador puso el código que libera su texto: <code>queso</code> vuelve al montón, y <code>b</code> deja de existir.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "a", nombre: "a", tipo: "String", texto: "pan", len: 3, cap: 3 }] }],
+      monton: [{ id: "pan", texto: "pan", cap: 3 }, { id: "queso", texto: "queso", cap: 5, liberado: true }],
+      salida: ["pan y queso"],
+    },
+    {
+      lineas: [7],
+      texto: "<code>a</code> sigue viva, porque su bloque todavía no termina.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "a", nombre: "a", tipo: "String", texto: "pan", len: 3, cap: 3 }] }],
+      monton: [{ id: "pan", texto: "pan", cap: 3 }],
+      salida: ["pan y queso", "pan"],
+    },
+    {
+      lineas: [8],
+      texto: "Se cierra <code>main</code>. <code>a</code> libera <code>pan</code>, y el trozo de pila de <code>main</code> se devuelve entero.",
+      pila: [],
+      monton: [{ id: "pan", texto: "pan", cap: 3, liberado: true }],
+      salida: ["pan y queso", "pan"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let a = String::from("pan");
+    {
+        let b = String::from("queso");
+        println!("{a} y {b}");
+    }
+    println!("{a}");
+}
+```
+
+</PilaYMonton>
+
+Fíjate en qué decide la línea donde se libera cada texto: la `}` del bloque de su dueña. `queso` se libera en la línea 6 porque ahí termina el bloque de `b`. `pan` aguanta hasta la línea 8 porque `a` es de `main`.
+
+Antes de mirar, decide en qué línea se liberan los textos `"Ada"` y `"Lovelace"` de este programa. ¿Y el 7?
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let nombre = String::from("Ada");
+    println!("{nombre}");
+    let numero = 7;
+    {
+        let apellido = String::from("Lovelace");
+        println!("{numero} {apellido}");
+    }
+    println!("fin");
+}
+```
+
+<details>
+<summary>Ver dónde se liberan</summary>
+
+`"Lovelace"` se libera en la línea 8, donde se cierra el bloque de `apellido`.
+
+`"Ada"` se libera en la línea 10, al cerrarse `main`. La línea 3 es la última que lo usa, pero eso no cuenta: lo que cuenta es el bloque de su dueña, `nombre`.
+
+El 7 no tiene nada que liberar. Un `i32` no tiene parte en el montón: sus 4 bytes están en la pila y se van con ella cuando `main` termina. Por qué eso importa es la próxima clase.
+
+</details>
+
+La regla promete algo concreto: cada texto se libera una vez, y nadie lo usa después de liberado. No promete que un programa de Rust nunca tenga fugas. Hay formas de pedir una fuga a propósito, y una forma de compartir valores que puede dejarlos sin liberar; la verás en la unidad 8.
+
+</Paso>
+
+<Paso id="asignar-mueve" titulo="Dos variables para un solo texto" parte="Mover">
+
+<Seccion id="mover" />
+
+La regla dice que cada valor tiene un solo dueño. Entonces, ¿qué pasa aquí?
+
+```rust
+let s = String::from("hola");
+let t = s;
+```
+
+Una asignación copia lo que hay en la variable. En `s` hay tres números: `ptr`, `len` y `cap`. Copiarlos cuesta poco, 24 bytes, sea el texto corto o enorme. El texto del montón no se toca.
+
+Pero entonces hay dos `ptr` que llevan al mismo texto. Si `s` y `t` fueran dueñas, al cerrar el bloque cada una liberaría ese texto: dos veces la misma memoria. En C ese error tiene nombre, _double free_. Corrompe el montón, y es una de las puertas clásicas para atacar un programa.
+
+Hay tres salidas posibles:
+
+1. Copiar también el texto del montón, para que cada variable tenga el suyo. Pero entonces cada asignación pediría memoria y copiaría bytes sin que el código lo diga.
+2. Contar cuántas variables llevan al texto, y liberarlo cuando la cuenta llegue a cero. Eso exige llevar la cuenta mientras el programa corre.
+3. Que el dueño cambie: `t` pasa a ser la dueña y `s` deja de valer.
+
+Rust hace la tercera con `let t = s;`, y eso se llama **mover** el valor. Las otras dos también existen, pero solo cuando las pides: la primera es `clone`, en la próxima clase; la segunda es `Rc`, en la unidad 8.
+
+<PilaYMonton
+  etiqueta="Qué pasa en memoria al asignar un String"
+  estados={[
+    {
+      lineas: [2],
+      texto: "<code>s</code> es dueña de <code>hola</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "hola", len: 4, cap: 4 }] }],
+      monton: [{ id: "hola", texto: "hola", cap: 4 }],
+    },
+    {
+      lineas: [3],
+      texto: "La asignación copia en <code>t</code> los tres números de <code>s</code>. Ahora dos <code>ptr</code> llevan al mismo texto. Si las dos fueran dueñas, al cerrar <code>main</code> habría dos liberaciones.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "hola", len: 4, cap: 4, peligro: true }, { id: "t", nombre: "t", tipo: "String", texto: "hola", len: 4, cap: 4, peligro: true }] }],
+      monton: [{ id: "hola", texto: "hola", cap: 4 }],
+      aviso: "Dos dueñas para un texto: se liberaría dos veces.",
+    },
+    {
+      lineas: [3],
+      texto: "Rust no lo permite: <code>t</code> es la nueva dueña y <code>s</code> queda movida. El compilador ya no te deja usar <code>s</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "hola", movida: true }, { id: "t", nombre: "t", tipo: "String", texto: "hola", len: 4, cap: 4 }] }],
+      monton: [{ id: "hola", texto: "hola", cap: 4 }],
+    },
+    {
+      lineas: [4],
+      texto: "Se imprime a través de la dueña.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "s", nombre: "s", tipo: "String", texto: "hola", movida: true }, { id: "t", nombre: "t", tipo: "String", texto: "hola", len: 4, cap: 4 }] }],
+      monton: [{ id: "hola", texto: "hola", cap: 4 }],
+      salida: ["hola"],
+    },
+    {
+      lineas: [5],
+      texto: "Al cerrar <code>main</code>, <code>t</code> libera el texto. <code>s</code> no libera nada: ya no era dueña. Una sola liberación.",
+      pila: [],
+      monton: [{ id: "hola", texto: "hola", cap: 4, liberado: true }],
+      salida: ["hola"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let s = String::from("hola");
+    let t = s;
+    println!("{t}");
+}
+```
+
+</PilaYMonton>
+
+Que `s` esté movida no quiere decir que el texto se haya movido: no cambió de lugar ni un byte. Lo que pasó de una variable a otra es la tarea de liberarlo. Y no cuesta nada mientras el programa corre: quien lleva la cuenta de qué variable está movida es el compilador, antes de correr.
+
+Si intentas usar `s` después de moverla, el programa no compila:
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let s = String::from("hola");
+    let t = s;
+    println!("{t}");
+    println!("{s}");
+}
+```
+
+```cargo title="cargo run"
+error[E0382]: borrow of moved value: `s`
+ --> src/main.rs:5:16
+  |
+2 |     let s = String::from("hola");
+  |         - move occurs because `s` has type `String`, which does not implement the `Copy` trait
+3 |     let t = s;
+  |             - value moved here
+4 |     println!("{t}");
+5 |     println!("{s}");
+  |                ^ value borrowed here after move
+  |
+help: consider cloning the value if the performance cost is acceptable
+  |
+3 |     let t = s.clone();
+  |              ++++++++
+
+For more information about this error, try `rustc --explain E0382`.
+```
+
+Ya sabes leerlo. La regla es E0382: usar un valor después de moverlo. Las tres etiquetas cuentan la historia en orden: en la línea 2 `s` recibe el texto, en la 3 se mueve y en la 5 se usa. Dos palabras todavía no las conoces:
+
+- _borrowed_, prestado: `println!` toma prestada la variable para leerla. Qué es prestar es la unidad 2.
+- `Copy`: la primera etiqueta dice que `s` se mueve porque su tipo, `String`, no es `Copy`. Qué es eso es la próxima clase.
+
+La sugerencia propone `s.clone()`. Compila, pero pide memoria nueva y copia el texto. Como viste en la primera clase de la ruta, una sugerencia es una conjetura: aquí lo que querías era imprimir `t`, que es la dueña.
+
+</Paso>
+
+<Paso id="pasar-a-una-funcion" titulo="Pasar a una función también mueve" parte="Mover">
+
+Llamar a una función con un argumento es otra asignación: el valor de la variable pasa al parámetro. Así que mover funciona igual.
+
+Esta función recibe un saludo y le agrega un signo de exclamación. El parámetro lleva `mut` porque la función lo cambia: un parámetro es una variable, como las de `let`. Esto es lo que razona el compilador con este programa, línea por línea:
+
+<PilaYMonton
+  etiqueta="Una función que recibe un String y lo libera al terminar"
+  estados={[
+    {
+      lineas: [6],
+      texto: "<code>saludo</code> es dueña de <code>hola</code>.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", len: 4, cap: 4 }] }],
+      monton: [{ id: "h", texto: "hola", cap: 4 }],
+    },
+    {
+      lineas: [7, 1],
+      texto: "La llamada asigna <code>saludo</code> al parámetro <code>texto</code>, igual que si escribieras <code>let texto = saludo</code>. El valor se mueve: <code>exclamar</code> recibe su trozo de pila, encima del de <code>main</code>, y <code>texto</code> es ahora la dueña.",
+      pila: [
+        { id: "exclamar", nombre: "exclamar", variables: [{ id: "texto", nombre: "texto", tipo: "String", texto: "h", len: 4, cap: 4 }] },
+        { id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", movida: true }] },
+      ],
+      monton: [{ id: "h", texto: "hola", cap: 4 }],
+    },
+    {
+      lineas: [2],
+      texto: "<code>texto</code> agrega el signo. No cabe en los 4 bytes, y el <code>String</code> reserva 8.",
+      pila: [
+        { id: "exclamar", nombre: "exclamar", variables: [{ id: "texto", nombre: "texto", tipo: "String", texto: "h", len: 5, cap: 8 }] },
+        { id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", movida: true }] },
+      ],
+      monton: [{ id: "h", texto: "hola!", cap: 8 }],
+    },
+    {
+      lineas: [3],
+      texto: "Se cierra <code>exclamar</code>, el bloque de <code>texto</code>. Rust libera <code>hola!</code>. La función se quedó con el texto y lo soltó al terminar.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", movida: true }] }],
+      monton: [{ id: "h", texto: "hola!", cap: 8, liberado: true }],
+    },
+    {
+      lineas: [8],
+      texto: "De vuelta en <code>main</code>, <code>saludo</code> está movida y el texto ya no existe. Si esta línea corriera, leería memoria que ya no es de nadie. Por eso el compilador la rechaza antes de correr nada.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", movida: true }] }],
+      monton: [],
+      aviso: "saludo está movida y su texto ya se liberó.",
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn exclamar(mut texto: String) {
+    texto.push('!');
+}
+
+fn main() {
+    let saludo = String::from("hola");
+    exclamar(saludo);
+    println!("{saludo}");
+}
+```
+
+</PilaYMonton>
+
+`cargo run` lo dice así:
+
+```cargo title="cargo run"
+error[E0382]: borrow of moved value: `saludo`
+ --> src/main.rs:8:16
+  |
+6 |     let saludo = String::from("hola");
+  |         ------ move occurs because `saludo` has type `String`, which does not implement the `Copy` trait
+7 |     exclamar(saludo);
+  |              ------ value moved here
+8 |     println!("{saludo}");
+  |                ^^^^^^ value borrowed here after move
+  |
+note: consider changing this parameter type in function `exclamar` to borrow instead if owning the value isn't necessary
+ --> src/main.rs:1:24
+  |
+1 | fn exclamar(mut texto: String) {
+  |    --------            ^^^^^^ this parameter takes ownership of the value
+  |    |
+  |    in this function
+help: consider cloning the value if the performance cost is acceptable
+  |
+7 |     exclamar(saludo.clone());
+  |                    ++++++++
+
+For more information about this error, try `rustc --explain E0382`.
+```
+
+Tiene una parte nueva, `note`. Señala el tipo del parámetro, en la línea 1, y dice que _takes ownership_: se queda con el valor. Propone que la función lo pida prestado en lugar de quedárselo, y eso es la unidad 2. Con lo que ya sabes hay otra salida.
+
+</Paso>
+
+<Paso id="devolverlo" titulo="Para recuperarlo, que la función lo devuelva" parte="Mover">
+
+Si la función se queda con el texto y lo libera al terminar, la salida es que no lo libere: que lo devuelva. Devolver también mueve, esta vez hacia afuera.
+
+<PilaYMonton
+  etiqueta="Una función que recibe un String y lo devuelve"
+  estados={[
+    {
+      lineas: [7],
+      texto: "<code>saludo</code> es dueña de <code>hola</code>. Esta vez es <code>mut</code>, y ya vas a ver por qué.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", len: 4, cap: 4 }] }],
+      monton: [{ id: "h", texto: "hola", cap: 4 }],
+    },
+    {
+      lineas: [8, 1],
+      texto: "Como antes, la llamada mueve el texto al parámetro <code>texto</code>.",
+      pila: [
+        { id: "exclamar", nombre: "exclamar", variables: [{ id: "texto", nombre: "texto", tipo: "String", texto: "h", len: 4, cap: 4 }] },
+        { id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", movida: true }] },
+      ],
+      monton: [{ id: "h", texto: "hola", cap: 4 }],
+    },
+    {
+      lineas: [2],
+      texto: "<code>texto</code> agrega el signo.",
+      pila: [
+        { id: "exclamar", nombre: "exclamar", variables: [{ id: "texto", nombre: "texto", tipo: "String", texto: "h", len: 5, cap: 8 }] },
+        { id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", movida: true }] },
+      ],
+      monton: [{ id: "h", texto: "hola!", cap: 8 }],
+    },
+    {
+      lineas: [3],
+      texto: "<code>texto</code>, sin punto y coma, es el valor que devuelve la función. Devolverlo lo mueve hacia quien llamó, y <code>texto</code> queda movida. El texto está en camino: todavía nadie lo recibe.",
+      pila: [
+        { id: "exclamar", nombre: "exclamar", variables: [{ id: "texto", nombre: "texto", tipo: "String", texto: "h", movida: true }] },
+        { id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", movida: true }] },
+      ],
+      monton: [{ id: "h", texto: "hola!", cap: 8 }],
+    },
+    {
+      lineas: [4, 8],
+      texto: "Se cierra <code>exclamar</code> y no se libera nada: <code>texto</code> ya no era dueña. En <code>main</code>, <code>saludo = ...</code> recibe el valor devuelto, y <code>saludo</code> vuelve a ser dueña.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", len: 5, cap: 8 }] }],
+      monton: [{ id: "h", texto: "hola!", cap: 8 }],
+    },
+    {
+      lineas: [9],
+      texto: "Ahora sí se puede imprimir.",
+      pila: [{ id: "main", nombre: "main", variables: [{ id: "saludo", nombre: "saludo", tipo: "String", texto: "h", len: 5, cap: 8 }] }],
+      monton: [{ id: "h", texto: "hola!", cap: 8 }],
+      salida: ["hola!"],
+    },
+    {
+      lineas: [10],
+      texto: "Al cerrar <code>main</code>, <code>saludo</code> libera <code>hola!</code>. Una sola vez.",
+      pila: [],
+      monton: [{ id: "h", texto: "hola!", cap: 8, liberado: true }],
+      salida: ["hola!"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn exclamar(mut texto: String) -> String {
+    texto.push('!');
+    texto
+}
+
+fn main() {
+    let mut saludo = String::from("hola");
+    saludo = exclamar(saludo);
+    println!("{saludo}");
+}
+```
+
+</PilaYMonton>
+
+Dos cosas del código. La última línea de `exclamar`, `texto` sin punto y coma, es el valor que devuelve la función, como en la unidad 0. Y en `saludo = exclamar(saludo);` una variable movida recibe un valor nuevo: después de moverse ya no sirve para leer, pero sí para recibir otro valor, si es `mut`.
+
+Esta salida tiene un límite. Una función que solo quiere leer el texto, por ejemplo para contar sus letras, tendría que devolverlo junto con su resultado, y eso se vuelve torpe enseguida. Para eso Rust tiene una forma de prestar un valor sin moverlo, que es la unidad 2.
+
+Ahora sigue tú al dueño, sin figura: hazla en tu cabeza, línea por línea.
+
+<Ejercicio id="quien-libera" />
+
+<Ejercicio id="quien-es-duena" />
+
+Y ahora en tu computador, con el compilador:
+
+<EnLaApp
+  practica="p-devolver-el-string"
+  abre="un proyecto que no compila."
+  veras="el E0382 en <code>cerrar</code>, una función que le pasa una frase a otra para que le ponga un punto."
+  haces="dices quién es dueño en cada línea, haces que la otra función devuelva la frase y guardas, sin <code>clone</code>. La app compila y corre 4 tests. Cuando pasan, esta tarjeta queda en Logrado."
+/>
+
+</Paso>
+
+<Paso id="una-funcion-vacia" titulo="Una función vacía que libera memoria" parte="Dónde termina">
+
+Rust trae una función llamada `drop`. Su código, en la biblioteca estándar, es este:
+
+```rust
+pub fn drop<T>(_x: T) {}
+```
+
+`<T>` dice que acepta un valor de cualquier tipo; eso es la unidad 6. `_x` es el parámetro, con un guion bajo porque no se usa. Y el cuerpo, entre `{}`, está vacío.
+
+Antes de seguir, piensa qué le hace `drop(grande)` a un `String` llamado `grande`.
+
+<details>
+<summary>Ver qué hace</summary>
+
+Lo libera en ese momento. `drop(grande)` mueve el texto a `_x`. La función termina enseguida, y en su `}` la dueña es `_x`: Rust libera el texto ahí. No hace falta escribir nada dentro, porque el trabajo lo hace la regla.
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let grande = String::from("un texto muy largo");
+    drop(grande);
+    println!("listo");
+}
+```
+
+Después de la línea 3, `grande` está movida y su texto ya volvió al montón. Sirve cuando un valor que ocupa mucho ya no hace falta y a su bloque todavía le queda mucho por correr.
+
+</details>
+
+Vuelve a la pregunta del principio: cuando `main` termina, ¿quién devuelve los bytes de `saludo` en el montón? Su dueña, en la `}` de su bloque, con el código que el compilador puso ahí. Asignar o llamar a una función no cambia eso. Solo cambia quién es la dueña cuando llega esa `}`.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 0",
+      texto: "Variables, bloques y funciones. Aquí viste qué pasa con lo que guardan cuando un bloque se cierra.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Por qué asignar un número no lo mueve, y cuándo vale la pena pagar una copia con <code>clone</code>.",
+    },
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "Prestar un valor sin moverlo, para que una función lo lea sin quedarse con él.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "La segunda salida de esta clase: contar cuántos usan un valor, con <code>Rc</code>.",
+    },
+    {
+      donde: "Ruta de teoría de lenguajes, tipos afines",
+      texto: "La regla de un solo dueño vista como un sistema de tipos que limita cuántas veces se usa un valor.",
+    },
+  ]}
+/>
+
+</Paso>

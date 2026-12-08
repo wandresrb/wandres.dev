@@ -1,0 +1,337 @@
+<Paso id="problema" titulo="¿Quién trae el código?" parte="Un proyecto dentro de otro">
+
+<Seccion id="subproyectos" />
+
+En el tema anterior viste que `dependency('fmt')` falla en una máquina sin `fmt`. Una distribución puede dar la biblioteca, pero Windows y macOS no traen un gestor de paquetes común. Las respuestas de siempre tienen costos:
+
+- **Pedir que instalen todo a mano:** la lista del README que nunca está al día.
+- **Copiar el código en tu repositorio:** lo infla, y nadie sabe qué versión es ni si le han cambiado algo.
+- **Un submódulo de git:** mejor, pero cada biblioteca trae su sistema de build, y hay que coserlo al tuyo.
+
+Hace falta poder decir: «uso esta biblioteca, en esta versión exacta, con este hash, y si no está, descárgala y compílala con mi proyecto». Meson lo parte en dos piezas: un **subproyecto** es otro proyecto de Meson construido dentro del tuyo, y un **wrap** dice de dónde sacarlo.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="carpeta" titulo="Una carpeta llamada subprojects" parte="Un proyecto dentro de otro">
+
+Un subproyecto es una carpeta dentro de `subprojects/`, en la raíz, con su propio `meson.build` y su propio `project()`:
+
+```text
+mi-app/
+├── meson.build
+├── src/main.cpp
+└── subprojects/
+    └── texto/
+        ├── meson.build
+        ├── include/texto.hpp
+        └── src/texto.cpp
+```
+
+La carpeta debe llamarse así y estar arriba del todo. `subproject_dir` en `project()` cambia el nombre, pero casi nadie lo hace.
+
+Por dentro, `texto` es un proyecto normal, que se puede compilar solo. Expone lo que otros necesitan con una dependencia declarada, como en objetivos y bibliotecas:
+
+```meson
+project('texto', 'cpp', version: '1.4.0')
+
+inc = include_directories('include')
+lib = static_library('texto', 'src/texto.cpp', include_directories: inc)
+
+texto_dep = declare_dependency(
+  link_with: lib,
+  include_directories: inc,
+)
+```
+
+</Paso>
+
+<Paso id="ventana" titulo="Una ventana a sus variables" parte="Un proyecto dentro de otro">
+
+El proyecto principal lo usa así:
+
+```meson
+project('mi-app', 'cpp', default_options: ['cpp_std=c++23'])
+
+texto = subproject('texto')
+texto_dep = texto.get_variable('texto_dep')
+
+executable('app', 'src/main.cpp', dependencies: texto_dep)
+```
+
+`subproject('texto')` entra a esa carpeta, ejecuta su `meson.build` y devuelve un **objeto de subproyecto**. Prueba qué acepta `dependencies:`.
+
+<EscenaWraps capitulo="ventana" />
+
+</Paso>
+
+<Paso id="arbol" titulo="Un árbol con una rama compartida" parte="Un proyecto dentro de otro">
+
+Sigue lo que hace Meson al configurar. Cada flecha es una llamada a `subproject`. Al final, un subproyecto intenta cambiar las banderas de todos.
+
+<EscenaWraps capitulo="subproyecto" />
+
+</Paso>
+
+<Paso id="dependency" titulo="Pedir con dependency" parte="Un proyecto dentro de otro">
+
+`subproject(...).get_variable(...)` no es la única forma de pedir. Con `dependency` y `fallback`, el subproyecto queda de reserva, como en el tema anterior:
+
+```meson
+texto_dep = dependency('texto', fallback: ['texto', 'texto_dep'])
+```
+
+La forma moderna va un paso más allá: el subproyecto **registra** su dependencia con un nombre, con `meson.override_dependency`, que existe desde Meson 0.54.
+
+```meson
+# en subprojects/texto/meson.build
+meson.override_dependency('texto', texto_dep)
+```
+
+Mira en cada caso de dónde sale el objeto.
+
+<EscenaWraps capitulo="override" />
+
+</Paso>
+
+<Paso id="static" titulo="Las opciones del subproyecto son suyas" parte="Un proyecto dentro de otro">
+
+Un subproyecto declara sus opciones en su propio `meson.options`. Se le pasan al llamarlo:
+
+```meson
+texto = subproject('texto',
+  default_options: ['con_unicode=true', 'default_library=static'],
+)
+```
+
+`default_library=static` es la que casi siempre se pasa. Predice qué valor tiene cada opción.
+
+<EscenaWraps capitulo="opciones" />
+
+</Paso>
+
+<Paso id="wrap" titulo="Un wrap: de dónde sale el código" parte="De dónde sale el código">
+
+<Seccion id="wraps" />
+
+Un **wrap** es un archivo de texto en `subprojects/`, con extensión `.wrap`, que describe cómo obtener un subproyecto que todavía no está. Sube esas líneas a tu repositorio, y no el código.
+
+<EscenaWraps capitulo="wrap" />
+
+</Paso>
+
+<Paso id="campos" titulo="Campo por campo" parte="De dónde sale el código">
+
+El tipo más usado es `wrap-file`, que baja un archivo comprimido. Este, con datos inventados, lleva un `source_hash` del tamaño real, 64 cifras de SHA-256:
+
+```ini
+[wrap-file]
+directory = texto-1.4.0
+source_url = https://ejemplo.org/texto-1.4.0.tar.xz
+source_filename = texto-1.4.0.tar.xz
+source_hash = 5ebeea0dfb75d090ea0e7ff84799b2a7a1550db3fe61eb5f6f61c2e971e57663
+
+[provide]
+dependency_names = texto
+```
+
+| Campo | Qué dice |
+|---|---|
+| `directory` | la carpeta que aparecerá en `subprojects/` al extraer |
+| `source_url` | de dónde se descarga; `source_fallback_url` es la alternativa |
+| `source_filename` | con qué nombre se guarda en `subprojects/packagecache/` |
+| `source_hash` | el SHA-256 del archivo |
+| `[provide]` | qué dependencias ofrece este wrap |
+
+El archivo debe llamarse `<nombre>.wrap`, y ese es el nombre del subproyecto: `texto.wrap` responde a `subproject('texto')`, aunque la carpeta sea `texto-1.4.0`.
+
+</Paso>
+
+<Paso id="bloqueo" titulo="Lo más parecido a un archivo de bloqueo" parte="De dónde sale el código">
+
+Una restricción de versión acepta muchos códigos. El hash acepta uno: dos personas en dos máquinas compilan exactamente los mismos bytes. Rómpelo tú.
+
+<EscenaWraps capitulo="hash" />
+
+Por eso el `.wrap` en tu repositorio es, para esa dependencia, lo más parecido a un **archivo de bloqueo**: un archivo que fija la versión exacta de lo que usas. Retoma la **cadena de suministro** de Build y producción.
+
+El wrap se añade al repositorio. Lo descargado no: `subprojects/texto-1.4.0/` y `subprojects/packagecache/` se ignoran en git.
+
+</Paso>
+
+<Paso id="parches" titulo="Cuando la biblioteca no usa Meson" parte="De dónde sale el código">
+
+Muchas bibliotecas no traen `meson.build`. Mira qué pasa con zlib, sin parche y con él.
+
+<EscenaWraps capitulo="parches" />
+
+El parche se copia al extraer. Si la carpeta ya está extraída y cambias un archivo de `packagefiles/`, no llega solo: `meson subprojects update --reset` vuelve a extraer y a copiar.
+
+`patch_url`, `patch_filename` y `patch_hash` hacen lo mismo con un archivo descargado, y `diff_files` aplica parches en forma de diferencias. Las URL y los hash reales salen de WrapDB.
+
+Con `method = cmake` o `method = cargo`, un wrap puede apuntar a un proyecto con otro sistema de build. Existe desde Meson 1.3, y sirve cuando no quieres escribir un `meson.build`.
+
+</Paso>
+
+<Paso id="git" titulo="Seguir un repositorio" parte="De dónde sale el código">
+
+El otro tipo común, `wrap-git`, clona un repositorio. `revision` puede ser una rama, una etiqueta o un commit, y `depth = 1` hace un clon superficial. Mira qué compila cada persona.
+
+<EscenaWraps capitulo="git" />
+
+| | `wrap-file` | `wrap-git` |
+|---|---|---|
+| Qué trae | un archivo comprimido | un clon del repositorio |
+| Qué fija el contenido | el SHA-256 | la `revision` |
+| Lo típico | dependencias estables | trabajar sobre la dependencia |
+
+Seguir una rama es cómodo mientras desarrollas las dos cosas a la vez, y mala idea en un proyecto que se publica.
+
+</Paso>
+
+<Paso id="provide" titulo="Qué ofrece un wrap" parte="De dónde sale el código">
+
+Sin `[provide]`, un `foo.wrap` provee la dependencia `foo`. Pero un nombre de pkg-config no siempre coincide: GLib ofrece varias, todas del mismo proyecto.
+
+```ini
+[provide]
+dependency_names = glib-2.0, gobject-2.0, gio-2.0
+program_names = glib-compile-resources
+```
+
+Predice cada búsqueda. `program_names` hace lo mismo con `find_program`, y el subproyecto usa `meson.override_find_program`.
+
+<EscenaWraps capitulo="provide" />
+
+</Paso>
+
+<Paso id="wrapdb" titulo="WrapDB: los que ya están hechos" parte="De dónde sale el código">
+
+No hace falta escribir los wraps a mano. **WrapDB** es el catálogo público de Meson: bibliotecas que ya traen build de Meson o a las que el equipo mantiene uno. Están `fmt`, `gtest`, `abseil-cpp`, `glib` y muchas más.
+
+```text
+$ meson wrap search jpeg
+libjpeg
+
+$ meson wrap info libjpeg
+Available versions of libjpeg:
+  9a 2
+
+$ meson wrap install libjpeg
+Installed libjpeg branch 9a revision 2
+```
+
+La salida es la del manual de Meson. El primer número es la versión de la biblioteca, y el segundo, la revisión del wrap. `install` deja el `.wrap` en `subprojects/`: eso subes a tu repositorio. `meson wrap status` dice si hay versiones nuevas, y `meson wrap update` trae la última.
+
+</Paso>
+
+<Paso id="modos" titulo="Cuándo se permite la red" parte="De dónde sale el código">
+
+Para un build reproducible y para un servidor de CI importa controlar si Meson baja algo. Lo decide `--wrap-mode` al configurar. Predice cada caso: los interruptores muestran cómo está la máquina.
+
+<EscenaWraps capitulo="modos" />
+
+</Paso>
+
+<Paso id="tabla-modos" titulo="Cada modo responde a alguien" parte="De dónde sale el código">
+
+| Modo | Qué hace |
+|---|---|
+| `default` | usa wraps como reserva, y descarga si hace falta |
+| `nofallback` | no usa subproyectos de reserva: solo el sistema |
+| `nodownload` | no descarga nada, pero usa lo que ya está en `subprojects/` y en `packagecache/` |
+| `forcefallback` | prefiere siempre el subproyecto, aunque el sistema lo tenga |
+| `nopromote` | no copia wraps de subproyectos anidados al proyecto principal |
+
+Una distribución usa `nodownload` o `nofallback`: sus máquinas no tienen red y quiere sus paquetes. Los ejercicios de esta ruta se prueban con `--wrap-mode=nodownload`, y por eso sus subproyectos vienen extraídos.
+
+Para preparar una máquina sin red, `meson subprojects download` baja todo por adelantado, y `meson subprojects update` lo actualiza según los wraps.
+
+</Paso>
+
+<Paso id="promocion" titulo="Promoción: un solo nivel" parte="De dónde sale el código">
+
+Si `a` trae en su repositorio un `subprojects/c.wrap`, ese wrap queda un nivel más abajo que el tuyo. Solo hay un `subprojects/` que cuente, en la raíz. Predice qué hace Meson.
+
+<EscenaWraps capitulo="promocion" />
+
+Subir el wrap a la raíz se llama **promover**. Meson lo hace solo desde 0.56, y por eso existe `nopromote`. `meson wrap promote` lo hace a mano con uno concreto.
+
+</Paso>
+
+<Paso id="fmt" titulo="De cero a una dependencia fijada" parte="De dónde sale el código">
+
+Quieres usar `fmt` en un proyecto nuevo:
+
+```sh
+mkdir subprojects
+meson wrap install fmt
+```
+
+Queda `subprojects/fmt.wrap`, con su URL, su hash y su `[provide]`. En tu `meson.build`:
+
+```meson
+fmt_dep = dependency('fmt', version: '>=10.0',
+  default_options: ['default_library=static'],
+)
+executable('app', 'main.cpp', dependencies: fmt_dep)
+```
+
+No hay `fallback`, porque el wrap provee `fmt`. `default_options` llega al subproyecto solo si Meson acaba usándolo. Predice en cuatro máquinas.
+
+<EscenaWraps capitulo="fmt" />
+
+Sube `meson.build` y `subprojects/fmt.wrap`, e ignora el resto de `subprojects/`.
+
+</Paso>
+
+<Paso id="taller" titulo="La máquina es tuya" parte="De dónde sale el código">
+
+Cambia el modo y lo que hay en la máquina, y toca los bytes. El recorrido se recalcula con cada cambio.
+
+<EscenaWraps capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde-se-usa" titulo="Dónde vive esto" parte="De dónde sale el código">
+
+**Dónde se usa:** GNOME y GStreamer coordinan decenas de bibliotecas como subproyectos; `gst-build`, hoy parte del monorepo de GStreamer, nació para compilarlas juntas. Mesa declara wraps para lo que no siempre está en el sistema. En Windows, sin `pkg-config` por defecto, los wraps son la manera más directa de compilar sin preparación.
+
+Esta clase retoma `fallback` y dependencias del tema anterior, `declare_dependency` de objetivos y bibliotecas, y cadena de suministro de Build y producción.
+
+Volverá en **instalación**, porque `meson dist --include-subprojects` empaqueta estos códigos para compilar sin red, y en **compilación cruzada**, porque un subproyecto se compila para la máquina de destino. En **Seguridad de software**, el hash vuelve junto a firmas y procedencia.
+
+</Paso>
+
+<Paso id="p-usar" titulo="Usa un subproyecto" parte="Usar un subproyecto" modo="practicar">
+
+<Seccion id="ejercicios-subproyectos" />
+
+Antes de responder, identifica qué es un objeto de subproyecto y qué es un objeto de dependencia.
+
+<Practica forma="usar-subproyecto" />
+
+</Paso>
+
+<Paso id="p-opciones" titulo="Pasa una opción" parte="Usar un subproyecto" modo="practicar">
+
+<Practica forma="pasar-opciones" />
+
+</Paso>
+
+<Paso id="p-wrap" titulo="Lee un wrap" parte="Leer un wrap y elegir un modo" modo="practicar">
+
+<Seccion id="ejercicios-wraps" />
+
+El recorrido que seguiste responde a casi todos.
+
+<Practica forma="leer-wrap" />
+
+</Paso>
+
+<Paso id="p-modo" titulo="Elige un modo" parte="Leer un wrap y elegir un modo" modo="practicar">
+
+<Practica forma="elegir-modo" />
+
+</Paso>

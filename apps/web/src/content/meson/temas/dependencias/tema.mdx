@@ -1,0 +1,254 @@
+<Paso id="problema" titulo="Funciona en mi Mac" parte="Pedir por nombre">
+
+<Seccion id="buscar-dependencias" />
+
+Tu programa usa zlib para comprimir. En tu Mac compila a la primera:
+
+```sh
+c++ main.cpp -lz -o app
+```
+
+En el Linux de un compañero falta `zlib.h`, y nada le dice qué instalar. Otro la tiene en `/opt/zlib-1.3` y necesita sus propios `-I` y `-L`. En otra máquina es tan vieja que tu código no compila.
+
+`-lz` supone dónde está, cómo se llama, qué versión tiene y qué banderas pide. Esa diferencia la resuelve el sistema de build, no cada persona a mano.
+
+Un proyecto tiene tres clases de dependencia: las que **deben** estar, las **opcionales**, que añaden algo si están, y las **herramientas**, programas que el build corre. Meson pregunta por todas al configurar, una vez. Si algo falta, falla en `meson setup` y lo nombra.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="dependency" titulo="dependency() no devuelve banderas" parte="Pedir por nombre">
+
+```meson
+zlib = dependency('zlib', version: '>=1.2.11')
+
+executable('app', 'main.cpp', dependencies: zlib)
+```
+
+Devuelve un **objeto de dependencia**, con todo lo necesario para compilar y enlazar contra esa biblioteca. Es del mismo tipo que el de `declare_dependency`, y por eso `executable` lo acepta igual venga de donde venga. El resto de `meson.build` no sabe si zlib salió del sistema o de un subproyecto.
+
+Para encontrarla, Meson prueba varios **métodos**. Con `method: 'auto'`, el valor por defecto, prueba pkg-config y CMake, y en macOS también los *frameworks*. **CMake** sirve porque muchas bibliotecas C++ solo traen paquetes de CMake; a veces hay que indicar qué objetivos quieres, con `modules:`.
+
+</Paso>
+
+<Paso id="pkg-config" titulo="Un archivo .pc" parte="Pedir por nombre">
+
+**pkg-config** es lo más común en Unix. Al instalarse, una biblioteca deja un archivo `.pc` con su versión, sus `Cflags` y sus `Libs`: las cuatro respuestas que `-lz` suponía. Las rutas de la escena son ilustrativas: cada sistema tiene las suyas.
+
+<EscenaBusqueda capitulo="pkg-config" />
+
+```text
+prefix=/opt/zlib-1.3
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: zlib
+Version: 1.3.1
+Libs: -L${libdir} -lz
+Cflags: -I${includedir}
+```
+
+En instalación generarás este archivo para tu biblioteca.
+
+</Paso>
+
+<Paso id="threads" titulo="threads, una dependencia sin archivo" parte="Pedir por nombre">
+
+Otras dependencias tienen detección propia.
+
+```meson
+hilos = dependency('threads')
+
+executable('servidor', 'main.cpp', dependencies: hilos)
+```
+
+`threads` no es una biblioteca con `.pc`: es la forma portable de decir «este programa usa hilos». Meson elige las banderas de cada plataforma. Escribir `-pthread` a mano funciona en muchos sistemas, pero es la suposición de `-lz` otra vez, y esconde lo que necesitas: nadie que lea `meson.build` lo ve como dependencia.
+
+</Paso>
+
+<Paso id="traza" titulo="Una búsqueda, paso a paso" parte="Qué pasa si no está">
+
+`required: false` dice que puede faltar. `version` pone una condición. Sigue la misma línea en tres máquinas.
+
+<EscenaBusqueda capitulo="traza" />
+
+</Paso>
+
+<Paso id="found" titulo="found() evita los if" parte="Qué pasa si no está">
+
+Con `required: false` el objeto siempre existe, y `found()` dice si se encontró. Se puede pasar igual a `dependencies:`, y Meson lo ignora si no. Solo necesita un `if` lo que cambia en tu código. Predice qué pasa sin él.
+
+<EscenaBusqueda capitulo="found" />
+
+El error contrario es dejar `dependency('libpng')` obligatoria para algo que el programa no necesita, y romper el build de quien no la tiene. Si el `if` decide un trozo de proyecto, `subdir('visor', if_found: png)` solo entra en esa carpeta si se encontró.
+
+</Paso>
+
+<Paso id="version" titulo="Versiones" parte="Qué pasa si no está">
+
+`version` acepta `'>=1.2.11'`, o una lista si hacen falta varias condiciones. Si la versión encontrada no cumple, cuenta como no encontrada.
+
+<EscenaBusqueda capitulo="version" />
+
+El objeto tiene un método `version()`, que devuelve el texto de la versión. Con `dependency('threads')` devuelve `unknown`: quien la provee no la sabe.
+
+</Paso>
+
+<Paso id="feature" titulo="Que decida quien compila" parte="Qué pasa si no está">
+
+`required` también acepta una opción *feature*, con tres valores: `enabled`, `disabled` y `auto`.
+
+```meson
+# en meson.options
+option('png', type: 'feature', value: 'auto')
+```
+
+```meson
+png = dependency('libpng', required: get_option('png'))
+```
+
+Es la forma idiomática de declarar lo opcional en un proyecto que otros empaquetan: una distribución quiere el mismo build en cada máquina, no uno que dependa de qué hay instalado por casualidad.
+
+<EscenaBusqueda capitulo="feature" />
+
+</Paso>
+
+<Paso id="fallback" titulo="Un plan B" parte="Otras preguntas">
+
+Entre «obligatoria» y «opcional» hay otra salida: **si el sistema no la tiene, compílala tú**. El proyecto trae su copia en `subprojects/`.
+
+```meson
+fmt = dependency('fmt',
+  version: '>=10.0',
+  fallback: ['fmt', 'fmt_dep'],
+)
+```
+
+Si no aparece en el sistema con esa versión, entra al subproyecto `fmt` y toma su variable `fmt_dep`.
+
+<EscenaBusqueda capitulo="fallback" />
+
+</Paso>
+
+<Paso id="fallback-regla" titulo="Que el subproyecto se registre" parte="Otras preguntas">
+
+`fallback` también acepta solo el nombre: `fallback: 'fmt'`. Entonces nadie dice qué variable tomar.
+
+<EscenaBusqueda capitulo="override" />
+
+De los subproyectos y los archivos `.wrap` trata el siguiente tema. Una regla para decidir: una biblioteca común en Unix se pide al sistema con reserva, para que las distribuciones usen la suya. Algo que muy pocos tienen instalado, o una versión exacta de la que depende tu programa, se trae como subproyecto.
+
+</Paso>
+
+<Paso id="find-library" titulo="Cuando no hay .pc" parte="Otras preguntas">
+
+Algunas bibliotecas solo traen un `.so` o un `.a` y un encabezado. Para ellas está `find_library`, un método del objeto del compilador, que devuelve `meson.get_compiler('cpp')`.
+
+<EscenaBusqueda capitulo="find-library" />
+
+`dirs` añade carpetas, y deben ser rutas absolutas: con `'lib'` Meson para con `Search directory lib is not an absolute path`. Úsalo como último recurso: si la biblioteca trae un `.pc`, `dependency` es mejor, porque te da la versión.
+
+</Paso>
+
+<Paso id="has-header" titulo="Preguntar por capacidades" parte="Otras preguntas">
+
+A veces no buscas una biblioteca, sino saber qué tiene la máquina. `has_header` y `has_function` devuelven un booleano, y `compiles` hace lo mismo con un trozo de código.
+
+<EscenaBusqueda capitulo="has-header" />
+
+```meson
+config = configuration_data()
+config.set10('TIENE_MEMSTREAM',
+  cxx.has_function('open_memstream', prefix: '#include <stdio.h>'))
+```
+
+En `has_function`, el `prefix` no sobra: la documentación avisa que, al compilar para macOS, hace que la comprobación respete la versión mínima del sistema. El resultado llega a tu código con un archivo configurado.
+
+</Paso>
+
+<Paso id="find-program" titulo="find_program" parte="Otras preguntas">
+
+Una dependencia también puede ser un programa. `find_program` devuelve un objeto de programa, el que pusiste en `command` en generar código. Funciona como `dependency`: obligatorio salvo `required: false`, con `found()` y `version`.
+
+<EscenaBusqueda capitulo="find-program" />
+
+Busca en este orden: lo sustituido con `meson.override_find_program`, el archivo de máquina, el árbol de fuentes, las carpetas de `dirs:` y el `PATH`. Un wrap también puede proveer el programa. Admite alternativas: `find_program('python3', 'python')` prueba el segundo si falta el primero.
+
+</Paso>
+
+<Paso id="reproducible" titulo="Qué versión corre de verdad" parte="Lo que quedó decidido">
+
+Lo de **dependencias y versiones bloqueadas** de Build y producción se aplica aquí. Mira qué hace un rango en dos máquinas.
+
+<EscenaBusqueda capitulo="reproducible" />
+
+Meson no trae un archivo de bloqueo general. Para lo que controla el proyecto hay un subproyecto con un hash fijo, en el siguiente tema. Para lo del sistema, la versión la fija el sistema: una imagen de contenedor o la versión de la distribución.
+
+La lista de lo usado sale al final de `meson setup` y queda en `build/meson-info/intro-dependencies.json`, con nombre, versión y banderas; tu ejercicio en la app la lee. Si algo falla de forma extraña, el registro completo está en `build/meson-logs/meson-log.txt`.
+
+</Paso>
+
+<Paso id="ejemplo" titulo="Un visor con tres dependencias" parte="Lo que quedó decidido">
+
+Usa hilos, necesita zlib 1.2 o mayor, y si está libpng, abre PNG. La documentación se construye solo si hay `sphinx-build`.
+
+```meson
+project('visor', 'cpp', version: '1.0',
+  default_options: ['cpp_std=c++23'])
+
+hilos = dependency('threads')
+zlib = dependency('zlib', version: '>=1.2')
+png = dependency('libpng', required: get_option('png'))
+
+banderas = []
+if png.found()
+  banderas += '-DCON_PNG'
+endif
+
+executable('visor', 'src/main.cpp',
+  dependencies: [hilos, zlib, png],
+  cpp_args: banderas,
+)
+
+sphinx = find_program('sphinx-build', required: false)
+if sphinx.found()
+  subdir('documentacion')
+endif
+```
+
+`hilos` y `zlib` son obligatorias: fallar pronto es lo correcto. `dependencies:` incluye `png` sin miedo, porque un objeto no encontrado se ignora. La macro va con `if` porque cambia el código. La documentación, porque cambia el proyecto.
+
+</Paso>
+
+<Paso id="taller" titulo="La máquina es tuya" parte="Lo que quedó decidido">
+
+Cambia lo que hay instalado y lo que pides. Cada cambio repite la búsqueda.
+
+<EscenaBusqueda capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="GStreamer, systemd y Fedora" parte="Lo que quedó decidido">
+
+**Dónde se usa:** **GStreamer** declara lo opcional con opciones *feature*, porque quien lo empaqueta decide qué plugins compila. **systemd** tiene decenas de dependencias opcionales, cada una ligada a una opción. Un paquete de **Fedora** puede declarar `BuildRequires: pkgconfig(zlib)`, y el sistema instala lo que provee ese `.pc`.
+
+Esta clase retoma **compilación y enlace** de C23: el enlazador une símbolos, y una dependencia le da los correctos. También retoma **dependencias** y **versiones bloqueadas** de Build y producción, y `declare_dependency`.
+
+Volverá en **subproyectos y wraps**, que convierte `fallback` en un sistema completo; en **instalación**, con tu propio `.pc`; y en **compilación cruzada**, donde `find_program` y `native: true` separan lo que corre en tu máquina de lo que se enlaza para otra.
+
+</Paso>
+
+<Paso id="p-trazar" titulo="Traza la búsqueda" parte="Qué se encuentra" modo="practicar">
+
+<Seccion id="ejercicios-dependencias" />
+
+<Practica forma="trazar-busqueda" />
+
+</Paso>
+
+<Paso id="p-opcional" titulo="Una dependencia opcional" parte="Qué se encuentra" modo="practicar">
+
+<Practica forma="dependencia-opcional" />
+
+</Paso>

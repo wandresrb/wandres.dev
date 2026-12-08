@@ -1,0 +1,224 @@
+---
+import { REVIEW } from "@lib/app-paths";
+import type { EstadoEnLaApp } from "@lib/study/practica-estado";
+import type { Proyecto } from "@lib/study/proyectos";
+import type { RouteUnit, RouteView } from "@lib/study/study-view";
+import type { Subruta } from "@lib/study/subrutas";
+import RouteHero, { type RouteHeroData } from "./RouteHero.astro";
+import RouteProyecto from "./RouteProyecto.astro";
+import RouteMetro from "./RouteMetro.astro";
+import type { AreaId } from "./routes";
+import RouteUnits from "./RouteUnits.astro";
+import RouteUnitsToggle from "./RouteUnitsToggle.astro";
+
+interface Props {
+  hero: RouteHeroData;
+  units: RouteUnit[];
+  view?: RouteView | undefined;
+  proyecto?: Proyecto | undefined;
+  subrutas?: Subruta[] | undefined;
+  lineas?: Record<string, AreaId> | undefined;
+  estadosHitos?: Record<string, EstadoEnLaApp> | undefined;
+}
+const {
+  hero,
+  units,
+  view,
+  proyecto,
+  subrutas = [],
+  lineas = {},
+  estadosHitos,
+} = Astro.props;
+const current = view?.current;
+const unit = current
+  ? units.find((u) => u.lessons.some((l) => l.id === current.id))
+  : units[0];
+const lesson = current ?? unit?.lessons[0];
+const next =
+  unit && lesson
+    ? { unit: unit.title, title: lesson.title, href: lesson.href }
+    : undefined;
+const hitos = Object.fromEntries(
+  (proyecto?.hitos ?? []).map((h) => [h.temaId, h.numero]),
+);
+const especialidades = subrutas.filter((s) => s.tipo === "especialidad");
+const pestanas = [
+  { id: "temario", titulo: "Temario" },
+  ...(proyecto ? [{ id: "proyecto", titulo: "Proyecto" }] : []),
+  ...(subrutas.length > 0
+    ? [
+        {
+          id: "especialidades",
+          titulo: "Especialidades",
+          cuenta: especialidades.length || undefined,
+        },
+      ]
+    : []),
+];
+const conPestanas = pestanas.length > 1;
+---
+
+<div class="ruta" data-pestanas={conPestanas ? "" : undefined}>
+  <RouteHero hero={hero} next={next} view={view} />
+  {conPestanas && (
+    <nav aria-label="Secciones de la ruta" class="pestanas">
+      <div class="page-row fila">
+        {pestanas.map((p) => (
+          <a href={`#${p.id}`} class="pestana focus-ring" data-para={p.id}>
+            {p.titulo}
+            {p.cuenta && <span class="type-data">{p.cuenta}</span>}
+          </a>
+        ))}
+        {units.length > 1 && <RouteUnitsToggle class="controles" />}
+      </div>
+    </nav>
+  )}
+  <div class="page-row paneles">
+    <section id="temario" class="panel" aria-label="Temario">
+      <div class="temario">
+        <RouteUnits
+          units={units}
+          view={view}
+          hitos={hitos}
+          controles={!conPestanas}
+        />
+        {view && view.reviewDue > 0 && (
+          <aside class="lado" aria-label="Tu repaso">
+            <section class="tarjeta vidrio">
+              <h2 class="type-title-sm">Repaso de hoy</h2>
+              <p class="type-body-sm text-secondary-foreground">
+                {view.reviewDue === 1
+                  ? "1 repaso pendiente de esta ruta."
+                  : `${view.reviewDue} repasos pendientes de esta ruta.`}
+              </p>
+              <a href={REVIEW} class="enlace type-body-sm self-start">
+                Repasar ahora
+              </a>
+            </section>
+          </aside>
+        )}
+      </div>
+    </section>
+    {proyecto && (
+      <section id="proyecto" class="panel" aria-label="Proyecto">
+        <RouteProyecto
+          proyecto={proyecto}
+          units={units}
+          estados={estadosHitos}
+        />
+      </section>
+    )}
+    {subrutas.length > 0 && (
+      <section id="especialidades" class="panel" aria-label="Especialidades">
+        <RouteMetro
+          titulo={hero.title}
+          lineas={lineas}
+          units={units}
+          subrutas={subrutas}
+          view={view}
+        />
+      </section>
+    )}
+  </div>
+</div>
+
+<script>
+  const reaplicar = () => {
+    const ancla = decodeURIComponent(location.hash.slice(1));
+    if (!ancla || document.querySelector(":target")) return;
+    if (!document.getElementById(ancla)) return;
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search,
+    );
+    location.replace(`#${ancla}`);
+  };
+  reaplicar();
+  new MutationObserver(reaplicar).observe(document.body, {
+    childList: true,
+    subtree: true,
+  });
+</script>
+
+<style>
+  .ruta {
+    display: flex;
+    flex-direction: column;
+  }
+  .pestanas {
+    border-bottom: 1px solid var(--border);
+  }
+  .fila {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2rem;
+  }
+  .pestana {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--stack-sm);
+    min-height: 3rem;
+    border-bottom: 2px solid transparent;
+    font-family: var(--font-family-heading);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+  .fila :global(.controles) {
+    margin-left: auto;
+  }
+  .ruta:has(.panel:target, .panel :target):not(
+      :has(#temario:target, #temario :target)
+    )
+    :global(.controles) {
+    display: none;
+  }
+  .pestana:hover {
+    color: var(--foreground);
+  }
+  .paneles {
+    padding-block: 2.5rem 4rem;
+  }
+  .panel {
+    scroll-margin-top: 5rem;
+  }
+  .temario {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 2rem;
+  }
+  .temario > :global(:first-child) {
+    flex: 999 1 36rem;
+    min-width: 0;
+  }
+  .lado {
+    flex: 1 1 18rem;
+    position: sticky;
+    top: 5rem;
+  }
+  .tarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--stack-md);
+    padding: var(--inset-md);
+    border-radius: var(--radius-panel);
+  }
+
+  .ruta[data-pestanas]:has(.panel:target, .panel :target)
+    .panel:not(:target):not(:has(:target)),
+  .ruta[data-pestanas]:not(:has(.panel:target, .panel :target))
+    .panel:not(#temario) {
+    display: none;
+  }
+  .ruta:not(:has(.panel:target, .panel :target)) .pestana[data-para="temario"],
+  .ruta:has(#temario:target, #temario :target) .pestana[data-para="temario"],
+  .ruta:has(#proyecto:target, #proyecto :target) .pestana[data-para="proyecto"],
+  .ruta:has(#especialidades:target, #especialidades :target)
+    .pestana[data-para="especialidades"] {
+    border-bottom-color: var(--foreground);
+    color: var(--foreground);
+  }
+</style>

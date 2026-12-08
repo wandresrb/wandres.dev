@@ -1,0 +1,129 @@
+---
+title: "No es único, y eso importa"
+description: "El mismo grafo de compilación produce ocho secuencias válidas, y cuál sale depende de si la lista de disponibles se vacía como pila o como cola. La lección localiza la no unicidad en la estructura de datos y no en el grafo, cuenta las ordenaciones con la recursión sobre las fuentes, separa lo que es invariante frente a la reordenación —el conjunto de tareas, el artefacto si cada tarea es función de sus entradas declaradas— de lo que no lo es —el registro, la primera tarea que falla, el pico de memoria—, construye el orden canónico con Kahn y un montículo, y termina con el protocolo de las dos ejecuciones: barajar el desempate a propósito y comparar los artefactos bit a bit."
+level: 33
+order: 3
+position: "33.3"
+duration: "18 min"
+---
+
+<Lead>
+Un mismo fichero de dependencias, un mismo algoritmo y una misma máquina pueden producir dos ejecuciones distintas, las dos correctas, sin que haya cambiado nada más que la versión de la herramienta. El nivel 14 ya avisó de que la extensión lineal casi nunca es única y de que alguien decide cuál sale; lo que no podía verse desde allí es dónde vive esa decisión cuando el orden lo produce un algoritmo. Vive en una línea: la que saca un elemento del conjunto de disponibles. Cambiar `pop` por `shift` en la implementación de la lección anterior reordena la mitad del build sin romper ninguna dependencia, y esa libertad es a la vez la fuente de los fallos intermitentes y la medida del paralelismo que el sistema no aprovecha.
+</Lead>
+
+<Goals>
+
+- Localizar en una implementación concreta la línea que elige entre los órdenes válidos.
+- Contar las ordenaciones topológicas de un grafo pequeño con la recursión sobre sus fuentes.
+- Decidir si una magnitud del sistema es invariante frente a la reordenación o no lo es.
+- Construir el orden canónico de un DAG y comprobar que dos desempates dan el mismo artefacto.
+
+</Goals>
+
+## Dos ejecuciones, dos listas
+
+Tómese un grafo de compilación pequeño: `deps` va antes que `lint` y que `compilar`, y `compilar` va antes que `test` y que `bundle`. La implementación de la lección anterior saca los vértices disponibles con `pop`, es decir, trata `libres` como una pila; cambiándolo por `shift` la trata como una cola. Ninguna de las dos cosas está mal.
+
+| paso | con pila, `libres.pop()` | con cola, `libres.shift()` |
+| --- | --- | --- |
+| 1 | `deps` | `deps` |
+| 2 | `compilar` | `lint` |
+| 3 | `bundle` | `compilar` |
+| 4 | `test` | `test` |
+| 5 | `lint` | `bundle` |
+
+Las dos secuencias respetan las cuatro aristas y las dos son legítimas. La diferencia no está en el grafo ni en el algoritmo, que son los mismos: está en el conjunto de disponibles, que en el paso 2 tenía dos elementos y tuvo que devolver uno. Ese conjunto es el sitio donde la información del orden parcial se agota y empieza a decidir otra cosa.
+
+Los sospechosos habituales son cuatro, y los cuatro son estructuras de datos que alguien eligió por motivos ajenos al problema: el orden de inserción de un `Map`, el orden en que el sistema de ficheros lista un directorio, la política de la cola de trabajos y el orden real de terminación cuando varias tareas corren a la vez. El último es el peor, porque cambia entre ejecuciones de la misma máquina.
+
+<Callout type="info" title="La pila y la cola no son intercambiables aunque las dos sean correctas">
+Vaciar `libres` como cola procesa el grafo por capas: primero lo que no depende de nada, luego lo que solo dependía de eso, y así sucesivamente. Vaciarlo como pila baja por una rama hasta el fondo antes de mirar las demás. La corrección es la misma y las consecuencias no. Por capas sale el reparto natural para lanzar trabajo en paralelo, porque cada capa es un conjunto de tareas mutuamente independientes. Por ramas sale localidad: una rama que termina libera antes sus artefactos intermedios, de modo que el pico de disco y de memoria suele ser bastante menor. Un sistema con un solo trabajador y poco espacio quiere la pila; uno con veinte trabajadores quiere la cola. Es la misma decisión que separa BFS de DFS en el nivel 30, tomada sobre la frontera de tareas listas.
+</Callout>
+
+## Cuántas hay
+
+El recuento sale de una recursión de una línea. Llámese $E(S)$ al número de ordenaciones topológicas del subgrafo inducido por el conjunto $S$. Cualquier ordenación empieza por una fuente, y fuentes distintas dan comienzos distintos, así que por la regla de la suma del nivel 18:
+
+$$
+E(S) \;=\; \sum_{v} E(S \setminus \{v\})
+$$
+
+donde $v$ recorre las fuentes de $S$, es decir, los vértices sin predecesores dentro de $S$. Con el grafo de arriba: la única fuente es `deps`, así que todo depende de las cuatro tareas restantes. Ahí hay dos fuentes, `lint` y `compilar`. Quitando `lint` queda una cadena que se abre en dos, con dos ordenaciones; quitando `compilar` quedan tres tareas sin ninguna restricción entre ellas, con seis. Total: **ocho ordenaciones válidas** para un grafo de cinco tareas.
+
+Los dos extremos ya los fijó el nivel 14: una cadena admite una sola ordenación y $n$ tareas independientes admiten $n!$. Lo que conviene retener es la velocidad con que se sube desde el primero. Basta con que dos tareas de un build de cincuenta sean independientes para que haya dos ejecuciones distintas, y con un puñado de tareas de hoja —formato, documentación, métricas— para que el número pase de mil. Un sistema cuyo resultado dependa de la ordenación no falla de vez en cuando: falla casi siempre, aunque solo se note de vez en cuando.
+
+## Qué sobrevive a la reordenación
+
+Esta es la pregunta útil y tiene un criterio limpio: una magnitud está bien definida si es función del orden parcial, y es un accidente si depende de la extensión que se ejecutó.
+
+| magnitud | ¿igual en las ocho ordenaciones? | de qué depende de verdad |
+| --- | --- | --- |
+| el conjunto de tareas ejecutadas | sí | del grafo |
+| el artefacto final | sí, bajo una hipótesis | del grafo, si cada tarea es función de sus entradas |
+| el trabajo total con un trabajador | sí | de la suma de duraciones |
+| el registro de salida y su intercalado | no | de la ordenación |
+| la primera tarea que falla | no | de la ordenación |
+| el pico de memoria y de disco | no | de la ordenación |
+| el tiempo total con varios trabajadores | no | de la ordenación y del reparto |
+
+La segunda fila lleva la hipótesis en la que se juega todo, y conviene enunciarla entera: **el artefacto es invariante si y solo si cada tarea es una función de sus entradas declaradas**. Si una tarea lee un fichero que no aparece en el grafo, o escribe en un sitio que otra lee sin declararlo, entonces su resultado depende de qué se haya ejecutado antes, y eso es la extensión lineal y no el orden parcial. Los sistemas de compilación herméticos —los que ejecutan cada tarea en un espacio aislado donde solo están sus entradas declaradas— no son una manía de rigor: son la manera de convertir esa hipótesis en un hecho comprobado por construcción en lugar de en un deseo.
+
+La quinta fila es la que más tiempo hace perder. Cuando fallan dos tareas independientes, cuál de las dos aparece en el informe depende de la ordenación, y por eso el mismo cambio produce mensajes distintos en el portátil y en integración continua. No hay ningún fallo intermitente: hay dos fallos y un orden que decide cuál se cuenta.
+
+<Callout type="warn" title="El orden se cuela en el artefacto por la puerta de atrás">
+La hipótesis de la tabla se rompe casi siempre en el mismo sitio, y no es en la lógica de las tareas sino en cómo se empaquetan sus salidas. Un archivo `tar` guarda las entradas en el orden en que se le pasaron; un enlazador coloca los símbolos en el orden de los objetos; un fichero de bloqueo se escribe en el orden en que el resolvedor visitó los paquetes. En los tres casos el contenido lógico es idéntico y los bytes no, y como las cachés modernas se indexan por el hash del contenido, dos artefactos equivalentes con bytes distintos son dos entradas distintas: el sistema deja de acertar y nadie entiende por qué. El síntoma clásico es un fichero de bloqueo que aparece modificado en cada revisión con las mismas versiones reordenadas. La defensa es ordenar explícitamente justo antes de escribir, y ese `sort` es legítimo porque no ordena dependencias: ordena nombres, que sí tienen un orden total.
+</Callout>
+
+## El orden canónico
+
+Fijar el desempate cuesta una línea si el algoritmo lo toma como parámetro en vez de heredarlo de la estructura de datos.
+
+```ts
+type Grafo = Map<string, string[]>
+
+function canonico(g: Grafo, antes: (a: string, b: string) => number): string[] {
+  const grado = new Map<string, number>([...g.keys()].map((u) => [u, 0]))
+  for (const vs of g.values()) for (const v of vs) grado.set(v, grado.get(v)! + 1)
+
+  const libres = [...grado].filter(([, d]) => d === 0).map(([u]) => u)
+  const orden: string[] = []
+  while (libres.length) {
+    const u = libres.sort(antes).shift()! // un monticulo lo haria en log n
+    orden.push(u)
+    for (const v of g.get(u) ?? []) {
+      grado.set(v, grado.get(v)! - 1)
+      if (grado.get(v) === 0) libres.push(v)
+    }
+  }
+  if (orden.length !== grado.size) throw new Error('hay un ciclo')
+  return orden
+}
+```
+
+Con `antes` comparando nombres, esta función devuelve **la menor ordenación topológica en orden lexicográfico**, y el hecho no es evidente: que elegir en cada paso el menor disponible dé el mínimo global no es una casualidad. El argumento cabe en dos frases: la menor ordenación tiene que empezar por la menor fuente, porque cualquier otra empieza por algo mayor y ya pierde en la primera posición; fijado ese elemento, lo que queda es el mismo problema sobre el grafo sin él.
+
+Conviene no extender el resultado más de lo que dice: el voraz da el mínimo lexicográfico y ningún otro óptimo. Si lo que se busca es que cierta tarea salga cuanto antes, o repartir la carga, el criterio ya no es lexicográfico y este algoritmo no lo consigue; ese caso es el de la lección 33.5.
+
+Queda un detalle que rompe builds de verdad. Comparar nombres con la función de comparación local del lenguaje hace depender el resultado de la configuración regional del proceso, de modo que la misma herramienta con el mismo grafo produce un orden en el portátil y otro en el contenedor de integración continua. El desempate tiene que comparar bytes o puntos de código, y esa es la razón de que tantos sistemas de compilación fijen la variable de entorno de la locale antes de arrancar.
+
+## Barajar a propósito
+
+Si la hipótesis de la invariancia se puede enunciar, se puede probar. El protocolo es ejecutar el build dos veces con desempates deliberadamente distintos —el lexicográfico y el inverso, o dos semillas registradas— y comparar los artefactos bit a bit. Si salen iguales, la hipótesis se sostiene en ese grafo; si no, la primera diferencia señala la tarea que no era función de sus entradas declaradas.
+
+Lo mismo hacen, y por el mismo motivo, los ejecutores de tests que aleatorizan el orden de los ficheros: una suite es un DAG casi sin aristas, así que casi cualquier orden es válido, y un test que solo pasa después de otro está declarando una arista que nadie escribió.
+
+<Callout type="tip" title="Dos ejecuciones y un diff, no una discusión">
+La comprobación cabe en un guion de cinco líneas y merece estar en integración continua: ejecutar el build con el desempate normal, guardar la salida, ejecutar con el desempate invertido y comparar los dos directorios con una herramienta binaria. Las diferencias que aparezcan casi siempre son de tres tipos, y los tres se arreglan: marcas de tiempo incrustadas en los artefactos, que se corrigen fijando una fecha de referencia; rutas absolutas del directorio de trabajo, que se corrigen compilando en relativo; y listas que nadie ordenó antes de escribir. Solo cuando no queda ninguna de las tres, lo que sobrevive es una dependencia sin declarar, y el diff dice cuál.
+</Callout>
+
+<Callout type="dios" title="Lo que tiene que ser determinista es el resultado, no el recorrido">
+La reacción natural al descubrir que hay ocho ordenaciones posibles es fijar una: ordenar todo por nombre, poner un solo trabajador, congelar la semilla. Es comprensible y casi siempre equivocada, porque compra reproducibilidad al precio de todo el paralelismo y, sobre todo, porque no arregla nada. Un sistema cuyo artefacto depende de la ordenación tiene una tarea que lee algo que no declaró, y congelar el orden solo garantiza que esa tarea se equivoque siempre de la misma manera, que es más cómodo de vivir y exactamente igual de falso. La exigencia correcta está un escalón por encima y se enuncia sobre el conjunto de las ordenaciones y no sobre una: el resultado tiene que ser el mismo para todas las extensiones lineales válidas, y la ejecución tiene que quedar libre de elegir cualquiera. Puesta así, la aparente tensión entre determinismo y paralelismo desaparece, porque las dos palabras hablan de cosas distintas, una del artefacto y la otra del recorrido. Y la maniobra que consigue esa separación es siempre la misma con tres nombres: el aislamiento de un build hermético, la pureza de una función sin efectos y el direccionamiento por contenido de una caché obligan los tres a que cada unidad sea función de sus entradas declaradas, con lo que el orden deja de importar. De ahí sale el reflejo de diagnóstico que vale para cualquier sistema con dependencias. Cuando un resultado cambia entre dos ejecuciones, la pregunta no es qué orden se eligió esta vez, sino qué unidad leyó algo que no estaba en su lista.
+</Callout>
+
+<Challenge title="Cuenta y baraja">
+1. Enumera en papel las ocho ordenaciones topológicas del grafo de la primera sección y marca en cuáles `lint` va la última.
+2. Aplica la recursión de las fuentes al grafo con `a` antes que `b` y que `c`, y con `b` y `c` antes que `d`, y comprueba el resultado enumerando a mano.
+3. Implementa `canonico` y ejecútalo con el comparador de nombres y con su inverso; verifica que las dos salidas respetan todas las aristas.
+4. Ejecuta la suite de tests de tu proyecto con el orden aleatorio activado tres veces seguidas y anota si alguna combinación falla.
+5. Ejecuta tu build dos veces con la caché vacía y compara los artefactos byte a byte; clasifica cada diferencia en marca de tiempo, ruta o lista sin ordenar.
+</Challenge>

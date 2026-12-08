@@ -1,0 +1,139 @@
+import HitosDelBuscador from "../../../../components/learn/tema/rust/HitosDelBuscador.astro";
+
+<Paso id="nucleos-quietos" titulo="Un índice construido por varios hilos" parte="Hito 5" modo="practicar">
+
+<Seccion id="repartir" />
+
+El índice del hito 4 se construye con una pasada por todo el corpus, en un hilo. Mientras tanto, los demás núcleos del procesador no hacen nada.
+
+El trabajo se deja partir sin esfuerzo, porque indexar un documento no depende de los otros. Si el corpus tiene nueve documentos y hay tres hilos, cada hilo puede indexar tres documentos seguidos y producir su propio índice, pequeño. Al final quedan tres índices parciales que hay que juntar en uno:
+
+<CaminoDelPrograma
+  filas={[
+    {
+      nombre: "Hilo 1",
+      etapas: [
+        { titulo: "su tramo", detalle: "documentos 0 a 2" },
+        { titulo: "indexa", detalle: "a su ritmo" },
+        { titulo: "índice A", detalle: "documentos 0 a 2" },
+      ],
+    },
+    {
+      nombre: "Hilo 2",
+      etapas: [
+        { titulo: "su tramo", detalle: "documentos 3 a 5" },
+        { titulo: "indexa", detalle: "a su ritmo" },
+        { titulo: "índice B", detalle: "sus documentos 0 a 2" },
+      ],
+    },
+    {
+      nombre: "Hilo 3",
+      etapas: [
+        { titulo: "su tramo", detalle: "documentos 6 a 8" },
+        { titulo: "indexa", detalle: "a su ritmo" },
+        { titulo: "índice C", detalle: "sus documentos 0 a 2" },
+      ],
+    },
+    {
+      nombre: "Al final, en un hilo",
+      etapas: [
+        { titulo: "empieza con", detalle: "A" },
+        { titulo: "junta B", detalle: "0 a 2 pasan a 3 a 5" },
+        { titulo: "junta C", detalle: "0 a 2 pasan a 6 a 8" },
+      ],
+    },
+  ]}
+  pie="Cada hilo numera sus documentos desde 0. Al juntar, se corren para que queden en el orden del corpus."
+/>
+
+Hay un detalle en la última fila. Cada hilo indexa como si su tramo fuera todo el corpus, así que numera sus documentos desde 0. Al juntar B detrás de A, el documento 0 de B pasa a ser el 3, porque A ya tiene tres. Esa es la operación `juntar` del hito, y es lo que hace que el resultado sea idéntico al de un hilo.
+
+Lo que necesitas es de la unidad 9: [lanzar hilos y recoger lo que devuelven](/rust/hilos-y-send/), y [canales o `Arc` con `Mutex`](/rust/canales-y-mutex/) si los usas para traer los resultados.
+
+<HitosDelBuscador actual={5} />
+
+</Paso>
+
+<Paso id="como-compartir" titulo="Cómo llega el texto a cada hilo" parte="Hito 5" modo="practicar">
+
+<Seccion id="como-compartir-el-texto" />
+
+Los documentos son trozos del corpus, y el corpus es de quien llama a `en_paralelo`. Los hilos los necesitan. Cómo se los das es la decisión de este hito, de grado **Elegir**:
+
+| | Qué recibe cada hilo | Qué cuesta |
+| --- | --- | --- |
+| `thread::scope` | préstamos del corpus | nada se copia; los hilos no pueden durar más que el bloque |
+| `thread::spawn` y una copia | un `String` con su tramo | copiar el corpus una vez, entero |
+| `thread::spawn` y `Arc` | el texto compartido y su rango | pasar el corpus a un `Arc` una vez; cada hilo corta lo suyo |
+
+Y hay una segunda decisión: cómo vuelven los índices parciales. El valor que devuelve cada `join` llega en el orden en que lo pides. Por un canal, llegan en el orden en que los hilos terminan, que no es el del corpus.
+
+Esta vez el `Indice` del inicio es dueño de lo suyo, así que cruza a otro hilo sin problema. Si en el hito 4 elegiste que prestara del corpus, mira qué cambiaría con cada fila de la tabla.
+
+Escribe tu razón en un `///` encima de `en_paralelo`: qué se copia, qué se comparte y cómo garantizas el orden.
+
+<details>
+<summary>Preguntas para decidir, si te atascas</summary>
+
+- ¿Hace falta que algún hilo viva más que la llamada a `en_paralelo`?
+- ¿Cuántas veces se copia el corpus en cada opción?
+- Si un hilo termina antes que otro, ¿qué impide que su índice se junte en el lugar equivocado?
+- ¿Algún hilo escribe en algo que otro lee? Si no, ¿qué protegería un `Mutex`?
+
+</details>
+
+</Paso>
+
+<Paso id="criterio" titulo="El mismo índice, con cualquier número de hilos" parte="Hito 5" modo="practicar">
+
+El criterio de éxito es estricto y simple: con cualquier número de hilos, el índice responde exactamente lo mismo que el de `Indice::nuevo`. Los mismos documentos, el mismo vocabulario, las mismas apariciones en el mismo orden y las mismas búsquedas.
+
+Los tests lo comprueban con 0, 1, 2, 3, 4, 8 y 16 hilos, con un corpus vacío, con más hilos que documentos y con un corpus de 2000 documentos.
+
+<EnLaApp
+  practica="p-buscador-5"
+  abre="el hito 5, con el índice del hito 4 resuelto."
+  veras="11 tests: los de <code>juntar</code> y los que comparan <code>en_paralelo</code> con la versión de un hilo."
+  haces="escribes <code>juntar</code> y <code>en_paralelo</code>, y dejas tu razón en un <code>///</code>."
+/>
+
+Lo que los tests no pueden ver es si de verdad usaste varios hilos, ni si ganaste algo. Eso se mide. Con `std::time::Instant` y un corpus grande, compila en modo `--release` y compara 1, 2, 4 y 8 hilos.
+
+No esperes que 8 hilos tarden la octava parte. En una prueba con un corpus de 25 MB, en una Mac de 10 núcleos, 8 hilos tardaron alrededor de un tercio que uno, y 2 hilos casi lo mismo que uno. Una parte del trabajo sigue en un solo hilo: partir el corpus en documentos y juntar los índices. Esa parte no se acelera, y pone el techo.
+
+</Paso>
+
+<Paso id="lo-que-sigue" titulo="Del índice a quien pregunta" parte="Lo que sigue" modo="practicar">
+
+El buscador ya construye su índice rápido. Lo que hace con él todavía es responder a una persona que escribe en la terminal.
+
+En el hito 6 lo usan muchos clientes a la vez, y cada uno tarda distinto en mandar su pregunta. Un hilo por cliente sería caro con miles de clientes. El servidor los atiende a todos en un solo hilo, con `async`, sin que el lento haga esperar al rápido.
+
+<Espiral
+  viene={[
+    {
+      donde: "Hito 4",
+      texto: "El índice invertido y la decisión entre prestar del corpus o ser dueño.",
+    },
+    {
+      donde: "Unidad 9, hilos",
+      texto: "<code>thread::spawn</code>, <code>thread::scope</code>, <code>join</code>, canales y <code>Arc</code>.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Hito 6, unidad 10",
+      texto: "Muchos clientes en un solo hilo, con <code>async</code>, en lugar de muchos hilos.",
+    },
+    {
+      donde: "Ruta de concurrencia",
+      texto: "Por qué el trabajo que queda en serie pone el techo a lo que se gana con más hilos.",
+    },
+    {
+      donde: "Ruta de sistemas distribuidos",
+      texto: "Repartir en tramos, procesar cada uno por separado y juntar es la forma de MapReduce, con máquinas en lugar de hilos.",
+    },
+  ]}
+/>
+
+</Paso>

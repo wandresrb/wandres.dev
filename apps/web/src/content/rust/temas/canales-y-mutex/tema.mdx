@@ -1,0 +1,558 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import Intercalado from "../../../../components/learn/tema/rust/Intercalado";
+
+<Paso id="un-canal" titulo="Un canal: lo que se envía cambia de dueño" parte="Pasar valores">
+
+<Seccion id="pasar-valores" />
+
+En la clase anterior, cada hilo entregaba su resultado una sola vez, al final, cuando alguien llamaba a `join`. Muchos programas necesitan otra cosa: que un hilo entregue cosas mientras sigue trabajando. Un hilo lee un archivo y pasa cada línea a otro que las procesa. Varios hilos descargan páginas y van avisando a medida que terminan cada una.
+
+La unidad 1 ya tiene la forma más segura de entregar algo: moverlo. Si el valor pasa a ser del otro hilo, nadie más lo toca, y no hay nada compartido que pueda chocar. Lo que falta es por dónde moverlo.
+
+Eso es un **canal**: un tubo con dos extremos. Por uno se envían valores y por el otro se reciben, en el orden en que entraron. `std::sync::mpsc::channel()` crea los dos extremos: un `Sender`, que por costumbre se llama `tx`, y un `Receiver`, `rx`.
+
+```rust title="src/main.rs"
+use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for n in [3, 1, 4] {
+            tx.send(n).unwrap();
+        }
+    });
+    for n in rx {
+        println!("recibí {n}");
+    }
+    println!("se acabó");
+}
+```
+
+```cargo title="cargo run -q"
+recibí 3
+recibí 1
+recibí 4
+se acabó
+```
+
+El hilo nuevo se lleva `tx` con `move` y envía tres números. `main` se queda con `rx` y los recorre con `for`. Si el canal está vacío cuando `main` pide el siguiente, `main` espera hasta que llegue uno. Si el hilo envía más rápido de lo que `main` recibe, los valores esperan dentro del canal, en fila.
+
+`send` toma el valor, no un préstamo. Después de enviarlo, ya no es tuyo:
+
+```rust title="src/main.rs"
+use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    let saludo = String::from("hola");
+    thread::spawn(move || {
+        tx.send(saludo).unwrap();
+        println!("envié {saludo}");
+    });
+    println!("recibí {}", rx.recv().unwrap());
+}
+```
+
+```cargo title="cargo run -q"
+error[E0382]: borrow of moved value: `saludo`
+ --> src/main.rs:9:26
+  |
+8 |         tx.send(saludo).unwrap();
+  |                 ------ value moved here
+9 |         println!("envié {saludo}");
+  |                          ^^^^^^ value borrowed here after move
+  |
+  = note: move occurs because `saludo` has type `String`, which does not implement the `Copy` trait
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `hilos` (bin "hilos") due to 1 previous error
+```
+
+Es el E0382 de la unidad 1, sin nada nuevo. Y por eso un canal es seguro sin candados ni cuentas atómicas: en cada momento, el `String` tiene un solo dueño en un solo hilo. Primero el que envía, después el canal, después el que recibe. Lo que se envía tiene que ser `Send`, claro: se está moviendo a otro hilo.
+
+`rx.recv()` recibe un solo valor y devuelve un `Result`. El `for n in rx` de antes llama a `recv` una y otra vez.
+
+El nombre `mpsc` es una sigla en inglés: *multiple producer, single consumer*. Muchos pueden enviar, uno solo recibe. El paso siguiente usa a varios que envían.
+
+</Paso>
+
+<Paso id="cerrar-el-canal" titulo="El canal se cierra cuando se va el último Sender" parte="Pasar valores">
+
+Para que varios hilos envíen, cada uno necesita su propio `Sender`. `tx.clone()` crea otro extremo de envío para el mismo canal. Dos hilos que envían tres números cada uno, y `main` que los suma:
+
+```rust title="src/main.rs"
+use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    for id in 1..=2 {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            for n in 1..=3 {
+                tx.send(id * 10 + n).unwrap();
+            }
+        });
+    }
+    let mut total = 0;
+    for n in rx {
+        println!("recibí {n}");
+        total += n;
+    }
+    println!("total: {total}");
+}
+```
+
+Antes de mirar la salida, decide: ¿cuándo termina el `for n in rx`?
+
+<details>
+<summary>Ver lo que responde `cargo run -q`</summary>
+
+```cargo title="cargo run -q"
+recibí 21
+recibí 11
+recibí 22
+recibí 23
+recibí 12
+recibí 13
+```
+
+Llegan los seis números y después nada. No aparece el total, y el programa no termina: se queda esperando hasta que lo detienes con Ctrl+C.
+
+</details>
+
+El `for` termina cuando `recv` devuelve un `Err`, y eso solo pasa cuando el canal está vacío y ya no queda ningún `Sender` que pueda enviar algo más. Mientras exista uno, quien recibe no puede saber si llegarán más valores, así que espera.
+
+Cuenta los `Sender`. Cada hilo tiene su clon, y lo suelta al terminar. Pero el `tx` original, el que salió de `channel()`, sigue vivo en `main`. Y `main` es justo quien está esperando. Se espera a sí mismo.
+
+Es la misma cuenta que llevaba `Rc` en la unidad 8: el canal lleva la cuenta de sus `Sender` y se cierra cuando llega a 0. Aquí la variable que la mantiene en 1 es la de `main`. El arreglo es soltarla antes de recibir:
+
+```rust title="src/main.rs"
+    drop(tx);
+    let mut total = 0;
+```
+
+```cargo title="cargo run -q"
+recibí 11
+recibí 12
+recibí 13
+recibí 21
+recibí 22
+recibí 23
+total: 102
+```
+
+Compara las dos salidas. Entre hilos, el orden cambió: en una llegó primero el 21, en la otra el 11. Pero los números de un mismo hilo siempre llegan en el orden en que ese hilo los envió: 11, 12, 13 y 21, 22, 23. El canal no reordena lo que entra por un mismo `Sender`, y entre `Sender` distintos no promete nada.
+
+Si importa de dónde viene cada valor, que el mensaje lo diga. Un hilo puede enviar una tupla `(id, valor)` y quien recibe pone cada resultado en su lugar, sin depender del orden de llegada.
+
+<EnLaApp
+  practica="p-canal-de-numeros"
+  abre="dos funciones: <code>recoger</code>, que junta por un canal los números de varios hilos, y <code>sumas_por_lista</code>, que devuelve la suma de cada lista en su orden."
+  veras="8 tests. Cada uno espera 5 segundos como máximo: si el canal no se cierra, el test dice <em>no terminó</em> en lugar de quedarse colgado."
+  haces="escribes las dos funciones y guardas. Los tests nunca dependen del orden entre hilos, pero uno comprueba que respetas el orden de cada lista."
+/>
+
+</Paso>
+
+<Paso id="varios-escriben" titulo="Varios hilos que escriben lo mismo" parte="Compartir con un candado">
+
+<Seccion id="compartir-con-candado" />
+
+Hay cosas que no caben en un canal. Un contador de visitas que cuatro hilos aumentan, uno por cada pedido que atienden. Aquí nadie le entrega nada a nadie: los cuatro escriben el mismo número.
+
+Con la clase anterior, lo primero que se prueba es un `Arc`:
+
+```rust title="src/main.rs"
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let visitas = Arc::new(0);
+    let mut hilos = Vec::new();
+    for _ in 0..4 {
+        let visitas = Arc::clone(&visitas);
+        hilos.push(thread::spawn(move || {
+            for _ in 0..100_000 {
+                *visitas += 1;
+            }
+        }));
+    }
+    for h in hilos {
+        h.join().unwrap();
+    }
+    println!("visitas: {visitas}");
+}
+```
+
+```cargo title="cargo run -q"
+error[E0594]: cannot assign to data in an `Arc`
+  --> src/main.rs:11:17
+   |
+11 |                 *visitas += 1;
+   |                 ^^^^^^^^^^^^^ cannot assign
+   |
+   = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `Arc<i32>`
+
+For more information about this error, try `rustc --explain E0594`.
+error: could not compile `hilos` (bin "hilos") due to 1 previous error
+```
+
+Es el E0594 que daba `Rc` en la unidad 8, por la misma razón: muchos dueños pueden leer, y si uno escribiera, los demás leerían un valor que cambia bajo sus pies. Con un solo hilo, la respuesta fue `RefCell`, que comprueba al correr que nadie lee mientras alguien escribe. Entre hilos, `RefCell` no sirve: no es `Sync`, porque su registro cambia en dos pasos.
+
+Hace falta lo mismo que `RefCell`, pero con dos cambios. Su registro tiene que ser seguro entre hilos, con operaciones atómicas. Y cuando el valor está ocupado no puede entrar en pánico, porque entre hilos estar ocupado es lo normal: otro hilo lo está usando y lo va a soltar pronto. Lo que tiene que hacer es esperar su turno.
+
+Eso es un **`Mutex`**, de *mutual exclusion*, exclusión mutua: un candado alrededor de un valor. `lock()` pide el candado. Si nadie lo tiene, lo entrega enseguida; si otro hilo lo tiene, espera hasta que lo suelte. Lo que entrega es una guardia, un `MutexGuard`, que funciona como un `&mut` al contenido. Mientras la guardia exista, ningún otro hilo entra. Cuando la guardia termina, el candado se suelta y entra el siguiente.
+
+```rust title="src/main.rs"
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn main() {
+    let visitas = Arc::new(Mutex::new(0));
+    let mut hilos = Vec::new();
+    for _ in 0..4 {
+        let visitas = Arc::clone(&visitas);
+        hilos.push(thread::spawn(move || {
+            for _ in 0..100_000 {
+                *visitas.lock().unwrap() += 1;
+            }
+        }));
+    }
+    for h in hilos {
+        h.join().unwrap();
+    }
+    println!("visitas: {}", visitas.lock().unwrap());
+}
+```
+
+```cargo title="cargo run -q"
+visitas: 400000
+```
+
+Cuatro hilos por cien mil visitas, ni una perdida. En `*visitas.lock().unwrap() += 1;` la guardia no tiene nombre: es un valor temporal, y como en la unidad 8, dura hasta el final de la instrucción. El candado se toma, se suma 1 a través de la guardia y se suelta en el `;`.
+
+Para ver qué hace el candado, esa línea se puede escribir en cuatro pasos: tomar el candado, leer, escribir y soltarlo. Prueba a meter un hilo en medio del otro.
+
+<Intercalado
+  client:visible
+  etiqueta="Dos hilos que suman una visita con un Mutex"
+  escenario={{
+    hilos: [
+      {
+        nombre: "hilo 1",
+        pasos: [
+          { codigo: "let mut g = visitas.lock().unwrap();", op: { toma: "visitas" } },
+          { codigo: "let n = *g;", op: { lee: "visitas", en: "n" } },
+          { codigo: "*g = n + 1;", op: { escribe: "visitas", desde: "n", mas: 1 } },
+          { codigo: "drop(g);", op: { suelta: "visitas" } },
+        ],
+      },
+      {
+        nombre: "hilo 2",
+        pasos: [
+          { codigo: "let mut g = visitas.lock().unwrap();", op: { toma: "visitas" } },
+          { codigo: "let n = *g;", op: { lee: "visitas", en: "n" } },
+          { codigo: "*g = n + 1;", op: { escribe: "visitas", desde: "n", mas: 1 } },
+          { codigo: "drop(g);", op: { suelta: "visitas" } },
+        ],
+      },
+    ],
+    valores: { visitas: 0 },
+    espera: { variable: "visitas", valor: 2 },
+  }}
+/>
+
+Ningún orden pierde una suma. En cuanto un hilo tiene el candado, el botón del otro queda apagado hasta el `drop`. Leer y escribir quedan juntos, sin nadie en medio, que es justo lo que le faltaba a la cuenta de `Rc`.
+
+Queda el `unwrap`. `lock()` devuelve un `Result` por un caso raro: un hilo que entra en pánico mientras tiene el candado. El valor puede haber quedado a medio cambiar. Aquí una transferencia resta 30 y se corta antes de sumarlos en otra cuenta:
+
+```rust title="src/main.rs"
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn main() {
+    let saldo = Arc::new(Mutex::new(100));
+    let otro = Arc::clone(&saldo);
+    let h = thread::spawn(move || {
+        let mut s = otro.lock().unwrap();
+        *s -= 30;
+        panic!("se cortó la transferencia");
+    });
+    println!("el hilo terminó bien: {}", h.join().is_ok());
+    match saldo.lock() {
+        Ok(s) => println!("saldo: {s}"),
+        Err(e) => println!("envenenado; adentro quedó {}", e.into_inner()),
+    }
+}
+```
+
+```cargo title="cargo run -q"
+thread '<unnamed>' (9135224) panicked at src/main.rs:10:9:
+se cortó la transferencia
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+el hilo terminó bien: false
+envenenado; adentro quedó 70
+```
+
+El `Mutex` queda **envenenado**: desde entonces, cada `lock()` devuelve `Err` para avisar que el valor puede estar roto. Si quieres, puedes sacar lo que quedó con `into_inner`, como aquí. Con `unwrap`, el hilo que lo encuentra también se detiene, que casi siempre es lo prudente.
+
+Con eso, la tabla de la unidad 8 tiene su versión entre hilos:
+
+| Para | Un hilo | Varios hilos |
+| --- | --- | --- |
+| varios dueños que leen | `Rc<T>` | `Arc<T>` |
+| cambiar lo que tiene varios dueños | `Rc<RefCell<T>>` | `Arc<Mutex<T>>` |
+| si el valor está ocupado | pánico | espera |
+
+</Paso>
+
+<Paso id="un-candado-por-linea" titulo="Un candado en cada línea no basta" parte="Compartir con un candado">
+
+Ahora el mismo contador, escrito de otra forma. Cada acceso a `visitas` pasa por `lock()`: uno para leer y otro para escribir.
+
+```rust title="src/main.rs"
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn main() {
+    let visitas = Arc::new(Mutex::new(0));
+    let mut hilos = Vec::new();
+    for _ in 0..4 {
+        let visitas = Arc::clone(&visitas);
+        hilos.push(thread::spawn(move || {
+            for _ in 0..100_000 {
+                let actual = *visitas.lock().unwrap();
+                *visitas.lock().unwrap() = actual + 1;
+            }
+        }));
+    }
+    for h in hilos {
+        h.join().unwrap();
+    }
+    println!("visitas: {}", visitas.lock().unwrap());
+}
+```
+
+Compila. No hay ningún `Rc`, ningún `RefCell`, y cada lectura y cada escritura tiene su candado. Antes de mirar, decide qué imprime.
+
+<details>
+<summary>Ver lo que responde `cargo run -q`, cuatro veces</summary>
+
+```cargo title="cargo run -q, cuatro corridas"
+visitas: 184974
+visitas: 202249
+visitas: 190528
+visitas: 173086
+```
+
+Se pierde más de la mitad de las visitas, y cada corrida pierde una cantidad distinta.
+
+</details>
+
+Cada línea toma el candado y lo suelta en su `;`. Entre la línea que lee y la que escribe, el candado está libre, y otro hilo puede entrar, leer el mismo número y escribir. Mira dónde queda el hueco:
+
+<Intercalado
+  client:visible
+  etiqueta="Dos hilos que leen y escriben con un candado distinto cada vez"
+  escenario={{
+    hilos: [
+      {
+        nombre: "hilo 1",
+        pasos: [
+          { codigo: "let actual = *visitas.lock().unwrap();", op: { lee: "visitas", en: "actual", candado: "visitas" } },
+          { codigo: "*visitas.lock().unwrap() = actual + 1;", op: { escribe: "visitas", desde: "actual", mas: 1, candado: "visitas" } },
+        ],
+      },
+      {
+        nombre: "hilo 2",
+        pasos: [
+          { codigo: "let actual = *visitas.lock().unwrap();", op: { lee: "visitas", en: "actual", candado: "visitas" } },
+          { codigo: "*visitas.lock().unwrap() = actual + 1;", op: { escribe: "visitas", desde: "actual", mas: 1, candado: "visitas" } },
+        ],
+      },
+    ],
+    valores: { visitas: 0 },
+    espera: { variable: "visitas", valor: 2 },
+  }}
+/>
+
+Es la carrera de la cuenta de `Rc`, con candados. Y no es una carrera de datos: dos hilos nunca tocan el número al mismo tiempo, y eso es lo único que el compilador prometió en la clase anterior. Es un error de lógica. La regla «muchos que leen o uno que escribe» se cumple en cada línea, y aun así el programa está mal.
+
+Lo que tiene que pasar sin nadie en medio no es una línea. Es la operación entera: leer el número y escribir el siguiente. El candado protege esa relación, que el valor escrito sea el leído más uno, y tiene que durar desde que se lee hasta que se escribe. Con la guardia en una variable:
+
+```rust
+let mut g = visitas.lock().unwrap();
+let actual = *g;
+*g = actual + 1;
+```
+
+o en una sola instrucción, como en el paso anterior: `*visitas.lock().unwrap() += 1;`.
+
+Fíjate en que esto da vuelta a la unidad 8. Allí, `sumar_en` entraba en pánico por pedir dos préstamos del mismo `RefCell` en una instrucción, y el arreglo fue separar la lectura de la escritura. Aquí separar es el error. Y el caso de la unidad 8 tampoco funciona con un `Mutex`: pedir el mismo candado dos veces en una instrucción no entra en pánico, espera. Espera a que lo suelte un hilo que es él mismo, y no vuelve nunca. En la Mac, este programa imprime `a vale 7` y se queda colgado:
+
+```rust title="src/main.rs"
+use std::sync::Mutex;
+
+fn sumar_en(destino: &Mutex<i64>, origen: &Mutex<i64>) {
+    *destino.lock().unwrap() += *origen.lock().unwrap();
+}
+
+fn main() {
+    let a = Mutex::new(3);
+    let b = Mutex::new(4);
+    sumar_en(&a, &b);
+    println!("a vale {}", a.lock().unwrap());
+    sumar_en(&a, &a);
+    println!("a vale {}", a.lock().unwrap());
+}
+```
+
+La documentación de `lock` lo dice así: si el hilo ya tiene el candado, la llamada no vuelve; puede bloquearse o entrar en pánico, según la plataforma. Es la forma más corta de lo que la clase anterior anunció: dos esperas que no terminan, en un programa que compila. Con más candados y más hilos se llama **interbloqueo**, y es tema de la ruta de concurrencia.
+
+Ahora arréglalo tú: el cuerpo del bucle pierde visitas. El editor revisa lo que escribes sin compilarlo.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Haz que leer y escribir `visitas` ocurran con el mismo candado tomado, para que ningún hilo se meta en medio."
+  inicio={'for _ in 0..100_000 {\n    let actual = *visitas.lock().unwrap();\n    *visitas.lock().unwrap() = actual + 1;\n}'}
+  solucion={'for _ in 0..100_000 {\n    *visitas.lock().unwrap() += 1;\n}'}
+  reglas={[
+    {
+      contiene: ["= *visitas.lock().unwrap();", "*visitas.lock().unwrap() = actual"],
+      ausente: true,
+      mensaje: "Sigue habiendo dos `lock()`: uno para leer y otro para escribir. Entre los dos el candado queda libre y otro hilo puede escribir; su suma se pierde.",
+    },
+    {
+      contiene: ["*visitas.lock().unwrap() += 1", "= visitas.lock().unwrap();"],
+      mensaje: "Toma el candado una sola vez para las dos cosas: `*visitas.lock().unwrap() += 1;`, o guarda la guardia en una variable con `let mut g = visitas.lock().unwrap();` y lee y escribe a través de ella.",
+    },
+    {
+      contiene: "for _ in 0..100_000",
+      mensaje: "Deja el bucle como estaba: el arreglo es dentro de él.",
+    },
+  ]}
+  bien="Eso es. El candado se toma una vez y se suelta después de escribir, así que leer y escribir quedan juntos. Con los cuatro hilos, el programa vuelve a dar 400000."
+/>
+
+</Paso>
+
+<Paso id="quien-escribe" titulo="Antes del candado: ¿quién escribe?" parte="Quién escribe">
+
+<Seccion id="quien-escribe" />
+
+Después de esta clase hay una tentación, la misma que dejó la unidad 8 con `Rc<RefCell<T>>`: envolver todo en `Arc<Mutex<T>>`. Compila siempre, y nunca hay carreras de datos.
+
+Pero un candado hace que los hilos se turnen. Si todos pasan el día esperando el mismo candado, trabajan de a uno, y además pagan la coordinación.
+
+Un ejemplo con números. Cuatro textos de medio millón de palabras cada uno, y la tarea de contar cuántas veces aparece cada palabra en todos. Se midió de tres formas, en la Mac de diez núcleos con `cargo run --release`. Con una sola tabla compartida, cada hilo hace esto por cada palabra:
+
+```rust
+for p in t.split(' ') {
+    *tabla.lock().unwrap().entry(p.to_string()).or_insert(0) += 1;
+}
+```
+
+Con una tabla por hilo, cada uno cuenta en la suya, sin candado, la devuelve con `join`, y al final `main` suma las cuatro:
+
+```rust
+let mut tabla = HashMap::new();
+for p in t.split(' ') {
+    *tabla.entry(p.to_string()).or_insert(0) += 1;
+}
+tabla
+```
+
+| Cómo | Tiempo |
+| --- | --- |
+| un solo hilo, una tabla | 54 ms |
+| 4 hilos, una tabla en un `Arc<Mutex<HashMap>>` | 140 ms |
+| 4 hilos, cada uno su tabla, unidas al final | 15 ms |
+
+Con el `Mutex` compartido, cuatro hilos tardan casi el triple que uno solo. Cada palabra es un turno en la fila del candado, y la mayor parte del tiempo se va en esperar y en coordinar los núcleos. Con una tabla por hilo, nadie espera a nadie, y el resultado llega en menos de un tercio del tiempo de un hilo.
+
+Así que la pregunta que va antes de cualquier candado es esta: ¿quién escribe este dato?
+
+| ¿Qué hacen los hilos con el dato? | Qué usar |
+| --- | --- |
+| Cada uno trabaja en su parte y entrega un resultado | Nada compartido: muévelo o préstalo con `thread::scope`, y el resultado vuelve con `join` |
+| Todos leen y nadie escribe | `Arc<T>`, o un `&` dentro de `thread::scope` |
+| Uno produce y otro consume, mientras corren | Un canal |
+| Varios escriben el mismo dato | `Arc<Mutex<T>>`, y el candado dura toda la operación, no más |
+
+Decide cada caso antes de abrir la respuesta.
+
+<details>
+<summary>Ocho hilos leen la misma configuración, que nadie cambia mientras corren.</summary>
+
+`Arc<Config>`, sin `Mutex`. Nadie escribe, así que no hay turno que pedir: un `Arc` de algo que es `Sync` ya se puede compartir. Dentro de `thread::scope`, alcanza con un `&Config`.
+
+</details>
+
+<details>
+<summary>Un hilo descarga páginas y otro las procesa a medida que llegan.</summary>
+
+Un canal. Cada página pasa de un hilo al otro y cambia de dueño. No hay nada compartido.
+
+</details>
+
+<details>
+<summary>Cuatro hilos calculan las notas de cuatro cursos, y al final se quiere el promedio de todos.</summary>
+
+Nada compartido. Cada hilo calcula lo de su curso y lo devuelve; `main` junta los cuatro resultados después de los `join`. Es la tabla por hilo de la medición.
+
+</details>
+
+<details>
+<summary>Tres hilos sacan archivos de la misma lista de pendientes hasta vaciarla.</summary>
+
+`Arc<Mutex<...>>` alrededor de la lista. Aquí sí escriben varios: sacar un archivo cambia la lista, y dos hilos no pueden sacar el mismo. Pero el candado dura solo lo que tarda en sacar uno, no lo que tarda en procesarlo: `let siguiente = pendientes.lock().unwrap().pop();` suelta el candado en el `;`, y el archivo se procesa sin él.
+
+</details>
+
+La práctica de la unidad junta las tres herramientas en un solo problema. Es contar palabras, como en la unidad 0 y la unidad 7, pero ahora repartiendo archivos entre varios hilos.
+
+<EnLaApp
+  practica="p-contar-palabras-en-paralelo"
+  abre="una función <code>contar_en_paralelo</code> que recibe archivos en memoria y un número de hilos, con <code>palabras</code> ya escrita."
+  veras="9 tests en tres grupos: el mismo resultado que contar de a uno, ninguna suma perdida con muchos hilos sobre la misma palabra, y los resultados en el orden de entrada aunque los hilos terminen en otro."
+  haces="decides qué se comparte, qué va por un canal o por <code>join</code> y qué lleva candado, escribes la función y guardas."
+/>
+
+Con eso, la unidad tiene dos preguntas, en orden. ¿Este valor puede ir a otro hilo? La contesta el compilador con `Send` y `Sync`. ¿Quién lo escribe? Esa la contestas tú, y de la respuesta sale si hace falta mover, prestar, enviar o poner un candado.
+
+<Espiral
+  viene={[
+    {
+      donde: "La clase anterior",
+      texto: "<code>Send</code>, <code>Sync</code> y <code>Arc</code>. Un <code>Mutex</code> es <code>Sync</code>, y por eso <code>Arc&lt;Mutex&lt;T&gt;&gt;</code> cruza.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "<code>RefCell</code> y su registro de préstamos, que <code>Mutex</code> rehace para hilos; y la cuenta de dueños de <code>Rc</code>, que reaparece como la cuenta de <code>Sender</code> de un canal.",
+    },
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "Mover un valor deja al anterior sin él. <code>send</code> es un movimiento, y por eso un canal no necesita candado.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 10, async",
+      texto: "Tareas que esperan sin ocupar un hilo, y el error de bloquear el hilo dentro de una tarea, por ejemplo con un <code>lock</code> que tarda.",
+    },
+    {
+      donde: "Proyecto de la ruta",
+      texto: "La indexación en paralelo del buscador reparte archivos entre hilos, como la práctica de esta clase.",
+    },
+    {
+      donde: "Ruta de concurrencia",
+      texto: "Un candado protege un invariante, no una línea; interbloqueos; variables de condición; y cuándo elegir candado, canal o atómico.",
+    },
+  ]}
+/>
+
+</Paso>

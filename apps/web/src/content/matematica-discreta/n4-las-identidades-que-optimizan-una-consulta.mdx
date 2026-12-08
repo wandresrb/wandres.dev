@@ -1,0 +1,128 @@
+---
+title: "Las identidades que optimizan una consulta"
+description: "Un planificador de consultas no es más que un motor que aplica las identidades de este nivel: empuja filtros hacia dentro porque la selección distribuye sobre la unión, interseca índices porque una intersección nunca es mayor que el menor de sus operandos, y reordena condiciones porque la conmutativa le garantiza el mismo resultado. La lección recorre esas reescrituras con números concretos, explica por qué deduplicar cuesta y de ahí la existencia de dos uniones distintas en SQL, y termina con las tres situaciones en las que el motor pierde el permiso para reescribir y deja la consulta tal como se escribió."
+level: 4
+order: 5
+position: "4.5"
+duration: "19 min"
+---
+
+<Lead>
+Escribir una consulta y que alguien decida por ti en qué orden ejecutarla es una comodidad tan cotidiana que rara vez se pregunta de dónde sale el permiso. La respuesta es exactamente este nivel: el motor puede cambiar el orden de dos condiciones, meter un filtro dentro de una subconsulta o partir una disyunción en dos búsquedas separadas porque hay identidades demostradas que garantizan que el conjunto resultante no cambia. Sin esas garantías no habría planificador posible y habría que escribir el plan a mano, como se hacía antes de que existiera el álgebra relacional. Esta lección enseña a leer un plan de ejecución como lo que es —una cadena de reescrituras justificadas por igualdades de conjuntos— y, de paso, a no pedirle al motor reescrituras que sus propias reglas le prohíben.
+</Lead>
+
+<Goals>
+
+- Traducir una condición con conjunciones y disyunciones a la expresión de conjuntos que denota.
+- Justificar el empuje de un filtro con la identidad que lo autoriza.
+- Estimar cuál de dos condiciones conviene evaluar primero usando el tamaño de la intersección.
+- Reconocer las tres situaciones en las que el motor pierde el derecho a reescribir.
+
+</Goals>
+
+## Una consulta es una expresión de conjuntos
+
+Sea $T$ el conjunto de filas de una tabla y sea $\sigma_p(T)$ el subconjunto de las que cumplen la condición $p$. Con esa única notación, cualquier cláusula de filtrado se traduce mecánicamente:
+
+| condición escrita | expresión de conjuntos | operación |
+| --- | --- | --- |
+| `WHERE p AND q` | $\sigma_p(T) \cap \sigma_q(T)$ | intersección |
+| `WHERE p OR q` | $\sigma_p(T) \cup \sigma_q(T)$ | unión |
+| `WHERE NOT p` | $T \setminus \sigma_p(T)$ | complemento relativo a $T$ |
+| `WHERE p AND NOT q` | $\sigma_p(T) \setminus \sigma_q(T)$ | diferencia |
+
+La tercera fila es la 4.2 en estado puro: la negación de una consulta se toma respecto de la tabla, que hace de universo, y no respecto de la realidad. Una fila que existió y se borró no aparece en $T$ y por tanto tampoco en el complemento; el motor trabaja bajo hipótesis de mundo cerrado y no tiene manera de hacer otra cosa.
+
+Con las filas traducidas a conjuntos, cada identidad demostrada en la 4.4 se convierte en una reescritura legal, y el planificador no hace nada más que aplicarlas en busca de la forma más barata.
+
+## Empujar el filtro hacia dentro
+
+La reescritura más rentable de todas consiste en filtrar cuanto antes, para que los pasos siguientes trabajen con menos filas. Tres identidades la autorizan:
+
+| identidad | lo que autoriza | lo que ahorra |
+| --- | --- | --- |
+| $\sigma_p(\sigma_q(T)) = \sigma_{p \land q}(T)$ | fundir dos filtros en uno | un recorrido completo |
+| $\sigma_p(A \cup B) = \sigma_p(A) \cup \sigma_p(B)$ | filtrar cada rama por separado | materializar la unión entera |
+| $\sigma_p(A \cap B) = \sigma_p(A) \cap B$ | filtrar solo el lado que menciona $p$ | filas intermedias |
+
+La segunda es la distributiva de la 4.4 sin disfraz: si se escribe $\sigma_p(X)$ como $X \cap P$, donde $P$ es el conjunto de todo lo que cumple $p$, la identidad se lee $(A \cup B) \cap P = (A \cap P) \cup (B \cap P)$, que es exactamente lo que se demostró allí con ocho filas. La tercera es la que está detrás del nombre que aparece en los planes de ejecución: **empuje de predicados**. Como igualdad de conjuntos es cierta siempre; lo que exige una condición es poder calcular el lado izquierdo, y para eso el predicado tiene que mencionar únicamente columnas del lado al que se empuja. Si $p$ habla de las dos tablas a la vez, no hay manera de evaluar $\sigma_p(A)$ y el filtro se queda donde estaba.
+
+En memoria pasa exactamente lo mismo y se puede medir en un momento:
+
+```ts
+// Dos recorridos y un array intermedio con todos los activos.
+const lento = usuarios.filter((u) => u.activo).filter((u) => u.pais === 'ES')
+
+// Un recorrido y ningun intermedio: sigma_p(sigma_q(T)) = sigma_{p y q}(T).
+const rapido = usuarios.filter((u) => u.activo && u.pais === 'ES')
+```
+
+Las dos expresiones devuelven el mismo array porque la identidad lo garantiza, y la segunda evita construir una colección intermedia que puede tener cientos de miles de elementos. Es la misma optimización que hace el motor, con la diferencia de que aquí no hay nadie que la haga por ti.
+
+<Callout type="info" title="La intersección solo puede encoger, y de ahí sale toda la heurística">
+Dos desigualdades sobre cardinales gobiernan casi todas las decisiones de un planificador: $\lvert A \cap B \rvert \le \min(\lvert A \rvert, \lvert B \rvert)$ y $\lvert A \cup B \rvert \ge \max(\lvert A \rvert, \lvert B \rvert)$. La primera dice que intersecar es una operación que **nunca** agranda, y la segunda que unir nunca encoge. De ahí la regla que se aplica sin excepción: en una conjunción conviene evaluar primero la condición más selectiva, porque el resultado acota el trabajo de todas las siguientes; en una disyunción no hay orden bueno, porque hay que mirarlas todas de todos modos. Es también la razón de que una consulta con muchos `AND` suela ser rápida y una con muchos `OR` suela ser lenta, sin que la culpa sea del motor.
+</Callout>
+
+## Los índices se intersecan
+
+Un índice, visto desde este nivel, es una función que devuelve el conjunto de identificadores de fila que cumplen una condición sin tener que leer la tabla. Cuando hay dos condiciones y dos índices, el motor puede recorrer los dos y combinar los conjuntos resultantes con las operaciones de la 4.1: intersección para el `AND`, unión para el `OR`. Muchos motores lo hacen con mapas de bits, en los que la intersección es literalmente el operador `&` de la 4.3.
+
+Con números se ve por qué el orden importa. Sobre una tabla de un millón de filas:
+
+| condición | filas que selecciona | selectividad |
+| --- | --- | --- |
+| `estado = 'activo'` | 200 000 | 20 % |
+| `pais = 'ES'` | 30 000 | 3 % |
+| las dos a la vez | 30 000 garantizadas como cota | la de la más selectiva |
+
+Empezar por el país deja como mucho treinta mil candidatos que comprobar; empezar por el estado deja doscientos mil. El resultado es idéntico —la conmutativa lo garantiza— y el trabajo se diferencia en un factor de casi siete.
+
+Conviene distinguir dos números que se confunden. Treinta mil es una **cota demostrada**: sale de la desigualdad del cardinal y no puede fallar. Seis mil es lo que el planificador **estima** multiplicando el veinte por ciento por el tres por ciento, y esa cuenta supone que las dos condiciones son independientes. La suposición no es un teorema: si casi todos los usuarios españoles están activos, la estimación se queda corta y el plan elegido con ella es el malo. Esa y unas estadísticas desfasadas son las dos causas habituales de que un motor ordene mal.
+
+<Callout type="tip" title="Leer un plan de ejecución como una expresión de conjuntos">
+La próxima vez que mires la salida de un `EXPLAIN`, tradúcela mentalmente: cada acceso a índice es un conjunto de filas, cada `BitmapAnd` o su equivalente es una intersección, cada `BitmapOr` una unión, cada filtro posterior una selección que no se pudo empujar. Leído así, el plan deja de ser una lista de operaciones con nombres opacos y se convierte en una expresión que se puede comparar con la que tú tenías en la cabeza. Las dos preguntas más rentables: por qué un filtro aparece después de un nodo caro en lugar de antes, y por qué una condición que creías selectiva no es la primera.
+</Callout>
+
+## Reordenar no cambia el resultado, cambia el plan
+
+Conviene separar con precisión qué garantiza cada propiedad, porque la confusión entre las dos columnas produce discusiones eternas:
+
+| propiedad | garantiza | no garantiza |
+| --- | --- | --- |
+| conmutativa | el mismo conjunto en cualquier orden | el mismo coste |
+| asociativa | el mismo conjunto con cualquier agrupación | el mismo uso de memoria |
+| distributiva | que las dos formas son intercambiables | que la más corta sea la barata |
+| idempotencia | que repetir un filtro no altera nada | que el motor detecte la repetición |
+
+La columna izquierda es lo que hace posible el espacio de búsqueda; la derecha es por qué hace falta un planificador que lo recorra. Sin las identidades no habría alternativas legales que comparar; sin la asimetría de costes no haría falta comparar nada.
+
+Y aquí aparece una diferencia con el código que conviene tener muy clara. En un lenguaje con evaluación perezosa de los operadores booleanos, el orden es **semántica**, no solo coste: `if (obj !== null && obj.valor > 3)` no se puede conmutar sin provocar una excepción. En SQL ocurre lo contrario: el motor no promete ningún orden de evaluación, así que una condición como `WHERE x <> 0 AND 100 / x > 5` puede fallar con división por cero pese a parecer protegida. La conmutativa que el motor sí tiene es exactamente la que el código no tiene, y confundir las dos costumbres al pasar de un sitio al otro es una fuente estable de sorpresas.
+
+## Deduplicar cuesta, y por eso hay dos uniones
+
+Un conjunto no tiene repeticiones; el resultado de una consulta sí puede tenerlas. Esa discrepancia tiene nombre —lo que devuelve una consulta es un **multiconjunto**, y el nivel 23 le dedica sus cinco lecciones— y tiene una consecuencia visible en la sintaxis:
+
+| operador | operación | deduplica |
+| --- | --- | --- |
+| `UNION ALL` | concatenación de multiconjuntos | no |
+| `UNION` | $A \cup B$ | sí |
+| `INTERSECT` | $A \cap B$ | sí |
+| `EXCEPT` | $A \setminus B$ | sí |
+
+Solo el primero es barato. Los otros tres tienen que detectar duplicados, y para eso no queda más remedio que ordenar el resultado o construir una tabla hash con él: memoria adicional proporcional al tamaño del resultado y un coste que deja de ser lineal. `UNION ALL` existe justamente para poder decir «sé que no hay duplicados, o me da igual que los haya», y es una de las sustituciones que más veces mejora una consulta sin cambiar nada más. La misma decisión aparece en memoria cada vez que se elige entre concatenar dos arrays y meterlos en un `Set`.
+
+<Callout type="warn" title="Tres formas de quitarle al motor el permiso para reescribir">
+Las identidades valen para condiciones puras sobre valores conocidos, y hay tres maneras habituales de salirse de ese supuesto. La primera son los nulos: con un nulo por medio una comparación no es ni verdadera ni falsa, y algunas de las identidades de este nivel dejan de valer tal cual, lo que explica el comportamiento de `NOT IN` que ya salió en la 4.2. La segunda son las funciones que el motor no puede analizar: una función definida por el usuario y marcada como no determinista, o con efectos, bloquea el empuje del predicado, porque mover la llamada cambiaría cuántas veces se ejecuta. La tercera es envolver una columna indexada en una llamada —aplicarle una conversión o una función de texto—, con lo que el índice deja de servir aunque la condición sea equivalente. En los tres casos el motor no se equivoca: renuncia a una reescritura porque ya no puede demostrar que conserva el resultado.
+</Callout>
+
+<Callout type="dios" title="Escribir qué quieres solo es posible porque alguien demostró las leyes del cómo">
+La programación declarativa suele presentarse como una cuestión de estilo o de comodidad, y no lo es en absoluto: es una consecuencia técnica de que las operaciones involucradas obedezcan leyes. Poder describir el resultado sin describir el procedimiento exige que exista alguien capaz de generar procedimientos alternativos y demostrar que todos producen el mismo resultado, y ese alguien no tiene más herramienta que las identidades de este nivel, demostradas con los métodos de la lección anterior. Cada vez que un motor decide un plan está construyendo una cadena de igualdades entre expresiones de conjuntos y eligiendo el extremo más barato; la libertad que tú ganas al escribir la consulta es exactamente la libertad que el álgebra le da a él. Visto así, la relación entre leyes y libertad se invierte: las leyes no restringen lo que el sistema puede hacer, son lo único que le permite hacer algo distinto de lo que le dijeron. Y la consecuencia de diseño trasciende las bases de datos. Cuando escribes tú una interfaz —una función de reducción, un predicado de filtro, una operación de fusión— estás decidiendo, sin darte cuenta, cuántas leyes cumple, y con ello cuánta libertad tendrá quien la use para paralelizarla, reordenarla, cachearla o repetirla tras un fallo. Un reductor conmutativo y asociativo se puede repartir entre máquinas; uno que no lo sea hay que ejecutarlo en orden y en un solo sitio. El nivel 15 lleva esa idea hasta el final y muestra sistemas que se fusionan sin coordinarse por cumplir tres propiedades y ninguna más.
+</Callout>
+
+<Challenge title="Lee el plan como álgebra">
+1. Traduce a expresión de conjuntos, con papel, una consulta real de tu proyecto que tenga al menos un `AND`, un `OR` y una negación.
+2. Estima la selectividad de cada condición de esa consulta contando filas con una agregación, y di cuál debería evaluarse primero.
+3. Ejecuta `EXPLAIN` sobre ella y comprueba si el motor eligió ese orden; si no lo hizo, busca cuándo se actualizaron las estadísticas de esa tabla.
+4. Sustituye un `UNION` por `UNION ALL` en una consulta donde sepas que no hay duplicados y compara los dos tiempos y los dos planes.
+5. Escribe las dos versiones del filtro encadenado en memoria sobre un array de cien mil elementos y mide la diferencia entre fundir los predicados y encadenar dos `filter`.
+</Challenge>

@@ -1,0 +1,117 @@
+---
+title: "Contar formas de repartir carga"
+description: "Un lote de doce tareas repartido entre tres trabajadores admite 531.441 asignaciones, 91 perfiles de carga, 88.574 agrupaciones y 19 formas, y cada uno de esos cuatro números contesta una pregunta distinta de ingeniería. La lección coloca los repartos reales —sharding, lotes, colas— en las casillas del apartado anterior, calcula qué proporción de los repartos está equilibrada y por qué dimensionar para la media es dimensionar para un caso rarísimo, pone números al coste de añadir un nodo con hash y módulo, y nombra el hashing consistente como la técnica que ataca precisamente ese coste."
+level: 23
+order: 5
+position: "23.5"
+duration: "19 min"
+---
+
+<Lead>
+«¿De cuántas maneras puede quedar repartido un lote de doce tareas entre tres trabajadores?» parece una pregunta de examen y es una pregunta de dimensionamiento mal formulada. Tiene cuatro respuestas —531.441, 91, 88.574 y 19— y cada una contesta algo distinto que alguien necesita saber en algún momento: quién ejecuta qué, cuánto le toca a cada uno, qué tareas viajan juntas y qué forma tiene la carga. Elegir mal entre esas cuatro no produce un error de un tanto por ciento, produce un error de cuatro órdenes de magnitud. Y las cuentas no son un adorno: son las que dicen si un plan de capacidad cubre lo que puede ocurrir, si un rebalanceo va a mover el diez por ciento de los datos o el noventa, y si un test que se ejecuta mil veces está explorando algo o está mirando siempre el mismo sitio.
+</Lead>
+
+<Goals>
+
+- Identificar qué casilla de la tabla anterior corresponde a un reparto real de tu sistema.
+- Calcular cuántos repartos hay y cuántos de ellos están equilibrados.
+- Estimar cuántas claves se mueven al cambiar el número de nodos con hash y módulo.
+- Justificar por qué un plan de capacidad se escribe sobre perfiles y no sobre asignaciones.
+
+</Goals>
+
+## Cuatro preguntas sobre el mismo lote
+
+El reparto físico es siempre el mismo: doce tareas llegan y tres trabajadores se las llevan. Lo que cambia de una pregunta a otra es qué se considera el mismo resultado, y por eso cada una cae en una casilla distinta de la tabla del apartado anterior.
+
+| la pregunta que se hace | casilla | cuántas respuestas hay |
+| --- | --- | --- |
+| quién ejecuta cada tarea concreta | objetos y cajas se distinguen | $3^{12} = 531.441$ |
+| cuántas tareas le tocan a cada trabajador | solo las cajas se distinguen | $\binom{14}{12} = 91$ |
+| qué tareas acaban juntas, sin decir dónde | solo los objetos se distinguen | 88.574 |
+| qué forma tiene la carga: 5-4-3, 6-3-3, … | no se distingue nada | 19 |
+
+Las cuatro filas tienen dueño en un sistema real. La primera es lo que registra la traza de ejecución y lo que hay que reproducir para depurar un fallo. La segunda es la que le importa al plan de capacidad, que no pregunta qué tarea sino cuántas. La tercera aparece cuando lo que se reparte son elementos que deben procesarse juntos —registros del mismo cliente, mensajes de la misma partición— y los trabajadores son intercambiables. La cuarta es la que se dibuja en un panel: nadie mira los identificadores, se mira si la carga es 4-4-4 o es 10-1-1.
+
+<Callout type="info" title="Un plan de capacidad es una afirmación sobre perfiles, no sobre asignaciones">
+Conviene ver por qué la segunda fila es la que sostiene casi todas las decisiones de infraestructura. Dimensionar un trabajador es prometer que aguanta cierta carga, y esa promesa no menciona qué tareas concretas le llegan: menciona cuántas. El objeto sobre el que habla el plan es por tanto el perfil, es decir, el vector de multiplicidades del apartado 23.3, y no la asignación completa. La diferencia de tamaño entre los dos espacios es la que separa lo pensable de lo impensable: 91 frente a 531.441 con doce tareas y tres trabajadores. Con mil tareas y ocho trabajadores el perfil sigue siendo mucho más pequeño que la asignación, pero ya no cabe en ninguna enumeración, porque son $\binom{1007}{7}$ perfiles, del orden de doscientos mil billones. Ahí el trabajo deja de ser enumerar y pasa a ser acotar, y la cota que siempre está disponible es la del nivel 22, El palomar: haga lo que haga el repartidor, alguno se lleva al menos el techo de la media. Un plan que no cubra ese mínimo inevitable no es optimista, es incorrecto.
+</Callout>
+
+## Casi ningún reparto está equilibrado
+
+El reparto perfecto de doce tareas entre tres trabajadores es cuatro y cuatro y cuatro, y contar cuántas asignaciones lo producen es exactamente el problema de la lección 23.2: hay que ordenar doce tareas en tres grupos de cuatro, y eso lo cuenta el multinomio.
+
+$$
+\frac{12!}{4! \, 4! \, 4!} \;=\; 34\,650
+$$
+
+Sobre las 531.441 asignaciones posibles, eso es aproximadamente un 6,5 por ciento. Dicho de otro modo, de cada quince repartos arbitrarios uno sale perfecto y catorce no. Y la proporción empeora deprisa con el tamaño: con mil tareas y ocho trabajadores, los repartos que dan exactamente ciento veinticinco a cada uno son aproximadamente uno de cada cinco mil millones.
+
+Ese número tiene una consecuencia directa sobre el reparto por hash, que es la forma habitual de asignar claves a nodos. Un buen hash reparte sin correlacionarse con la estructura de las claves, y precisamente por eso el reparto que produce se parece a uno arbitrario, no a uno equilibrado. La media es la que es —mil entre ocho son ciento veinticinco— pero el máximo está por encima de la media casi siempre, y cuánto por encima es una pregunta sobre el crecimiento de una función que corresponde al nivel 27, Crecimiento.
+
+```ts
+const perfil = (claves: number[], k: number) => {
+  const c = new Array(k).fill(0)
+  for (const h of claves) c[h % k]++
+  return c
+}
+
+perfil([0, 3, 6, 9, 12, 15], 3)   // [6, 0, 0]
+```
+
+La última línea es el otro fallo del reparto por hash, y no tiene nada que ver con el anterior: cuando las claves llevan estructura —identificadores que avanzan de tres en tres, marcas de tiempo redondeadas, códigos con un prefijo fijo— el módulo la conserva y el reparto se hunde en un rincón del espacio. El primer problema es inevitable y hay que dimensionarlo; el segundo es evitable y se evita metiendo la clave por una función de dispersión antes del módulo, nunca por el módulo directamente.
+
+<Callout type="warn" title="Dimensionar para la media es dimensionar para un caso que casi nunca ocurre">
+El error caro de este apartado consiste en dividir la carga total entre el número de nodos y comprar esa capacidad. Los dos recuentos de arriba dicen por qué falla. El primero: el reparto exactamente equilibrado es uno entre quince con doce tareas y uno entre cinco mil millones con mil, así que la media no es lo que va a pasar, es lo que casi con seguridad no va a pasar. El segundo, del nivel 22: sea cual sea el reparto, alguien se lleva al menos el techo de la media, luego el máximo nunca está por debajo de ella y normalmente está por encima. La combinación de las dos cosas es que el nodo más cargado marca el límite del sistema entero mientras la media sigue pareciendo cómoda, y el síntoma es un fragmento que satura mientras el panel muestra una utilización global del sesenta por ciento. La lectura correcta de un reparto no es su media, es su máximo, y la media solo sirve para saber que el máximo no puede ser menor.
+</Callout>
+
+## Lo que cuesta añadir una caja
+
+La otra cuenta que decide arquitecturas es qué pasa al cambiar el número de nodos. Con `hash(clave) % k`, pasar de $k$ a $k + 1$ cambia el destino de casi todas las claves, y el «casi todas» es exacto: sobre un ciclo completo, las claves que se quedan donde estaban son una de cada $k + 1$.
+
+| cambio de tamaño | claves que se mueven con módulo | mínimo imprescindible |
+| --- | --- | --- |
+| de 8 a 9 nodos | 8 de cada 9 | 1 de cada 9 |
+| de 9 a 10 nodos | 9 de cada 10 | 1 de cada 10 |
+| de $k$ a $k+1$ nodos | $\frac{k}{k+1}$ | $\frac{1}{k+1}$ |
+
+La columna de la derecha es el suelo teórico y sale de contar: el nodo nuevo tiene que quedarse con su parte, que es una de cada $k + 1$ claves, y ninguna otra clave necesita moverse para que el reparto quede equilibrado. El módulo mueve ocho veces más de lo imprescindible, y lo mueve todo a la vez, que en un sistema con datos detrás significa copiar casi el conjunto entero para añadir un octavo de capacidad.
+
+```ts
+const mueve = (claves: number[], antes: number, ahora: number) =>
+  claves.filter(h => h % antes !== h % ahora).length
+
+const claves = [...Array(9000).keys()]
+mueve(claves, 8, 9) / claves.length   // 0.888…
+```
+
+La familia de técnicas que ataca justamente esta distancia entre lo que cuesta y lo que costaría se llama **hashing consistente**, y consiste en cambiar la función de asignación para que añadir un nodo solo afecte a las claves que le corresponden. Su desarrollo pertenece a otro sitio; lo que aporta este nivel es el número que la justifica, porque sin él la técnica parece una complicación gratuita y con él parece lo mínimo exigible.
+
+<Callout type="tip" title="Antes de cambiar el número de cajas, cuenta lo que se mueve">
+La pregunta que conviene hacerse ante cualquier esquema de reparto no es solo cómo distribuye, sino qué le pasa cuando el número de cajas cambia, porque cambia siempre. Y se contesta con un cálculo de treinta segundos que además se puede ejecutar: coge unos miles de claves representativas, calcula su destino con el tamaño actual y con el tamaño nuevo, y cuenta cuántas discrepan. El número que salga es lo que hay que copiar por la red durante el despliegue, y compararlo con el suelo teórico dice si el esquema es razonable o si hay que cambiarlo antes de que el sistema crezca. Merece la pena hacerlo en el momento de elegir el esquema, cuando cambiar la función de asignación cuesta una línea, y no el día que hay que añadir capacidad con el sistema en producción, que es cuando esa línea cuesta una migración.
+</Callout>
+
+## Contar no elige el reparto: dice qué puede prometer la regla que lo elige
+
+Ningún sistema recorre los repartos posibles para elegir uno. Con mil tareas y ocho trabajadores hay $8^{1000}$ asignaciones, un número que no cabe en ninguna parte y que no admite ni enumeración ni búsqueda; lo que hay es una regla —un hash, un turno rotatorio, una cola de la que cada trabajador tira cuando queda libre— que produce un reparto sin mirar los demás. La combinatoria no compite con esas reglas, hace algo distinto y complementario: acota lo que cualquiera de ellas puede llegar a prometer.
+
+| lo que se quiere saber | qué recuento lo contesta |
+| --- | --- |
+| cuánto puede tocarle al más cargado, en el mejor de los casos | el techo de la media, nivel 22 |
+| cuántos repartos distintos existen que cumplan la promesa | el multinomio del apartado 23.2 |
+| qué formas de carga hay que soportar | los perfiles del apartado 23.3 |
+| cuánto se mueve al reconfigurar | la cuenta del apartado anterior |
+
+Ninguna de las cuatro filas requiere ejecutar el sistema, y las cuatro se pueden calcular antes de escribirlo. Esa es la razón práctica de aprender a contar repartos: no es para saber el número, es para saber, antes de construir nada, qué garantías son alcanzables y cuáles habría que abandonar aunque el código fuera perfecto.
+
+<Callout type="dios" title="Un reparto no se diseña eligiendo uno bueno, sino eligiendo la regla y sabiendo qué deja fuera">
+Este nivel empezó con una colección que no distingue el orden y termina en una decisión de arquitectura, y el hilo que une las dos cosas merece nombrarse porque no es evidente. Todo el material —el multiconjunto, el multinomio, las barras y las estrellas, la tabla de las cajas— sirve para lo mismo: describir con precisión un espacio de posibilidades que nadie va a recorrer. Y esa descripción es útil justamente porque no se recorre. Cuando el espacio es pequeño se puede probar todo y contar sobra; cuando es enorme, contar es lo único que queda entre la intuición y la evidencia empírica, y las dos fallan aquí por el mismo motivo, que es que solo ven la parte del espacio que el sistema visita a diario. La intuición dice que un hash uniforme reparte bien porque los ejemplos que uno mira son pequeños; el panel dice que la carga está equilibrada porque enseña la media. La cuenta dice otra cosa, dice qué proporción del espacio cumple lo que se está dando por supuesto, y esa proporción suele ser sorprendentemente pequeña. Lo que cambia en quien interioriza esto no es que calcule más, es que deja de preguntarse si un diseño funciona y empieza a preguntarse cuántos de los casos posibles cubre y cuáles quedan fuera. La segunda pregunta tiene respuesta antes de escribir el código, y la primera no la tiene nunca del todo.
+</Callout>
+
+<Challenge title="Cuenta tu reparto">
+1. Escribe en papel las diecinueve formas de repartir doce tareas entre tres trabajadores y marca cuántas de ellas tienen un trabajador con más de seis.
+2. Comprueba por fuerza bruta que 34.650 de las 531.441 asignaciones de doce tareas a tres trabajadores producen el perfil 4-4-4, y que el multinomio da ese mismo número sin enumerar nada.
+3. Ejecuta `perfil` con las claves de tu sistema y con el número de fragmentos actual, y compara el máximo con la media.
+4. Ejecuta `mueve` para el cambio de tamaño que tu sistema haría al añadir un nodo y compara el resultado con el suelo de una de cada $k+1$.
+5. Coge un reparto real de tu trabajo y escribe las cuatro preguntas de la primera tabla; decide cuál de las cuatro es la que alguien te pidió de verdad.
+</Challenge>

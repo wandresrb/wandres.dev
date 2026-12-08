@@ -1,0 +1,137 @@
+---
+title: "Fusionar sin conflicto"
+description: "Si el estado de una réplica solo puede subir en el orden y la fusión es el supremo, entonces el resultado no depende de cuándo se fusione, y un bloqueo deja de proteger nada porque ya no hay nada que ordenar. La lección escribe esa función de fusión en TypeScript, demuestra su monotonía, y monta las dos únicas construcciones que hacen falta para llevarla de un campo suelto a un documento entero: el producto por campos y el mapa por claves. Después pone precio a la promesa con un registro de última escritura hecho bien, incluido el desempate que casi nadie completa, y con las tres cosas que se pagan a cambio: el estado solo crece, la fusión decide lo que tú decidiste, y hay invariantes que ningún supremo conserva."
+level: 15
+order: 4
+position: "15.4"
+duration: "19 min"
+---
+
+<Lead>
+La expresión «sin conflicto» promete demasiado y conviene desactivarla antes de empezar. Los conflictos no desaparecen: dos personas siguen escribiendo el mismo campo sin saber una de la otra, y eso seguirá pasando por muchos retículos que se pongan por medio. Lo que cambia es quién los resuelve y cuándo. En un sistema que coordina, el conflicto se resuelve en tiempo de ejecución, con una ronda de red o con una pregunta a un humano, cada vez que aparece. En un sistema construido sobre un semirretículo, el conflicto se resolvió una sola vez, en la mesa de diseño, al elegir qué operación es el supremo; en ejecución no hay nada que decidir porque la respuesta está en el tipo de dato. Esa es toda la diferencia, y esta lección la escribe en código, incluida la parte que casi nadie cuenta, que es la factura.
+</Lead>
+
+<Goals>
+
+- Escribir una función de fusión y demostrar que el estado de una réplica solo sube.
+- Componer semirretículos por campos y por claves para cubrir un documento entero.
+- Explicar por qué la monotonía deja sin trabajo al bloqueo y qué exige a cambio.
+- Reconocer las tres facturas que paga un diseño que renuncia a coordinarse.
+
+</Goals>
+
+## Fusionar es subir, y subir es la invariante
+
+La función de fusión es el supremo y nada más: `merge(a, b)` devuelve $a \lor b$. De ahí salen dos hechos inmediatos que se usan todo el rato. El primero es que $a \preceq a \lor b$ y $b \preceq a \lor b$, porque el supremo es cota superior, y por tanto **fusionar nunca pierde**: el resultado está por encima de los dos operandos y afirma todo lo que cada uno afirmaba. El segundo es que si las modificaciones locales también suben —y eso es una obligación de diseño, no un teorema—, entonces la sucesión de estados por los que pasa una réplica a lo largo del tiempo es una cadena creciente en el orden.
+
+Esa segunda frase es una invariante en el sentido exacto del nivel 10: una afirmación cierta antes y después de cada operación, que se conserva tanto si la operación es una edición local como si es la llegada de un estado ajeno. Enunciada, es esta: **el estado de una réplica nunca baja en el orden**. Y de ella se sigue lo que hace interesante todo el asunto. Un bloqueo existe para imponer un orden a las operaciones y evitar que dos se pisen; cuando el resultado no depende del orden, el bloqueo protege un problema que ya no está. No hace falta esperar a nadie para escribir, ni para fusionar, ni para retransmitir.
+
+```ts
+type Join<T> = (a: T, b: T) => T
+
+const maximo: Join<number> = Math.max
+const union = <T>(a: Set<T>, b: Set<T>): Set<T> => new Set([...a, ...b])
+```
+
+Conviene ser preciso con lo que se elimina. Desaparece la coordinación **entre réplicas**: nadie tiene que preguntar a nadie antes de aceptar una escritura. No desaparece la atomicidad dentro de una máquina, porque dos hilos que tocan el mismo objeto la siguen necesitando; eso es memoria compartida, no sistemas distribuidos. Los algoritmos de consenso que hacen falta cuando esta salida no está disponible pertenecen a ese otro track.
+
+## Dos constructores y ya está
+
+Nadie diseña un semirretículo desde cero para cada aplicación. Se eligen unos cuantos básicos —el máximo, la unión, la disyunción— y se combinan con dos construcciones que preservan las tres leyes. La primera es el **producto**: si cada campo de un registro es un semirretículo, el registro entero lo es fusionando campo a campo.
+
+```ts
+type Joins<T> = { [K in keyof T]: Join<T[K]> }
+
+const porCampo = <T extends object>(js: Joins<T>): Join<T> => (a, b) => {
+  const r = { ...a }
+  for (const k in js) r[k] = js[k](a[k], b[k])
+  return r
+}
+```
+
+La segunda es el **mapa**: un diccionario cuyos valores viven en un semirretículo es a su vez un semirretículo, fusionando clave a clave y quedándose entera con la entrada que solo aparece en un lado. Eso último no es un atajo, es la ley: una clave ausente cuenta como el mínimo, y fusionar con el mínimo no cambia nada.
+
+```ts
+const porClave = <V>(join: Join<V>): Join<Map<string, V>> => (a, b) => {
+  const r = new Map(a)
+  for (const [k, v] of b) r.set(k, r.has(k) ? join(r.get(k)!, v) : v)
+  return r
+}
+```
+
+Las tres leyes se heredan componente a componente, y la demostración es la misma tres veces: dos registros son iguales cuando lo son todos sus campos, y cada campo cumple la ley por hipótesis. Con esos dos constructores, diseñar el estado de un documento colaborativo deja de ser cuestión de ingenio y pasa a ser una tabla que se rellena campo por campo:
+
+| campo | qué se quiere que pase si los dos lo tocan | semirretículo | mínimo |
+| --- | --- | --- | --- |
+| etiquetas | que no se pierda ninguna | unión de conjuntos | conjunto vacío |
+| archivado | una vez archivado, archivado | disyunción | `false` |
+| visitas por nodo | contar sin duplicar reintentos | máximo clave a clave | mapa vacío |
+| título | que quede uno solo, siempre el mismo | registro con marca y desempate | cadena vacía con marca cero |
+
+La columna que importa es la segunda, y es de producto, no de matemáticas. Elegir un semirretículo para un campo es contestar por escrito qué debe ocurrir cuando dos personas lo modifican a la vez, y esa pregunta hay que contestarla igualmente en cualquier arquitectura; la diferencia es que aquí la respuesta queda en el tipo en lugar de repartida por el código de resolución.
+
+<Callout type="info" title="El bloqueo no protege datos: fabrica un orden">
+Vale la pena reformular para qué sirve un cerrojo, porque la costumbre lo presenta como una barrera que impide tocar algo y no lo es. Un cerrojo serializa: obliga a que dos operaciones ocurran una detrás de otra en una secuencia que todo el mundo ve igual. Se necesita porque el resultado depende de en qué orden se apliquen, así que hay que fijar uno y que sea el mismo para todos. Las tres leyes de la lección 15.3 dicen exactamente que el resultado no depende del orden, y con ellas serializar es trabajo desperdiciado: se paga una espera para elegir entre alternativas que dan lo mismo. Ahí está el mecanismo completo, y también su límite: si alguna decisión del dominio sí depende del orden, el cerrojo vuelve y no hay álgebra que lo evite.
+</Callout>
+
+## El registro de última escritura, con el desempate completo
+
+El campo de título de la tabla es el caso que más aparece y el que más se implementa mal. Lo que se quiere es que sobreviva un único valor y que todas las réplicas elijan el mismo; el orden es el lexicográfico sobre el par formado por la marca y el identificador del nodo, que es total, así que el supremo es el máximo.
+
+```ts
+type Reg<V> = { t: number; nodo: string; v: V }
+
+const joinReg = <V>(a: Reg<V>, b: Reg<V>): Reg<V> => {
+  if (a.t !== b.t) return a.t > b.t ? a : b
+  if (a.nodo !== b.nodo) return a.nodo > b.nodo ? a : b
+  return a
+}
+```
+
+La cadena de desempates tiene que llegar hasta el final, y la última línea es donde casi siempre se queda a medias: ese `return a` es una elección arbitraria, y si dos escrituras distintas pueden compartir marca **y** nodo, `joinReg(a, b)` devuelve `a` mientras que `joinReg(b, a)` devuelve `b`. La conmutatividad se ha roto, y dos réplicas que reciben los mismos mensajes en distinto orden se quedan con títulos distintos para siempre. La corrección es garantizar que el par de marca y nodo identifica unívocamente la escritura, con un contador local que nunca repite, o alargar el desempate hasta comparar el propio valor.
+
+Y hay que decir lo otro: este semirretículo converge y destruye datos a propósito. De dos ediciones concurrentes del título sobrevive una y la otra se pierde sin traza, igual que en la estrategia que criticaba la lección 14.4. La diferencia es que aquí la pérdida se declara en el tipo del campo en lugar de ser un efecto colateral del reloj de pared. Converger y no perder información son propiedades distintas, y solo la primera la da el álgebra.
+
+<Callout type="warn" title="Convergencia no es corrección">
+Que todas las réplicas acaben en el mismo estado no dice nada sobre si ese estado sirve. Un semirretículo que fusionara dos precios quedándose con el mayor converge impecablemente y factura de más; con el menor, converge igual y regala producto. El teorema garantiza acuerdo, no acierto. El error de razonamiento aparece al usar la convergencia como prueba de que el diseño es correcto, que es afirmar el consecuente en el sentido de la lección 1.3: de que un diseño correcto converge no se sigue que uno que converge sea correcto. La comprobación honesta es escribir para cada campo qué resultado esperas de dos modificaciones concurrentes concretas y verificar que la fusión lo da.
+</Callout>
+
+## Las tres facturas
+
+| estrategia | qué necesita | qué garantiza | qué cuesta |
+| --- | --- | --- | --- |
+| bloqueo o consenso | que los nodos se hablen y esperen | un orden total de las operaciones | sin red no se puede escribir |
+| gana la más reciente | relojes y un desempate | una respuesta única | una escritura desaparece |
+| supremo de un semirretículo | que el estado esté bien elegido | convergencia sin hablar con nadie | las tres facturas de abajo |
+
+La primera factura es que **solo se sube**. No hay inverso, como avisaba la lección 15.3, así que quitar algo no se puede expresar bajando: hay que expresarlo subiendo, guardando la marca de que se quitó. Eso significa que el estado crece de forma monótona incluso cuando el contenido visible mengua, y que recuperar el espacio exige una operación que no es un supremo y para la que sí hay que coordinarse. La lección 15.5 construye ese mecanismo y enseña dónde reaparece el coste.
+
+La segunda es que **la fusión decide lo que tú decidiste**, y lo decide siempre igual, también cuando el caso concreto pedía otra cosa. Un supremo no puede preguntar.
+
+La tercera es la que menos se dice: hay invariantes que ningún supremo conserva. «El inventario nunca es negativo» se cumple en cada réplica por separado y se rompe al fusionar, porque dos nodos pueden vender la última unidad sin saber uno del otro. Una condición sobre la **combinación** de estados no la garantiza ninguna propiedad de los estados sueltos, y por eso ese tipo de invariante exige coordinación de verdad; los protocolos que la implementan son del track de sistemas distribuidos.
+
+```ts
+const iguales = (a: Set<string>, b: Set<string>) =>
+  a.size === b.size && [...a].every(x => b.has(x))
+
+const llegadas = [new Set(['a']), new Set(['b']), new Set(['a', 'c'])]
+const uno = llegadas.reduce(union, new Set<string>())
+const otro = [...llegadas].reverse().concat(llegadas).reduce(union, new Set<string>())
+iguales(uno, otro) // true: otro orden, y encima repetidos
+```
+
+<Callout type="tip" title="La pregunta que decide el semirretículo de un campo">
+Para cada campo del estado, formula en voz alta esta frase y complétala: «si dos personas sin conexión lo cambian a la vez, lo correcto es que quede…». Si la respuesta es «las dos cosas», el campo es un conjunto y la fusión es la unión. Si es «la mayor», es un máximo. Si es «una cualquiera pero la misma en todas partes», es un registro con desempate. Si es «depende» o «que lo mire alguien», no tienes un semirretículo y no lo vas a tener por insistir: lo que tienes es un campo que debe guardar las dos versiones y marcarlas como pendientes, que también es un semirretículo, el de los conjuntos de propuestas, con la decisión aplazada a una persona.
+</Callout>
+
+<Callout type="dios" title="El bloqueo no se elimina con un algoritmo mejor: se elimina cambiando el tipo del estado">
+Hay una asimetría en cómo se suelen abordar estos problemas que este nivel corrige. Ante una condición de carrera, el reflejo entrenado es buscar el mecanismo que la contenga: un cerrojo más fino, una transacción con otro nivel de aislamiento, una cola que serialice, un algoritmo de consenso. Todos esos mecanismos comparten un supuesto que nadie enuncia porque parece parte del mundo, y es que el estado es un valor opaco sobre el que solo se puede escribir encima, de modo que dos escrituras compiten necesariamente y hay que arbitrar. Lo que hace esta construcción es negar el supuesto en lugar de gestionarlo. Si el estado vive en un semirretículo, dos escrituras no compiten, se combinan, y toda la maquinaria de arbitraje se queda sin objeto. El cambio de mentalidad, y es el que vale la pena llevarse de todo el nivel, consiste en tratar la elección del tipo de dato como una decisión de concurrencia y no como una decisión de modelado, porque es la que determina si vas a necesitar coordinación o no antes de que se escriba una línea de infraestructura. Trae además una honestidad incorporada que el otro camino no tiene: al obligarte a declarar campo por campo qué debe pasar si dos personas lo tocan a la vez, saca a la superficie decisiones de producto que en un sistema con cerrojos quedan enterradas en el orden de llegada, sin que nadie las haya tomado nunca.
+</Callout>
+
+<Challenge title="Monta un estado que fusione">
+1. Demuestra en papel que la sucesión de estados de una réplica es creciente, distinguiendo los dos tipos de transición: edición local y llegada de un estado ajeno.
+2. Escribe un invariante de tu dominio que ningún supremo pueda conservar y explica en dos frases por qué la fusión lo rompe.
+3. Implementa `porCampo` y `porClave`, monta con ellos el estado de documento de la tabla y fusiona tres réplicas en dos órdenes distintos comprobando que sale lo mismo.
+4. Implementa `joinReg`, constrúyele dos escrituras con la misma marca y el mismo nodo pero valores distintos y comprueba que devuelve cosas diferentes según el orden de los argumentos; después alarga el desempate hasta el valor y repite la comprobación.
+5. Coge un campo del modelo de datos que tengas más a mano, contesta por escrito la pregunta del recuadro anterior y escribe su `join`; si no puedes, anota qué información habría que guardar además para poder hacerlo.
+</Challenge>

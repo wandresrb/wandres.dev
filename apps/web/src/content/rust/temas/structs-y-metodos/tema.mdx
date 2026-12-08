@@ -1,0 +1,396 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+export const borradorInicio = `struct Borrador {
+    texto: String,
+}
+
+impl Borrador {
+    fn largo(___) -> usize {
+        self.texto.len()
+    }
+
+    fn agregar(___, mas: &str) {
+        self.texto.push_str(mas);
+    }
+
+    fn publicar(___) -> String {
+        self.texto
+    }
+}`;
+
+export const borradorSolucion = `struct Borrador {
+    texto: String,
+}
+
+impl Borrador {
+    fn largo(&self) -> usize {
+        self.texto.len()
+    }
+
+    fn agregar(&mut self, mas: &str) {
+        self.texto.push_str(mas);
+    }
+
+    fn publicar(self) -> String {
+        self.texto
+    }
+}`;
+
+<Paso id="datos-sueltos" titulo="Cuatro variables que nadie sabe emparejar" parte="Datos que van juntos">
+
+<Seccion id="datos-juntos" />
+
+Hasta ahora, cada dato de tus programas vivía en su propia variable. Eso alcanza mientras los datos son pocos y no tienen nada que ver entre sí.
+
+Piensa en un banco pequeño con dos cuentas. Cada cuenta tiene un titular y un saldo. Con lo que ya sabes, son cuatro variables:
+
+```rust title="src/main.rs"
+fn imprimir(titular: &str, saldo: u64) {
+    println!("{titular} tiene {saldo}");
+}
+
+fn main() {
+    let titular_a = String::from("Ada");
+    let saldo_a: u64 = 500;
+    let titular_b = String::from("Grace");
+    let saldo_b: u64 = 80;
+
+    imprimir(&titular_a, saldo_b);
+    imprimir(&titular_b, saldo_a);
+}
+```
+
+Ada tiene 500 y Grace tiene 80. Pero las dos llamadas emparejan mal los datos, y el programa compila sin una advertencia:
+
+```cargo title="cargo run"
+   Compiling banco v0.1.0 (/Users/tu/banco)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `target/debug/banco`
+Ada tiene 80
+Grace tiene 500
+```
+
+El compilador no tenía cómo darse cuenta. Para él, `saldo_b` es un `u64` como cualquier otro, y `imprimir` pide un `u64`. Que ese saldo sea el de Grace solo lo dice el nombre de la variable, y los nombres los lee una persona, no rustc.
+
+Falta una manera de decirle al compilador que un titular y un saldo forman una sola cosa: una cuenta.
+
+</Paso>
+
+<Paso id="un-struct" titulo="Un tipo nuevo con campos que tienen nombre" parte="Datos que van juntos">
+
+Esa manera es un **struct**: un tipo que defines tú, hecho de otros valores, cada uno con su nombre.
+
+```rust title="src/main.rs"
+struct Cuenta {
+    titular: String,
+    saldo: u64,
+}
+
+fn imprimir(cuenta: &Cuenta) {
+    println!("{} tiene {}", cuenta.titular, cuenta.saldo);
+}
+
+fn main() {
+    let a = Cuenta {
+        titular: String::from("Ada"),
+        saldo: 500,
+    };
+    let b = Cuenta {
+        saldo: 80,
+        titular: String::from("Grace"),
+    };
+
+    imprimir(&a);
+    imprimir(&b);
+}
+```
+
+Línea por línea:
+
+- `struct Cuenta { ... }` crea un tipo llamado `Cuenta`. Cada línea de adentro es un **campo**: un nombre y su tipo.
+- `Cuenta { titular: ..., saldo: ... }` crea un valor de ese tipo. Hay que darle todos los campos, por su nombre. El orden no importa: `b` los da al revés y es la misma clase de valor.
+- `cuenta.saldo` lee un campo, con un punto.
+- `imprimir` recibe `&Cuenta`: la cuenta prestada para leerla, como en la unidad 2.
+
+Dentro de las llaves de `println!` solo cabe el nombre de una variable, no `cuenta.saldo`. Para un campo se deja `{}` vacío y el valor va después de la coma, en el mismo orden.
+
+```cargo title="cargo run"
+   Compiling banco v0.1.0 (/Users/tu/banco)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/banco`
+Ada tiene 500
+Grace tiene 80
+```
+
+Ahora el error del paso anterior no se puede escribir. `imprimir` ya no recibe un titular y un saldo sueltos: recibe una cuenta, y el titular y el saldo de una cuenta llegan juntos.
+
+Un struct sigue las reglas de propiedad que ya conoces. `a` es dueña de su `Cuenta`, y la `Cuenta` es dueña de su `String`. Cuando `a` sale de su bloque, se libera la cuenta entera, con el texto del titular adentro. Si mueves `a` a otra variable, se mueve todo junto.
+
+La mutabilidad también es del valor entero. Con `let a`, ningún campo se puede cambiar, y `a.saldo = a.saldo + 100;` no compila: rustc responde con el error E0594, «cannot assign to `a.saldo`, as `a` is not declared as mutable», y sugiere `let mut a`. No hay campos sueltos que se puedan cambiar y otros que no.
+
+Una última herramienta, para cuando quieras ver un struct entero mientras pruebas. Si escribes `#[derive(Debug)]` justo encima de `struct Cuenta`, puedes imprimirlo con `{:?}`:
+
+```rust title="src/main.rs"
+#[derive(Debug)]
+struct Cuenta {
+    titular: String,
+    saldo: u64,
+}
+
+fn main() {
+    let a = Cuenta {
+        titular: String::from("Ada"),
+        saldo: 500,
+    };
+    println!("{a:?}");
+}
+```
+
+```text title="salida del programa"
+Cuenta { titular: "Ada", saldo: 500 }
+```
+
+`derive` le pide al compilador que escriba por ti el código que imprime la cuenta campo por campo. Qué escribe exactamente se ve en la unidad 6, con los traits.
+
+</Paso>
+
+<Paso id="metodos" titulo="Funciones que viven junto a sus datos" parte="Métodos">
+
+<Seccion id="metodos-y-self" />
+
+Con structs, las funciones que trabajan sobre una cuenta empiezan a repartirse por el programa: una que imprime, otra que deposita, otra que cierra. Para saber qué se puede hacer con una `Cuenta` habría que buscarlas todas.
+
+Rust las junta en un bloque `impl`, de _implementación_. Lo que va adentro pertenece al tipo:
+
+```rust title="src/main.rs"
+impl Cuenta {
+    fn abrir(titular: &str) -> Cuenta {
+        Cuenta {
+            titular: String::from(titular),
+            saldo: 0,
+        }
+    }
+
+    fn describir(&self) -> String {
+        format!("{} tiene {}", self.titular, self.saldo)
+    }
+}
+```
+
+Las dos son funciones, con una diferencia.
+
+`describir` tiene como primer parámetro `&self`. `self` es la cuenta sobre la que se llama, y una función con `self` como primer parámetro se llama **método**. Se usa con un punto:
+
+```rust
+let a = Cuenta::abrir("Ada");
+println!("{}", a.describir());
+```
+
+`a.describir()` no tiene nada de magia. Rust lo traduce a una llamada normal, pasando `&a` como primer argumento. Esta línea hace lo mismo:
+
+```rust
+println!("{}", Cuenta::describir(&a));
+```
+
+`abrir` no tiene `self`: no trabaja sobre una cuenta que ya existe, sino que crea una. Por eso se llama con el nombre del tipo y `::`, como `Cuenta::abrir("Ada")`. Una función así se llama **función asociada**. La que crea un valor nuevo suele llamarse `new`. Aquí se llama `abrir` porque así se dice en un banco.
+
+`format!` arma un `String` igual que `println!` arma una línea, pero en vez de imprimirlo lo devuelve.
+
+</Paso>
+
+<Paso id="tres-receptores" titulo="Leer la cuenta, cambiarla o quedarse con ella" parte="Métodos">
+
+El `&` de `&self` no es nuevo. Es el préstamo de la unidad 2: `describir` recibe la cuenta prestada para leerla, y cuando termina, `a` sigue siendo de quien la tenía.
+
+Un método puede pedir la cuenta de tres maneras, y son las tres que ya conoces para pasar cualquier valor a una función:
+
+| Primer parámetro | Recibe la cuenta como | El método puede | Después de la llamada |
+| --- | --- | --- | --- |
+| `&self` | `&Cuenta`, prestada para leer | leer los campos | la cuenta sigue igual |
+| `&mut self` | `&mut Cuenta`, prestada para escribir | leer y cambiar los campos | la cuenta sigue, quizá cambiada |
+| `self` | `Cuenta`, movida | lo que quiera: ahora es su dueño | la cuenta ya no se puede usar |
+
+Las tres en el banco. Depositar cambia el saldo. Cerrar la cuenta entrega lo que había, y la cuenta deja de existir:
+
+```rust title="src/main.rs"
+impl Cuenta {
+    fn abrir(titular: &str) -> Cuenta {
+        Cuenta {
+            titular: String::from(titular),
+            saldo: 0,
+        }
+    }
+
+    fn describir(&self) -> String {
+        format!("{} tiene {}", self.titular, self.saldo)
+    }
+
+    fn depositar(&mut self, monto: u64) {
+        self.saldo = self.saldo + monto;
+    }
+
+    fn cerrar(self) -> u64 {
+        self.saldo
+    }
+}
+
+fn main() {
+    let mut a = Cuenta::abrir("Ada");
+    a.depositar(500);
+    println!("{}", a.describir());
+    let dinero = a.cerrar();
+    println!("Se entregan {dinero}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling banco v0.1.0 (/Users/tu/banco)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/banco`
+Ada tiene 500
+Se entregan 500
+```
+
+Para llamar a `depositar`, `a` tiene que ser `mut`: un método con `&mut self` pide prestada la cuenta para escribir, y solo se presta para escribir lo que se puede cambiar.
+
+`cerrar` recibe `self` sin `&`. La cuenta se mueve dentro del método, como cualquier valor que pasas a una función que lo recibe por valor. Al terminar `cerrar`, la cuenta se libera.
+
+Ahora deja el struct y el `impl` como están y cambia solo `main`: después de cerrar la cuenta, alguien intenta depositar otra vez. Antes de mirar, decide qué responde cargo.
+
+```rust title="src/main.rs"
+fn main() {
+    let mut a = Cuenta::abrir("Ada");
+    a.depositar(500);
+    let dinero = a.cerrar();
+    a.depositar(100);
+    println!("Se entregan {dinero}");
+}
+```
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+   Compiling banco v0.1.0 (/Users/tu/banco)
+error[E0382]: borrow of moved value: `a`
+  --> src/main.rs:31:5
+   |
+28 |     let mut a = Cuenta::abrir("Ada");
+   |         ----- move occurs because `a` has type `Cuenta`, which does not implement the `Copy` trait
+29 |     a.depositar(500);
+30 |     let dinero = a.cerrar();
+   |                    -------- `a` moved due to this method call
+31 |     a.depositar(100);
+   |     ^ value borrowed here after move
+   |
+note: `Cuenta::cerrar` takes ownership of the receiver `self`, which moves `a`
+  --> src/main.rs:22:15
+   |
+22 |     fn cerrar(self) -> u64 {
+   |               ^^^^
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `banco` (bin "banco") due to 1 previous error
+```
+
+Es el E0382 de la unidad 1: usar un valor después de moverlo. La nota lo dice con todas las letras: `cerrar` se queda con el receptor, `self`, y eso mueve `a`.
+
+</details>
+
+Fíjate en lo que acaba de pasar. Nadie escribió una regla que diga «no se deposita en una cuenta cerrada». No hay una variable `cerrada` ni un `if` que la revise. La regla sale sola de la firma de `cerrar`, y el compilador la hace cumplir antes de que el programa exista.
+
+Para elegir, pide el permiso más pequeño que alcance:
+
+- si el método solo mira, `&self`;
+- si cambia algo, `&mut self`;
+- `self` solo si tiene que quedarse con el valor: para entregar sus partes sin copiarlas, o para que nadie lo vuelva a usar.
+
+Pedir de más tiene un costo. Si `describir` pidiera `&mut self`, no podrías describir una cuenta que alguien más tiene prestada para leer. Si pidiera `self`, cada vez que la describes la perderías.
+
+Practícalo aquí mismo. Esta vez el struct es un borrador de texto, y decides tú qué pide cada método:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Cambia cada `___` por el primer parámetro que necesita su método: `&self`, `&mut self` o `self`. Lee el cuerpo de cada uno para ver qué hace con el borrador. `push_str` agrega texto al final de un `String`."
+  inicio={borradorInicio}
+  solucion={borradorSolucion}
+  reglas={[
+    {
+      contiene: "___",
+      ausente: true,
+      mensaje: "Todavía queda un hueco `___`.",
+    },
+    {
+      contiene: "fn largo(&self)",
+      mensaje:
+        "`largo` solo lee `self.texto`. Le basta el préstamo para leer, `&self`. Con `&mut self` pediría un permiso que no usa, y con `self` se quedaría con el borrador solo por medirlo.",
+    },
+    {
+      contiene: "fn agregar(&mut self",
+      mensaje:
+        "`agregar` cambia `self.texto` con `push_str`. Para escribir necesita el préstamo que escribe: `&mut self`.",
+    },
+    {
+      contiene: "fn publicar(self)",
+      mensaje:
+        "`publicar` devuelve `self.texto`, el `String` mismo, no una copia. Para entregarlo tiene que ser su dueño: `self`. Con `&self`, rustc diría que no puedes sacar un valor de algo prestado.",
+    },
+  ]}
+  bien="Eso es: leer, cambiar y entregar, cada uno con el permiso justo. Después de `publicar`, el borrador ya no existe, así que nadie puede seguir editando un texto publicado."
+/>
+
+</Paso>
+
+<Paso id="lo-que-falta" titulo="Lo que un struct todavía no dice" parte="Dónde termina">
+
+El problema del principio era que el compilador no sabía qué datos iban juntos. Ahora lo sabe: una `Cuenta` lleva su titular y su saldo, y sus métodos dicen si la leen, la cambian o se la llevan.
+
+Un struct no lo resuelve todo, y conviene saber dónde se detiene.
+
+**Cualquiera puede tocar los campos.** Nada impide escribir `a.saldo = 1_000_000;` sin pasar por `depositar`. Los métodos todavía no protegen nada: solo ordenan. Para que un campo no se pueda tocar desde afuera hay que hacerlo privado, y eso depende de los módulos, en la unidad 12.
+
+**Un campo prestado necesita más.** `Cuenta` es dueña de su `String`. Si quisieras guardar un `&str`, un texto prestado de otro lado, el compilador te pediría decir cuánto vive ese préstamo. Eso es la unidad 4.
+
+**Un valor que pasa por estados.** `cerrar(self)` hace que una cuenta cerrada no se pueda usar porque deja de existir. Pero un banco de verdad guarda las cuentas cerradas, para el historial. Lo primero que uno piensa es agregar un campo `cerrada: bool`. Entonces cada método tiene que acordarse de revisarlo, y si uno se olvida, una cuenta cerrada recibe depósitos. Es un problema distinto: ya no es qué datos van juntos, sino en qué estado puede estar un valor. La próxima clase lo resuelve con otro tipo que también defines tú.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "Un struct es dueño de sus campos, y <code>self</code> sin <code>&</code> mueve el valor como cualquier argumento.",
+    },
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "<code>&self</code> y <code>&mut self</code> son los préstamos de siempre: muchos que leen o uno que escribe.",
+    },
+    {
+      donde: "Lo que ya sabías de programar",
+      texto: "Si vienes de un lenguaje con clases, struct más impl se le parece. No hay herencia: lo que comparten varios tipos va en traits.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Un enum para los estados de un valor, y un struct que guarda junto lo que nunca cambia y el estado que sí cambia.",
+    },
+    {
+      donde: "Unidad 4, vidas con nombre",
+      texto: "Structs con campos prestados, como un <code>&str</code>.",
+    },
+    {
+      donde: "Unidad 6, traits",
+      texto: "Qué escribe <code>#[derive(Debug)]</code> por ti, y métodos que comparten varios tipos.",
+    },
+    {
+      donde: "Unidad 12, oficio",
+      texto: "Campos privados, para que solo los métodos puedan cambiar el saldo.",
+    },
+    {
+      donde: "Ruta de estructuras de datos",
+      texto: "Cada estructura es un struct con métodos que cuidan su invariante, como un heap que se mantiene ordenado.",
+    },
+  ]}
+/>
+
+</Paso>

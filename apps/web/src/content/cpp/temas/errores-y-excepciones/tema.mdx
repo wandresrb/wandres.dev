@@ -1,0 +1,328 @@
+<Paso id="problema" titulo="Nada se cayó, y la cuenta está mal" parte="Qué se promete si algo lanza">
+
+<Seccion id="garantias" />
+
+Un programa contable aplica lotes de movimientos a una cuenta. Cada movimiento pasa por una auditoría externa que puede rechazarlo lanzando una excepción:
+
+```cpp
+struct Cuenta {
+    std::vector<int> movimientos;
+    int saldo = 0;      // siempre es la suma de movimientos
+};
+
+void aplicar(Cuenta& c, const std::vector<int>& lote) {
+    for (int m : lote) {
+        c.movimientos.push_back(m);
+        auditar(m);                   // lanza si m > 1000
+        c.saldo += m;
+    }
+}
+```
+
+La regla del comentario es lo que en el tema de clases llamaste **invariante**.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="invariante" titulo="RAII no basta" parte="Qué se promete si algo lanza">
+
+La cuenta tiene saldo 100 y un movimiento de 100. Llega el lote `{10, 5000, 20}`.
+
+<EscenaGarantia capitulo="sin" />
+
+No hay fuga: RAII liberó lo que debía. Aun así, el programa sigue con un dato falso, y el fallo aparecerá en otro módulo dentro de tres semanas. RAII resuelve que los recursos se liberen, no en qué estado quedan los datos.
+
+</Paso>
+
+<Paso id="lanzar" titulo="Lanzar y capturar" parte="Qué se promete si algo lanza">
+
+Ya viste en RAII que `throw` lanza un objeto, la pila se desenrolla y un `catch` lo recibe. Se captura por referencia constante por lo que aprendiste en polimorfismo.
+
+<EscenaLanzar capitulo="captura" />
+
+</Paso>
+
+<Paso id="donde-catch" titulo="Dónde va un catch" parte="Qué se promete si algo lanza">
+
+Un `catch` debe estar donde se puede **hacer algo**: reintentar, informar al usuario, descartar una petición. A veces solo quieres dejar constancia, y que siga subiendo.
+
+<EscenaLanzar capitulo="relanzar" />
+
+Si ningún `catch` la recibe, el programa llama a `std::terminate` y muere. Atrapar para volver a lanzar en cada nivel no aporta nada: para eso ya está el desenrollado.
+
+</Paso>
+
+<Paso id="promesas" titulo="Cuatro promesas" parte="Qué se promete si algo lanza">
+
+Lo que una función garantiza si lanza se puede clasificar. David Abrahams puso nombre a estos niveles cuando se diseñaba la biblioteca estándar:
+
+- **Sin garantía:** nada; invariantes rotos o fugas. Es lo que acabas de ver.
+- **Básica:** sin fugas y con los invariantes intactos, aunque el valor puede haber cambiado. `std::vector::insert`, en el caso general.
+- **Fuerte:** o se hace entero, o no se hizo. `std::vector::push_back`.
+- **Sin fallo:** nunca lanza. Destructores, `swap`, movimientos bien escritos.
+
+Cada nivel incluye al anterior. La garantía básica no promete el valor que querías: promete un objeto correcto, que puedes usar o destruir.
+
+</Paso>
+
+<Paso id="basica" titulo="Subir a la garantía básica" parte="Qué se promete si algo lanza">
+
+El invariante se rompe porque el movimiento se guarda antes de la auditoría. Basta con hacer primero lo que puede fallar.
+
+<EscenaGarantia capitulo="basica" />
+
+Si el lote era «mueve el sueldo y paga la renta», quedó la mitad. Nada está roto, y tampoco sabes qué se hizo.
+
+`push_back` puede lanzar `std::bad_alloc` si no hay memoria. Si invirtieras las dos últimas líneas, ese fallo dejaría un saldo sin movimiento. Por eso se razona línea por línea qué puede lanzar.
+
+</Paso>
+
+<Paso id="fuerte" titulo="Subir a la garantía fuerte" parte="Qué se promete si algo lanza">
+
+La técnica más común: trabajar sobre una copia y, cuando ya nada puede fallar, cambiarla por el original. Se llama **copiar e intercambiar** (_copy and swap_).
+
+<EscenaGarantia capitulo="fuerte" />
+
+Todo depende de la última línea. `std::swap` de dos `Cuenta` usa sus movimientos, y mover un `vector` y un `int` no lanza. Si el intercambio pudiera lanzar, la técnica se caería. Las operaciones sin fallo son el suelo de la garantía fuerte.
+
+</Paso>
+
+<Paso id="costo-copia" titulo="Las garantías no son gratis" parte="Qué se promete si algo lanza">
+
+El costo es la copia. Mídelo con una `Cuenta` de un millón de movimientos y un lote de tres.
+
+<EscenaGarantia capitulo="costo" />
+
+La regla práctica es dar la garantía más alta que se pueda **sin pagar de más**, y dejar a quien llama la opción de pedir más. `std::vector::insert` en medio no da la fuerte porque obligaría a copiarlo todo; quien la necesita puede copiar el vector él mismo.
+
+</Paso>
+
+<Paso id="banco-garantia" titulo="Prueba cada receta" parte="Qué se promete si algo lanza">
+
+Combina orden y copia. La garantía se lee de la cuenta que queda.
+
+<EscenaGarantia capitulo="libre" />
+
+</Paso>
+
+<Paso id="noexcept" titulo="Una promesa que se cumple a la fuerza" parte="Qué se promete si algo lanza">
+
+`noexcept` (C++11) declara que una función no lanza: `void swap(Libro& otro) noexcept;`. No es una comprobación.
+
+<EscenaLanzar capitulo="noexcept" />
+
+Ni siquiera está garantizado que se destruyan los objetos locales.
+
+</Paso>
+
+<Paso id="noexcept-vector" titulo="Otros deciden por tu noexcept" parte="Qué se promete si algo lanza">
+
+Documenta y permite optimizar, y además otros deciden según eso. Lo viste en semántica de movimiento: si mover pudiera lanzar a mitad de camino, parte de los elementos ya estaría vaciada, sin vuelta atrás. Por eso `vector` solo mueve si es `noexcept`, salvo que el tipo no se pueda copiar.
+
+<EscenaCrecer capitulo="falla" />
+
+Olvidar ese `noexcept` no da ningún error: tu programa copia todo en silencio.
+
+</Paso>
+
+<Paso id="que-marcar" titulo="Qué marcar" parte="Qué se promete si algo lanza">
+
+`noexcept(expr)` es un operador que dice en compilación si una expresión puede lanzar. Es lo que usa `std::move_if_noexcept` por dentro.
+
+Marca `noexcept` en constructores de movimiento, asignaciones de movimiento y `swap`. Los destructores ya lo son por defecto. Fuera de ahí, márcalo solo si estás seguro para siempre: quitarlo después es un cambio de contrato.
+
+</Paso>
+
+<Paso id="costo" titulo="Qué cuesta una excepción" parte="Cuando fallar es normal">
+
+<Seccion id="expected-y-optional" />
+
+En las plataformas habituales de 64 bits, entrar en un `try` no cuesta instrucciones: el compilador guarda en tablas aparte cómo desenrollar. Es el modelo de **costo cero**: nada si no se lanza. Lanzar es otra cosa.
+
+<EscenaRieles capitulo="costo" />
+
+Las excepciones son para lo que **no pasa en el camino normal**: una configuración corrupta, un disco lleno. Usarlas para «el usuario escribió mal un número» es caro y confunde.
+
+</Paso>
+
+<Paso id="valor-magico" titulo="Cuando fallar es normal" parte="Cuando fallar es normal">
+
+Que un texto no sea un número no es excepcional, y una búsqueda que no encuentra la clave tampoco. En C se resolvía con un valor mágico, como `-1`, o con `errno`.
+
+<EscenaRieles capitulo="magico" />
+
+C++ tiene dos tipos para escribir ese resultado en la firma de la función. Forman parte del valor de retorno, así que quien llama ve el fallo, y no reservan memoria dinámica.
+
+</Paso>
+
+<Paso id="optional" titulo="std::optional: un valor o nada" parte="Cuando fallar es normal">
+
+`std::optional<T>` (C++17) guarda un `T` o nada. Sirve cuando **que falte es la única información**.
+
+```cpp
+std::optional<int> saldo_de(const std::map<std::string, int>& m,
+                            const std::string& cuenta) {
+    auto it = m.find(cuenta);
+    if (it == m.end()) return std::nullopt;
+    return it->second;
+}
+```
+
+`if (s) usar(*s);` comprueba y lee. Pero hay tres formas de leer, y no son iguales.
+
+<EscenaRieles capitulo="leer" />
+
+</Paso>
+
+<Paso id="expected" titulo="std::expected: un valor o la razón" parte="Cuando fallar es normal">
+
+`std::expected<T, E>` (C++23) guarda un `T` o un error de tipo `E`. Sirve cuando quien llama necesita **saber por qué**. Es el `Result` de Rust. Está en GCC desde la 12 y en Clang desde la 16.
+
+```cpp
+enum class Fallo { vacio, no_numero, negativo };
+
+std::expected<int, Fallo> leer_monto(std::string_view texto) {
+    if (texto.empty()) return std::unexpected(Fallo::vacio);
+
+    int n = 0;
+    const char* fin = texto.data() + texto.size();
+    auto [p, ec] = std::from_chars(texto.data(), fin, n);
+    if (ec != std::errc{} || p != fin) return std::unexpected(Fallo::no_numero);
+    if (n < 0) return std::unexpected(Fallo::negativo);
+    return n;
+}
+```
+
+<EscenaRieles capitulo="razon" />
+
+</Paso>
+
+<Paso id="monto" titulo="Sigue a from_chars" parte="Cuando fallar es normal">
+
+`std::from_chars` (C++17) lee el `12` de `12x` sin quejarse. Mira quién rechaza la `x`, y qué hace `value_or`.
+
+<EscenaRieles capitulo="monto" />
+
+`value_or` sirve cuando un valor por defecto tiene sentido en tu dominio. Un monto mal escrito no lo tiene.
+
+</Paso>
+
+<Paso id="rieles" titulo="Encadenar sin un if por paso" parte="Cuando fallar es normal">
+
+Con `if` en cada paso, el camino principal se pierde. C++23 añadió métodos para encadenar: `and_then(f)` aplica una `f` que devuelve otro `expected`; `transform(f)`, una que devuelve un valor normal. Con error, ninguna corre.
+
+<EscenaRieles capitulo="cadena" />
+
+Se parece a los rangos, con una diferencia: esto no es perezoso, cada paso corre en cuanto se llama.
+
+</Paso>
+
+<Paso id="orden-cadena" titulo="El orden es el de la cadena" parte="Cuando fallar es normal">
+
+La diferencia entre los dos es qué devuelve `f`. Si tu función no puede fallar, `transform`. Si puede, `and_then`, y el resultado no queda envuelto dos veces.
+
+<EscenaRieles capitulo="orden-cadena" />
+
+</Paso>
+
+<Paso id="recuperar" titulo="Volver del error" parte="Cuando fallar es normal">
+
+`or_else(f)` hace lo contrario: con valor no corre; con error aplica `f`, que devuelve otro `expected` y puede recuperarse. En `optional` no hay razón que pasar: su `f` no recibe nada.
+
+<EscenaRieles capitulo="recuperar" />
+
+</Paso>
+
+<Paso id="banco-rieles" titulo="Arma tu cadena" parte="Cuando fallar es normal">
+
+`or_else(cero)` es la recuperación de antes.
+
+<EscenaRieles capitulo="libre" />
+
+</Paso>
+
+<Paso id="campos" titulo="Dos detalles" parte="Cuando fallar es normal">
+
+Con `transform` puedes construir objetos con varios campos. Es lo que necesitarás en el ejercicio de la app:
+
+```cpp
+return leer_monto(resto).transform([&](int monto) {
+    return Asiento{cuenta, monto};
+});
+```
+
+Si el monto falla, `transform` no corre y el error sigue su camino con su razón.
+
+Nada obliga a mirar un `expected` que se devuelve. Si marcas tu función con `[[nodiscard]]` (C++17), el compilador avisa cuando alguien descarta el resultado:
+
+```cpp
+[[nodiscard]] std::expected<int, Fallo> leer_monto(std::string_view texto);
+```
+
+</Paso>
+
+<Paso id="elegir" titulo="Qué usar en cada caso" parte="Cuando fallar es normal">
+
+No hay una respuesta única, y cada proyecto fija la suya. Este es un criterio razonable.
+
+<EscenaRieles capitulo="elegir" />
+
+El tema de contratos vuelve sobre el último caso.
+
+</Paso>
+
+<Paso id="constructor" titulo="Un constructor no devuelve nada" parte="Cuando fallar es normal">
+
+Un constructor que no puede completarse lanza una excepción, porque no tiene valor de retorno. El patrón sin excepciones es un constructor privado y una función estática que hace el trabajo que puede fallar:
+
+```cpp
+class Archivo {
+public:
+    static std::expected<Archivo, std::error_code> abrir(const char* ruta);
+private:
+    explicit Archivo(std::FILE* f);
+};
+```
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Cuando fallar es normal">
+
+Las excepciones dividen a la industria. La guía de **Google** dice «We do not use C++ exceptions», sobre todo por razones históricas. **LLVM** compila con ellas desactivadas: con `-fno-exceptions`, un `throw` no compila. **Abseil** tiene `absl::StatusOr<T>`, y **LLVM**, `llvm::Expected<T>`, que exige comprobarse antes de destruirse.
+
+Mucho software de aplicación las usa sin problema, y la biblioteca también: `vector::at` y `new` lanzan. Si un proyecto mezcla estilos, es habitual atrapar en la frontera de cada petición y devolver un error desde ahí.
+
+Esta clase retoma **RAII**, los **invariantes**, la **semántica de movimiento** y el **polimorfismo**, porque `catch (const std::exception&)` es despacho dinámico. `Result` de **Rust** es este `expected`, con un operador `?` que C++ no tiene.
+
+Volverá en **hilos y cerrojos**, donde una excepción que escapa de un hilo termina el programa, en **contratos y seguridad**, y en **senders**, con un canal propio para el error.
+
+</Paso>
+
+<Paso id="p-garantia" titulo="Nombra la garantía" parte="Qué se promete si algo lanza" modo="practicar">
+
+<Seccion id="ejercicios-garantias" />
+
+<Practica forma="nombrar-la-garantia" />
+
+</Paso>
+
+<Paso id="p-noexcept" titulo="Prometer noexcept" parte="Qué se promete si algo lanza" modo="practicar">
+
+<Practica forma="prometer-noexcept" />
+
+</Paso>
+
+<Paso id="p-mecanismo" titulo="Elegir el mecanismo" parte="Cuando fallar es normal" modo="practicar">
+
+<Seccion id="ejercicios-expected-y-optional" />
+
+<Practica forma="elegir-el-mecanismo" />
+
+</Paso>
+
+<Paso id="p-cadena" titulo="Seguir la cadena" parte="Cuando fallar es normal" modo="practicar">
+
+<Practica forma="seguir-la-cadena" />
+
+</Paso>

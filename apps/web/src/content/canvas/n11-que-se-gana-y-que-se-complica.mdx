@@ -1,0 +1,89 @@
+---
+title: "Lo que se gana y lo que se complica al salir del hilo principal"
+description: "Decidir con criterio si el dibujo debe vivir en un worker: qué mejora de verdad, qué no mejora nada, y la lista completa de lo que deja de funcionar cuando no hay DOM."
+level: 11
+order: 5
+position: "11.5"
+duration: "18 min"
+---
+
+## Lo que mejora, y por qué
+
+La ventaja del worker no es que dibuje más rápido. Dibuja exactamente igual de rápido. Lo que gana es **independencia**: el bucle de dibujo deja de compartir cola de tareas con todo lo demás que ocurre en la página.
+
+Eso se traduce en tres beneficios concretos, y conviene nombrarlos por separado porque no todos aplican siempre.
+
+**El dibujo sobrevive a las tareas largas del hilo principal.** Una hidratación de framework, un `JSON.parse` de tres megabytes, una pausa del recolector de basura o un `layout` forzado bloquean el hilo principal durante decenas o cientos de milisegundos. Con el canvas en el hilo principal eso es un salto visible. Con el canvas en un worker, el bucle sigue emitiendo fotogramas y el compositor los sigue mostrando, porque la composición tampoco depende del hilo principal.
+
+**La interacción de la página deja de competir con el dibujo.** Es el beneficio inverso y suele importar más. Si tu canvas consume ocho milisegundos por fotograma en el hilo principal, cada clic en un botón de la interfaz espera a que ese fotograma termine. Sacarlo devuelve el presupuesto entero de interacción al resto de la aplicación, y eso se ve directamente en la métrica de latencia de interacción.
+
+**El arranque puede solaparse.** El worker puede cargar sus datos y pintar el primer fotograma mientras el hilo principal todavía está ejecutando el bundle del framework. En una aplicación de visualización pesada, esto adelanta el primer dibujo varios cientos de milisegundos sin optimizar nada.
+
+## Lo que no mejora
+
+Cuatro creencias frecuentes que no se sostienen, y que hacen perder semanas.
+
+**El trabajo total no baja.** Un worker es un hilo más, no trabajo menos. En un portátil con ocho núcleos ociosos eso es gratis; en un móvil de gama media con el navegador ya usando cuatro hilos, el worker compite por el mismo silicio y puede empeorar el resultado global.
+
+**La GPU sigue siendo una sola.** Si tu cuello de botella es la tasa de relleno —muchos píxeles, muchas capas translúcidas, muchas sombras— el worker no cambia nada, porque el trabajo caro nunca estuvo en el hilo de JavaScript. El síntoma que distingue un caso del otro está en el perfil: si el hilo principal aparece con huecos y la GPU saturada, mover el dibujo es inútil.
+
+**El coste de un dibujo mal escrito viaja con él.** Reconstruir un `Path2D` por fotograma sigue siendo igual de caro dentro del worker. La diferencia es que ahora no lo ves en el sitio donde sueles mirar. Optimizar primero y mover después evita mover un problema en lugar de resolverlo.
+
+**`postMessage` no es gratis.** Cada mensaje serializa, encola y despierta al otro hilo. Un diseño que manda cien mensajes por fotograma puede gastar en comunicación más de lo que ahorra en dibujo, y es exactamente lo que ocurre cuando se reenvía cada evento de puntero sin agrupar, según lo visto en [la lección del worker](/guia/canvas/n11-transfercontroltooffscreen-y-el-worker/).
+
+## Todo lo que deja de existir
+
+Dentro de un worker no hay `document`, no hay `window`, no hay `getComputedStyle` y no hay elementos. Tres cosas que en el hilo principal son una línea pasan a ser un procedimiento.
+
+**Las fuentes hay que cargarlas explícitamente.** El worker no hereda las del documento, y si no las cargas, el texto sale con la fuente por defecto sin ningún error.
+
+```js
+// Dentro del worker
+const fuente = new FontFace('Inter', 'url(/fuentes/inter-var.woff2)', { weight: '100 900' });
+await fuente.load();
+self.fonts.add(fuente);
+ctx.font = '600 16px Inter';
+```
+
+**Las imágenes no se cargan con un elemento.** No hay `Image`, así que el camino es `fetch` más `createImageBitmap`, que además decodifica fuera del hilo principal por definición.
+
+```js
+async function cargarBitmap(url) {
+  const respuesta = await fetch(url);
+  const blob = await respuesta.blob();
+  return createImageBitmap(blob);
+}
+```
+
+**Los colores del tema hay que pasarlos.** No existe `getComputedStyle`, con lo que las variables CSS del documento son invisibles. Hay que leerlas en el hilo principal y enviarlas, y volver a enviarlas cuando el tema cambie.
+
+```js
+// Hilo principal
+function enviarTema() {
+  const estilo = getComputedStyle(document.documentElement);
+  worker.postMessage({
+    tipo: 'tema',
+    colores: {
+      fondo: estilo.getPropertyValue('--fondo').trim(),
+      trazo: estilo.getPropertyValue('--trazo').trim(),
+      acento: estilo.getPropertyValue('--acento').trim(),
+    },
+  });
+}
+enviarTema();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', enviarTema);
+```
+
+Y a la lista se añaden cuatro asuntos menos visibles pero igual de reales: **la depuración** exige seleccionar el hilo del worker en el depurador y en el panel de rendimiento, porque por defecto no aparece; **los errores** no llegan a tu manejador global salvo que escuches `worker.onerror`; **el empaquetado** necesita que el worker sea un punto de entrada propio, lo que en algunos empaquetadores obliga a la sintaxis con `new URL`; y **el estado se duplica**, con lo que cualquier dato que ambos lados necesiten hay que sincronizarlo o decidir de quién es la verdad.
+
+```js
+// Punto de entrada portable en los empaquetadores modernos
+const worker = new Worker(new URL('./render.js', import.meta.url), { type: 'module' });
+worker.onerror = e => console.error('El worker de dibujo fallo:', e.message);
+```
+
+## El criterio
+
+Traducido a una regla que se puede aplicar sin discusión: **mueve el dibujo a un worker cuando la animación es continua, el dibujo ya está optimizado, sigue costando una fracción apreciable del fotograma y la página tiene otras cosas que hacer al mismo tiempo**. Un juego, un mapa interactivo, un editor con vista previa en vivo, una visualización que anima mientras el usuario escribe en un formulario.
+
+No lo muevas cuando el canvas dibuja de vez en cuando —un gráfico que se redibuja al cambiar un filtro—, cuando la interacción es el noventa por ciento del uso, o cuando el equipo objetivo tiene pocos núcleos. En esos casos el coste de arquitectura se paga entero y el beneficio es cero.

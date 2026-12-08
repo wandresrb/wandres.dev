@@ -1,0 +1,139 @@
+---
+title: "Lo que falta: la comparabilidad"
+description: "Dos elementos incomparables no están empatados ni pendientes de desempate: es un cuarto caso que un orden total no tiene y que ninguna función de comparación que devuelva un número puede expresar. La lección desarrolla lo que significa en la práctica, con el ejemplo que todo el mundo ha vivido —dos ramas de un repositorio no son una anterior a la otra— y con la construcción que lo convierte en dato explícito: el reloj vectorial, que no es más que el orden por componentes sobre vectores de contadores. Termina explicando qué hace exactamente «gana la escritura más reciente»: fuerza una comparación donde no la había, y con relojes desincronizados puede llegar a elegir la escritura causalmente anterior."
+level: 14
+order: 4
+position: "14.4"
+duration: "19 min"
+---
+
+<Lead>
+Dos personas abren el mismo documento sin conexión, escriben cada una su párrafo y vuelven a conectarse. El sistema tiene que decidir qué versión conserva y hace la única pregunta que sabe hacer, cuál es más reciente, para la que siempre encuentra respuesta porque las dos versiones traen fecha. La respuesta es falsa. Ninguna de las dos versiones ocurrió después de la otra en ningún sentido que le importe a los datos: se escribieron sin saber una de la otra, y la fecha solo dice qué reloj marcaba más, que es un hecho sobre los relojes y no sobre las escrituras. Lo que falta ahí no es información, es una propiedad: la comparabilidad, que el orden total regala y el orden parcial no. Esta lección trata del cuarto caso que aparece en cuanto la totalidad desaparece, y de lo que cuesta fingir que no está.
+</Lead>
+
+<Goals>
+
+- Reconocer la incomparabilidad como un cuarto caso, distinto de la igualdad y del desempate.
+- Comprobar que la incomparabilidad no es transitiva y deducir qué implica eso.
+- Comparar dos relojes vectoriales y clasificar el par en uno de cuatro resultados.
+- Explicar qué descarta la regla de la escritura más reciente y cuándo se equivoca.
+
+</Goals>
+
+## Incomparable no es igual
+
+Dos elementos $a$ y $b$ de un orden parcial son **incomparables**, y se escribe $a \parallel b$, cuando no se cumple ninguna de las dos direcciones:
+
+$$
+a \parallel b \quad \text{si y solo si} \quad \lnot(a \preceq b) \;\land\; \lnot(b \preceq a)
+$$
+
+En un orden total esto no puede pasar nunca, y por eso la intuición que se trae de los números solo conoce tres casos. Con un orden parcial hay cuatro.
+
+| caso | qué se cumple | lectura | ¿en un orden total? |
+| --- | --- | --- | --- |
+| $a \prec b$ | una dirección, y no son iguales | $a$ está antes | posible |
+| $a = b$ | las dos direcciones | son el mismo | posible |
+| $b \prec a$ | la otra dirección | $b$ está antes | posible |
+| $a \parallel b$ | ninguna dirección | no hay relación entre ellos | **imposible** |
+
+La cuarta fila es la que cuesta, porque las tres primeras se distinguen entre sí por un dato y la cuarta se distingue por una ausencia. Confundirla con la segunda es el error del comparador de la lección 14.1 que devolvía `0`; confundirla con «todavía no sé cuál va antes» es peor, porque sugiere que existe una respuesta que aún no se ha calculado.
+
+Hay una propiedad de $\parallel$ que conviene ver pronto porque destruye una expectativa razonable: **no es transitiva**. En los divisores de doce, $2 \parallel 3$ y $3 \parallel 4$, y sin embargo $2 \prec 4$. Como tampoco es reflexiva, $\parallel$ no es una relación de equivalencia, y de ahí se sigue una consecuencia práctica seria: no se pueden agrupar los elementos en clases de «cosas concurrentes entre sí». Lo que el nivel 13 hacía con la igualdad aproximada no se puede hacer aquí. La concurrencia es una propiedad de cada par, no una etiqueta de cada elemento.
+
+## Dos ramas no son una anterior a la otra
+
+El ejemplo que todo el mundo ha vivido es un repositorio. La relación «es antepasado de» sobre los commits es un orden parcial: cada commit es antepasado de sí mismo, el antepasado de un antepasado también lo es, y no hay dos commits distintos que sean antepasados uno del otro porque el historial no tiene ciclos.
+
+Cuando dos personas parten del mismo commit y trabajan por separado, los dos commits resultantes son incomparables. `git` no intenta ordenarlos y su vocabulario lo refleja: `merge-base` devuelve un antepasado común, que es una cota inferior de los dos, y el commit de fusión que se crea al final es un elemento por encima de ambos, es decir una cota superior. Fusionar es exactamente eso: añadir un elemento que restablece la comparabilidad que faltaba.
+
+<Mermaid code={`flowchart BT
+  V0["base 0,0"] --- A["A escribe 1,0"]
+  V0 --- B["B escribe 0,1"]
+  A --- M["fusión 1,1"]
+  B --- M`} />
+
+El dibujo es un diagrama de Hasse de cuatro elementos, con la lectura de la lección 14.3: hay camino ascendente de la base a la fusión, pero no lo hay entre las dos ramas, y por eso son incomparables. Cuál de las dos cotas superiores es la mejor —la menor de todas las que hay— es la pregunta del supremo, y esa es del nivel 15, Retículos.
+
+## Los relojes vectoriales
+
+Si la incomparabilidad importa, hay que poder detectarla, y para eso hay que guardar suficiente información. Un contador único no sirve: obliga a coordinarse para incrementarlo y, sobre todo, produce números, que siempre se comparan. La construcción estándar es el **reloj vectorial**.
+
+Con $n$ procesos, cada uno mantiene un vector de $n$ contadores. El proceso $i$ incrementa su propia posición cada vez que hace algo, y al recibir un mensaje toma en cada posición el mayor de los dos valores. La comparación es por componentes:
+
+$$
+V \preceq W \quad \text{si y solo si} \quad V[i] \le W[i] \;\; \text{para todo} \; i
+$$
+
+Esto es el **orden producto** sobre $\mathbb{N}^n$, y es un orden parcial: la reflexividad, la antisimetría y la transitividad se heredan componente a componente de las de $\le$. Con dos procesos:
+
+| $V$ | $W$ | resultado | por qué |
+| --- | --- | --- | --- |
+| $(1,0)$ | $(2,0)$ | $V \prec W$ | todas las posiciones de $V$ son menores o iguales |
+| $(2,1)$ | $(2,1)$ | $V = W$ | coinciden en todas |
+| $(3,2)$ | $(2,1)$ | $W \prec V$ | la dirección contraria |
+| $(2,1)$ | $(1,2)$ | $V \parallel W$ | la primera sube y la segunda baja |
+
+Ese último par es la definición operativa de concurrencia: dos eventos son concurrentes cuando ninguno pudo influir en el otro, y eso se ve en que sus vectores discrepan en dos direcciones opuestas. Nada de esto depende de relojes de pared ni de coordinación: solo de contar.
+
+<Callout type="info" title="El orden producto es total exactamente cuando hay un solo proceso">
+Merece la pena ver de dónde sale la pérdida de totalidad, porque no es un accidente de la construcción. Con $n = 1$ los vectores son números y el orden producto es el $\le$ de siempre, total: un sistema con un único proceso puede numerar sus eventos y tener una historia lineal, y esa es exactamente la garantía que da una base de datos con un solo nodo. En cuanto $n \ge 2$ basta un par donde una coordenada suba y otra baje para romper la totalidad, y ese par no es raro: es lo que ocurre siempre que dos procesos avanzan sin hablarse. Dicho al revés, la totalidad del orden de eventos es la propiedad que se paga con coordinación, y renunciar a coordinarse es renunciar a ella. El orden producto sobre $\{0,1\}^n$ es, por cierto, el mismo orden que $\subseteq$ sobre subconjuntos vía la biyección del nivel 5: son el mismo objeto con dos notaciones.
+</Callout>
+
+## La escritura más reciente es una linealización forzada
+
+Ante dos versiones incomparables un sistema tiene tres salidas, y conviene tenerlas separadas porque a menudo se elige la primera sin saber que había otras.
+
+| estrategia | qué hace con dos escrituras concurrentes | qué cuesta |
+| --- | --- | --- |
+| gana la más reciente | compara marcas de tiempo y descarta una | una escritura desaparece sin aviso |
+| conservar el conflicto | guarda las dos y marca el par como concurrente | alguien tiene que resolverlo después |
+| fusionar | combina las dos en una tercera por encima | hay que definir la fusión y que sea coherente |
+
+La primera fila es la que interesa aquí. Comparar por marca de tiempo funciona siempre porque los números siempre se comparan, y ese es justo el problema: la función devuelve un ganador tanto si había orden como si no. Cuando las dos escrituras eran realmente concurrentes, elegir por fecha es tirar una moneda con apariencia de criterio.
+
+Y hay un agravante que no es de diseño sino de física. Para que el orden por marca de tiempo fuera al menos compatible con el orden causal haría falta que los relojes estuvieran sincronizados; cuando no lo están —y nunca lo están del todo—, una escritura que ocurrió *después* de otra y sabiendo de ella puede llevar una marca menor, con lo que la regla descarta la posterior y conserva la anterior. En términos del nivel: el orden por fecha ni siquiera es una extensión lineal del orden causal, que es el requisito mínimo que la lección 14.5 le exige a cualquier linealización aceptable.
+
+<Callout type="warn" title="Un comparador que devuelve un número no puede decir «concurrente»">
+El tipo de la función es donde se pierde el caso. Un `(a, b) => number` tiene tres resultados posibles y los cuatro casos no caben; un `(a, b) => boolean` tiene dos y caben aún menos. Si el código que decide qué versión conservar tiene una de esas dos firmas, la incomparabilidad ya se ha perdido antes de llegar a la lógica de resolución, y ningún cuidado posterior la recupera. El síntoma en producción es una escritura que desaparece sin ningún error registrado, que es el fallo más caro de diagnosticar que existe, porque no deja rastro en ningún log: para el sistema no ocurrió nada anómalo.
+</Callout>
+
+## Cuatro respuestas, no tres
+
+La comparación de dos relojes cabe en un bucle y su valor de retorno es la lección entera.
+
+```ts
+type Reloj = Record<string, number>
+type Rel = 'igual' | 'antes' | 'despues' | 'concurrente'
+
+const compara = (a: Reloj, b: Reloj): Rel => {
+  let menor = false
+  let mayor = false
+  for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if ((a[n] ?? 0) < (b[n] ?? 0)) menor = true
+    if ((a[n] ?? 0) > (b[n] ?? 0)) mayor = true
+  }
+  if (menor && mayor) return 'concurrente'
+  return menor ? 'antes' : mayor ? 'despues' : 'igual'
+}
+```
+
+Las dos banderas son el mecanismo: `menor` se activa si alguna posición de `a` va por detrás y `mayor` si alguna va por delante. Que se activen las dos es la única forma de que no haya orden, y por eso el caso concurrente se comprueba primero. Un vector ausente cuenta como cero, que es lo correcto porque un proceso del que no se sabe nada no ha hecho nada.
+
+El resto del sistema se construye sobre ese tipo de cuatro valores: con `antes` o `despues` se conserva el mayor, con `igual` no hay nada que hacer, y con `concurrente` hace falta una decisión. Ahí entran las políticas de fusión, es decir una operación que combine dos estados concurrentes en uno por encima de ambos y dé el mismo resultado sin importar en qué orden lleguen los mensajes. Tiene nombre, propiedades exigibles y una teoría entera detrás, y es el nivel 15, donde el supremo de un retículo resulta ser exactamente la función de fusión que hace converger un CRDT.
+
+<Callout type="tip" title="Cuenta los valores de retorno antes de leer la implementación">
+Para auditar deprisa si un sistema maneja bien la concurrencia, no hace falta entender su algoritmo de resolución: basta mirar la firma de la función que compara dos estados. Si devuelve un booleano, el sistema solo sabe preguntar «¿es este más nuevo?» y responderá que sí o que no en un caso donde ninguna respuesta es correcta. Si devuelve un número al estilo de un comparador de ordenación, tiene tres casos y le falta uno. Si devuelve un tipo con cuatro alternativas, o dos booleanos, o un `Result` con un caso de conflicto, alguien pensó en esto. La firma delata el modelo mental con más fiabilidad que los comentarios.
+</Callout>
+
+<Callout type="dios" title="Forzar una comparación no descubre el orden que faltaba: lo inventa">
+Hay una tentación muy honda en cómo se resuelven estas situaciones, y es tratar la incomparabilidad como un déficit de información. Si no sé cuál va antes, piensa uno, será que me falta un dato; consigo el dato, ordeno y sigo. La marca de tiempo se presenta justamente así, como el dato que faltaba, y por eso convence. Pero en dos escrituras concurrentes no falta ningún dato: la ausencia de orden es un hecho del mundo, tan positivo como cualquier otro, y significa que ninguna de las dos escrituras pudo tener en cuenta a la otra. Un sistema que las ordena por fecha no ha averiguado nada, ha añadido una afirmación que no estaba y que puede ser falsa. La diferencia entre esas dos cosas es la que cambia cómo se diseña. Cuando la incomparabilidad se ve como falta de información, todo el esfuerzo va a conseguir mejores relojes, y ese camino no tiene final porque el problema no era de precisión. Cuando se ve como información, la pregunta se desplaza a otro sitio mucho más productivo: qué quiere el dominio que ocurra cuando dos cosas pasan sin saber una de la otra. A veces la respuesta legítima es descartar una, y entonces la regla de la más reciente es una decisión de producto perfectamente defendible; a veces es sumar, unir conjuntos o pedirle a una persona que elija. Lo que no es defendible es que esa decisión la tome por omisión el tipo de retorno de una función escrita sin pensar en el cuarto caso.
+</Callout>
+
+<Challenge title="Detecta lo concurrente">
+1. Escribe en papel los cuatro casos de comparación para los pares $(2,1)$ y $(2,3)$, $(0,5)$ y $(1,4)$, $(3,3)$ y $(3,3)$, e indica cuáles son concurrentes.
+2. Demuestra que la incomparabilidad no es transitiva dando un contraejemplo distinto al de la lección.
+3. Comprueba que el orden producto sobre $\mathbb{N}^2$ es antisimétrico, apoyándote en la antisimetría de $\le$.
+4. Implementa `compara` y ejecútalo con vectores de tres procesos donde uno de ellos no aparezca en ninguno de los dos relojes.
+5. Busca en tu sistema el punto donde se decide qué versión de un dato se conserva y averigua qué hace si las dos son concurrentes.
+</Challenge>

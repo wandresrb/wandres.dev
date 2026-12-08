@@ -1,0 +1,140 @@
+---
+title: "Una gráfica de datos accesible"
+description: "Por qué un título no basta, la tabla de datos como alternativa canónica, la navegación por teclado de las series, el color que no puede ser el único canal, y la animación que hay que poder desactivar."
+level: 24
+order: 5
+position: "24.5"
+duration: "19 min"
+---
+
+## Por qué un título no basta
+
+«Ventas mensuales de 2025» es un nombre correcto y no transmite ningún dato. Un usuario que no ve el gráfico sabe de qué va y no sabe nada de lo que dice.
+
+La descripción ayuda y tiene un límite. «Las ventas suben de enero a junio, caen en julio y agosto, y se recuperan en el último trimestre» es información real y es una **interpretación**, no los datos. El usuario no puede sacar sus propias conclusiones, no puede comparar dos meses concretos, y depende de que quien escribió la descripción viera lo mismo que él habría visto.
+
+La prueba que hay que aplicar: **¿puede alguien responder con la alternativa textual las mismas preguntas que respondería mirando el gráfico?** Si el gráfico permite comparar dos meses, la alternativa tiene que permitirlo. Si permite ver la tendencia, tiene que permitirlo.
+
+Solo hay una estructura que cumple eso sin escribir prosa infinita: **la tabla**.
+
+## La tabla como alternativa canónica
+
+El patrón completo:
+
+```html
+<figure class="grafico">
+  <div class="lienzo">
+    <svg role="img" aria-labelledby="g1-t g1-d" viewBox="0 0 400 200">
+      <title id="g1-t">Ventas mensuales de 2025 en miles de euros</title>
+      <desc id="g1-d">Los datos completos están en la tabla que acompaña al gráfico.</desc>
+      <!-- las barras -->
+    </svg>
+  </div>
+
+  <figcaption id="g1-cap">
+    Ventas mensuales de 2025.
+    <button type="button" aria-expanded="false" aria-controls="g1-tabla">
+      Ver los datos
+    </button>
+  </figcaption>
+
+  <table id="g1-tabla" hidden>
+    <caption>Ventas mensuales de 2025, en miles de euros</caption>
+    <thead>
+      <tr><th scope="col">Mes</th><th scope="col">Ventas</th></tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">Enero</th><td>128</td></tr>
+      <tr><th scope="row">Febrero</th><td>141</td></tr>
+      <tr><th scope="row">Marzo</th><td>139</td></tr>
+    </tbody>
+  </table>
+</figure>
+```
+
+Cinco decisiones ahí, todas deliberadas.
+
+**La tabla está en el DOM, no generada al pulsar.** Así existe para el lector de pantalla desde el principio y para el buscador. El botón solo cambia su visibilidad.
+
+**El `hidden` la oculta del todo**, incluido el árbol de accesibilidad. Alternativa: mostrarla siempre con la clase de ocultación visual, para que esté disponible sin interacción. Las dos son válidas; la segunda es más accesible y la primera permite que un usuario que ve la revele.
+
+**Las cabeceras usan `scope`.** Sin él, un lector de pantalla no puede anunciar «Febrero, ventas 141» al navegar por celdas. Con `scope="row"` en la primera columna y `scope="col"` en la fila de cabecera, la tabla es navegable de verdad.
+
+**El `figcaption` está fuera del SVG.** Es texto de la página, seleccionable, traducible, con formato.
+
+**El botón declara `aria-expanded` y `aria-controls`.** El primero anuncia el estado, el segundo la relación. Y hay que actualizarlo al pulsar, no solo cambiar el `hidden`.
+
+```js
+boton.addEventListener('click', () => {
+  const abierto = boton.getAttribute('aria-expanded') === 'true';
+  boton.setAttribute('aria-expanded', String(!abierto));
+  tabla.hidden = abierto;
+});
+```
+
+Esta tabla no es un extra: **es la fuente de datos del gráfico**. Si generas el SVG desde un array, generas la tabla del mismo array y nunca se desincronizan. El coste marginal es de veinte líneas.
+
+## Navegación por teclado de las series
+
+Cuando el gráfico es interactivo (los puntos muestran un tooltip al pasar el ratón), esa interacción tiene que existir también con teclado. El patrón:
+
+```html
+<g role="list" aria-label="Serie de ventas mensuales">
+  <g role="listitem" tabindex="0" aria-label="Enero: 128 mil euros">
+    <rect x="10" y="60" width="24" height="140" fill="#89b4fa" />
+  </g>
+  <g role="listitem" tabindex="0" aria-label="Febrero: 141 mil euros">
+    <rect x="44" y="45" width="24" height="155" fill="#89b4fa" />
+  </g>
+</g>
+```
+
+Y el SVG **no lleva `role="img"`**, porque eso borraría el subárbol interactivo.
+
+Con doce barras esto es razonable. Con quinientos puntos es una tortura: quinientas paradas de tabulación. La solución estándar es la **gestión de foco con un solo punto de entrada**: el grupo tiene `tabindex="0"` y los elementos `tabindex="-1"`, y las flechas mueven el foco entre ellos con JavaScript. Es el mismo patrón que una barra de herramientas o una rejilla.
+
+```js
+const puntos = [...grupo.querySelectorAll('[role="listitem"]')];
+let activo = 0;
+grupo.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  e.preventDefault();
+  activo = (activo + (e.key === 'ArrowRight' ? 1 : -1) + puntos.length) % puntos.length;
+  puntos[activo].focus();
+});
+```
+
+Y el estilo de foco tiene que ser visible dentro del SVG, lo que no es automático:
+
+```css
+[role="listitem"]:focus-visible rect {
+  stroke: #f9e2af;
+  stroke-width: 3;
+}
+[role="listitem"]:focus { outline: none; }
+```
+
+El `outline` por omisión de un elemento SVG enfocado se dibuja alrededor de su caja y a menudo queda cortado por el viewport. Sustituirlo por un trazo en la propia forma es más fiable y más bonito.
+
+## Los tres requisitos que no son de marcado
+
+**Uno: el color no puede ser el único canal.** Dos series distinguidas solo por color son indistinguibles para un porcentaje significativo de la población. La cifra estándar: alrededor del 8 por ciento de los hombres de ascendencia noreuropea tienen alguna forma de deficiencia en la percepción rojo-verde, frente a un 0,5 por ciento de las mujeres. El arreglo es añadir un segundo canal: forma del marcador, patrón de guiones en la línea, textura de relleno, o etiquetado directo de cada serie junto a su extremo.
+
+El etiquetado directo es además la mejor solución de usabilidad para todo el mundo, porque elimina el ir y venir a la leyenda.
+
+**Dos: el contraste de los elementos gráficos.** Las pautas exigen 3 a 1 para los objetos gráficos necesarios para entender el contenido. Eso incluye las barras contra el fondo, las líneas de datos, y el propio marcador de foco. No incluye las líneas de rejilla, que son decorativas si los valores están etiquetados.
+
+**Tres: el movimiento tiene que poder desactivarse.** Una animación de entrada de las barras es agradable y para algunas personas es un problema real, desde la distracción hasta el mareo vestibular. La consulta de medios existe y hay que respetarla:
+
+```css
+@media (prefers-reduced-motion: reduce) {
+  .barra { transition: none; animation: none; }
+}
+```
+
+Y en JavaScript, cuando la animación se controla desde código:
+
+```js
+const reducir = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const duracion = reducir ? 0 : 600;
+```

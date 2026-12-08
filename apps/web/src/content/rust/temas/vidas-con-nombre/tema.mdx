@@ -1,0 +1,534 @@
+import VidasEnElCodigo from "../../../../components/learn/tema/rust/VidasEnElCodigo.astro";
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="una-referencia-y-su-dato" titulo="Una referencia no puede durar más que su dato" parte="El problema">
+
+<Seccion id="una-referencia-no-sobrevive" />
+
+En la unidad 1 viste que cada valor tiene un dueño, y que el valor se libera cuando su dueño sale del bloque, en la `}` que lo cierra. En la unidad 2 viste las referencias: `&ciudad` presta el valor sin moverlo, y el dueño sigue siendo `ciudad`.
+
+Junta las dos cosas y aparece una pregunta. Si el dueño libera su valor al cerrar el bloque, ¿qué pasa con una referencia que todavía apunta a él?
+
+```rust title="src/main.rs"
+fn main() {
+    let r;
+    {
+        let ciudad = String::from("Bogotá");
+        r = &ciudad;
+    }
+    println!("{r}");
+}
+```
+
+`r` se declara en la línea 2, todavía sin valor. Dentro del bloque, `ciudad` crea el texto `"Bogotá"` y `r` lo toma prestado. En la línea 6 se cierra el bloque y `ciudad` libera su texto. En la línea 7, `r` sigue apuntando adonde estaba el texto.
+
+Si esto corriera, `println!` leería memoria que ya se devolvió. Esa memoria puede seguir igual, o tener otro dato que el programa guardó ahí después. En C esto se llama un puntero colgante, y es una fuente clásica de fallos y de agujeros de seguridad.
+
+Rust no deja compilar este programa. Para decidirlo, el compilador razona con tramos del código. Cada dato tiene uno, desde que nace hasta que se libera. Cada referencia tiene otro, desde que se crea hasta la última vez que se usa. Y la regla es una sola: **el tramo de una referencia tiene que caber dentro del tramo de su dato**.
+
+Aquí están los dos tramos como barras, al lado de las líneas. Cambia de versión y compara.
+
+<VidasEnElCodigo
+  elegir="Dónde va el println!"
+  variantes={[
+    {
+      etiqueta: "Después del bloque",
+      compila: false,
+      veredicto:
+        "<code>ciudad</code> libera su texto en la línea 6. <code>r</code> lo usa en la 7, y su barra se sale de la de <code>ciudad</code>. rustc responde <code>error[E0597]: `ciudad` does not live long enough</code>: ciudad no vive lo suficiente.",
+      barras: [
+        { nombre: "ciudad", tipo: "dato", desde: 4, hasta: 6, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 5, hasta: 7, rojo: [7, 7] },
+      ],
+    },
+    {
+      etiqueta: "Dentro del bloque",
+      compila: true,
+      veredicto:
+        "El último uso de <code>r</code> está en la línea 6, y <code>ciudad</code> se libera en la 7. La barra de <code>r</code> cabe en la de <code>ciudad</code>, y el programa imprime <code>Bogotá</code>.",
+      barras: [
+        { nombre: "ciudad", tipo: "dato", desde: 4, hasta: 7, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 5, hasta: 6 },
+      ],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+fn main() {
+    let r;
+    {
+        let ciudad = String::from("Bogotá");
+        r = &ciudad;
+    }
+    println!("{r}");
+}
+```
+
+```rust title="src/main.rs"
+fn main() {
+    let r;
+    {
+        let ciudad = String::from("Bogotá");
+        r = &ciudad;
+        println!("{r}");
+    }
+}
+```
+
+</VidasEnElCodigo>
+
+Fíjate en dónde termina la barra de `r`: en su último uso, no en la `}` de su bloque. A una referencia lo que le importa es hasta dónde se usa.
+
+Ese tramo, el pedazo de programa durante el cual una referencia tiene que seguir siendo válida, se llama su **vida**. En inglés es *lifetime*, y así aparece en los mensajes de rustc. La parte del compilador que compara las barras se llama *borrow checker*: el revisor de préstamos.
+
+</Paso>
+
+<Paso id="la-llamada-ve-la-firma" titulo="Una llamada solo ve la firma" parte="Entre funciones">
+
+Dentro de `main`, el compilador ve todo: dónde nace cada dato y dónde se usa cada referencia. La cosa cambia cuando la referencia sale de otra función.
+
+En la unidad 2 escribiste esta:
+
+```rust
+fn primera_palabra(texto: &str) -> &str
+```
+
+Recibe una referencia y devuelve otra. Quien la llama guarda el resultado y lo usa más adelante. Para revisar esa llamada, el compilador necesita saber hasta dónde puede vivir el resultado.
+
+Podría leer el cuerpo de `primera_palabra` y averiguarlo. No lo hace, y es a propósito. Rust revisa cada función por separado, y en una llamada solo mira la **firma** de la función llamada: qué recibe y qué devuelve. Gracias a eso, cambiar el cuerpo de una función no rompe a nadie que la llame, mientras la firma siga igual.
+
+Con `primera_palabra`, la firma basta. Hay una sola referencia de entrada, así que el resultado sale de ella. El compilador lo deduce: el resultado puede vivir lo que viva `texto`, y ni un poco más.
+
+Ahora una función con dos entradas, que devuelve el más largo de dos textos:
+
+```rust
+fn mas_largo(x: &str, y: &str) -> &str {
+    if x.len() >= y.len() { x } else { y }
+}
+```
+
+¿De dónde sale el resultado? Depende de los textos. A veces sale de `x` y a veces de `y`, y eso se sabe al ejecutar, no al compilar. Mirando solo la firma, quien llama no sabe si el resultado tiene que caber en la barra de `x` o en la de `y`.
+
+El compilador tampoco lo sabe, así que rechaza la función y lo dice:
+
+```cargo title="cargo build"
+error[E0106]: missing lifetime specifier
+ --> src/main.rs:1:35
+  |
+1 | fn mas_largo(x: &str, y: &str) -> &str {
+  |                 ----     ----     ^ expected named lifetime parameter
+  |
+  = help: this function's return type contains a borrowed value, but the signature does not say whether it is borrowed from `x` or `y`
+help: consider introducing a named lifetime parameter
+  |
+1 | fn mas_largo<'a>(x: &'a str, y: &'a str) -> &'a str {
+  |             ++++     ++          ++          ++
+
+For more information about this error, try `rustc --explain E0106`.
+```
+
+La primera línea de `help` es la pregunta de este paso, con todas las letras: el tipo que devuelve la función contiene algo prestado, y la firma no dice si lo prestó `x` o `y`. Debajo, rustc propone una respuesta con una notación nueva, `'a`.
+
+</Paso>
+
+<Paso id="nombrar-una-vida" titulo="Ponerle nombre a una vida" parte="Entre funciones">
+
+<Seccion id="decir-de-donde-sale" />
+
+Para contestar, la firma necesita decir «este resultado vive lo que vive esta entrada». Rust lo hace poniéndole nombre a una vida.
+
+Un nombre de vida empieza con un apóstrofo: `'a`, `'b`, `'texto`. Casi siempre es una letra, y `'a` es la más común. Se escribe pegado al `&`:
+
+| Tipo | Se lee |
+| --- | --- |
+| `&str` | una referencia a un texto |
+| `&'a str` | una referencia a un texto, válida por lo menos durante el tramo `'a` |
+
+Antes de usar un nombre de vida, la función lo declara entre `<` y `>`, justo después de su nombre, como declaras una variable antes de usarla. Con eso, `mas_largo` queda así:
+
+```rust
+fn mas_largo<'a>(x: &'a str, y: &'a str) -> &'a str {
+    if x.len() >= y.len() { x } else { y }
+}
+```
+
+Léela en voz alta: hay un tramo `'a` durante el cual `x` y `y` son válidas, y el resultado es válido durante ese mismo tramo.
+
+¿Qué tramo es `'a`? Lo elige el compilador en cada llamada. Tiene que caber en la barra de `x` y en la de `y` a la vez, así que termina cuando termina la más corta. El resultado tiene que caber ahí.
+
+<VidasEnElCodigo
+  elegir="Dónde va el println!"
+  variantes={[
+    {
+      etiqueta: "Dentro del bloque de b",
+      compila: true,
+      veredicto:
+        "<code>'a</code> termina donde termina <code>b</code>, la más corta, en la línea 8. <code>r</code> se usa por última vez en la 7, así que cabe. Imprime <code>abeto</code>.",
+      barras: [
+        { nombre: "a", tipo: "dato", desde: 2, hasta: 9, atada: true },
+        { nombre: "b", tipo: "dato", desde: 5, hasta: 8, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 6, hasta: 7 },
+      ],
+    },
+    {
+      etiqueta: "Después del bloque",
+      compila: false,
+      veredicto:
+        "La firma ata <code>r</code> a <code>a</code> y a <code>b</code>. <code>b</code> se libera en la línea 7 y <code>r</code> se usa en la 8. rustc responde <code>error[E0597]: `b` does not live long enough</code>.",
+      barras: [
+        { nombre: "a", tipo: "dato", desde: 2, hasta: 9, atada: true },
+        { nombre: "b", tipo: "dato", desde: 5, hasta: 7, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 6, hasta: 8, rojo: [8, 8] },
+      ],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+fn main() {
+    let a = String::from("abeto");
+    let r;
+    {
+        let b = String::from("pino");
+        r = mas_largo(&a, &b);
+        println!("{r}");
+    }
+}
+```
+
+```rust title="src/main.rs"
+fn main() {
+    let a = String::from("abeto");
+    let r;
+    {
+        let b = String::from("pino");
+        r = mas_largo(&a, &b);
+    }
+    println!("{r}");
+}
+```
+
+</VidasEnElCodigo>
+
+La segunda versión tiene una sorpresa. `"abeto"` es más largo que `"pino"`, así que `r` sería un préstamo de `a`, que sigue vivo en la línea 8. Al correr no pasaría nada malo. Aun así, no compila.
+
+La razón es la del paso anterior: el compilador no mira los valores ni el cuerpo, mira la firma. Y la firma dice que el resultado puede salir de cualquiera de las dos entradas. Con otros textos saldría de `b`, que ya no existe. Rust rechaza el programa porque podría fallar, no porque falle con estos datos.
+
+Eso es todo lo que hace una vida con nombre. No cambia cuánto vive nada: `b` se libera en la línea 7 con `'a` o sin ella. Lo que hace es describir en la firma la relación entre lo que entra y lo que sale, para que el compilador pueda revisar cada llamada sin leer el cuerpo.
+
+Por eso las vidas solo se escriben en la frontera. Dentro de una función nunca las escribes: el compilador las calcula, como hizo con `ciudad` y `r`. Se escriben donde el compilador no ve el otro lado, en las firmas, y en la próxima clase, en los structs.
+
+Antes de seguir, decide si cada uno compila con esta `mas_largo`.
+
+```rust title="1"
+let r;
+let a = String::from("abeto");
+{
+    let b = String::from("roble");
+    r = mas_largo(&b, &a);
+}
+println!("{r}");
+```
+
+<details>
+<summary>Ver la respuesta del 1</summary>
+
+No compila. Cambiar el orden de los argumentos no cambia nada: la firma ata el resultado a los dos. `b` muere al cerrar el bloque y `r` se usa después.
+
+</details>
+
+```rust title="2"
+let r;
+{
+    let a = String::from("abeto");
+    let b = String::from("pino");
+    r = mas_largo(&a, &b);
+}
+println!("{r}");
+```
+
+<details>
+<summary>Ver la respuesta del 2</summary>
+
+No compila. Ahora `a` también muere al cerrar el bloque, y el error es el mismo con `a`: «`a` does not live long enough». Para que compile, el `println!` tiene que ir dentro del bloque.
+
+</details>
+
+</Paso>
+
+<Paso id="atar-solo-lo-que-sale" titulo="Atar solo la entrada de la que sale el resultado" parte="Elegir la vida">
+
+La sugerencia de rustc para el E0106 pone `'a` en todas las entradas. Con `mas_largo` acierta, porque el resultado puede salir de cualquiera de las dos. No siempre es así.
+
+Esta función quita un prefijo del principio de un texto:
+
+```rust
+fn sin_prefijo(texto: &str, prefijo: &str) -> &str {
+    if texto.starts_with(prefijo) {
+        &texto[prefijo.len()..]
+    } else {
+        texto
+    }
+}
+```
+
+Mira el cuerpo. Las dos ramas devuelven un trozo de `texto`: la primera, lo que queda después del prefijo; la segunda, `texto` entero. `prefijo` solo se compara y se mide. Nunca sale de la función.
+
+Con el mismo `main` de antes, en el que `prefijo` muere antes de que se use el resultado, prueba tres firmas. Las tres devuelven `&'a str`; cambia qué entrada lleva `'a`.
+
+<VidasEnElCodigo
+  elegir="Qué entradas llevan 'a en sin_prefijo"
+  variantes={[
+    {
+      etiqueta: "<code>texto: &'a str, prefijo: &'a str</code>",
+      compila: false,
+      veredicto:
+        "Es la sugerencia de rustc. El cuerpo la cumple, pero la firma promete de más: dice que <code>r</code> puede salir de <code>prefijo</code>, y <code>prefijo</code> muere en la línea 7. La llamada falla con <code>error[E0597]: `prefijo` does not live long enough</code>.",
+      barras: [
+        { nombre: "ruta", tipo: "dato", desde: 2, hasta: 9, atada: true },
+        { nombre: "prefijo", tipo: "dato", desde: 5, hasta: 7, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 6, hasta: 8, rojo: [8, 8] },
+      ],
+    },
+    {
+      etiqueta: "<code>texto: &'a str, prefijo: &str</code>",
+      compila: true,
+      veredicto:
+        "La firma dice la verdad: el resultado sale de <code>texto</code>. <code>r</code> tiene que caber solo en la barra de <code>ruta</code>, y que <code>prefijo</code> muera antes no importa. Imprime <code>notas.txt</code>.",
+      barras: [
+        { nombre: "ruta", tipo: "dato", desde: 2, hasta: 9, atada: true },
+        { nombre: "prefijo", tipo: "dato", desde: 5, hasta: 7 },
+        { nombre: "r", tipo: "referencia", desde: 6, hasta: 8 },
+      ],
+    },
+    {
+      etiqueta: "<code>texto: &str, prefijo: &'a str</code>",
+      compila: false,
+      veredicto:
+        "Falla por los dos lados. Dentro de la función, el cuerpo devuelve <code>texto</code> y la firma no lo permite: <code>error[E0621]: explicit lifetime required in the type of `texto`</code>. Y en la llamada, <code>r</code> queda atada a <code>prefijo</code>, que muere en la línea 7.",
+      barras: [
+        { nombre: "ruta", tipo: "dato", desde: 2, hasta: 9 },
+        { nombre: "prefijo", tipo: "dato", desde: 5, hasta: 7, atada: true },
+        { nombre: "r", tipo: "referencia", desde: 6, hasta: 8, rojo: [8, 8] },
+      ],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+fn main() {
+    let ruta = String::from("/docs/notas.txt");
+    let r;
+    {
+        let prefijo = String::from("/docs/");
+        r = sin_prefijo(&ruta, &prefijo);
+    }
+    println!("{r}");
+}
+```
+
+</VidasEnElCodigo>
+
+Las tres firmas cuentan tres historias distintas, y el compilador revisa cada una por los dos lados:
+
+- **Dentro de la función**, comprueba que el cuerpo cumple la firma. Si la firma dice que el resultado sale de `prefijo` y el cuerpo devuelve `texto`, la firma miente: E0621.
+- **En cada llamada**, comprueba que quien llama cumple la firma. Si la firma dice que el resultado puede salir de `prefijo`, la llamada tiene que mantener vivo `prefijo` mientras use el resultado.
+
+La firma buena es la que dice la verdad, y solo la verdad:
+
+```rust
+fn sin_prefijo<'a>(texto: &'a str, prefijo: &str) -> &'a str
+```
+
+Eso da un método para anotar, que contesta la pregunta de esta unidad, *¿qué tiene que durar más?*
+
+1. Mira el cuerpo: ¿de qué entradas puede salir lo que devuelves?
+2. Dales una vida a esas entradas, y la misma al resultado.
+3. Deja sin nombre las demás.
+
+La alternativa es probar anotaciones hasta que compile, y ahí está la trampa. Una firma que promete de más compila sin quejarse, como la primera. El error aparece después, en otro archivo: en el código de quien la llama.
+
+Prueba el método en una función nueva. `despues_de` devuelve lo que va después de la primera `marca` en `texto`, o `texto` entero si la marca no aparece.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Escribe las vidas de `despues_de`, con el nombre `'a`. Ata solo las entradas de las que puede salir el resultado."
+  inicio={`fn despues_de(texto: &str, marca: &str) -> &str {
+    match texto.find(marca) {
+        Some(i) => &texto[i + marca.len()..],
+        None => texto,
+    }
+}`}
+  solucion={`fn despues_de<'a>(texto: &'a str, marca: &str) -> &'a str {
+    match texto.find(marca) {
+        Some(i) => &texto[i + marca.len()..],
+        None => texto,
+    }
+}`}
+  reglas={[
+    {
+      contiene: "despues_de<'a>",
+      mensaje:
+        "Primero declara la vida, entre `<` y `>` después del nombre: `despues_de<'a>`. Sin eso, `'a` no existe.",
+    },
+    {
+      contiene: "texto: &'a str",
+      mensaje:
+        "Las dos ramas devuelven un trozo de `texto`, así que el resultado sale de ahí: `texto` lleva `'a`.",
+    },
+    {
+      contiene: "marca: &'a str",
+      ausente: true,
+      mensaje:
+        "`marca` solo se busca y se mide; nunca se devuelve. Si lleva `'a`, quien llame tendrá que mantenerla viva mientras use el resultado, sin ninguna razón.",
+    },
+    {
+      contiene: "-> &'a str",
+      mensaje:
+        "Falta decir que el resultado vive lo que vive `texto`: `-> &'a str`.",
+    },
+  ]}
+  bien="Esa es. La firma dice que el resultado sale de `texto` y solo de `texto`, así que quien llama puede soltar `marca` en cuanto la función vuelve."
+/>
+
+Ahora con el compilador de tu computador, en dos funciones: una cuyo resultado sale de las dos entradas, y otra cuyo resultado sale de una sola.
+
+<EnLaApp
+  practica="p-mas-largo"
+  abre="un proyecto con <code>mas_largo</code> y <code>hasta</code>, sin vidas. No compila: es el E0106 de esta clase."
+  veras="los dos cuerpos ya escritos. Solo falta la firma de cada una."
+  haces="aplicas el método: miras de qué entradas sale cada resultado y escribes sus vidas. La app corre 6 tests, y dos de ellos solo compilan si cada firma deja vivir lo justo."
+/>
+
+</Paso>
+
+<Paso id="lo-que-no-arregla-una-vida" titulo="Lo que una vida no puede arreglar" parte="Dónde termina">
+
+Una vida con nombre describe; no alarga. Hay dos casos en que ninguna anotación sirve, y conviene reconocerlos.
+
+**El dato nace dentro de la función.** `format!` arma un `String` igual que `println!` arma una línea, pero en lugar de imprimirlo lo devuelve:
+
+```rust
+fn saludo(nombre: &str) -> &str {
+    let s = format!("Hola, {nombre}");
+    &s
+}
+```
+
+```cargo title="cargo build"
+error[E0515]: cannot return reference to local variable `s`
+ --> src/main.rs:3:5
+  |
+3 |     &s
+  |     ^^ returns a reference to data owned by the current function
+
+For more information about this error, try `rustc --explain E0515`.
+```
+
+`s` es dueña del saludo y lo libera en la `}` de `saludo`, antes de que quien llama pueda usar nada. Ninguna firma lo arregla, porque el resultado no sale de ninguna entrada: salió de una variable que muere ahí mismo. La salida es devolver el dueño, no un préstamo:
+
+```rust
+fn saludo(nombre: &str) -> String {
+    format!("Hola, {nombre}")
+}
+```
+
+El `String` se mueve a quien llama, como viste en la unidad 1, y vive lo que viva su nuevo dueño.
+
+**`'static`, la vida de todo el programa.** Hay un nombre de vida reservado, `'static`: el programa entero. Un texto entre comillas, como `"abeto"`, se guarda dentro del ejecutable y existe mientras el programa corre. Su tipo es `&'static str`.
+
+Cuando un error de vidas estorba, es tentador escribir `'static` en todas partes:
+
+```rust title="src/main.rs"
+fn mas_largo(x: &'static str, y: &'static str) -> &'static str {
+    if x.len() >= y.len() { x } else { y }
+}
+
+fn main() {
+    let a = String::from("abeto");
+    let b = String::from("pino");
+    println!("{}", mas_largo(&a, &b));
+}
+```
+
+Con textos entre comillas, como `mas_largo("abeto", "pino")`, compila. Con `String`, no. Este es el primero de los dos errores, y el segundo dice lo mismo de `b`:
+
+```cargo title="cargo build"
+error[E0597]: `a` does not live long enough
+ --> src/main.rs:8:30
+  |
+6 |     let a = String::from("abeto");
+  |         - binding `a` declared here
+7 |     let b = String::from("pino");
+8 |     println!("{}", mas_largo(&a, &b));
+  |                    ----------^^-----
+  |                    |         |
+  |                    |         borrowed value does not live long enough
+  |                    argument requires that `a` is borrowed for `'static`
+9 | }
+  | - `a` dropped here while still borrowed
+```
+
+`'static` le exige a quien llama un préstamo que dure todo el programa, y un `String` creado en `main` se libera al final de `main`. Es el error típico de esta unidad en su forma más pura: una anotación elegida para callar al compilador, que solo cambia el error de sitio.
+
+Un último caso, con todo lo de esta clase. `b` ya no es un `String`: es una referencia a un texto entre comillas. ¿Compila?
+
+```rust title="src/main.rs"
+fn main() {
+    let a = String::from("abeto");
+    let r;
+    {
+        let b = "pino";
+        r = mas_largo(&a, b);
+    }
+    println!("{r}");
+}
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+Compila, e imprime `abeto`. La variable `b` muere al cerrar el bloque, pero `mas_largo` no presta de la variable: recibe la referencia que `b` guardaba, y esa apunta a `"pino"`, que vive todo el programa. Las barras que importan son las de los datos prestados, `a` y el texto `"pino"`, y las dos llegan más allá de la línea 8.
+
+</details>
+
+La pregunta del principio tiene respuesta. Lo que tiene que durar más es el dato del que sale cada referencia: más que cualquier uso de esa referencia. Dentro de una función, el compilador lo comprueba solo. Cuando una referencia cruza una firma, la firma tiene que decir de qué entrada sale, y eso es una vida con nombre.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "Un valor se libera cuando su dueño sale del bloque. Eso fija dónde termina la barra de cada dato.",
+    },
+    {
+      donde: "Unidad 2, préstamos y slices",
+      texto: "Las referencias y los trozos de texto, como <code>primera_palabra</code>, que devolvía un <code>&str</code> sin pedir ninguna vida.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Un struct que guarda referencias lleva su propia vida, y las tres reglas con que el compilador completa las vidas que no escribes, como la de <code>primera_palabra</code>.",
+    },
+    {
+      donde: "Unidad 6, traits y genéricos",
+      texto: "<code>&lt;'a&gt;</code> es un parámetro de la función, igual que lo serán los tipos genéricos, que se declaran en el mismo lugar.",
+    },
+    {
+      donde: "Unidades 8 y 9, compartir e hilos",
+      texto: "Cuando ningún dato dura lo suficiente para prestar de él, se comparte con <code>Rc</code> o <code>Arc</code>. Y un hilo nuevo pide <code>'static</code>, porque nadie sabe cuánto va a vivir.",
+    },
+    {
+      donde: "Ruta de C23",
+      texto: "Los punteros colgantes, ahora sin un compilador que los rechace: la memoria liberada se sigue leyendo y el programa compila.",
+    },
+    {
+      donde: "Ruta de compiladores",
+      texto: "El revisor de préstamos trabaja sobre una representación intermedia del programa y calcula las barras con un análisis de flujo.",
+    },
+  ]}
+/>
+
+</Paso>

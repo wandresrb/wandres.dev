@@ -1,0 +1,138 @@
+import HitosDelBuscador from "../../../../components/learn/tema/rust/HitosDelBuscador.astro";
+
+<Paso id="muchos-clientes" titulo="Muchos clientes y un solo hilo" parte="Hito 6" modo="practicar">
+
+<Seccion id="atender" />
+
+El buscador deja la terminal y se vuelve un servidor. Los clientes se conectan, cada uno manda una línea con su petición, `BUSCAR rust` o `DOCUMENTOS`, y el servidor responde con otra.
+
+Lo difícil no es responder: el índice del hito 5 ya responde rápido. Lo difícil es que los clientes tardan distinto en mandar su línea. Uno está en una red lenta, otro escribe a mano. Mientras uno tarda, los demás no deberían esperar.
+
+Los hilos del hito 5 servían para repartir trabajo de cálculo. Aquí casi no hay cálculo: los clientes pasan casi todo el tiempo sin mandar nada. Un hilo por cliente gastaría memoria y cambios de hilo en esperar. La unidad 10 dio la otra forma: [una tarea por cliente](/rust/futures-y-poll/), todas en un hilo, y [un ejecutor](/rust/ejecutores/) que va llamando a `poll` de la que puede avanzar.
+
+El runner de la app no tiene red ni tokio, así que el hito trae una red simulada y un ejecutor mínimo, ya escritos:
+
+- `Conexion::nueva(peticion, espera)` es un cliente cuya línea llega después de `espera` vueltas;
+- `conexion.leer()` es un futuro que devuelve `Pending` hasta que la línea llega;
+- `conexion.leer_bloqueando()` espera en el sitio, como una lectura de std, sin soltar el hilo;
+- `correr(tareas)` llama por turnos a `poll` de cada tarea pendiente y devuelve las salidas en el orden en que terminan.
+
+`correr` es más simple que el ejecutor de la clase: no usa `Waker`, y en cada vuelta pregunta a todas las tareas pendientes. Para lo que importa aquí, el orden en que terminan, da lo mismo.
+
+<HitosDelBuscador actual={6} />
+
+</Paso>
+
+<Paso id="quien-suelta-el-hilo" titulo="Quién suelta el hilo" parte="Hito 6" modo="practicar">
+
+Tres clientes llegan en este orden: A tarda 5 vueltas en mandar su línea, B la tiene lista y C tarda 2. Si cada tarea espera su línea con `conexion.leer().await`, el ejecutor hace esto:
+
+| Vuelta | A, espera 5 | B, espera 0 | C, espera 2 |
+| --- | --- | --- | --- |
+| 1 | `Pending` | **termina, 1.ª** | `Pending` |
+| 2 | `Pending` | | `Pending` |
+| 3 | `Pending` | | **termina, 2.ª** |
+| 4 | `Pending` | | |
+| 5 | `Pending` | | |
+| 6 | **termina, 3.ª** | | |
+
+Cada `Pending` es una tarea que devuelve el hilo al ejecutor para que pregunte a la siguiente. B responde en la primera vuelta aunque llegó después de A.
+
+Ahora la misma tarea, escrita con `conexion.leer_bloqueando()`. Compila igual, porque una `async fn` puede llamar a una función normal. Pero esa función no devuelve hasta tener la línea:
+
+| Vuelta | A, espera 5 | B, espera 0 | C, espera 2 |
+| --- | --- | --- | --- |
+| 1 | espera sin soltar el hilo, **termina, 1.ª** | **termina, 2.ª** | espera sin soltar el hilo, **termina, 3.ª** |
+
+Las respuestas salen en el orden de llegada. B esperó a A. Con cinco vueltas no se nota; con un cliente que tarda diez segundos, todos los demás esperan diez segundos. Es el error que la clase del ejecutor mostró con `thread::sleep`, y en la simulación se ve en el orden de las respuestas.
+
+En la simulación, la espera no gasta tiempo real. Lo que cambia entre las dos tablas no es cuánto se tarda, sino quién suelta el hilo.
+
+</Paso>
+
+<Paso id="lo-que-defines" titulo="La necesidad viene a medias" parte="Hito 6" modo="practicar">
+
+<Seccion id="definir" />
+
+Este es el hito de grado **Definir**. En el hito 3, los tipos de las opciones y los errores te llegaban escritos. Aquí no hay ninguno.
+
+Lo fijo es poco. Tres firmas, que son lo que usan los tests:
+
+```rust title="src/lib.rs"
+impl Servidor {
+    pub fn nuevo(corpus: &str) -> Servidor
+    pub async fn atender(&self, conexion: Conexion) -> String
+    pub fn atender_todas(&self, conexiones: Vec<Conexion>) -> Vec<String>
+}
+```
+
+Y unas respuestas: `BUSCAR` devuelve `OK`, cuántos resultados hay y uno por línea; `DOCUMENTOS` devuelve `OK` y cuántos documentos hay; lo que no se entiende recibe `ERROR` y un motivo. El enunciado de la app tiene el formato exacto.
+
+Lo demás lo defines tú:
+
+- **Los tipos.** Entre la línea que llega y el texto que sale, ¿qué tipos hay? Una petición entendida, un error con su motivo, una respuesta. Ninguno es obligatorio, y ninguno lo ven los tests.
+- **Lo que la necesidad no dice.** ¿`buscar rust`, en minúsculas, es un error? ¿Y los espacios de más, un `\r` al final, `DOCUMENTOS todos`, `BUSCAR ¿?`?
+- **Los motivos.** Qué le dice el servidor a quien mandó algo que no entiende.
+
+Cada decisión de la segunda lista se escribe como un test, en un `#[cfg(test)] mod` dentro de `src/lib.rs`, y se corre con `cargo test --lib`. Esos tests son tuyos: la app no los cuenta. Son la especificación de lo que la necesidad dejó abierto, y la próxima persona que toque el servidor la va a leer ahí.
+
+<details>
+<summary>Preguntas para diseñar los tipos, si te atascas</summary>
+
+- ¿En qué momento sabes que una línea es una petición válida? ¿Qué tipo tendría el resultado de ese momento?
+- Si mañana se agrega `APARICIONES palabra`, ¿qué partes de tu código cambian? ¿Te avisa el compilador de todas?
+- ¿El motivo de un error es parte del tipo, o solo del texto?
+
+</details>
+
+</Paso>
+
+<Paso id="criterio" titulo="Cuándo está terminado" parte="Hito 6" modo="practicar">
+
+Está terminado cuando pasan los 13 tests de la app y tus propios tests fijan cada caso que la necesidad dejó abierto.
+
+Los tests de la app tienen dos grupos. Uno revisa las respuestas: el formato de `BUSCAR` y `DOCUMENTOS`, y que lo que no se entiende reciba un error con motivo. El otro le da al servidor clientes que tardan distinto, hasta mil a la vez, y mira el orden en que salen las respuestas.
+
+<EnLaApp
+  practica="p-buscador-6"
+  abre="el hito 6, con el índice resuelto, la red simulada, el ejecutor y un <code>Servidor</code> vacío."
+  veras="13 tests: los del protocolo y los que miden si un cliente lento hace esperar a los demás."
+  haces="diseñas los tipos, escribes el servidor y fijas con tus propios tests lo que la necesidad dejó abierto."
+/>
+
+</Paso>
+
+<Paso id="lo-que-sigue" titulo="De programa a crate" parte="Lo que sigue" modo="practicar">
+
+El buscador ya tiene todo lo que hace: lee un corpus sin copiarlo, valida, indexa en paralelo y atiende clientes. Lo que no tiene es una forma pensada para que otro programa lo use. Todo está en un archivo, casi todo es `pub` y los errores se leen con `{:?}`.
+
+En el hito 7 lo conviertes en un crate: decides qué se ve desde fuera y qué no, y cómo lo encuentra quien lo usa.
+
+<Espiral
+  viene={[
+    {
+      donde: "Hito 3",
+      texto: "Una orden escrita como texto, convertida en un tipo con sus errores. Esa vez los tipos venían escritos.",
+    },
+    {
+      donde: "Unidad 10, async",
+      texto: "Futuros, <code>poll</code>, <code>Pending</code> y un ejecutor que no se debe bloquear.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Hito 7, unidad 12",
+      texto: "El servidor queda como un módulo del crate, detrás de una API pública.",
+    },
+    {
+      donde: "Ruta de redes",
+      texto: "Las conexiones de verdad: sockets, y qué hace el sistema operativo mientras una tarea espera datos.",
+    },
+    {
+      donde: "Ruta de concurrencia",
+      texto: "Hilos o tareas: cuándo conviene cada uno según se espere o se calcule.",
+    },
+  ]}
+/>
+
+</Paso>

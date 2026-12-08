@@ -1,0 +1,632 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import RecorridoBloque from "../../../../components/learn/tema/rust/RecorridoBloque.astro";
+
+<Paso id="c-por-debajo" titulo="Tu programa ya llama a C" parte="Llamar a C">
+
+<Seccion id="llamar-a-c" />
+
+macOS y Linux ofrecen sus servicios como funciones escritas en C: abrir un archivo, escribir en la terminal, pedir memoria. Muchas bibliotecas que usa medio mundo también están en C, como SQLite para bases de datos o zlib para comprimir. Un lenguaje que quiera usarlas tiene que poder llamar a una función de C.
+
+Rust puede, y tus programas ya lo hacen sin que lo escribas. Este usa un `Vec` y `println!`, nada más:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut v = Vec::new();
+    v.push(1);
+    println!("{v:?}");
+}
+```
+
+Después de `cargo build`, el comando `nm -u` lista los nombres que el ejecutable toma de afuera, de la biblioteca de C del sistema. Son 70. Entre ellos están estos cuatro:
+
+```bash
+nm -u target/debug/hola | grep -wE "_malloc|_realloc|_free|_write"
+```
+
+```text title="salida en macOS"
+_free
+_malloc
+_realloc
+_write
+```
+
+`malloc`, `realloc` y `free` piden, agrandan y devuelven un bloque de memoria: de ahí sale el bloque del `Vec`. `write` escribe bytes en la terminal, y en eso termina `println!`. En Linux los nombres salen sin el guion bajo del principio.
+
+Llamar desde un lenguaje a funciones escritas en otro se llama **FFI**, de *foreign function interface*: interfaz de funciones ajenas. La biblioteca estándar lo hace por ti. Esta clase lo hace a mano con una función de C, y después construye el lado seguro alrededor, como hizo `partir` en la clase anterior.
+
+</Paso>
+
+<Paso id="declarar-strlen" titulo="Declarar strlen y creerle" parte="Llamar a C">
+
+`strlen` es la función de C que mide una cadena. En C se declara así:
+
+```c title="string.h"
+size_t strlen(const char *s);
+```
+
+Recibe `const char *`, la dirección de un byte que solo se va a leer. Devuelve `size_t`, un número sin signo del tamaño de una dirección: lo que en Rust es `usize`.
+
+Fíjate en lo que no recibe: el largo. Una cadena de C es solo la dirección de su primer byte. Dónde termina lo dice el texto mismo: termina en el primer byte que vale 0. `strlen` avanza byte por byte contando hasta encontrarlo.
+
+<Celdas
+  valores={["h", "o", "l", "a", "\\0"]}
+  marcas={{ s: 0 }}
+  foco={[4]}
+  titulo="Una cadena de C: la dirección del primer byte, y un 0 al final que marca dónde termina"
+/>
+
+Un `&str` de la unidad 2 funciona de otra forma. Guarda dos cosas, la dirección y el largo, y su texto no lleva ninguna marca de final. Como el largo viaja con la referencia, no le hace falta.
+
+<Celdas
+  valores={["h", "o", "l", "a"]}
+  marcas={{ ptr: 0 }}
+  titulo="Un &str: la dirección del primer byte y len 4. Después del último byte puede venir cualquier cosa"
+/>
+
+Para llamar a `strlen`, Rust necesita su firma. La escribes tú, en un bloque `extern`:
+
+```rust title="src/main.rs"
+use std::ffi::{CStr, c_char};
+
+unsafe extern "C" {
+    fn strlen(s: *const c_char) -> usize;
+}
+
+fn main() {
+    let saludo: &CStr = c"hola";
+    let n = unsafe { strlen(saludo.as_ptr()) };
+    println!("{n}");
+}
+```
+
+```cargo title="cargo run -q"
+4
+```
+
+Línea por línea:
+
+- `extern "C"` declara funciones que no están en tu código. El cuerpo lo encuentra el enlazador en la biblioteca de C del sistema, que ya está enlazada con tu programa. `"C"` dice cómo viajan los argumentos y el resultado entre las dos funciones, por ejemplo en qué registros del procesador: el acuerdo que siguen los compiladores de C en esa máquina.
+- `c_char` es el `char` de C. Es un byte, pero con signo en unas máquinas y sin signo en otras: en este Mac es `i8`, y en Linux sobre ARM es `u8`. `c_char` es siempre el que toca.
+- `c"hola"` es una cadena de C escrita en Rust. Su tipo es `&CStr`, un préstamo de una cadena que garantiza un 0 al final y ningún 0 antes. `as_ptr()` da su dirección como `*const c_char`.
+
+Quedan dos `unsafe`, y cada uno es una promesa distinta.
+
+El del bloque es sobre la firma. El compilador no puede leer el código de C: se cree lo que declaraste. En la edición 2024 esa promesa se escribe, y sin ella el bloque no compila:
+
+```cargo title="cargo run -q"
+error: extern blocks must be unsafe
+ --> src/main.rs:3:1
+  |
+3 |   extern "C" {
+  |   ^
+  |   |
+  |  _help: needs `unsafe` before the extern keyword: `unsafe`
+  | |
+4 | |     fn strlen(s: *const c_char) -> usize;
+5 | | }
+  | |_^
+
+error: could not compile `strlen` (bin "strlen") due to 1 previous error
+```
+
+Si la firma está mal, nadie te avisa. `atoi` es otra función de C: convierte un texto como `"300"` en el número 300, y en C devuelve un `int`, que ocupa 4 bytes. Declarada por error con un `u8`, de 1 byte:
+
+```rust title="src/main.rs"
+use std::ffi::c_char;
+
+unsafe extern "C" {
+    fn atoi(s: *const c_char) -> u8;
+}
+
+fn main() {
+    let n = unsafe { atoi(c"300".as_ptr()) };
+    println!("{n}");
+}
+```
+
+```cargo title="cargo run -q"
+44
+```
+
+Compila sin un aviso e imprime 44. `atoi` devolvió 300, y Rust tomó solo el primer byte de los cuatro: 300 es 256 más 44. Con `strlen` sí habrías visto un aviso, porque es de las pocas funciones de C que la biblioteca estándar usa y conoce. Con casi cualquier otra, como `atoi`, la firma correcta es solo responsabilidad tuya.
+
+El segundo `unsafe`, alrededor de la llamada, es sobre el argumento. Toda función de un bloque `extern` es, en principio, una `unsafe fn`. `strlen` tiene una condición que el compilador no puede comprobar: que `s` apunte a una cadena que termina en 0.
+
+Hay funciones de C sin condiciones. `abs` devuelve el valor absoluto de un entero, y con cualquier entero hace lo correcto. Dentro del bloque se puede marcar `safe`, y entonces se llama sin `unsafe`:
+
+```rust title="src/main.rs"
+use std::ffi::c_int;
+
+unsafe extern "C" {
+    safe fn abs(x: c_int) -> c_int;
+}
+
+fn main() {
+    println!("{}", abs(-7));
+}
+```
+
+```cargo title="cargo run -q"
+7
+```
+
+Marcarla `safe` es también una promesa tuya, y es parte de la que hace el `unsafe` del bloque.
+
+</Paso>
+
+<Paso id="sin-el-cero" titulo="Lo que pasa si falta el cero" parte="Llamar a C">
+
+`strlen` recibe un `*const c_char`, y ese tipo no dice nada sobre el 0 del final. Cualquier dirección sirve para el compilador. Este programa le pasa un `&str` que es un trozo de otro texto:
+
+```rust title="src/main.rs"
+use std::ffi::c_char;
+
+unsafe extern "C" {
+    fn strlen(s: *const c_char) -> usize;
+}
+
+fn main() {
+    let frase = "hola mundo";
+    let saludo: &str = &frase[..4];
+    println!("{saludo}");
+    let n = unsafe { strlen(saludo.as_ptr() as *const c_char) };
+    println!("{n}");
+}
+```
+
+```cargo title="cargo run -q"
+hola
+10
+```
+
+`saludo` mide 4, y `println!` lo sabe porque el largo viaja con el `&str`. `strlen` no lo sabe. Siguió leyendo después de `hola`, por bytes que no eran de `saludo`, y se detuvo en el primer 0 que encontró:
+
+<Celdas
+  valores={["h", "o", "l", "a", "␣", "m", "u", "n", "d", "o", "\\0"]}
+  marcas={{ saludo: 0 }}
+  foco={[0, 1, 2, 3]}
+  ancho={32}
+  titulo="saludo son los cuatro primeros bytes. strlen no ve el largo: cuenta hasta el 0 del lugar 10. ␣ es el espacio"
+/>
+
+Aquí hubo un 0 justo después de `mundo`, y el resultado fue 10. Nadie promete que estuviera. Pudo seguir leyendo memoria ajena hasta caerse.
+
+La condición de `strlen` la garantiza un tipo: `&CStr`. Para tener un `&CStr`, alguien tuvo que comprobar antes que el texto termina en 0, o escribirlo con `c"..."`, donde el compilador pone el 0.
+
+Cuando el texto llega como `String`, por ejemplo de un archivo, se convierte con `CString`: la versión dueña de `CStr`, como `String` lo es de `&str`. `CString::new` copia el texto y le agrega el 0. Pero falla si el texto ya tiene un 0 dentro, porque C lo cortaría ahí:
+
+```rust title="src/main.rs"
+use std::ffi::CString;
+
+fn main() {
+    let nombre = String::from("Ada");
+    println!("{:?}", CString::new(nombre));
+    println!("{:?}", CString::new("a\0b"));
+}
+```
+
+```cargo title="cargo run -q"
+Ok("Ada")
+Err(NulError(1, [97, 0, 98]))
+```
+
+El error dice en qué posición está el 0, la 1, y devuelve los bytes: 97 es `a` y 98 es `b`.
+
+Antes de ir a la app, decide: ¿qué devuelve `strlen` con `c"año"`?
+
+<details>
+<summary>Ver la respuesta</summary>
+
+4. `strlen` cuenta bytes, no letras, y en UTF-8 la `ñ` ocupa dos bytes, como viste con los `&str` en la unidad 2. Un `&str` y su cadena de C tienen el mismo número de bytes, sin contar el 0: `"año".len()` también es 4.
+
+</details>
+
+<EnLaApp
+  practica="p-strlen-de-c"
+  abre={"un proyecto con <code>largo(s: &amp;CStr)</code> y <code>largo_de(texto: &amp;str)</code> sin escribir."}
+  veras="8 tests: cadenas vacías, con tildes, una de 1000 letras y textos con un 0 dentro."
+  haces={'escribes el bloque <code>unsafe extern "C"</code> con la firma de <code>strlen</code>, la llamas desde <code>largo</code>, y en <code>largo_de</code> conviertes el texto con <code>CString::new</code>: si trae un 0 dentro, devuelves <code>None</code>.'}
+/>
+
+</Paso>
+
+<Paso id="no-se-puede-usar-mal" titulo="Una función segura no se puede usar mal" parte="Encerrar lo inseguro">
+
+<Seccion id="una-api-segura" />
+
+Mira la firma de `largo`, la función que escribiste en la app:
+
+```rust title="src/lib.rs"
+pub fn largo(s: &CStr) -> usize {
+    unsafe { strlen(s.as_ptr()) }
+}
+```
+
+Por fuera no dice `unsafe`. Eso es una promesa: ningún código seguro, con ningún argumento, puede llevar a comportamiento indefinido llamándola. `partir` hace la misma promesa.
+
+Esa promesa es la que le da sentido a Rust seguro. Si todas las funciones sin `unsafe` la cumplen, un programa escrito sin `unsafe` no puede tener comportamiento indefinido. Y si lo tiene, la culpa está en algún bloque `unsafe` que no sostuvo su invariante, no en el código que lo llamó.
+
+Una función que por dentro depende de un invariante tiene tres formas de cumplir la promesa.
+
+**Comprobarlo al correr.** Es lo que hizo `partir` con su `assert!`. Si el invariante no se cumple, la función entra en pánico o devuelve `None` antes de tocar la memoria. Cuesta una comparación en cada llamada.
+
+**Que el tipo lo garantice.** `largo` recibe un `&CStr` y no un `*const c_char`. Quien tiene un `&CStr` ya tiene una cadena con su 0, porque la comprobación se hizo al crearlo. Por dentro, `largo` no comprueba nada, y no le hace falta.
+
+**Pasar el contrato a quien llama.** A veces la función no tiene cómo comprobar. Si recibe un puntero crudo, nada le dice si apunta a algo vivo. Entonces se marca `unsafe fn`, y quien la llama escribe `unsafe` y asume la prueba. `slice::from_raw_parts_mut` y `p.add` son así.
+
+| Forma | Ejemplo | Cuándo se comprueba | Quién puede equivocarse |
+|---|---|---|---|
+| Comprobar al correr | `partir`, `get` | en cada llamada | nadie: si falla, pánico o `None` |
+| Que el tipo lo garantice | `largo(&CStr)` | al crear el valor | nadie desde código seguro |
+| `unsafe fn` | `from_raw_parts_mut` | no se comprueba | quien llama, dentro de su `unsafe` |
+
+Llamar a una `unsafe fn` sin `unsafe` no compila:
+
+```rust title="src/main.rs"
+unsafe fn leer_en(p: *const i32, i: usize) -> i32 {
+    unsafe { *p.add(i) }
+}
+
+fn main() {
+    let v = [10, 20, 30];
+    println!("{}", leer_en(v.as_ptr(), 2));
+}
+```
+
+```cargo title="cargo run -q"
+error[E0133]: call to unsafe function `leer_en` is unsafe and requires unsafe block
+ --> src/main.rs:7:20
+  |
+7 |     println!("{}", leer_en(v.as_ptr(), 2));
+  |                    ^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+  |
+  = note: consult the function's documentation for information on how to avoid undefined behavior
+
+For more information about this error, try `rustc --explain E0133`.
+error: could not compile `leer` (bin "leer") due to 1 previous error
+```
+
+Fíjate en que el cuerpo de `leer_en` tiene su propio bloque `unsafe`, aunque la función ya sea `unsafe fn`. Son dos cosas distintas. `unsafe fn` le pone una condición a quien llama. El bloque de adentro marca qué operaciones dependen de esa condición. Desde la edición 2024, si falta el bloque, rustc avisa: «an unsafe function restricts its caller, but its body is safe by default».
+
+La tercera forma es la más débil: no quita el riesgo, lo mueve a otro lugar. Úsala cuando las otras dos no se pueden.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="`leer_en` dice por fuera que es segura, pero cualquier puntero la rompe. No puede comprobar el puntero, así que pásale el contrato a quien llama. El cuerpo no cambia."
+  inicio={"fn leer_en(p: *const i32, i: usize) -> i32 {\n    unsafe { *p.add(i) }\n}"}
+  solucion={"unsafe fn leer_en(p: *const i32, i: usize) -> i32 {\n    unsafe { *p.add(i) }\n}"}
+  reglas={[
+    {
+      contiene: "assert!",
+      ausente: true,
+      mensaje: "Un `assert!` no sirve aquí: no hay nada con qué comparar `p`. Con un puntero crudo no se puede saber si apunta a algo vivo ni cuántos valores hay detrás.",
+    },
+    {
+      contiene: "unsafe fn leer_en",
+      mensaje: "La firma tiene que avisar a quien llama: `unsafe fn leer_en`. Así, llamarla sin `unsafe` no compila, y la prueba pasa a quien la llama.",
+    },
+    {
+      contiene: "unsafe { *p.add(i) }",
+      mensaje: "Deja el bloque `unsafe` de adentro. `unsafe fn` le pone condiciones a quien llama, pero no vuelve inseguro el cuerpo: desde la edición 2024, cada operación insegura sigue yendo en su bloque.",
+    },
+  ]}
+  bien="Eso es. Ahora la firma dice la verdad: quien llame a `leer_en` escribe `unsafe` y tiene que asegurar que `p` apunta a por lo menos `i + 1` valores vivos."
+/>
+
+</Paso>
+
+<Paso id="un-vec-propio" titulo="Un Vec propio: tres campos y un invariante" parte="Encerrar lo inseguro">
+
+En la unidad 7 viste que un `Vec` guarda tres datos: dónde empieza su bloque, cuántos elementos tiene y cuántos le caben. Con punteros crudos puedes escribir uno:
+
+```rust title="src/lib.rs"
+pub struct VecMinimo<T> {
+    ptr: *mut T,
+    cap: usize,
+    len: usize,
+}
+```
+
+Hasta ahora, cada invariante vivía dentro de una función y terminaba con ella. El de `VecMinimo` vive en los datos, y sigue ahí entre una llamada y la siguiente:
+
+1. Si `cap` es mayor que 0, `ptr` apunta a un bloque pedido con lugar para `cap` valores de tipo `T`. Si `cap` es 0, no hay bloque.
+2. `len` no pasa de `cap`.
+3. Los lugares de `0` a `len` tienen un valor. Los de `len` a `cap` no cuentan: nadie los lee ni los suelta.
+
+Cada método se apoya en él. `get(i)` puede leer el lugar `i` sin miedo cuando `i < len`, por la parte 3. Y cada método tiene que dejarlo cierto al terminar, aunque a la mitad lo rompa un momento.
+
+¿Quién lo puede romper? Cualquier código que cambie `len`, no solo el que está dentro de un `unsafe`. Si `len` fuera `pub`, cualquiera podría escribir `v.len = 100` sin `unsafe`, y después `v.get(50)` leería un lugar sin valor. Comportamiento indefinido desde código seguro.
+
+Por eso los campos no llevan `pub`. Un campo sin `pub` solo se ve dentro de su módulo, que aquí es el archivo `src/lib.rs`. Los tests de la app están en otro archivo, `tests/public.rs`, y solo ven lo que es `pub`. Los módulos llegan en la unidad 12. Por ahora basta con esto: el borde de la API segura no es el bloque `unsafe`, es el módulo. Dentro de `src/lib.rs`, hasta una línea segura como `self.len += 1` tiene que respetar el invariante.
+
+El `Vec` de la biblioteca estándar es igual. Sus campos son privados, y la única forma de cambiar su largo desde afuera sin pasar por `push` o `pop` es `Vec::set_len`, que es una `unsafe fn`.
+
+El bloque se pide con `std::alloc`, que trabaja con bloques sin valores:
+
+- `Layout::array::<T>(n)` describe el bloque para `n` valores de `T`: cuántos bytes ocupa y en qué múltiplo tiene que empezar su dirección. Devuelve un `Result`, porque `n` puede ser tan grande que los bytes no quepan en un `usize`.
+- `alloc(layout)` pide un bloque nuevo y devuelve un `*mut u8` a su primer byte, o un puntero nulo si no hay memoria. Para ese caso está `handle_alloc_error`, que detiene el programa.
+- `realloc(ptr, layout_viejo, bytes_nuevos)` agranda un bloque. Si no cabe donde está, pide otro, copia los bytes y devuelve el viejo: el `push` de la unidad 7. Ojo, el tamaño nuevo va en bytes, no en valores.
+- `dealloc(ptr, layout)` devuelve el bloque.
+
+Las tres últimas son `unsafe fn`. Su contrato pide, entre otras cosas, pasar el mismo `layout` con que se pidió el bloque, y que el tamaño no sea 0. En macOS y en Linux terminan llamando a `malloc`, `realloc` y `free`, las del principio de la clase.
+
+Con eso, crecer es así. La capacidad empieza en 4 y se duplica:
+
+```rust title="src/lib.rs"
+fn crecer(&mut self) {
+    let nueva_cap = if self.cap == 0 { 4 } else { self.cap * 2 };
+    let nuevo = Layout::array::<T>(nueva_cap).expect("capacidad demasiado grande");
+    let bloque = if self.cap == 0 {
+        unsafe { alloc::alloc(nuevo) }
+    } else {
+        let viejo = Layout::array::<T>(self.cap).unwrap();
+        unsafe { alloc::realloc(self.ptr as *mut u8, viejo, nuevo.size()) }
+    };
+    if bloque.is_null() {
+        alloc::handle_alloc_error(nuevo);
+    }
+    self.ptr = bloque as *mut T;
+    self.cap = nueva_cap;
+}
+```
+
+Queda un caso que no se ve. Hay tipos que ocupan 0 bytes, como `()`. Para ellos, `Layout::array` describe un bloque de 0 bytes, y pedirle a `alloc` un bloque de 0 bytes es comportamiento indefinido. `VecMinimo<()>` es un tipo que cualquier código seguro puede escribir, así que la promesa también lo cubre: «con cualquier argumento» incluye cualquier `T`. La salida más simple es rechazarlo en `new` con un `assert!(size_of::<T>() != 0)`. El `Vec` de la biblioteca estándar, en cambio, los guarda sin pedir memoria.
+
+</Paso>
+
+<Paso id="push-y-pop" titulo="push y pop sin romper el invariante" parte="Encerrar lo inseguro">
+
+`push` escribe en un lugar sin valor, y `pop` saca el valor de un lugar que deja de contar. Ninguna de las dos cosas se hace con `=`.
+
+En Rust, asignar a un lugar que ya tiene un valor suelta primero el viejo. Si `s` es un `String` y escribes `s = String::from("otro")`, el texto anterior se libera en esa misma línea. En un lugar sin valor, «lo que había» son bytes cualesquiera. Si `T` es `String`, soltarlo sería devolver al montón un bloque en una dirección inventada. Para escribir sin mirar lo que había está `ptr::write(p, valor)`.
+
+`ptr::read(p)` hace lo contrario: copia el valor de ese lugar y te lo entrega como dueño. El lugar queda con los mismos bytes, pero ya no cuenta. Si siguiera contando, el valor se soltaría dos veces: una vez por ti y otra por el `Vec`.
+
+Recorre dos `push` y un `pop` sobre un `VecMinimo` que ya tiene 10, 20 y 30. Abajo de la memoria están las tres partes del invariante.
+
+<RecorridoBloque
+  etiqueta="push y pop sobre un VecMinimo"
+  nombre="v"
+  paradas={[
+    {
+      titulo: "Tres valores, un lugar libre",
+      lineas: [],
+      texto: "<code>v</code> tiene 10, 20 y 30: <code>len</code> 3 y <code>cap</code> 4. El lugar 3 está reservado y no tiene valor.",
+      len: 3,
+      cap: 4,
+      ptr: "a",
+      bloques: [{ id: "a", titulo: "bloque A", huecos: ["10", "20", "30", null] }],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+    {
+      titulo: "push(40): cabe",
+      lineas: [2],
+      texto: "<code>len</code> es 3 y <code>cap</code> es 4. Hay lugar, así que no hace falta crecer.",
+      len: 3,
+      cap: 4,
+      ptr: "a",
+      bloques: [{ id: "a", titulo: "bloque A", huecos: ["10", "20", "30", null] }],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+    {
+      titulo: "Escribir sin soltar",
+      lineas: [6],
+      texto: "<code>ptr::write</code> pone el 40 en el lugar 3, que es <code>ptr.add(len)</code>. Todavía no cuenta: <code>len</code> sigue en 3. El invariante se cumple igual, porque no dice nada de los lugares fuera de <code>len</code>.",
+      len: 3,
+      cap: 4,
+      ptr: "a",
+      bloques: [{ id: "a", titulo: "bloque A", huecos: ["10", "20", "30", "40"], cambia: [3] }],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+    {
+      titulo: "Ahora cuenta",
+      lineas: [8],
+      texto: "<code>len</code> sube a 4. El 40 entra en la parte que cuenta, y el bloque queda lleno.",
+      len: 4,
+      cap: 4,
+      ptr: "a",
+      cambia: ["len"],
+      bloques: [{ id: "a", titulo: "bloque A", huecos: ["10", "20", "30", "40"] }],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+    {
+      titulo: "push(50): no cabe",
+      lineas: [2, 3],
+      texto: "<code>len</code> es igual a <code>cap</code>. <code>crecer</code> llama a <code>realloc</code>: pide un bloque para 8, copia los cuatro valores y devuelve el bloque A. <code>ptr</code> y <code>cap</code> cambian.",
+      len: 4,
+      cap: 8,
+      ptr: "b",
+      cambia: ["ptr", "cap"],
+      bloques: [
+        { id: "a", titulo: "bloque A", huecos: [null, null, null, null], liberado: true },
+        { id: "b", titulo: "bloque B", huecos: ["10", "20", "30", "40", null, null, null, null] },
+      ],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+    {
+      titulo: "Escribir y contar",
+      lineas: [6, 8],
+      texto: "Lo mismo que con el 40: <code>ptr::write</code> en el lugar 4 y <code>len</code> sube a 5.",
+      len: 5,
+      cap: 8,
+      ptr: "b",
+      cambia: ["len"],
+      bloques: [
+        { id: "a", titulo: "bloque A", huecos: [null, null, null, null], liberado: true },
+        { id: "b", titulo: "bloque B", huecos: ["10", "20", "30", "40", "50", null, null, null], cambia: [4] },
+      ],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+    {
+      titulo: "pop(): primero deja de contar",
+      lineas: [15],
+      texto: "<code>len</code> baja a 4. El 50 sigue en el lugar 4, pero ya está fuera de la parte que cuenta.",
+      len: 4,
+      cap: 8,
+      ptr: "b",
+      cambia: ["len"],
+      bloques: [
+        { id: "a", titulo: "bloque A", huecos: [null, null, null, null], liberado: true },
+        { id: "b", titulo: "bloque B", huecos: ["10", "20", "30", "40", "50", null, null, null] },
+      ],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+    {
+      titulo: "Después sale",
+      lineas: [16],
+      texto: "<code>ptr::read</code> copia el 50 y lo entrega dentro de <code>Some</code>. Ahora el dueño es quien llamó a <code>pop</code>. El lugar 4 conserva sus bytes, pero no tiene valor: nadie lo va a soltar otra vez.",
+      len: 4,
+      cap: 8,
+      ptr: "b",
+      bloques: [
+        { id: "a", titulo: "bloque A", huecos: [null, null, null, null], liberado: true },
+        { id: "b", titulo: "bloque B", huecos: ["10", "20", "30", "40", null, null, null, null], cambia: [4] },
+      ],
+      invariante: [
+        { texto: "<code>ptr</code> apunta a un bloque para <code>cap</code> valores", cumple: true },
+        { texto: "<code>len</code> no pasa de <code>cap</code>", cumple: true },
+        { texto: "los lugares <code>0..len</code> tienen valor", cumple: true },
+      ],
+    },
+  ]}
+>
+
+```rust title="src/lib.rs"
+pub fn push(&mut self, valor: T) {
+    if self.len == self.cap {
+        self.crecer();
+    }
+    unsafe {
+        ptr::write(self.ptr.add(self.len), valor);
+    }
+    self.len += 1;
+}
+
+pub fn pop(&mut self) -> Option<T> {
+    if self.len == 0 {
+        return None;
+    }
+    self.len -= 1;
+    unsafe { Some(ptr::read(self.ptr.add(self.len))) }
+}
+```
+
+</RecorridoBloque>
+
+En cada momento del recorrido, las tres partes se cumplen. Eso no es suerte: cada línea se escribió mirándolas.
+
+Un método que todavía no está escrito tiene que cumplir lo mismo. ¿Qué pasaría si `get` comprobara `i < cap` en vez de `i < len`?
+
+<details>
+<summary>Ver qué pasaría</summary>
+
+Con 10, 20, 30 y 40 en un bloque de 8, `get(5)` devolvería `Some` con una referencia al lugar 5, que no tiene valor. Con `i32` leerías un número cualquiera. Con `String` tendrías una referencia a un `String` inventado, con una dirección y un largo cualesquiera, y leerlo es comportamiento indefinido. Todo eso, llamando a una función segura.
+
+La parte 3 del invariante dice qué lugares se pueden leer. El límite es `len`.
+
+</details>
+
+</Paso>
+
+<Paso id="tu-vec" titulo="Tu Vec mínimo, con su API segura" parte="Encerrar lo inseguro">
+
+En la app te espera `VecMinimo<T>` con los campos, `len` y `capacity` escritos. `crecer`, `push` y `pop` están arriba en esta clase: cópialos. Lo demás lo escribes tú, sosteniendo el mismo invariante:
+
+- **`new`**: sin bloque, con `ptr` nulo y `cap` 0. Rechaza con un pánico los tipos de tamaño cero.
+- **`get` y `get_mut`**: `Some` solo si `i < len`.
+- **`insert(i, valor)`**: mete `valor` en la posición `i` y corre una posición a la derecha los que estaban desde `i`. Pánico si `i > len`, antes de tocar la memoria.
+- **`remove(i)`**: saca el valor de la posición `i`, corre a la izquierda los que estaban después y lo devuelve. Pánico si `i >= len`.
+- **`as_slice`**: los `len` valores como `&[T]`.
+- **`Drop`**: suelta cada valor y después devuelve el bloque.
+
+Para correr valores dentro del bloque está `ptr::copy(origen, destino, n)`. Mueve los bytes de `n` valores, aunque el origen y el destino se pisen, como pasa al correr una posición. Los valores no se duplican ni se sueltan: se copian sus bytes, y tú decides después qué lugares cuentan.
+
+Dos cosas que suelen fallar:
+
+- `slice::from_raw_parts` pide un puntero que no sea nulo, aunque el largo sea 0. Un `VecMinimo` recién creado no tiene bloque, así que para él `as_slice` devuelve `&[]`.
+- En modo debug, Rust comprueba algunas de estas condiciones y detiene el programa con «unsafe precondition(s) violated». El mismo mensaje advierte que esa comprobación es opcional y que no se puede contar con ella. Si la ves, agradécela; si no la ves, no prueba nada.
+
+<EnLaApp
+  practica="p-vec-minimo"
+  abre={"el proyecto de <code>VecMinimo&lt;T&gt;</code>, con los campos privados y las firmas de todos los métodos."}
+  veras="16 tests en dos grupos. Unos miran el invariante: el orden de <code>push</code> y <code>pop</code>, la capacidad 4, 8, 16, <code>insert</code> y <code>remove</code>, y que cada valor se suelte una sola vez. Otros miran el borde: <code>get</code> fuera de <code>len</code>, posiciones inválidas y el tipo <code>()</code>."
+  haces="escribes cada método con su bloque <code>unsafe</code> y su prueba. Si falla un test de un valor que se suelta dos veces o nunca, vuelve al recorrido de <code>push</code> y <code>pop</code>."
+/>
+
+</Paso>
+
+<Paso id="adentro-y-afuera" titulo="Lo que queda adentro y lo que queda afuera" parte="Encerrar lo inseguro">
+
+Al principio de la clase, `nm` mostró que un programa de cuatro líneas llama a `malloc` y a `write`. Ahora sabes qué hay en medio. Hay funciones de C declaradas en un bloque `unsafe extern`. Encima, bloques `unsafe` que sostienen un invariante. Y encima de todo, funciones sin `unsafe` en la firma, que nadie puede usar mal desde código seguro.
+
+Tu `VecMinimo` es esa misma pila. `alloc` termina en `malloc`. Tus métodos sostienen el invariante del bloque. Y quien use `VecMinimo` no escribe `unsafe` ni una vez.
+
+El `Vec` de la biblioteca estándar hace lo mismo y algunas cosas más: guarda tipos de tamaño cero sin pedir memoria, y usa un puntero que el compilador sabe que nunca es nulo, con lo que un `Option<Vec<T>>` ocupa lo mismo que un `Vec<T>`. La idea de fondo es la tuya.
+
+La pregunta de esta unidad sirve en todos los casos: ¿qué invariante tienes que sostener? Si lo puedes decir, lo puedes comprobar, ponerlo en un tipo o escribirlo en el contrato de una `unsafe fn`. Si no lo puedes decir, el `unsafe` no es una prueba: es un silencio.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "Un <code>&str</code> es una dirección y un largo, sin marca de final. Por eso no se le puede pasar a C tal cual.",
+    },
+    {
+      donde: "Unidad 7, colecciones",
+      texto: "<code>len</code>, capacidad y el bloque que se muda al crecer. Aquí los escribiste tú, con <code>realloc</code>.",
+    },
+    {
+      donde: "La clase anterior",
+      texto: "Punteros crudos, <code>unsafe</code> y la prueba de un invariante, con <code>partir</code> y su <code>assert!</code>.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 12, oficio",
+      texto: "Los módulos y su visibilidad, que deciden quién puede tocar los campos que sostienen un invariante. Y los tests que miran lo que el compilador no garantiza.",
+    },
+    {
+      donde: "Ruta de C23, cadenas, memoria y ABI",
+      texto: "La cadena como un arreglo con un 0 al final, <code>malloc</code> y <code>free</code> desde el otro lado, y los acuerdos binarios que dejan hablar a dos lenguajes.",
+    },
+    {
+      donde: "Ruta de ensamblador",
+      texto: "Las convenciones de llamada: qué quiere decir <code>extern \"C\"</code> en registros y en la pila.",
+    },
+    {
+      donde: "Ruta de estructuras de datos",
+      texto: "«El vector que crece»: por qué duplicar la capacidad deja el <code>push</code> barato en promedio.",
+    },
+  ]}
+/>
+
+</Paso>

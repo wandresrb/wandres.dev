@@ -1,0 +1,150 @@
+---
+title: "Analizar un fragmento real"
+description: "Analizar código no es reconocer patrones de memoria: es un procedimiento de cuatro pasos que empieza por decidir qué mide n y termina quedándose con el término dominante. La lección lo aplica a los bucles anidados y al bucle que divide, desmonta la trampa del bucle que divide haciendo trabajo proporcional en cada vuelta —que parece n log n y es lineal—, reúne en una tabla las llamadas de biblioteca que parecen constantes y vuelven cuadrática una rutina, y demuestra con la suma geométrica por qué duplicar la capacidad de un array hace que n inserciones cuesten menos de 3n escrituras."
+level: 27
+order: 5
+position: "27.5"
+duration: "20 min"
+---
+
+<Lead>
+Casi todo el mundo analiza código por reconocimiento visual: dos bucles anidados son cuadrático, uno que divide es logarítmico, y con eso se llega bastante lejos hasta el día en que se falla. El reconocimiento visual falla en los dos sentidos y por el mismo motivo, que es no haber contado nada. Falla por exceso cuando un bucle que divide y hace trabajo proporcional en cada vuelta se declara $n \log n$ y en realidad es lineal, y falla por defecto cuando una rutina de aspecto inofensivo resulta ser cuadrática porque dentro de su único bucle hay una llamada que recorre una lista. El remedio no es aprender más patrones: es un procedimiento de cuatro pasos que se puede seguir sobre cualquier fragmento, incluso sobre uno cuya forma no se haya visto nunca.
+</Lead>
+
+<Goals>
+
+- Aplicar el procedimiento de cuatro pasos a un fragmento cualquiera hasta obtener su orden.
+- Contar las vueltas de un bucle anidado cuyo límite interior depende del exterior.
+- Distinguir un bucle que divide con trabajo constante de uno con trabajo proporcional.
+- Justificar con la suma geométrica por qué una inserción en un array dinámico sale constante.
+
+</Goals>
+
+## El procedimiento
+
+Los cuatro pasos van en este orden y ninguno se puede saltar.
+
+**Uno: decidir qué mide $n$.** Es la decisión de la primera lección del nivel, y aquí aparece el fallo más frecuente: hay dos cantidades y solo se ha mirado una. Una rutina que para cada usuario recorre sus permisos no es cuadrática en el número de usuarios, es $\Theta(u \cdot p)$, y confundirlo lleva a optimizar el lado equivocado.
+
+**Dos: abrir cada llamada que haya dentro de un bucle.** Este paso es el que más análisis arruina por omisión, porque una llamada a la biblioteca estándar ocupa una línea y puede costar $n$.
+
+**Tres: contar las ejecuciones de la operación más interna.** Contar, con una suma, no estimar.
+
+**Cuatro: quedarse con el término dominante.** De $n^2/2 + 3n + 7$ sobra todo menos $n^2$, y se escribe $\Theta(n^2)$.
+
+Cuando el fragmento es recursivo, el paso tres no produce una suma sino una recurrencia, que es lo que el nivel 24 enseñó a plantear y los niveles 25 y 26 a resolver. El teorema maestro no se repite aquí: si el fragmento parte el problema en trozos, la recurrencia se resuelve allí y lo que vuelve es directamente el orden.
+
+## Bucles anidados: contar es sumar
+
+El caso interesante no es el rectangular sino aquel en el que el límite interior depende del exterior, porque es donde el reconocimiento visual duda.
+
+```ts
+// Cada par se visita una sola vez: j empieza en i, no en 0.
+const paresDistintos = (xs: number[]) => {
+  let n = 0
+  for (let i = 0; i < xs.length; i++)
+    for (let j = i + 1; j < xs.length; j++) if (xs[i] === xs[j]) n++
+  return n
+}
+```
+
+El bucle interior da $n - 1 - i$ vueltas para cada $i$, así que el total es $(n-1) + (n-2) + \dots + 1$, que es la suma de Gauss del nivel 8:
+
+$$
+\sum_{i=0}^{n-1} (n - 1 - i) = \frac{n(n-1)}{2}
+$$
+
+Sale la mitad de trabajo que el bucle rectangular y el mismo orden, $\Theta(n^2)$, porque la mitad es una constante. Ese resultado desconcierta a quien espera que ahorrar la mitad cambie algo, y es exactamente lo que la notación decidió no mirar.
+
+| forma del bucle | vueltas exactas | orden |
+| --- | --- | --- |
+| `for (i = 0; i < n; i++)` | $n$ | $\Theta(n)$ |
+| dos bucles independientes, uno tras otro | $2n$ | $\Theta(n)$ |
+| `for (i...n)` con `for (j = 0...n)` dentro | $n^2$ | $\Theta(n^2)$ |
+| `for (i...n)` con `for (j = i+1...n)` dentro | $n(n-1)/2$ | $\Theta(n^2)$ |
+| `for (i = 1; i < n; i *= 2)` | $\lfloor \log_2 n \rfloor + 1$ | $\Theta(\log n)$ |
+| `for (i...n)` con un bucle que duplica dentro | $n \log_2 n$ | $\Theta(n \log n)$ |
+
+La segunda fila recuerda algo que se olvida al buscar bucles anidados: dos bucles seguidos se suman y no se multiplican. Lo que multiplica es el anidamiento, y lo que decide es la operación más interna.
+
+## El bucle que divide, y la trampa que esconde
+
+Un bucle cuya variable se divide entre dos en cada vuelta da $\lfloor \log_2 n \rfloor + 1$ vueltas, porque después de $k$ divisiones el valor es $n/2^k$ y el bucle se para cuando eso baja de uno. Hasta aquí, el reconocimiento visual acierta. La trampa aparece cuando el cuerpo del bucle no es constante.
+
+```ts
+// Parece n log n. Es lineal.
+const recorrerPorMitades = (n: number) => {
+  let total = 0
+  for (let m = n; m >= 1; m = Math.floor(m / 2)) for (let i = 0; i < m; i++) total++
+  return total
+}
+```
+
+El bucle exterior da del orden de $\log_2 n$ vueltas y el interior da $m$, de modo que la multiplicación sugiere $n \log n$. Pero multiplicar es incorrecto porque $m$ no es constante: hay que sumar.
+
+$$
+n + \frac{n}{2} + \frac{n}{4} + \dots + 1 < 2n
+$$
+
+La serie geométrica de razón un medio suma menos del doble del primer término, así que el fragmento es $\Theta(n)$ y no $\Theta(n \log n)$. La regla que se saca de aquí es la única defensa fiable: **cuando el trabajo por vuelta cambia, se suma; multiplicar solo vale si es constante.** El error simétrico también existe y es más caro, porque va en la otra dirección: un bucle exterior de $n$ vueltas con un bucle que divide dentro sí es $\Theta(n \log n)$, y quien vea el logaritmo y concluya que el conjunto es logarítmico se ha comido un factor de $n$.
+
+<Callout type="tip" title="Cuenta ejecuciones de una línea, no formas de bucle">
+El truco que convierte el análisis en algo mecánico es olvidarse de la estructura y fijarse en una sola línea: la más interna, la que hace el trabajo. La pregunta pasa a ser cuántas veces se ejecuta **esa** línea cuando la entrada tiene tamaño $n$, y esa pregunta tiene una respuesta numérica que se puede comprobar poniendo un contador y ejecutando el fragmento con tres tamaños. Si el contador da 1.000, 4.000 y 16.000 al pasar $n$ de 1.000 a 2.000 y a 4.000, el orden es cuadrático y no hay nada que discutir. Este método tiene además la virtud de sobrevivir a los fragmentos raros, esos cuyo bucle avanza de una forma que no se parece a ninguna de las filas de la tabla: el contador no necesita reconocer el patrón, solo contar.
+</Callout>
+
+## Las llamadas que parecían constantes
+
+El paso dos del procedimiento existe por esta sección. Una rutina de un solo bucle es cuadrática si dentro hay una operación lineal, y esa operación suele tener aspecto de acceso.
+
+| lo que se escribe dentro del bucle | lo que cuesta de verdad | el bucle entero | arreglo |
+| --- | --- | --- | --- |
+| `vistos.includes(x)` sobre un array | recorrerlo | $\Theta(n^2)$ | un `Set` |
+| `cola.shift()` | desplazar todo el array | $\Theta(n^2)$ | un índice de cabeza |
+| `salida = [...salida, x]` | copiar el acumulador | $\Theta(n^2)$ | `salida.push(x)` |
+| `arr.indexOf(x)` para localizar | recorrerlo | $\Theta(n^2)$ | un `Map` de posiciones |
+| `xs.filter(...)` dentro del bucle | recorrerlo entero cada vez | $\Theta(n^2)$ | agrupar una vez fuera |
+
+La tercera fila es la más frecuente de todas hoy en día, porque la sintaxis de propagación dentro de un `reduce` produce código elegante que copia el acumulador entero en cada paso. Escribir un bucle acumulador cuadrático es hoy más fácil que escribirlo lineal, y el resultado va perfectamente rápido con los cien elementos del entorno de desarrollo.
+
+Un caso merece matiz honesto: concatenar cadenas con `+=` dentro de un bucle es cuadrático en la definición de casi todos los lenguajes, porque cada concatenación copia la cadena entera, pero los motores de JavaScript lo mitigan con representaciones perezosas que aplanan la cadena solo cuando alguien la mira. Depender de esa optimización es depender de algo que ninguna especificación garantiza.
+
+<Callout type="warn" title="Lo cuadrático accidental no se ve en la revisión ni en los tests">
+Ninguna de las cinco filas de la tabla se distingue a simple vista de su versión lineal, y todas pasan los tests, porque los datos de prueba son pequeños por diseño. El fallo aparece en producción, con el cliente que tiene diez mil filas en vez de cien, y aparece de golpe: cien veces más datos son diez mil veces más trabajo. La única defensa sistemática es una regla de lectura que se aplica en cada revisión de código y no cuesta nada: **por cada bucle, mirar qué hay dentro y preguntarse si algo de eso recorre una colección**. Si la respuesta es que sí, hay dos bucles aunque solo se vea uno. Merece la pena aplicarla también al propio código de uno, releyendo el bucle una vez más antes de darlo por hecho.
+</Callout>
+
+## El array dinámico: por qué insertar sale constante
+
+Un array dinámico guarda un bloque contiguo con capacidad de sobra. Mientras quede sitio, insertar cuesta una escritura; cuando se agota, hay que reservar un bloque mayor y copiar todo lo que había, que cuesta lo que mida el array. Una inserción concreta puede costar, por tanto, $\Theta(n)$, y sin embargo la afirmación estándar es que insertar es constante. Las dos cosas son ciertas porque hablan de cosas distintas.
+
+Con la estrategia de duplicar la capacidad, las copias ocurren en los tamaños 1, 2, 4, 8 y siguientes potencias de dos, y cada una copia justo esa cantidad de elementos. El coste total de las copias tras $n$ inserciones es la suma geométrica de siempre, que vale menos de $2n$; sumadas las $n$ escrituras, el total queda por debajo de $3n$.
+
+```ts
+// Elementos copiados al insertar n veces duplicando la capacidad.
+const copias = (n: number) => {
+  let capacidad = 1
+  let total = 0
+  for (let i = 1; i <= n; i++) if (i > capacidad) { total += capacidad; capacidad *= 2 }
+  return total
+}
+
+copias(1000)     // 1023
+copias(1000000)  // 1048575
+```
+
+Repartido entre $n$ inserciones, el coste medio es constante, y a eso se le llama **coste amortizado constante**. La palabra es precisa y conviene no aflojarla: no dice que cada inserción sea barata, dice que la suma de $n$ inserciones consecutivas es $\Theta(n)$. La diferencia importa cuando lo que se mide no es el tiempo total sino la peor latencia individual, que es el caso de un sistema con plazos: ahí la inserción que copia un millón de elementos sí es un problema, y ninguna media lo tapa.
+
+<Callout type="info" title="Por qué se duplica la capacidad en vez de ampliarla en una cantidad fija">
+Si en vez de duplicar se ampliara el bloque en $k$ posiciones cada vez, habría $n/k$ reservas y la copia número $j$ movería $jk$ elementos, así que el total sería $k(1 + 2 + \dots + n/k)$, que es del orden de $n^2/(2k)$. Es decir, cuadrático, y ninguna constante $k$ lo arregla: ampliar de mil en mil solo divide el coste por mil y lo deja igual de cuadrático. Duplicar funciona porque hace que el trabajo de cada reserva sea proporcional al que ya se hizo desde la anterior, y esa proporcionalidad es la que permite repartirlo. Cualquier factor mayor que uno sirve, y las bibliotecas reales usan 2 o 1,5 según prefieran menos copias o poder reutilizar los huecos liberados. La técnica general para demostrar resultados de este tipo sin recurrir a la suma directa es el método del potencial, que se nombra aquí y se desarrolla en el track de algoritmos.
+</Callout>
+
+<Callout type="dios" title="Analizar un fragmento es el único momento en que se lee el código sin ejecutarlo mentalmente">
+Hay una diferencia de postura entre leer código para entender qué hace y leerlo para contar cuánto trabaja, y la segunda es mucho menos habitual de lo que parece. Al leer para entender, uno simula: se imagina una entrada concreta y sigue el flujo, y esa simulación es tan natural que cuesta darse cuenta de que se está haciendo. Contar exige justo lo contrario, porque una entrada concreta no sirve para nada: hay que sostener el tamaño como una cantidad indeterminada y razonar sobre lo que ocurre para todos los valores a la vez, que es la misma operación mental que hace falta para demostrar por inducción y para leer un cuantificador universal. Por eso este nivel es el sitio donde el bloque de demostración se cobra su deuda: quien no sabe razonar sobre un $n$ que no vale nada en particular no puede analizar un bucle, y acaba conjeturando por parecido con bucles que ya ha visto. Hay además una recompensa práctica inmediata y algo inesperada, y es que el hábito de contar cambia lo que se escribe antes de escribirlo. Quien ha contado veinte fragmentos deja de meter un `includes` dentro de un bucle, no porque recuerde la regla, sino porque al teclear la línea ya está viendo la suma que produce.
+</Callout>
+
+<Challenge title="Cuenta antes de opinar">
+1. Cuenta en papel las vueltas del bucle triple con `i < n`, `j < i` y `k < j` y comprueba que el resultado es del orden de $n^3/6$.
+2. Instrumenta con un contador la función `recorrerPorMitades` de la lección, ejecútala con $n$ igual a 1.000, 2.000 y 4.000, y confirma que el contador se duplica en vez de algo más.
+3. Busca en tu código una llamada a `includes`, `indexOf` o `find` que esté dentro de un bucle y calcula el orden real de esa rutina.
+4. Escribe las dos versiones de una acumulación sobre diez mil elementos, una con propagación dentro de `reduce` y otra con `push`, y mide las dos.
+5. Modifica la función `copias` para que amplíe la capacidad de cien en cien en vez de duplicarla, tabula el resultado para $n$ igual a 1.000, 10.000 y 100.000, y comprueba que crece por cien al multiplicar $n$ por diez.
+</Challenge>

@@ -1,0 +1,544 @@
+---
+import { STUDY_HOME } from "@lib/app-paths";
+import {
+  CircleAlertIcon,
+  LaptopMinimalCheckIcon,
+  MailIcon,
+  ShieldCheckIcon,
+} from "@ui/solid/icons";
+import { Alert, AlertDescription, AlertTitle } from "@ui/solid/alert";
+import { Field, FieldError, FieldLabel, FieldSeparator } from "@ui/solid/field";
+import { Input } from "@ui/solid/input";
+import { Spinner } from "@ui/solid/spinner";
+import { TechIcon } from "@ui/solid/tech-icon";
+import { pillVariants } from "@ui/variants/pill";
+
+const { user } = Astro.locals;
+const initial = (user?.name || user?.email || "?").charAt(0).toUpperCase();
+
+const turnstileSiteKey =
+  import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ??
+  (import.meta.env.DEV ? "1x00000000000000000000AA" : "");
+
+const providerButton =
+  pillVariants({ tone: "glass-secondary", size: "sm" }) +
+  " w-full cursor-pointer text-sm disabled:cursor-not-allowed disabled:opacity-50";
+---
+
+{user ? (
+  <div data-auth-view="signed-in" data-auth-signed-in="true" class="auth-stack">
+    <div class="auth-heading">
+      <h2 class="type-title">Ya estás adentro</h2>
+      <p>Tu sesión está activa y lista para continuar.</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <span
+        aria-hidden="true"
+        class="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-muted type-label text-foreground"
+      >
+        {initial}
+      </span>
+      <div class="min-w-0">
+        <p class="truncate text-base font-semibold">
+          {user.name || user.email}
+        </p>
+        {user.name && (
+          <p class="truncate text-sm text-muted-foreground">{user.email}</p>
+        )}
+      </div>
+    </div>
+    <div data-auth-signout-error hidden>
+      <Alert variant="destructive">
+        <CircleAlertIcon aria-hidden="true" />
+        <AlertTitle>No pudimos cerrar la sesión</AlertTitle>
+        <AlertDescription>Inténtalo de nuevo.</AlertDescription>
+      </Alert>
+    </div>
+    <div class="flex flex-wrap gap-3">
+      <a class={pillVariants({ tone: "glass" })} href={STUDY_HOME}>
+        Ir a estudiar
+      </a>
+      <button
+        type="button"
+        class={
+          pillVariants({ tone: "glass-secondary" }) +
+          " cursor-pointer disabled:opacity-50"
+        }
+        data-auth-signout
+      >
+        <Spinner class="hidden" data-auth-signout-spinner />
+        <span data-auth-signout-label>Cerrar sesión</span>
+      </button>
+    </div>
+  </div>
+) : (
+  <div data-auth-view="signed-out" class="auth-stack">
+    <div data-auth-from-app hidden>
+      <Alert>
+        <LaptopMinimalCheckIcon aria-hidden="true" />
+        <AlertTitle>La app de wandres pidió acceso</AlertTitle>
+        <AlertDescription>
+          Inicia sesión y volverás a la app para macOS con tu progreso.
+        </AlertDescription>
+      </Alert>
+    </div>
+
+    <div class="auth-heading">
+      <h2 class="type-title">Vuelve a tu recorrido</h2>
+      <p>
+        Inicia sesión para continuar donde dejaste y sincronizar tu progreso con
+        la app de wandres.
+      </p>
+    </div>
+
+    <div data-auth-error hidden>
+      <Alert variant="destructive">
+        <CircleAlertIcon aria-hidden="true" />
+        <AlertTitle>No pudimos iniciar sesión</AlertTitle>
+        <AlertDescription data-auth-error-message>
+          Inténtalo de nuevo en unos segundos.
+        </AlertDescription>
+      </Alert>
+    </div>
+
+    <div
+      class="flex flex-col gap-3"
+      role="group"
+      aria-label="Proveedores de acceso"
+    >
+      <button type="button" class={providerButton} data-auth-provider="github">
+        <TechIcon name="github" data-icon="inline-start" />
+        <Spinner class="hidden" data-auth-spinner />
+        <span data-auth-provider-label>Continuar con GitHub</span>
+      </button>
+      <button type="button" class={providerButton} data-auth-provider="gitlab">
+        <TechIcon name="gitlab" data-icon="inline-start" />
+        <Spinner class="hidden" data-auth-spinner />
+        <span data-auth-provider-label>Continuar con GitLab</span>
+      </button>
+    </div>
+
+    <FieldSeparator>o con tu email</FieldSeparator>
+
+    <form
+      class="flex flex-col gap-4"
+      method="post"
+      action="/sign-in/"
+      data-auth-email-form
+      novalidate
+    >
+      <Field>
+        <FieldLabel for="auth-email">Email</FieldLabel>
+        <Input
+          id="auth-email"
+          name="email"
+          type="email"
+          class="h-11"
+          autocomplete="email"
+          placeholder="tu@correo.com"
+          aria-describedby="auth-email-error"
+          required
+          data-auth-email
+        />
+        <FieldError id="auth-email-error" hidden data-auth-email-error>
+          Escribe un email válido.
+        </FieldError>
+      </Field>
+      <div data-auth-turnstile data-sitekey={turnstileSiteKey}></div>
+      <button
+        type="submit"
+        class={
+          pillVariants({ tone: "glass" }) +
+          " w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+        }
+        disabled={!turnstileSiteKey}
+        data-auth-email-submit
+      >
+        <Spinner class="hidden" data-auth-email-spinner />
+        <span data-auth-email-label>Enviarme un enlace</span>
+      </button>
+    </form>
+
+    <div data-auth-email-sent class="flex flex-col items-start gap-3" hidden>
+      <Alert>
+        <MailIcon aria-hidden="true" />
+        <AlertTitle>Revisa tu correo</AlertTitle>
+        <AlertDescription>
+          Te enviamos un enlace a{" "}
+          <strong
+            data-auth-email-target
+            class="font-semibold text-foreground"
+          ></strong>
+          . Vence en 10 minutos y sirve una sola vez.
+        </AlertDescription>
+      </Alert>
+      <button type="button" class="enlace cursor-pointer" data-auth-email-reset>
+        Usar otro email
+      </button>
+    </div>
+
+    <div class="flex items-start gap-2 text-sm text-muted-foreground">
+      <ShieldCheckIcon aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+      <p>
+        Usamos el proveedor o tu email únicamente para verificar tu identidad y
+        vincular tu progreso.
+      </p>
+    </div>
+
+    <p class="auth-footnote">
+      Tu sesión funciona en la web y en la app de wandres.
+    </p>
+
+    <noscript>
+      <p class="text-sm text-destructive">
+        Necesitas JavaScript habilitado para iniciar sesión.
+      </p>
+    </noscript>
+  </div>
+)}
+
+<style>
+  .auth-stack :global([data-slot="field-separator-content"]) {
+    background: var(--glass-strong);
+    border-radius: var(--radius-full);
+    box-shadow: var(--vidrio-borde);
+  }
+  .auth-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .auth-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .auth-heading p {
+    font-size: 16px;
+    color: var(--muted-foreground);
+  }
+  .auth-footnote {
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+</style>
+
+<script>
+  import {
+    authBrowserClient,
+    signOut as signOutAndReload,
+  } from "@lib/auth-browser-client";
+  import { safeReturnTo } from "@lib/app-paths";
+
+  type Provider = "github" | "gitlab";
+
+  let disposeAuthControls: (() => void) | undefined;
+  let turnstileToken: string | undefined;
+  let turnstileWidget: string | undefined;
+
+  type Turnstile = {
+    render(
+      container: HTMLElement,
+      options: Record<string, unknown>,
+    ): string | undefined;
+    reset(widget?: string): void;
+    remove(widget?: string): void;
+  };
+  const turnstile = () =>
+    (window as unknown as { turnstile?: Turnstile }).turnstile;
+
+  const signedQueryParams = ["sig", "exp", "ba_iat", "ba_pl", "ba_param"];
+  const oauthSearch = () => new URLSearchParams(window.location.search);
+  const inOAuthFlow = () => oauthSearch().has("sig");
+
+  function continueOAuth() {
+    const params = oauthSearch();
+    for (const name of [...signedQueryParams, "returnTo"]) params.delete(name);
+    window.location.assign(`/api/auth/oauth2/authorize?${params}`);
+  }
+
+  const magicLinkCallbackURL = () =>
+    inOAuthFlow()
+      ? `${window.location.origin}/sign-in${window.location.search}`
+      : safeCallbackURL();
+
+  function safeCallbackURL() {
+    return safeReturnTo(
+      new URLSearchParams(window.location.search).get("returnTo"),
+      window.location.origin,
+    );
+  }
+
+  async function followLocalMagicLink(email: string): Promise<boolean> {
+    const response = await fetch(
+      `/dev/magic-link?${new URLSearchParams({ email })}`,
+    );
+    if (!response.ok) return false;
+    const { link } = (await response.json()) as { link: string };
+    window.location.assign(link);
+    return true;
+  }
+
+  function showError(message: string) {
+    const alert = document.querySelector<HTMLElement>("[data-auth-error]");
+    const description = document.querySelector<HTMLElement>(
+      "[data-auth-error-message]",
+    );
+    if (description) description.textContent = message;
+    if (alert) alert.hidden = false;
+  }
+
+  function showFromApp() {
+    const notice = document.querySelector<HTMLElement>("[data-auth-from-app]");
+    if (notice && inOAuthFlow()) notice.hidden = false;
+  }
+
+  function setProviderBusy(activeProvider?: Provider) {
+    const emailInput =
+      document.querySelector<HTMLInputElement>("[data-auth-email]");
+    const emailSubmit = document.querySelector<HTMLButtonElement>(
+      "[data-auth-email-submit]",
+    );
+    if (emailInput) emailInput.disabled = Boolean(activeProvider);
+    if (emailSubmit) emailSubmit.disabled = Boolean(activeProvider);
+    document
+      .querySelectorAll<HTMLButtonElement>("[data-auth-provider]")
+      .forEach((button) => {
+        const provider = button.dataset.authProvider as Provider;
+        const spinner = button.querySelector<SVGElement>("[data-auth-spinner]");
+        const label = button.querySelector<HTMLElement>(
+          "[data-auth-provider-label]",
+        );
+        button.disabled = Boolean(activeProvider);
+        spinner?.classList.toggle("hidden", provider !== activeProvider);
+        if (label) {
+          const providerName = provider === "github" ? "GitHub" : "GitLab";
+          label.textContent =
+            provider === activeProvider
+              ? `Abriendo ${providerName}…`
+              : `Continuar con ${providerName}`;
+        }
+      });
+  }
+
+  async function startProvider(provider: Provider) {
+    const alert = document.querySelector<HTMLElement>("[data-auth-error]");
+    if (alert) alert.hidden = true;
+    setProviderBusy(provider);
+
+    try {
+      const result = await authBrowserClient.signIn.social({
+        provider,
+        callbackURL: safeCallbackURL(),
+      });
+      if (!result.error) return;
+      showError("El proveedor rechazó el acceso. Inténtalo de nuevo.");
+    } catch {
+      showError("No pudimos conectar con el proveedor. Revisa tu conexión.");
+    }
+
+    setProviderBusy();
+  }
+
+  function loadTurnstile(signal: AbortSignal) {
+    const container = document.querySelector<HTMLElement>(
+      "[data-auth-turnstile]",
+    );
+    const sitekey = container?.dataset.sitekey;
+    if (!container || !sitekey) return;
+    const render = () => {
+      if (signal.aborted) return;
+      turnstileWidget = turnstile()?.render(container, {
+        sitekey,
+        language: "es",
+        callback: (token: string) => (turnstileToken = token),
+        "expired-callback": () => (turnstileToken = undefined),
+        "error-callback": () => (turnstileToken = undefined),
+      });
+    };
+    if (turnstile()) return render();
+    const script = document.createElement("script");
+    script.src =
+      "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.addEventListener("load", render, { once: true });
+    document.head.append(script);
+  }
+
+  function setEmailBusy(busy: boolean) {
+    const button = document.querySelector<HTMLButtonElement>(
+      "[data-auth-email-submit]",
+    );
+    const spinner = document.querySelector<SVGElement>(
+      "[data-auth-email-spinner]",
+    );
+    const label = document.querySelector<HTMLElement>(
+      "[data-auth-email-label]",
+    );
+    if (button) button.disabled = busy;
+    spinner?.classList.toggle("hidden", !busy);
+    if (label) label.textContent = busy ? "Enviando…" : "Enviarme un enlace";
+  }
+
+  function setEmailInvalid(invalid: boolean) {
+    const input = document.querySelector<HTMLInputElement>("[data-auth-email]");
+    const message = document.querySelector<HTMLElement>(
+      "[data-auth-email-error]",
+    );
+    if (invalid) input?.setAttribute("aria-invalid", "true");
+    else input?.removeAttribute("aria-invalid");
+    if (message) message.hidden = !invalid;
+  }
+
+  function useAnotherEmail() {
+    const form = document.querySelector<HTMLFormElement>(
+      "[data-auth-email-form]",
+    );
+    const sent = document.querySelector<HTMLElement>("[data-auth-email-sent]");
+    form?.reset();
+    setEmailInvalid(false);
+    if (form) form.hidden = false;
+    if (sent) sent.hidden = true;
+    turnstileToken = undefined;
+    turnstile()?.reset(turnstileWidget);
+    form?.querySelector<HTMLInputElement>("[data-auth-email]")?.focus();
+  }
+
+  async function sendMagicLink(event: SubmitEvent) {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const input = form.querySelector<HTMLInputElement>("[data-auth-email]");
+    const alert = document.querySelector<HTMLElement>("[data-auth-error]");
+    if (alert) alert.hidden = true;
+    const email = input?.value.trim() ?? "";
+    if (!input?.checkValidity() || !email) {
+      setEmailInvalid(true);
+      input?.focus();
+      return;
+    }
+    setEmailInvalid(false);
+    if (!turnstileToken) {
+      showError("Completa la verificación antes de continuar.");
+      return;
+    }
+    setEmailBusy(true);
+    try {
+      const result = await authBrowserClient.signIn.magicLink(
+        { email, callbackURL: magicLinkCallbackURL() },
+        { headers: { "x-captcha-response": turnstileToken } },
+      );
+      if (result.error) {
+        showError(
+          result.error.status === 429
+            ? "Hiciste demasiados intentos. Espera un minuto y vuelve a probar."
+            : "No pudimos enviar el enlace. Inténtalo de nuevo.",
+        );
+      } else {
+        if (import.meta.env.DEV && (await followLocalMagicLink(email))) return;
+        const target = document.querySelector<HTMLElement>(
+          "[data-auth-email-target]",
+        );
+        if (target) target.textContent = email;
+        form.hidden = true;
+        const sent = document.querySelector<HTMLElement>(
+          "[data-auth-email-sent]",
+        );
+        if (sent) sent.hidden = false;
+      }
+    } catch {
+      showError("No pudimos enviar el enlace. Revisa tu conexión.");
+    } finally {
+      turnstileToken = undefined;
+      turnstile()?.reset(turnstileWidget);
+      setEmailBusy(false);
+    }
+  }
+
+  function resumeSession() {
+    const signedIn = Boolean(document.querySelector("[data-auth-signed-in]"));
+    if (signedIn && inOAuthFlow()) continueOAuth();
+  }
+
+  async function signOut() {
+    const button = document.querySelector<HTMLButtonElement>(
+      "[data-auth-signout]",
+    );
+    const spinner = document.querySelector<SVGElement>(
+      "[data-auth-signout-spinner]",
+    );
+    const label = document.querySelector<HTMLElement>(
+      "[data-auth-signout-label]",
+    );
+    const alert = document.querySelector<HTMLElement>(
+      "[data-auth-signout-error]",
+    );
+    if (button) button.disabled = true;
+    spinner?.classList.remove("hidden");
+    if (label) label.textContent = "Cerrando…";
+    if (alert) alert.hidden = true;
+
+    try {
+      const result = await signOutAndReload();
+      if (result.error) throw new Error("sign_out_failed");
+    } catch {
+      if (alert) alert.hidden = false;
+    } finally {
+      if (button) button.disabled = false;
+      spinner?.classList.add("hidden");
+      if (label) label.textContent = "Cerrar sesión";
+    }
+  }
+
+  function mountAuthControls() {
+    disposeAuthControls?.();
+
+    const shell = document.querySelector<HTMLElement>("[data-auth-shell]");
+    if (!shell) return;
+
+    const controller = new AbortController();
+    shell
+      .querySelectorAll<HTMLButtonElement>("[data-auth-provider]")
+      .forEach((button) => {
+        button.addEventListener(
+          "click",
+          () => void startProvider(button.dataset.authProvider as Provider),
+          { signal: controller.signal },
+        );
+      });
+    shell
+      .querySelector<HTMLButtonElement>("[data-auth-signout]")
+      ?.addEventListener("click", () => void signOut(), {
+        signal: controller.signal,
+      });
+
+    shell
+      .querySelector<HTMLFormElement>("[data-auth-email-form]")
+      ?.addEventListener("submit", (event) => void sendMagicLink(event), {
+        signal: controller.signal,
+      });
+    shell
+      .querySelector<HTMLInputElement>("[data-auth-email]")
+      ?.addEventListener("input", () => setEmailInvalid(false), {
+        signal: controller.signal,
+      });
+    shell
+      .querySelector<HTMLButtonElement>("[data-auth-email-reset]")
+      ?.addEventListener("click", useAnotherEmail, {
+        signal: controller.signal,
+      });
+    loadTurnstile(controller.signal);
+
+    disposeAuthControls = () => {
+      controller.abort();
+      turnstile()?.remove(turnstileWidget);
+      turnstileWidget = undefined;
+      turnstileToken = undefined;
+    };
+    showFromApp();
+    resumeSession();
+  }
+
+  mountAuthControls();
+</script>

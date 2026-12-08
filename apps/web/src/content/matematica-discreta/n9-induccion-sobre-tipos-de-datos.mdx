@@ -1,0 +1,158 @@
+---
+title: "Inducción sobre tipos de datos"
+description: "Una lista y un árbol no tienen un número natural encima del que inducir, y sin embargo se demuestran cosas sobre ellos por inducción todos los días. La clave es que la declaración de un tipo recursivo ya es una definición inductiva: un caso por constructor y una hipótesis por campo recursivo. Esta lección enseña a leer el esqueleto de la demostración directamente de la declaración del tipo, y lo aplica a tres objetos distintos: la longitud de una concatenación de listas, la relación entre hojas y nodos internos de un árbol binario lleno, y el equilibrio de paréntesis de una gramática con tres reglas."
+level: 9
+order: 3
+position: "9.3"
+duration: "18 min"
+---
+
+<Lead>
+Un árbol no tiene un número natural encima del que inducir. Se le puede colgar uno —la altura, el número de nodos— y hacer inducción fuerte sobre él, y funciona, pero obliga a demostrar de paso que los subárboles son más pequeños, a arrastrar esa medida por todo el argumento y a hablar continuamente de un número que al enunciado no le importa. Hay una forma más directa y es la que se usa de verdad: inducir sobre la propia estructura del dato. Resulta que la declaración de un tipo recursivo, esa unión de dos o tres casos que se escribe sin pensar, contiene ya el esqueleto completo de la demostración, con sus casos base y sus hipótesis repartidas. Leerlo es cuestión de saber dónde mirar, y una vez visto no se puede dejar de ver.
+</Lead>
+
+<Goals>
+
+- Leer una declaración de tipo recursivo como la definición inductiva de un conjunto.
+- Construir el esqueleto de una demostración estructural a partir de los constructores.
+- Demostrar propiedades de listas, de árboles binarios y de un lenguaje definido por gramática.
+- Detectar el caso que falta cuando una demostración estructural deja fuera un constructor.
+
+</Goals>
+
+## Una declaración de tipo es una definición inductiva
+
+Estas dos declaraciones no dicen lo que parece que dicen.
+
+```ts
+type Lista = null | { cab: number; res: Lista }
+type Arbol = null | { izq: Arbol; val: number; der: Arbol }
+```
+
+Parecen describir la forma de un dato. Lo que hacen en realidad es definir un conjunto por inducción: se dan unos elementos de partida —`null`— y unas reglas que fabrican elementos nuevos a partir de los ya fabricados —un nodo, a partir de una lista que ya existía—. Y hay una tercera cláusula que la sintaxis no escribe pero que es la más importante de las tres: **nada más está en el conjunto**. Un valor pertenece al tipo únicamente si se puede construir aplicando esas reglas un número finito de veces.
+
+Esa cláusula de cierre es la que autoriza a inducir. Si todo habitante del tipo se construyó en pasos finitos, entonces demostrar la propiedad para los elementos de partida y demostrar que cada regla la conserva cubre a todos los habitantes, porque no hay ningún otro. Es el mismo argumento que el del dominó del nivel 8, con las fichas colocadas en forma de árbol en vez de en fila.
+
+## El principio se copia de los constructores
+
+La regla operativa cabe en dos frases: **un caso de la demostración por cada constructor, y una hipótesis de inducción por cada campo recursivo de ese constructor**. Nada más hay que decidir.
+
+| constructor | campos recursivos | qué obliga a demostrar |
+| --- | --- | --- |
+| lista vacía | ninguno | $P$ de la lista vacía, sin hipótesis |
+| nodo de lista | el resto | suponiendo $P$ del resto, $P$ del nodo |
+| árbol vacío | ninguno | $P$ del árbol vacío, sin hipótesis |
+| nodo de árbol | el izquierdo y el derecho | suponiendo $P$ de ambos, $P$ del nodo |
+| literal de una expresión | ninguno | $P$ del literal, sin hipótesis |
+| operación binaria | los dos operandos | suponiendo $P$ de ambos, $P$ de la operación |
+
+Los constructores sin campos recursivos son los casos base y no hay que anunciarlos aparte: se reconocen porque su fila de la tabla no concede hipótesis. Los que tienen dos campos recursivos conceden dos hipótesis, y quien solo use una está desaprovechando media demostración o, peor, está a punto de descubrir que le faltaba.
+
+<Callout type="tip" title="El índice de la demostración lo escribe el compilador">
+Cuando un lenguaje obliga a cubrir todos los casos de una unión discriminada, esa lista exhaustiva de ramas es literalmente el índice de la demostración: cada `case` del `switch` es un apartado. De ahí sale un hábito barato y muy rentable: escribir la función primero, mirar cuántas ramas ha exigido el compilador y comprobar que la demostración tiene ese mismo número de apartados. Si la función tiene tres ramas y la demostración dos, falta un caso; y un `default` que agrupa dos constructores esconde un apartado que nadie ha escrito y que probablemente sea el que falla.
+</Callout>
+
+## Listas: concatenar no pierde elementos
+
+Con las dos funciones de siempre, y escribiendo $L(t)$ para la longitud y $x \cdot y$ para la concatenación:
+
+```ts
+const largo = (xs: Lista): number => (xs === null ? 0 : 1 + largo(xs.res))
+const conc = (xs: Lista, ys: Lista): Lista =>
+  xs === null ? ys : { cab: xs.cab, res: conc(xs.res, ys) }
+```
+
+**Teorema.** Para cualesquiera listas $xs$ e $ys$ se cumple $L(xs \cdot ys) = L(xs) + L(ys)$.
+
+**Demostración.** Por inducción estructural sobre $xs$. La elección no es arbitraria: se induce sobre el argumento que la función desmonta, y `conc` desmonta el primero.
+
+Caso de la lista vacía. Por definición, `conc` devuelve `ys` intacta, así que $L(xs \cdot ys) = L(ys)$. Y $L$ de la lista vacía es 0, luego $L(xs) + L(ys) = 0 + L(ys) = L(ys)$. Coinciden.
+
+Caso de un nodo con cabeza $z$ y resto $r$. La hipótesis concede $L(r \cdot ys) = L(r) + L(ys)$. Por definición, `conc` devuelve un nodo cuya cabeza es $z$ y cuyo resto es $r \cdot ys$, y $L$ de un nodo es uno más la longitud de su resto. Entonces
+
+$$
+L(xs \cdot ys) = 1 + L(r \cdot ys) = 1 + L(r) + L(ys) = L(xs) + L(ys)
+$$
+
+donde el último paso usa que $L(xs) = 1 + L(r)$, otra vez por definición. Los dos casos cubren los dos constructores, así que el teorema vale para toda lista.
+
+Merece verse la correspondencia línea a línea: la demostración tiene dos casos porque la función tiene dos ramas, y cada caso usa la ecuación de su rama. Demostrar una propiedad de una función recursiva consiste, casi siempre, en copiar la función y sustituir cada llamada por su hipótesis.
+
+## Árboles: una hoja más que nodos internos
+
+Un **árbol binario lleno** es aquel en el que cada nodo tiene cero o dos hijos, nunca uno.
+
+```ts
+type Lleno = { tipo: 'hoja' } | { tipo: 'nodo'; izq: Lleno; der: Lleno }
+```
+
+Escribiendo $H$ para la hoja y $N(a,b)$ para el nodo de subárboles $a$ y $b$, sea $h(t)$ el número de hojas y $i(t)$ el de nodos internos.
+
+**Teorema.** Para todo árbol binario lleno $t$ se cumple $h(t) = i(t) + 1$.
+
+**Demostración.** Por inducción estructural sobre $t$.
+
+Caso $H$. Un árbol de una sola hoja tiene $h = 1$ e $i = 0$, y en efecto $1 = 0 + 1$.
+
+Caso $N(a,b)$. La hipótesis se concede dos veces, una por cada campo recursivo: $h(a) = i(a) + 1$ y $h(b) = i(b) + 1$. Las hojas del árbol entero son las de $a$ más las de $b$, porque la raíz no es hoja; los nodos internos son los de $a$, los de $b$ y la propia raíz. Con esas dos igualdades:
+
+$$
+h(N(a,b)) = h(a) + h(b) = (i(a) + 1) + (i(b) + 1) = (i(a) + i(b) + 1) + 1 = i(N(a,b)) + 1
+$$
+
+Y con eso está. En ningún momento se ha mencionado la altura, ni el número de nodos, ni ninguna cantidad ajena al enunciado. La versión por inducción fuerte sobre el número de nodos es posible y bastante más larga: hay que definir esa cuenta, comprobar que cada subárbol tiene estrictamente menos y que la hipótesis fuerte alcanza a los dos. La estructural se ahorra todo eso porque el orden que usa ya viene con el tipo.
+
+## Gramáticas: los paréntesis que casan
+
+El tercer sitio donde aparece el mismo principio es la definición de un lenguaje. Sea $B$, el conjunto de cadenas de paréntesis equilibrados, definido por tres reglas:
+
+```text
+B -> ""          la cadena vacia
+B -> "(" B ")"   rodear una cadena de B
+B -> B B         pegar dos cadenas de B
+```
+
+**Teorema.** Toda cadena de $B$ tiene tantos paréntesis de apertura como de cierre.
+
+**Demostración.** Sean $a(u)$ y $c(u)$ el número de aperturas y de cierres de $u$. Inducción estructural sobre la derivación, con un caso por regla.
+
+Regla vacía: $a = 0$ y $c = 0$.
+
+Regla de rodear: la hipótesis da $a(u) = c(u)$ para la cadena interior. La cadena nueva añade una apertura y un cierre, luego $a(u) + 1 = c(u) + 1$.
+
+Regla de pegar: aquí hay dos campos recursivos y por tanto dos hipótesis, $a(u) = c(u)$ y $a(v) = c(v)$. La cuenta de la concatenación es la suma de las cuentas, así que $a(u) + a(v) = c(u) + c(v)$.
+
+Tres reglas, tres casos, y el teorema queda demostrado para todo el lenguaje.
+
+<Callout type="warn" title="Ojo con lo que la inducción no ha demostrado">
+Dos avisos que caen justo aquí. El primero: la tercera regla es la que se olvida, porque las dos primeras se parecen mucho al esquema de listas y la tercera no; una demostración con dos casos deja fuera media gramática y parece completa. El segundo es más importante y más general: se ha demostrado que estar en $B$ implica tener las cuentas iguales, y **no** al revés. La cadena formada por un cierre seguido de una apertura tiene una de cada y no está en $B$. Una inducción estructural demuestra siempre una implicación en la dirección de la construcción, nunca su recíproca, y confundir las dos direcciones es la forma más rápida de escribir un validador que acepta basura.
+</Callout>
+
+## Cuándo la estructural no llega
+
+Hay una condición que se ha usado sin nombrarla: la hipótesis se aplica a los **subtérminos directos** del valor, es decir, a lo que hay en los campos del constructor. Mientras la función recursiva se llame sobre uno de esos campos, la inducción estructural encaja sin más trámite. Cuando la llamada va sobre otra cosa, no encaja y hay que buscar en otro sitio.
+
+| la llamada recursiva va sobre | qué usar |
+| --- | --- |
+| un campo del constructor | estructural, directa |
+| un valor reconstruido, como el árbol que devuelve una rotación | una medida numérica: altura o número de nodos |
+| dos estructuras a la vez, consumiendo una u otra | estructural sobre la que se desmonta, o la suma de tamaños |
+| un número calculado a partir del dato | inducción fuerte sobre ese número |
+
+La segunda fila es la que más aparece y conviene reconocerla: una función de equilibrado que construye un árbol nuevo y vuelve a llamarse sobre él no está bajando por la estructura, y por eso su terminación no sale gratis. Qué la garantiza entonces, y qué tienen en común todos los casos de la tabla, es el contenido de la lección siguiente.
+
+<Callout type="info" title="Por qué se puede inducir sin haber definido ningún número">
+Queda una deuda honesta: se ha dado por bueno que basta con cubrir los constructores, y eso hay que justificarlo. La justificación es que la relación «ser subtérmino de» sobre un tipo recursivo no admite cadenas descendentes infinitas: al bajar de un nodo a su hijo, y de este al suyo, se llega a un constructor base en un número finito de pasos, porque cada valor del tipo se construyó en un número finito de pasos. Esa propiedad tiene nombre, se llama estar bien fundado, y es exactamente lo que la lección 9.4 desarrolla. Aquí se usa como intuición; allí se convierte en el criterio general que además explica cuándo una recursión termina.
+</Callout>
+
+<Callout type="dios" title="El tipo no describe los datos: describe qué hay que demostrar sobre ellos">
+Hay una asimetría llamativa en cómo se aprende a programar. Se enseña a declarar tipos como si fueran documentación de la forma de la memoria, una lista de campos con sus tamaños, y se enseña a demostrar como si fuera una actividad separada que ocurre en un papel y en otro idioma. Esta lección junta las dos cosas de manera bastante brutal: la declaración de un tipo recursivo **es** el enunciado del principio de inducción que le corresponde, y no hay ninguna traducción intermedia. Cambiar el tipo cambia la demostración, y cambia exactamente en la parte que uno esperaría. Añadir un constructor añade un apartado; añadir un campo recursivo añade una hipótesis; hacer que un campo deje de ser opcional elimina un caso base. Quien haya trabajado con un asistente de demostraciones ha visto esto de forma literal, porque esas herramientas generan el principio de inducción de cada tipo automáticamente al declararlo, sin que nadie se lo pida. Pero no hace falta ninguna herramienta para aprovecharlo. La consecuencia práctica, y no es pequeña, es que el diseño del tipo determina cuánto cuesta razonar sobre el programa. Un tipo con cuatro constructores donde tres eran suficientes obliga a un caso extra en cada demostración y en cada función, para siempre; un tipo que hace imposible representar un estado ilegal elimina el caso donde vivían la mitad de los errores. Elegir un tipo no es elegir cómo se guardan los datos: es elegir qué obligaciones se aceptan cada vez que se toque el código.
+</Callout>
+
+<Challenge title="Un caso por constructor">
+1. Con papel, demuestra que revertir una lista conserva su longitud, sobre la definición recursiva de la reversión que primero revierte el resto y luego concatena la cabeza al final. Necesitarás el teorema de la concatenación como lema.
+2. Escribe el tipo de una expresión aritmética con literales, suma y producto, y demuestra por inducción estructural que el número de literales de una expresión es uno más el número de operaciones.
+3. Compara el resultado del punto anterior con el teorema de las hojas y los nodos internos, y explica en dos frases por qué son el mismo teorema.
+4. Implementa el tipo `Lleno`, una función que cuente hojas y otra que cuente nodos internos, y comprueba la igualdad sobre veinte árboles generados al azar.
+5. Coge una unión discriminada de tu propio código, escribe una propiedad que creas que cumplen todos sus valores y monta el esqueleto de la demostración con un apartado por constructor; comprueba si alguno de los apartados no lo sabes cerrar.
+</Challenge>

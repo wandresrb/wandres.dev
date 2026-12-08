@@ -1,0 +1,118 @@
+---
+title: "Asignar sin conflictos en la práctica"
+description: "El algoritmo de este nivel son diez líneas; lo que cuesta la tarde es decidir qué es un vértice. La lección recorre una instancia real de reparto de revisiones de principio a fin, muestra el truco de partir un vértice en copias para modelar capacidades mayores que uno, explica por qué el emparejamiento máximo no es único y qué significa eso para un reparto que se recalcula cada día, y marca con precisión las cuatro fronteras donde el emparejamiento deja de ser el modelo correcto: los pesos, las restricciones sobre grupos, el tercer lado que lo vuelve NP-completo y las preferencias. Termina con la forma que debe tener la salida, que son tres cosas y no una."
+level: 36
+order: 5
+position: "36.5"
+duration: "18 min"
+---
+
+<Lead>
+Las tres lecciones anteriores dejan resuelto lo difícil: hay un algoritmo exacto, una condición de parada que es un teorema y un certificado para cuando no se puede. Con eso en la mano, el trabajo que queda parece administrativo, y no lo es. La parte que falla en producción no es el emparejamiento sino la traducción: decidir qué conjunto va a la izquierda, qué relación es una arista, cuál de los dos lados hay que saturar y qué restricción del enunciado real no cabe en ninguno de esos tres sitios. Un mismo problema de turnos admite cuatro modelados distintos, los cuatro producen un emparejamiento perfectamente correcto, y tres de ellos contestan a una pregunta que nadie hizo.
+</Lead>
+
+<Goals>
+
+- Traducir un reparto real a un grafo bipartito diciendo qué lado hay que saturar.
+- Modelar una capacidad mayor que uno partiendo un vértice en copias.
+- Reconocer las cuatro situaciones en las que el emparejamiento deja de ser el modelo.
+- Devolver el certificado de lo que no se pudo asignar junto con lo que sí.
+
+</Goals>
+
+## Cinco revisiones y cuatro personas
+
+El equipo tiene cinco pull requests abiertas y cuatro personas que pueden revisarlas. Tres tocan el módulo de pagos, una la interfaz y otra la infraestructura, y la regla interna es que revisa quien conoce el área. Ana conoce pagos e interfaz, Beto interfaz e infraestructura, Carla infraestructura y Dani interfaz.
+
+<Mermaid code={`flowchart LR
+  P1["p1 pagos"] --- ANA["ana"]
+  P2["p2 pagos"] --- ANA
+  P3["p3 pagos"] --- ANA
+  P4["p4 interfaz"] --- ANA
+  P4 --- BETO["beto"]
+  P4 --- DANI["dani"]
+  P5["p5 infra"] --- BETO
+  P5 --- CARLA["carla"]`} />
+
+El lado que hay que saturar son las pull requests: el objetivo es que ninguna se quede sin revisor, no que nadie se quede sin revisar. Ejecutando el emparejamiento de la lección 36.2 salen tres asignaciones de cinco, con `p2` y `p3` sin cubrir y Carla sin nada que hacer. La reacción natural es sospechar del algoritmo, porque hay una persona libre; el certificado de la lección 36.3, arrancando desde `p2`, devuelve el grupo $\{p_1, p_2, p_3\}$ y su vecindario completo, que es Ana y nadie más. Tres revisiones que solo puede hacer una persona. Carla está libre y es irrelevante, porque no está en el vecindario del grupo bloqueado.
+
+Con eso, las acciones posibles se reducen a dos y ninguna es reejecutar: subir lo que Ana puede asumir, o ampliar quién conoce pagos. La primera se modela sin tocar el algoritmo.
+
+## Capacidad: un vértice por unidad de trabajo
+
+Si Ana puede llevarse dos revisiones, el grafo no cambia de naturaleza: se sustituye su vértice por dos copias con el mismo vecindario. Un emparejamiento en el grafo expandido es exactamente una asignación que respeta las capacidades, porque cada copia se satura como mucho una vez.
+
+```ts
+const expandir = (cap: Map<string, number>, puede: (r: string) => string[]) =>
+  new Map([...cap].flatMap(([r, k]) =>
+    Array.from({ length: k }, (_, i) => [`${r}#${i}`, puede(r)] as const)))
+```
+
+Con Ana a dos, la cobertura sube de tres a cuatro y el cuello de botella se mueve pero no desaparece: el certificado devuelve ahora el mismo grupo de tres revisiones contra las dos copias de Ana, y sigue faltando una. La lectura de Hall con capacidades es la que había que esperar: un grupo de $k$ tareas necesita que **la capacidad total** de quienes pueden hacerlas sea al menos $k$, no que haya al menos $k$ personas.
+
+El truco tiene un precio y conviene conocerlo antes de usarlo. El grafo crece con la suma de las capacidades, así que con capacidades de cientos deja de ser razonable y el modelo correcto es un flujo con capacidades en los arcos, que se nombra aquí y se trata fuera del track. Y las copias son indistinguibles entre sí, de modo que el resultado tiene tantas variantes equivalentes como maneras de permutarlas; cuál devuelve el programa lo decide el orden de iteración y no el problema.
+
+<Callout type="info" title="Partir un vértice en copias es una reducción exacta, no una aproximación">
+Merece la pena justificar el truco en lugar de aceptarlo por analogía, porque de él dependen todas las garantías. La correspondencia funciona en los dos sentidos: de una asignación que respeta las capacidades sale un emparejamiento del grafo expandido repartiendo las tareas de cada persona entre sus copias, y de un emparejamiento del grafo expandido sale una asignación válida olvidando el sufijo de la copia, porque cada copia aporta como mucho una tarea. Como la correspondencia conserva el número de tareas asignadas, el máximo de un lado es el máximo del otro, y el algoritmo exacto de la lección 36.2 sigue siendo exacto sobre el problema original. Lo mismo vale para el certificado: el conjunto violador del grafo expandido, traducido de vuelta, es un grupo de tareas cuya capacidad disponible es insuficiente. No se pierde nada por el camino, y esa es la diferencia entre una reducción y un apaño.
+</Callout>
+
+## Mañana sale otro reparto, con los mismos datos
+
+El emparejamiento de cardinal máximo casi nunca es único. En el ejemplo, `p4` puede ir a Beto o a Dani y `p5` a Beto o a Carla, y hay varias combinaciones igual de buenas: todas cubren cuatro revisiones y ninguna razón matemática prefiere una. Cuál devuelve tu programa lo decide el orden en que recorre el `Map`, que es la misma situación que la lección 14.2 describía para el `reduce` que elige el mayor sobre un orden parcial.
+
+Eso tiene dos consecuencias que se pagan en operación y no en pruebas. La primera es que **el reparto no es reproducible** si el orden de iteración depende de cómo llegaron los datos: la misma consulta a la base de datos con otro plan de ejecución produce otro turno de guardia, y nadie sabe explicar por qué. La defensa es barata, ordenar las claves por un criterio estable antes de emparejar, y hay que ponerla a conciencia porque nada avisa de que falta.
+
+La segunda es más incómoda. Un reparto que se recalcula cada día puede cambiar de arriba abajo porque una sola arista apareció o desapareció: el aumento a lo largo de un camino reasigna todo el camino, y un camino puede atravesar media plantilla. Desde dentro es correcto; desde fuera es que a seis personas les ha cambiado la guardia por una baja. Pedir que el reparto de hoy se parezca al de ayer es una restricción de otra naturaleza, y se modela dando más valor a las aristas que ya estaban, lo que saca el problema del emparejamiento a secas y lo mete en la sección siguiente.
+
+## Las cuatro fronteras
+
+El emparejamiento resuelve un problema muy concreto: repartir emparejando de uno en uno, sin preferir unas asignaciones a otras y con dos clases de objetos. Cuando cae alguna de esas condiciones, el modelo deja de servir y conviene reconocerlo pronto.
+
+| lo que cambia el enunciado | ¿sigue siendo emparejamiento? | qué hace falta |
+| --- | --- | --- |
+| unas asignaciones valen más que otras | sí, con pesos | emparejamiento de peso máximo, algoritmo húngaro |
+| restricciones sobre grupos enteros | no | programación entera o un resolvedor de restricciones |
+| hay tres clases de objeto | no | emparejamiento tridimensional, NP-completo |
+| cada lado ordena al otro | sí, con otro objetivo | Gale-Shapley, lección 36.4 |
+
+**Pesos.** En cuanto una asignación es preferible a otra —un revisor conoce mejor el área, un repartidor está más cerca— el objetivo deja de ser el cardinal y pasa a ser la suma de los pesos. Sigue habiendo algoritmo exacto y eficiente, el **algoritmo húngaro** de Kuhn y Munkres, que se nombra y no se desarrolla. Lo que hay que retener es que máximo cardinal y máximo peso son objetivos distintos que pueden discrepar: el reparto de más peso puede cubrir menos tareas, y hay que decidir cuál se quiere antes de programar nada.
+
+**Restricciones sobre grupos.** «No más de dos personas noveles en la misma guardia», «estas dos tareas no pueden ir a la misma máquina», «nadie dos guardias seguidas». Ninguna de las tres se puede expresar como una arista, porque todas hablan de varias asignaciones a la vez y una arista solo habla de una. Intentar codificarlas añadiendo vértices funciona en casos aislados y falla en general; la herramienta es otra.
+
+**Tres lados.** Si a cada clase hay que asignarle un profesor **y** un aula, el problema deja de tener dos lados. La generalización natural se llama emparejamiento tridimensional y es NP-completa, así que el algoritmo de este nivel no se extiende: es el mismo abismo de la lección 34.4, cruzado esta vez por añadir una columna al enunciado. Cuando se puede, la salida es fijar uno de los tres lados por otro criterio y emparejar los otros dos.
+
+<Callout type="warn" title="Añadir un tercer lado no es generalizar el problema: es cambiarlo de clase">
+Es la trampa más cara de este nivel porque el enunciado apenas cambia. «Asigna un revisor a cada pull request» es polinómico y lo resuelven diez líneas; «asigna un revisor y una franja de revisión a cada pull request» es NP-completo y no lo resuelve nada parecido. Nada en la frase avisa, la intuición dice que es el mismo problema con un campo más, y la reacción típica es asumir que el algoritmo se adapta y perder una semana intentándolo. La comprobación que hay que hacer antes de escribir código es contar clases de objeto en el enunciado: dos, y estás dentro; tres, y estás fuera. Y si estás fuera, las salidas son las de siempre —fijar una dimensión con una regla externa, la fuerza bruta si las instancias son pequeñas, o una solución aproximada— pero se eligen a sabiendas y el primer día.
+</Callout>
+
+<Callout type="tip" title="Antes de dibujar el grafo, decide qué lado tiene que quedar saturado">
+Es la pregunta que ordena el modelado entero y casi nadie la hace explícita. Saturar las tareas significa que ninguna se queda sin hacer y admite que sobre gente; saturar a las personas significa que nadie se queda sin trabajo y admite que sobren tareas. Quien encarga el reparto suele tener clarísima cuál quiere en cuanto se le pregunta, aunque no lo haya dicho. La respuesta decide tres cosas de golpe: desde qué lado se buscan los caminos aumentantes, sobre qué lado se enuncia la condición de Hall y, sobre todo, qué se escribe en el informe cuando no se puede. Un certificado que habla del lado equivocado es técnicamente correcto y operativamente inútil.
+</Callout>
+
+## Devolver tres cosas, no una
+
+Una función de asignación que devuelve solo la asignación está tirando la mitad de lo que calculó. La salida útil tiene tres partes: lo asignado, lo que se ha quedado fuera, y el grupo que explica por qué.
+
+```ts
+type Informe = {
+  asignado: Map<string, string>
+  sinAsignar: string[]
+  cuellos: { grupo: string[]; soloPueden: string[] }[]
+}
+```
+
+La tercera parte es la que convierte el resultado en algo accionable, y ya está calculada: es el recorrido alternante de la lección 36.3 lanzado desde cada elemento sin asignar. Sobre el ejemplo del principio, el informe dice que `p3` se queda fuera porque `p1`, `p2` y `p3` solo los puede revisar Ana, que admite dos. Esa frase se puede enseñar a quien decide, y señala exactamente las dos palancas que existen. La versión sin certificado, «no se pudo asignar `p3`», no señala ninguna y genera la ronda de reejecuciones y sospechas que la lección 36.3 describía.
+
+Conviene además guardar el emparejamiento anterior. Con él se puede medir cuánto ha cambiado el reparto respecto de ayer, que es el dato que la gente afectada va a preguntar, y se puede pasar a la versión con pesos el día en que la estabilidad del reparto deje de ser un deseo y pase a ser un requisito.
+
+<Callout type="dios" title="Lo raro no es que asignar sea difícil: lo raro es que este caso se resuelva exactamente">
+Al terminar el nivel conviene mirar lo ocurrido desde cierta distancia, porque el resultado es más extraño de lo que parece. Repartir recursos escasos entre demandas en conflicto es casi siempre un problema duro: lo es el coloreado del nivel 35, lo es el ciclo hamiltoniano del 34, lo es la planificación con restricciones de grupo, y basta añadir una tercera clase de objeto para que este también lo sea. El emparejamiento bipartito es una isla de tratabilidad en medio de eso, y no una cualquiera: tiene algoritmo exacto y sencillo, un teorema que certifica la parada, certificados cortos para el sí y para el no, una versión con preferencias que se sostiene sola y otra con pesos que sigue siendo eficiente. Esa acumulación de suerte merece asombro y, sobre todo, una consecuencia práctica. Cuando un problema de reparto aparece en un sistema, la pregunta rentable no es qué algoritmo usar sino a qué distancia está el enunciado real de esta isla, porque la distancia se mide en condiciones concretas —dos clases de objeto, restricciones de uno en uno, sin acoplamientos entre asignaciones— y cada una que se pierde cuesta un salto de categoría. Un requisito que parece menor en una reunión, «y que no coincidan dos noveles», puede ser el que saca el problema del terreno donde hay respuesta exacta. Saber dónde está esa frontera y decirlo cuando el requisito se propone, no tres meses después, es la parte de este nivel que se sigue usando cuando el algoritmo ya se ha olvidado.
+</Callout>
+
+<Challenge title="Modela tu propio reparto">
+1. Dibuja en papel el bipartito del reparto de guardias de tu equipo, marca qué lado quieres saturar y comprueba a ojo si algún grupo pequeño tiene menos candidatos de la cuenta.
+2. Implementa `expandir` y comprueba sobre la instancia de la lección que subir la capacidad de Ana a dos lleva la cobertura de tres a cuatro.
+3. Ejecuta el emparejador dos veces sobre la misma instancia con las claves del grafo en orden distinto y compara las dos asignaciones arista a arista.
+4. Coge una restricción real de tu planificación que hable de un grupo, como «no dos guardias seguidas», e intenta escribirla como una arista; explica en dos líneas por qué no se puede.
+5. Escribe el informe completo de la instancia de la lección con las tres partes, y enséñaselo a alguien que no conozca el algoritmo para comprobar si puede decidir con él.
+</Challenge>

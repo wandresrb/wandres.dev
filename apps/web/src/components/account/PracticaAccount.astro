@@ -1,0 +1,76 @@
+---
+import TemaEjercicio from "../learn/tema/TemaEjercicio";
+import { readAppPages } from "@lib/study/app-pages-read";
+import { readTemaIntentos } from "@lib/study/account-read";
+import { ofrecerIsomorfo } from "@lib/study/tema-isomorfos";
+import { temaHref } from "@lib/study/courses";
+import { paraCliente } from "@lib/study/tema-model";
+
+interface Props {
+  temaId: string;
+  forma: string;
+  position: number;
+}
+const { temaId, forma: formaId, position } = Astro.props;
+const armado = (await readAppPages(Astro.url)).temas.find(
+  (t) => t.tema.id === temaId,
+);
+const forma = armado?.formas.find((f) => f.forma === formaId);
+const user = Astro.locals.user;
+const ids = forma?.isomorfos.map((e) => e.id) ?? [];
+const intentos = user ? await readTemaIntentos(user.id) : [];
+const respondidos = new Set(intentos.map((i) => i.activityId));
+const oferta = user ? ofrecerIsomorfo(ids, intentos, new Date()) : undefined;
+const ejercicios = !forma
+  ? []
+  : !oferta
+    ? forma.isomorfos
+    : oferta.estado === "nuevo"
+      ? forma.isomorfos.filter((e) => !respondidos.has(e.id))
+      : oferta.estado === "repetido"
+        ? forma.isomorfos.filter((e) => e.id === oferta.id)
+        : [];
+const seccion = armado?.tema.secciones.find(
+  (s) => s.etapa === "teoria" && s.concepto === forma?.concepto,
+);
+---
+
+{armado && forma && ejercicios.length > 0 && (
+  <TemaEjercicio
+    client:visible
+    tema={{ trackId: armado.tema.trackId, lessonId: armado.tema.lessonId }}
+    position={position}
+    ejercicios={ejercicios.map(paraCliente)}
+    enrolar={!ids.some((id) => respondidos.has(id))}
+    forma={{
+      nombre: forma.nombre,
+      repetido: oferta?.estado === "repetido",
+    }}
+  />
+)}
+{armado && forma && oferta?.estado === "agotado" && (
+  <section
+    class="not-prose my-6 flex flex-col gap-2 rounded-xl border border-border bg-card p-5"
+    aria-label={`Ejercicio: ${forma.nombre}`}
+  >
+    <p class="type-caption text-muted-foreground">{forma.nombre}</p>
+    <p class="type-body-sm">
+      Ya respondiste todos los casos de este ejercicio. Vuelve a partir del{" "}
+      <time datetime={oferta.desde}>
+        {new Date(oferta.desde).toLocaleDateString("es", {
+          day: "numeric",
+          month: "long",
+        })}
+      </time>{" "}
+      y tendrás uno para practicar.
+    </p>
+    {seccion && (
+      <a
+        class="enlace self-start"
+        href={`${temaHref(armado.tema)}#${seccion.id}`}
+      >
+        Repasar «{seccion.title}»
+      </a>
+    )}
+  </section>
+)}

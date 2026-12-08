@@ -1,0 +1,268 @@
+<Paso id="problema" titulo="Una firma que no dice nada" parte="Decir quién es dueño">
+
+<Seccion id="decir-quien-es-dueno" />
+
+Lees esta firma en una base de código que no conoces:
+
+```cpp
+Pedido* buscar_pedido(int id);
+```
+
+¿Tienes que liberar lo que devuelve? ¿Puede ser nulo? ¿Sobrevive a la siguiente llamada? En C esto se responde en un comentario, cuando alguien lo escribió. Si te equivocas, tienes una fuga, un doble `free` o un uso después de liberar, y el compilador no dijo nada: para él, un puntero es una dirección.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="dos-preguntas" titulo="Dos preguntas en una dirección" parte="Decir quién es dueño">
+
+Un puntero crudo mezcla dos cosas muy distintas:
+
+- **Propiedad:** quién es responsable de liberar esto.
+- **Acceso:** por dónde se llega a esto.
+
+En RAII viste que cada recurso debe tener un dueño. En movimiento viste que ese dueño puede cambiar de manos. Falta que el dueño se vea en el código, sin escribir una clase cada vez.
+
+Hay dos familias de respuestas: los **punteros inteligentes**, que poseen, y las **vistas**, que solo miran. Cada una tiene sentido por contraste con la otra.
+
+</Paso>
+
+<Paso id="unico" titulo="unique_ptr: un dueño" parte="Decir quién es dueño">
+
+`std::unique_ptr<T>` (C++11, en `<memory>`) guarda un puntero y lo libera en su destructor: el RAII que escribiste a mano, ya hecho. Se crea con `std::make_unique` (C++14) y se usa como un puntero: `p->enviar();`.
+
+<EscenaDuenos capitulo="unico" />
+
+**No ocupa nada de más.** En Apple clang 21, `sizeof(std::unique_ptr<int>)` da 8, como un puntero crudo, sin contador ni reserva adicional. Por eso es la opción por defecto.
+
+**Admite cualquier forma de liberar.** En RAII viste que acepta un borrador para una API de C, y `std::make_unique<int[]>(n)` usa `delete[]`.
+
+</Paso>
+
+<Paso id="entregar" titulo="La firma ya dice algo" parte="Decir quién es dueño">
+
+Si una función crea el pedido y te lo entrega, ya no hay duda de quién lo libera. Y si lo recibe por valor, es que se lo das.
+
+<EscenaDuenos capitulo="entregar" />
+
+</Paso>
+
+<Paso id="compartido" titulo="shared_ptr: varios dueños" parte="Decir quién es dueño">
+
+Un documento abierto en dos pestañas debe vivir hasta que se cierre la última, y ninguna sabe cuál será. `std::shared_ptr<T>` (C++11) cuenta cuántos dueños hay en un **bloque de control**.
+
+<EscenaDuenos capitulo="compartido" />
+
+Un `shared_ptr` son dos punteros: al objeto y al bloque de control. `sizeof` da 16, el doble que `unique_ptr`. `std::shared_ptr<T>(new T)` hace dos reservas, y `make_shared` una: por eso se prefiere.
+
+</Paso>
+
+<Paso id="precio" titulo="El precio de compartir" parte="Decir quién es dueño">
+
+Con `unique_ptr` sabes en qué línea muere un objeto. Con `shared_ptr`, muere donde se suelte la última copia. Y cada copia cuesta.
+
+<EscenaPrecio capitulo="copia" />
+
+Seguro es solo el contador. Dos hilos pueden copiar y destruir sus `shared_ptr` a la vez, pero eso no protege al objeto: si los dos lo modifican hay una carrera de datos, como verás en hilos y cerrojos.
+
+`shared_ptr` no es el puntero «más seguro». Resuelve un problema específico: propiedad realmente compartida. Si puedes decir quién es el dueño, usa `unique_ptr`.
+
+</Paso>
+
+<Paso id="grupos" titulo="Dos grupos de dueños" parte="Decir quién es dueño">
+
+El error más grave con `shared_ptr` empieza con un puntero crudo usado dos veces.
+
+<EscenaDuenos capitulo="grupos" />
+
+</Paso>
+
+<Paso id="ciclo" titulo="El ciclo" parte="Decir quién es dueño">
+
+El conteo tiene un punto ciego. Sigue los contadores de dos objetos que se apuntan entre sí con `shared_ptr`.
+
+<EscenaDuenos capitulo="ciclo" />
+
+</Paso>
+
+<Paso id="padre-hijo" titulo="weak_ptr: observar sin ser dueño" parte="Decir quién es dueño">
+
+La salida es romper el ciclo con un enlace que observa. En una relación padre-hijo, el dueño es el padre.
+
+<EscenaDuenos capitulo="padre-hijo" />
+
+</Paso>
+
+<Paso id="observar" titulo="Preguntar si sigue vivo" parte="Decir quién es dueño">
+
+Para usar lo que observa, un `weak_ptr` pide un `shared_ptr` temporal con `lock()`. El bloque de control sobrevive al objeto mientras quede un `weak_ptr`.
+
+<EscenaDuenos capitulo="observar" />
+
+Sirve también para una caché: guarda `weak_ptr` de los objetos, para no mantenerlos vivos por sí sola, y si `lock()` falla se carga de nuevo. Es lo que harás en el ejercicio de la app.
+
+</Paso>
+
+<Paso id="firmas" titulo="Qué dice cada firma" parte="Decir quién es dueño">
+
+La tabla resume la clase, con las reglas R.30 a R.37 de las guías:
+
+| Parámetro                                  | Lo que dice                            |
+| ------------------------------------------ | -------------------------------------- |
+| `void f(Pedido& p)`                        | uso el pedido, existe y no me lo quedo |
+| `void f(const Pedido& p)`                  | solo lo leo                            |
+| `void f(Pedido* p)`                        | lo uso, puede ser nulo, no me lo quedo |
+| `void f(std::unique_ptr<Pedido> p)`        | me lo entregas: ahora es mío           |
+| `void f(std::unique_ptr<Pedido>& p)`       | voy a cambiar a qué apunta tu puntero  |
+| `void f(std::shared_ptr<Pedido> p)`        | me quedo como un dueño más             |
+| `void f(const std::shared_ptr<Pedido>& p)` | quizá me quede con una copia           |
+
+Una función que solo usa un objeto recibe una referencia, y sirve para un objeto en la pila, un `unique_ptr` o un `shared_ptr`: se llama con `imprimir(*s)`. Los punteros crudos no desaparecen: pasan a significar «miro, y puede que no haya nada».
+
+</Paso>
+
+<Paso id="banco" titulo="Cuenta tú" parte="Decir quién es dueño">
+
+Un documento y tus punteros. Antes de cada botón, di cuánto quedará en cada casilla.
+
+<EscenaDuenos capitulo="libre" />
+
+</Paso>
+
+<Paso id="texto" titulo="El mismo problema con el texto" parte="Mirar sin ser dueño">
+
+<Seccion id="vistas-no-duenas" />
+
+```cpp
+bool es_comando(const std::string& linea) {
+    return linea.starts_with("/");
+}
+
+es_comando("/ayuda");     // crea un std::string temporal
+```
+
+`starts_with` es de C++20. Pasar por referencia evita la copia si ya tienes un `std::string`. Con un literal hay que crear uno temporal, y quizá reservar memoria. Con un `char*` y su longitud, o un trozo de un búfer mayor, tienes que copiar ese trozo.
+
+La función solo mira unos caracteres contiguos. ¿Qué es lo mínimo para eso? Un puntero al primero y una longitud. Eso es una vista.
+
+</Paso>
+
+<Paso id="vista" titulo="string_view" parte="Mirar sin ser dueño">
+
+`std::string_view` (C++17, en `<string_view>`) es un puntero y un tamaño. Apunta a caracteres de otro: no reserva, no copia y no libera nada.
+
+<EscenaVista capitulo="cortar" />
+
+En Apple clang 21 ocupa 16 bytes y se pasa **por valor**, como un `int`: pasarla por referencia solo añade una indirección.
+
+```cpp
+bool es_comando(std::string_view linea) {
+    return linea.starts_with("/");
+}
+
+es_comando(s);            // sin copia
+es_comando("/ayuda");     // sin copia ni reserva
+```
+
+</Paso>
+
+<Paso id="span" titulo="span" parte="Mirar sin ser dueño">
+
+`std::span<T>` (C++20, en `<span>`) es la misma idea para objetos contiguos. Reemplaza el par `(int* p, size_t n)` de C, y acepta un vector, un array o un `std::array` sin que la función se entere.
+
+<EscenaVista capitulo="span" />
+
+</Paso>
+
+<Paso id="temporal" titulo="Una vista no alarga la vida de nada" parte="Mirar sin ser dueño">
+
+Toda la ventaja de una vista sale de no ser dueña, y todo su peligro también. En categorías de valor viste que atar un temporal a `const std::string&` alarga su vida. Aquí no hay referencia.
+
+<EscenaVista capitulo="temporal" />
+
+Devolver una vista de algo local es la misma trampa: `std::string s = "hola"; return s;`, en una función que devuelve `std::string_view`, deja la vista apuntando a un `s` que murió al salir.
+
+</Paso>
+
+<Paso id="realoja" titulo="Que el dueño se mude" parte="Mirar sin ser dueño">
+
+Una vista apunta al bloque actual. Si el vector crece, los datos se van a otro bloque, como en el vector dinámico de Estructuras de datos.
+
+<EscenaVista capitulo="realoja" />
+
+</Paso>
+
+<Paso id="acortar" titulo="Que el dueño se acorte" parte="Mirar sin ser dueño">
+
+Si solo cambia de tamaño, ni siquiera hace falta mudarse.
+
+<EscenaVista capitulo="acortar" />
+
+</Paso>
+
+<Paso id="terminador" titulo="Hablar con C" parte="Mirar sin ser dueño">
+
+Un detalle de `string_view` que muerde: no garantiza un terminador nulo, el `\0` con que C marca el final.
+
+<EscenaVista capitulo="terminador" />
+
+</Paso>
+
+<Paso id="regla" titulo="La regla de uso" parte="Mirar sin ser dueño">
+
+- **Vista como parámetro: casi siempre bien.** Un temporal dura hasta el final de la expresión completa, y eso cubre la llamada. Quien lee texto recibe `std::string_view`, y quien lee una secuencia, `std::span`.
+- **Vista como valor de retorno: solo si apunta a algo que sobrevive a la llamada,** como partes del propio argumento.
+- **Vista como campo de una clase: con mucho cuidado.** El objeto depende de la vida de otro, y nada lo dice. Documenta de quién, o guarda una copia.
+
+Si un parámetro se va a guardar, recibe el valor por copia y muévelo: `std::string` por valor y `std::move` al campo. La vista es para mirar, no para quedarse.
+
+`unique_ptr` y `shared_ptr` responden «quién libera». Las vistas y las referencias responden «por dónde miro», y nunca liberan. Un buen programa tiene pocos dueños y muchas vistas de corta vida.
+
+</Paso>
+
+<Paso id="banco-vista" titulo="Cuélgala tú" parte="Mirar sin ser dueño">
+
+Una dueña y una vista. Pregunta siempre lo mismo: ¿quién es dueño de esos datos, y sigue vivo y en su sitio cuando se usa la vista?
+
+<EscenaVista capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Mirar sin ser dueño">
+
+- **LLVM** escribió sus propias vistas antes que la norma, `StringRef` y `ArrayRef`, y su manual las recomienda.
+- **Abseil** publicó `absl::string_view` y las **Guidelines Support Library**, `gsl::span`: los antecesores de los tipos estándar.
+- **Chromium** tiene `raw_ptr`, un puntero crudo con comprobaciones, porque los usos después de liberar eran una fuente seria de fallos de seguridad.
+- **Rust** tiene `Box`, `Rc`, `Arc` y `Weak` como dueños, y `&str` y `&[T]` como vistas. Su compilador comprueba las vidas; en C++ son tu responsabilidad.
+
+Esta clase retoma **RAII**, **semántica de movimiento**, **categorías de valor**, el **tiempo de vida** y el **vector dinámico**. Vuelve en **hilos y cerrojos**, **contenedores**, **rangos**, **comportamiento indefinido** y **diagnóstico y rendimiento**.
+
+</Paso>
+
+<Paso id="p-leer" titulo="Lee la firma" parte="Decir quién es dueño" modo="practicar">
+
+<Seccion id="ejercicios-punteros" />
+
+<Practica forma="leer-la-propiedad" />
+
+</Paso>
+
+<Paso id="p-contar" titulo="Cuenta dueños" parte="Decir quién es dueño" modo="practicar">
+
+<Practica forma="contar-duenos" />
+
+</Paso>
+
+<Paso id="p-colgante" titulo="¿Cuelga?" parte="Mirar sin ser dueño" modo="practicar">
+
+<Seccion id="ejercicios-vistas" />
+
+<Practica forma="vista-colgante" />
+
+</Paso>
+
+<Paso id="p-parametro" titulo="Elige el parámetro" parte="Mirar sin ser dueño" modo="practicar">
+
+<Practica forma="elegir-parametro" />
+
+</Paso>

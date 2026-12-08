@@ -1,0 +1,106 @@
+---
+title: "Lo que la asintótica no dice"
+description: "La definición de O tira a la basura tres cosas —la constante, todo lo que ocurre antes de n0 y la decisión de qué cuenta como una operación— y encima descansa en un modelo de máquina donde todos los accesos a memoria valen lo mismo, que es falso por un factor cercano a cien. La lección recorre las cuatro grietas con números, explica por qué toda ordenación de biblioteca cambia a inserción por debajo de unas decenas de elementos y por qué el montículo de Fibonacci pierde contra el binario, y termina delimitando lo que la asintótica sí garantiza: la forma de la curva, que es lo único que sobrevive al cambio de máquina."
+level: 27
+order: 4
+position: "27.4"
+duration: "19 min"
+---
+
+<Lead>
+Toda biblioteca estándar que ordena en serio contiene la misma línea: si el tramo tiene menos de unas decenas de elementos, se abandona el algoritmo $\Theta(n \log n)$ y se ordena por inserción, que es cuadrática. Quien haya interiorizado la jerarquía del apartado anterior debería encontrar eso escandaloso, y sin embargo lo hacen todas, desde libstdc++ hasta el motor de JavaScript del navegador con el que se lee esto. No es una concesión ni una chapuza heredada: es la consecuencia directa de lo que la definición de $O$ decidió no mirar. La asintótica compra su enorme poder de generalización a un precio muy concreto, y el precio son cuatro cosas que se tiran por el camino. Esta lección las cuenta una por una, con números, porque cada una explica un tipo distinto de sorpresa al medir.
+</Lead>
+
+<Goals>
+
+- Enumerar las cuatro cosas que la definición asintótica descarta por construcción.
+- Estimar el error del modelo de memoria uniforme frente a una máquina real.
+- Reconocer las tres situaciones donde el algoritmo asintóticamente peor gana.
+- Distinguir qué preguntas responde la asintótica y cuáles solo responde el reloj.
+
+</Goals>
+
+## Las cuatro cosas que la definición descarta
+
+Cada pieza de la definición que hacía falta para que la notación fuera útil es también una pieza de información que desaparece. No es un defecto: es lo que se compró.
+
+| lo que se descarta | por qué hacía falta descartarlo | lo que puede esconder |
+| --- | --- | --- |
+| la constante $c$ | para que el compilador y la máquina no cambien la clase | un factor de mil entre dos algoritmos del mismo orden |
+| todo lo anterior a $n_0$ | para que un término menor no altere la clase | un $n_0$ mayor que cualquier entrada real |
+| qué se cuenta como operación | para poder analizar sin fijar una máquina | operaciones que cuestan cien veces más que otras |
+| el modelo de memoria uniforme | para que contar operaciones tenga sentido | un factor cercano a cien entre caché y memoria |
+
+Las dos primeras están escritas en la definición y son fáciles de recordar. Las dos últimas no están escritas en ningún sitio: viven en el modelo de máquina que se da por supuesto al contar operaciones, y son las que producen las sorpresas más difíciles de diagnosticar, porque el análisis es correcto y el resultado no se le parece.
+
+## El caso extremo: cotas ciertas que nadie puede usar
+
+Que $n_0$ pueda ser cualquier número no es un tecnicismo. Existe una familia de algoritmos de multiplicación de matrices con exponente por debajo de 2,4, muy por debajo del 3 del método escolar y del 2,807 de Strassen. Son correctos, sus demostraciones son correctas y ninguno se ha usado jamás para multiplicar una matriz, porque las constantes y el tamaño a partir del cual ganan son tan grandes que ninguna matriz que quepa en el universo llega a beneficiarse. Se les llama algoritmos galácticos, y son la ilustración más limpia de lo que la notación permite: la afirmación es cierta, la definición se cumple, y el $n_0$ está fuera del alcance de la realidad.
+
+Strassen, en cambio, sí se usa, y su cruce con el método clásico está donde se puede medir: en implementaciones cuidadosas empieza a compensar por encima de unos cientos de filas, y por debajo pierde porque su constante es peor y su patrón de acceso, también. La misma jerarquía que en el papel dice que 2,807 gana a 3 en la práctica dice algo más matizado, que es que gana a partir de un tamaño que hay que medir.
+
+<Callout type="info" title="El modelo de máquina que la asintótica supone y en qué se equivoca">
+Contar operaciones solo tiene sentido si todas cuestan lo mismo, y el modelo que se usa por defecto supone justo eso: cualquier acceso a memoria vale una unidad, esté el dato donde esté. Una máquina real no se parece a eso. Un acceso que acierta en la caché de primer nivel cuesta del orden de cuatro ciclos; uno que llega hasta la memoria principal cuesta entre doscientos y trescientos. El modelo se equivoca, por tanto, por un factor cercano a cien, y no se equivoca al azar: se equivoca en contra de las estructuras que saltan por la memoria y a favor de las que avanzan en línea recta, porque el hardware trae de golpe una línea de 64 bytes y adivina el siguiente salto cuando el paso es regular. Dos recorridos $\Theta(n)$ sobre los mismos datos, uno sobre un array contiguo de enteros y otro sobre una lista enlazada con los nodos dispersos, están en la misma casilla de la tabla y se llevan un orden de magnitud. El track de rendimiento entra a fondo en esto; aquí basta con saber que la casilla no lo ve.
+</Callout>
+
+## Por qué toda ordenación acaba en inserción
+
+La ordenación por inserción hace del orden de $n^2/4$ comparaciones y la ordenación por mezcla del orden de $n \log_2 n$. Con $n = 16$, la primera da unas 64 y la segunda unas 64: están empatadas contando operaciones, y a partir de ahí decide todo lo que la cuenta no ve. La inserción no llama a nada, no reserva memoria, recorre el array hacia atrás con un patrón que el hardware predice, y su bucle interno cabe en unas pocas instrucciones. La mezcla necesita recursión, un buffer auxiliar y dos flujos de lectura.
+
+El resultado es que todas las implementaciones serias tienen un umbral. En libstdc++ vale 16; en la ordenación estándar de Java está en la cuarentena larga; en la variante de TimSort que usan los motores de JavaScript, la longitud mínima de tramo cae entre 32 y 64. El número exacto depende del tipo de dato y de la máquina, y por eso cada implementación tiene el suyo, pero la existencia del umbral no es opinable.
+
+Lo interesante es que este patrón no es una excepción de la ordenación: es la forma general en que se combinan los dos mundos. El algoritmo bueno asintóticamente gobierna la estructura general y el malo se queda con el tramo pequeño, donde su constante mejor le da la ventaja. Un divide y vencerás del nivel 26 casi nunca desciende hasta el caso base de tamaño uno; se para antes y cambia de método.
+
+| situación | mejor asintóticamente | mejor de verdad | dónde está el cruce |
+| --- | --- | --- | --- |
+| ordenar un tramo corto | mezcla, $\Theta(n \log n)$ | inserción, $\Theta(n^2)$ | entre 16 y 64 elementos |
+| buscar entre pocas claves | tabla hash, $\Theta(1)$ | recorrido lineal de un array | unas decenas de claves |
+| camino mínimo con montículo | montículo de Fibonacci | montículo binario | casi nunca se alcanza |
+| multiplicar matrices grandes | exponente por debajo de 2,4 | Strassen o el método clásico | fuera del universo |
+
+La tercera fila merece una nota porque es la más citada. El montículo de Fibonacci mejora la cota de la ruta mínima y su ventaja depende de una operación que casi nunca domina en los grafos reales, mientras que su constante es peor y su implementación salta por la memoria en cada paso. Es asintóticamente superior y prácticamente inferior en casi todos los casos, y lleva décadas siéndolo.
+
+<Callout type="warn" title="La sorpresa más cara es la que ocurre dentro de la misma casilla">
+Cuando un análisis y una medición no coinciden, el reflejo es sospechar del análisis y buscar un orden equivocado. Casi siempre el orden está bien y el problema es otro: dos implementaciones $\Theta(n)$ que difieren por un factor de veinte porque una recorre un array de estructuras y la otra persigue punteros; un $\Theta(n \log n)$ que se comporta como cuadrático porque la comparación llama a una función de normalización costosa; un bucle lineal que se dispara al pasar de un tamaño de datos que cabía en la caché a otro que no cabe, sin que su orden haya cambiado en absoluto. Ese último caso es especialmente traicionero porque produce un escalón en la gráfica que se parece mucho a un cambio de complejidad y no lo es. La regla práctica es medir antes de reescribir: si el orden es el correcto, cambiar de algoritmo no arregla nada y lo que hay que cambiar es la representación de los datos.
+</Callout>
+
+## Lo que la asintótica sí garantiza
+
+Después de cuatro grietas conviene ser preciso con lo contrario, porque la conclusión fácil —que la notación no sirve para nada práctico— es falsa y cara. Hay dos cosas que la asintótica garantiza y ninguna medición puede dar.
+
+La primera es la forma de la curva. Un orden dice cómo responde el coste al crecer la entrada, y esa respuesta es lo único que permite extrapolar de las mediciones que se tienen a los tamaños que todavía no se han visto. La segunda es la permanencia: la constante caduca con la máquina y el orden no. Una medición de hace diez años no dice nada sobre el hardware de hoy; un análisis de hace cincuenta años sigue siendo válido.
+
+De ahí sale la única forma sensata de combinar las dos herramientas, que es medir el orden en vez de medir el tiempo.
+
+```ts
+// La prueba del doble: el cociente entre tiempos consecutivos delata el orden.
+const cronometrar = (f: () => void) => {
+  const t = performance.now()
+  f()
+  return performance.now() - t
+}
+
+const trabajo = (n: number) => Array.from({ length: n }, (_, i) => i).reduce((a, b) => a + b)
+
+const tiempos = [1e5, 2e5, 4e5, 8e5].map((n) => cronometrar(() => trabajo(n)))
+const cocientes = tiempos.slice(1).map((t, i) => t / tiempos[i])
+// cerca de 2, lineal; cerca de 4, cuadratico; cerca de 2,2, n log n
+```
+
+Los cocientes cancelan la constante, que es exactamente el trozo de información que no interesa, y dejan a la vista el orden, que es el que decide si el sistema aguanta el año que viene. Un valor cercano a dos y otro cercano a cuatro son diagnósticos distintos aunque los tiempos absolutos sean parecidos. Y cuando el cociente sale en 2,2 conviene recordar que un factor logarítmico se disfraza muy bien de lineal en cualquier rango corto.
+
+<Callout type="tip" title="Reparte las dos preguntas y no las mezcles">
+La asintótica elige la familia y el reloj elige el miembro. Ante un problema nuevo, la primera pregunta es de qué orden va a ser la solución, y se responde en la pizarra con la tabla del apartado anterior, antes de escribir nada: descarta las familias que no caben en el tamaño previsto y esa decisión no la puede tomar ninguna medición porque el tamaño previsto todavía no existe. La segunda pregunta es cuál de las implementaciones de esa familia conviene, y esa no se responde razonando: se mide, en la máquina de destino, con datos que se parezcan a los reales. Casi todas las discusiones estériles sobre rendimiento son intentos de responder la segunda pregunta con los argumentos de la primera —«el mío es $O(n)$»— o al revés, medir con diez elementos para decidir qué pasará con diez millones.
+</Callout>
+
+<Callout type="dios" title="La asintótica afirma algo sobre el límite, y el límite no es donde vive tu programa">
+Merece la pena mirar de frente la rareza de todo esto. Se ha construido una herramienta que responde con precisión a una pregunta que nadie tiene: qué pasa cuando el tamaño de la entrada tiende a infinito, siendo así que toda entrada real es finita, pequeña y conocida a menudo con un orden de magnitud de antelación. La herramienta se ha vuelto central de todas formas, y la razón es que en el infinito ocurre algo que no ocurre en ningún tamaño concreto: desaparece todo lo contingente. La máquina, el lenguaje, el compilador, la caché y la habilidad de quien escribió el bucle influyen en el coste de cualquier ejecución particular y ninguno de ellos sobrevive al paso al límite. Lo que queda es la parte del coste que pertenece al algoritmo y no a sus circunstancias, y esa parte es la única sobre la que se puede razonar, discutir y demostrar. El precio de esa limpieza es exactamente lo que esta lección ha recorrido, porque las circunstancias que se han eliminado siguen ahí y a veces mandan. Quien solo tiene la asintótica escribe código elegante que va lento; quien solo tiene el perfilador optimiza durante meses algo que no tenía arreglo y no ve venir el muro. La competencia consiste en saber, en cada momento, cuál de las dos preguntas se está haciendo, y sobre todo en no aceptar la respuesta de una como si fuera la respuesta de la otra.
+</Callout>
+
+<Challenge title="Mide lo que la notación no ve">
+1. Escribe la prueba del doble para dos funciones tuyas, una que sepas lineal y otra que sospeches cuadrática, y compara los cocientes que salen.
+2. Compara en tu máquina el tiempo de sumar un millón de enteros guardados en un array contiguo y el de sumarlos recorriendo una lista enlazada construida con nodos sueltos; los dos recorridos son $\Theta(n)$.
+3. Implementa la ordenación por inserción y la ordenación por mezcla y busca a mano el tamaño en el que se cruzan en tu máquina; compáralo con el 16 de libstdc++.
+4. Busca en el código fuente de la ordenación de tu lenguaje el umbral por debajo del cual cambia de algoritmo y anota su valor.
+5. Calcula en papel cuántas comparaciones hacen la inserción y la mezcla con $n = 16$ y con $n = 1.000$, y explica por qué el empate del primer caso no se traduce en empate de tiempos.
+</Challenge>

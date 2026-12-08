@@ -1,0 +1,129 @@
+---
+title: "Los cuantificadores que ya escribes"
+description: "Este nivel no ha introducido nada que el lector no usara ya: lo ha nombrado. La lección recorre los sitios donde el para todo y el existe llevan años en su código sin la etiqueta puesta, empezando por every y some y su cortocircuito, siguiendo por el EXISTS de SQL y la doble negación con la que se construye el universal que el lenguaje no trae, pasando por las aserciones y las precondiciones, y terminando en los dos que menos se reconocen: el tipo genérico, que es un para todo sobre tipos, y el test basado en propiedades, que es un universal con un buscador de contraejemplos incorporado."
+level: 2
+order: 5
+position: "2.5"
+duration: "19 min"
+---
+
+<Lead>
+Un nivel de lógica corre el riesgo de leerse como vocabulario que hay que aprender por si acaso, y este en concreto no lo es en absoluto: los cuantificadores llevan años en el código de cualquiera que programe, con otros nombres y sin la etiqueta puesta. Reconocerlos tiene una consecuencia inmediata y bastante desproporcionada para lo que cuesta, y es que las reglas de las cuatro lecciones anteriores —la asimetría entre testigo y contraejemplo, el orden que no conmuta, la negación que voltea— pasan a aplicarse a herramientas que ya se usan a diario, y explican comportamientos que hasta ahora había que memorizar de uno en uno. Esta lección es el inventario de esos sitios, del más evidente al que casi nadie ve.
+</Lead>
+
+<Goals>
+
+- Traducir entre las expresiones cuantificadas y los métodos de colección equivalentes.
+- Construir en SQL un universal a partir del existencial que el lenguaje sí ofrece.
+- Leer una firma genérica como un para todo y una interfaz como un existe.
+- Enunciar la propiedad de un test como un universal y anticipar la forma de su contraejemplo.
+
+</Goals>
+
+## Los métodos de colección, leídos como lo que son
+
+La traducción es directa, y la columna de la derecha explica por qué cada método devuelve lo que devuelve.
+
+| en el código | enunciado | qué hace al recorrer |
+| --- | --- | --- |
+| `xs.every(p)` | $\forall x \in xs : P(x)$ | busca un contraejemplo; para en el primero |
+| `xs.some(p)` | $\exists x \in xs : P(x)$ | busca un testigo; para en el primero |
+| `xs.find(p)` | $\exists x \in xs : P(x)$ | devuelve el testigo, no la noticia |
+| `xs.filter(p)` | el conjunto de verdad de $P$ en $xs$ | recorre entero, sin cortocircuito |
+| `xs.includes(v)` | $\exists x \in xs : x = v$ | caso particular de `some` |
+| `!xs.some(p)` | $\forall x \in xs : \lnot P(x)$ | negación del existencial |
+
+La última fila ya es la lección 2.4 aplicada, y merece leerse dos veces: `!xs.some(p)` no dice «no todos cumplen», dice «ninguno cumple». Para «no todos cumplen» hay que escribir `!xs.every(p)`. Los dos se pronuncian casi igual en castellano y significan cosas distintas.
+
+Que estos métodos existan y funcionen depende de una condición que en matemáticas casi nunca se da: el dominio es finito, está enumerado y cabe en memoria. Un array es un dominio cómodo. En cuanto el dominio deja de serlo —las entradas posibles de una función, los tipos del lenguaje, los estados de un sistema— el cuantificador sigue siendo legítimo y ya no se puede evaluar recorriendo. De ese hueco salen las secciones que cierran la lección.
+
+## SQL hace primitivo el existencial y construye el universal negando dos veces
+
+SQL ofrece `EXISTS` como operador de primera clase y no ofrece ningún «para todo». Eso no es un olvido: un `EXISTS` puede pararse en cuanto la subconsulta devuelve una fila, y un motor con índices explota esa parada constantemente. El universal, que exige recorrerlo todo, no admite ese atajo.
+
+Cuando hace falta un universal se construye con la ley de la lección anterior, $\forall x : P(x) \equiv \lnot \exists x : \lnot P(x)$, es decir, con dos `NOT EXISTS` anidados.
+
+```sql
+-- Usuarios que tienen TODOS los permisos del rol admin:
+-- no existe ningun permiso de ese rol que al usuario le falte.
+SELECT u.id FROM usuario u
+WHERE NOT EXISTS (
+  SELECT 1 FROM permiso_rol p WHERE p.rol = 'admin'
+    AND NOT EXISTS (
+      SELECT 1 FROM usuario_permiso up
+      WHERE up.usuario = u.id AND up.permiso = p.permiso
+    )
+);
+```
+
+La consulta parece retorcida y es la traducción literal de una fórmula sencilla. Leída de dentro afuera: «$up$ le da al usuario el permiso $p$»; el `NOT EXISTS` interior dice «al usuario le falta $p$»; el exterior dice «no hay ningún $p$ que le falte». Es el $\lnot \exists \lnot$ que la lección 2.4 convirtió en $\forall$, escrito en el único dialecto que el motor entiende. Quien no reconoce el patrón acaba escribiendo la versión con `COUNT` y comparando totales, que funciona mientras no aparezcan duplicados ni filas nulas y deja de funcionar en silencio en cuanto aparecen.
+
+<Callout type="warn" title="NOT IN con nulos deja de ser un cuantificador">
+`x NOT IN (SELECT ...)` se lee como «para toda fila de la subconsulta, $x$ es distinto de ella», y esa lectura es válida hasta que la subconsulta devuelve un `NULL`. Entonces la comparación no da falso, da desconocido, y la conjunción entera se vuelve desconocida: la consulta no devuelve nada, sin error y sin aviso. La causa está en el nivel 1: SQL no usa lógica de dos valores, y los cuantificadores de esta lección sí. `NOT EXISTS` no tiene el problema porque pregunta por la existencia de filas, no por el valor de una comparación. La regla práctica es sencilla y ahorra tardes enteras: para negar una pertenencia, `NOT EXISTS` antes que `NOT IN`.
+</Callout>
+
+## Aserciones, precondiciones y contratos
+
+Un `assert` dentro de un bucle parece una comprobación puntual y es un universal a medias: afirma la propiedad para todos los elementos que el bucle llegó a recorrer en esta ejecución. Ni un elemento más. La diferencia con el universal del requisito —todos los elementos, en todas las ejecuciones posibles— es exactamente la asimetría de la lección 2.2, y explica por qué un aserto que nunca ha saltado no es una garantía sino la ausencia de un contraejemplo hasta la fecha.
+
+| en el código | el enunciado | quién lo comprueba |
+| --- | --- | --- |
+| `assert` en un bucle | $\forall$ sobre lo recorrido ahora | el tiempo de ejecución |
+| una precondición documentada | $\forall$ sobre las entradas válidas | nadie, salvo que se valide |
+| el tipo del parámetro | $\forall$ sobre los valores de ese tipo | el compilador, antes de correr |
+| un invariante de clase | $\forall$ sobre los estados alcanzables | el nivel 10, Invariantes, lo hace técnica |
+
+La tercera fila es la única de la tabla que ofrece un universal de verdad, comprobado sobre todo el dominio y antes de ejecutar nada. Por eso mover una condición del cuerpo de la función al tipo del parámetro no es una cuestión de estilo: cambia quién responde por el universal y cuándo.
+
+## Un genérico es un para todo sobre tipos
+
+Aquí está el cuantificador que menos se reconoce y el que más veces se escribe. La firma `function id<T>(x: T): T` no se lee «una función con un parámetro raro»: se lee «**para todo** tipo $T$, una función de $T$ en $T$». El lenguaje lo dice con esa sintaxis; otros lo dicen con la palabra reservada `forall` y no hace falta traducción.
+
+| en el código | se lee | cuantificador |
+| --- | --- | --- |
+| `function id<T>(x: T): T` | para todo tipo `T`, de `T` en `T` | universal sobre tipos |
+| `fn f<'a>(s: &'a str)` en Rust | para toda vida `'a` | universal |
+| una interfaz implementada por alguien | existe un tipo con estas operaciones | existencial |
+| un módulo que oculta su representación | existe un `T` y estas funciones sobre él | existencial |
+
+La segunda mitad de la tabla es la que sorprende. Una interfaz no dice qué tipo hay detrás: dice que **existe** alguno que cumple el contrato, y el que la usa no puede saber cuál. Eso es un existencial, y la ocultación de información que tanto se valora en diseño es literalmente la imposibilidad de recuperar el testigo. Quien programa contra la interfaz está en la posición del que sabe que hay una sesión pero no cuál.
+
+Del lado universal hay un fenómeno igual de bonito y que aquí solo se nombra: cuanto menos se sabe del tipo cuantificado, más se sabe de la función. Una función de tipo `T` en `T` que no puede inspeccionar `T` solo puede ser la identidad, y eso se deduce de la firma sin mirar el cuerpo. La teoría de tipos llama a esto parametricidad y saca de ahí teoremas gratis; su track lo desarrolla.
+
+<Callout type="info" title="Por qué el existencial de una interfaz es una buena noticia">
+Cuesta ver como una ventaja que el tipo esté escondido, y sin embargo es la razón entera de que exista el concepto de módulo. Si la firma dijera qué tipo hay detrás, todo el código cliente podría depender de él y la sustitución dejaría de ser posible: cambiar la implementación rompería a quien la usa. Al afirmar solo que existe **alguno**, el contrato deja libre la elección, y esa libertad es lo que permite tener dos implementaciones, sustituir una por otra en tiempo de arranque o falsear una en los tests. La ocultación no protege del programador descuidado: garantiza que ningún cliente pueda haberse acoplado a lo que no se le prometió, que es una garantía sobre todos los clientes posibles y no sobre los que hay hoy.
+</Callout>
+
+## Un test de propiedades es un universal con buscador incorporado
+
+Un test de ejemplo comprueba $P(a)$ para un $a$ que elegiste tú. Un test basado en propiedades enuncia el universal completo y encarga a la herramienta la parte que la lección 2.2 declaró barata: buscar el contraejemplo.
+
+```ts
+import fc from 'fast-check'
+
+// El universal: ordenar una lista no cambia cual es su maximo.
+fc.assert(
+  fc.property(fc.array(fc.integer(), { minLength: 1 }), xs =>
+    [...xs].sort().at(-1) === Math.max(...xs)),
+)
+```
+
+Esa propiedad es falsa, porque `sort()` sin comparador ordena como texto, y la herramienta lo descubre en unos milisegundos. Lo interesante es lo que devuelve: no un array enorme de números aleatorios, sino un contraejemplo mínimo de dos elementos del estilo de `[2, 10]`. Ese encogimiento es la búsqueda del contraejemplo más pequeño, y es lo que convierte un fallo en un diagnóstico legible.
+
+Todo lo del nivel encaja aquí de una vez. La propiedad es un $\forall$ sobre un dominio que no cabe. Una tanda de mil ejecuciones en verde no lo demuestra, porque un universal no se establece enumerando. Un fallo sí lo refuta, de manera concluyente y con el testigo en la mano. Y la forma que tendrá ese contraejemplo la dicta la negación de la lección 2.4: si la propiedad era condicional, el contraejemplo cumple la hipótesis y falla la tesis, nunca las dos cosas a medias.
+
+<Callout type="tip" title="Escribe el universal antes que el test, y su negación antes que el nombre">
+Ante cualquier comportamiento que haya que probar, conviene escribir primero la frase entera con su cuantificador y su dominio: «para toda lista no vacía, tal cosa». La frase suele revelar de inmediato que el dominio estaba mal delimitado, que faltaba un «no vacía» o que en realidad había dos propiedades mezcladas. Después se niega, y la negación es directamente el nombre del test y el mensaje del fallo: «existe una lista cuyo máximo cambia al ordenar». Un test bautizado con la negación de su propiedad se lee solo cuando se pone rojo, que es el único momento en que alguien lo lee.
+</Callout>
+
+<Callout type="dios" title="Cada abstracción que escribes es un universal que has prometido">
+Vale la pena cerrar el nivel con lo que estos cinco escenarios tienen en común, porque no es la notación. Cada vez que se escribe una función en lugar de repetir el cálculo, una interfaz en lugar de una clase concreta, un tipo genérico en lugar de tres versiones, se está haciendo exactamente lo que hace un cuantificador: dejar de hablar de un caso y empezar a hablar de todos los de un dominio. Y con ello se contrae una deuda del mismo tipo que la de un teorema, porque la afirmación implícita —«esto funciona para cualquier entrada de este tipo»— es un universal, y los universales no se establecen probando casos. Ahí está la incomodidad de fondo del oficio, y esta lección solo la nombra: se generaliza continuamente, se verifica siempre por muestreo, y la distancia entre lo prometido y lo comprobado es invisible mientras nadie encuentre el contraejemplo. Lo que da el nivel no es una manera de cerrar esa distancia, que en general no se puede, sino de administrarla con criterio: saber cuándo un universal se puede trasladar al compilador, que sí lo comprueba entero; cuándo conviene estrechar el dominio para que la promesa sea sostenible; cuándo el enunciado que se está firmando es en realidad un $\exists\forall$ disfrazado de $\forall\exists$; y cuándo la única salida honesta es demostrar. Programar bien tiene bastante que ver con no prometer universales más grandes de los que se pueden pagar, y para eso el primer paso es verlos escritos.
+</Callout>
+
+<Challenge title="Encuentra los tuyos">
+1. Escribe con papel la fórmula cuantificada de las tres consultas más complicadas de tu proyecto, con su dominio, antes de volver a mirarlas.
+2. Convierte un `NOT IN` de tu código a `NOT EXISTS` y comprueba con una fila nula que los resultados difieren.
+3. Escribe la consulta de división relacional para «los elementos que tienen todas las etiquetas de una lista» sobre tus propias tablas.
+4. Toma una función tuya con un parámetro de tipo genérico y enuncia en castellano el universal que su firma promete.
+5. Instala una herramienta de tests basados en propiedades, enuncia una propiedad de una función que creas correcta y déjala buscar diez mil casos.
+</Challenge>

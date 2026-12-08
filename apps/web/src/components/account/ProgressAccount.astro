@@ -1,0 +1,62 @@
+---
+import ConstancyCard from "../learn/ConstancyCard";
+import AchievementCollection from "../learn/AchievementCollection";
+import { AdvanceCard, EvidenceCard } from "../learn/ProgressBoard";
+import { awards } from "../learn/awards";
+import ConceptosDominados from "../learn/ConceptosDominados.astro";
+import AvisosInvalidadas from "../learn/AvisosInvalidadas.astro";
+import {
+  readAccount,
+  readAchievements,
+  readConceptos,
+} from "@lib/study/account-read";
+import { conceptosDominados } from "@lib/study/conceptos-dominados";
+import {
+  evidenceSummary,
+  routeAdvance,
+  weeklyChecks,
+} from "@lib/study/progress-view";
+import { lessonsDone, withTopicTitles } from "@lib/study/study-view";
+
+const user = Astro.locals.user!;
+const [data, achievements, conceptos] = await Promise.all([
+  readAccount(user.id, Astro.url),
+  readAchievements(user.id),
+  readConceptos(user.id),
+]);
+const { snapshot, remote, meta, pages } = data;
+const dominados = conceptosDominados(
+  conceptos,
+  data.pages.temas.flatMap((t) => t.conceptos.map((c) => c.id)),
+);
+const zone = achievements.constancy.zone ?? undefined;
+const now = new Date();
+const routes = routeAdvance(
+  snapshot,
+  withTopicTitles(meta),
+  lessonsDone(snapshot, remote, pages.topics),
+);
+---
+
+<div class="flex flex-col gap-4">
+  <AvisosInvalidadas estados={conceptos} temas={data.pages.temas} />
+  {dominados && (
+    <ConceptosDominados resumen={dominados} temas={data.pages.temas} />
+  )}
+  <div class="flex flex-wrap gap-4">
+    <AdvanceCard
+      routes={routes}
+      weekly={weeklyChecks(snapshot.evidence, now, 8, zone)}
+      class="flex-[2_1_32.5rem]"
+    />
+    <ConstancyCard client:load constancy={achievements.constancy} />
+  </div>
+  <EvidenceCard
+    summary={evidenceSummary(snapshot.evidence, meta, now, 6, zone)}
+  />
+  <AchievementCollection
+    achievements={achievements}
+    meta={meta}
+    awards={awards}
+  />
+</div>

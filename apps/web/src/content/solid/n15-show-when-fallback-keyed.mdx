@@ -1,0 +1,78 @@
+---
+title: "Show: when, fallback y keyed"
+description: "Show es el condicional reactivo de Solid. Renderiza sus hijos cuando when es verdadero y el fallback cuando no, memoiza la coercion booleana para no recrear en vano y, con keyed, recrea el subarbol cuando cambia la identidad del valor."
+level: 15
+order: 1
+position: "15.1"
+duration: "13 min"
+---
+
+## La firma: when, fallback e hijos
+
+`Show` recibe una prop `when` y unos hijos; renderiza los hijos cuando `when` es *truthy* y, si no, renderiza la prop `fallback` —que por defecto es nada—:
+
+```tsx
+import { Show } from "solid-js";
+
+function Panel(props: { cargando: boolean; datos: Datos }) {
+  return (
+    <Show when={!props.cargando} fallback={<Spinner />}>
+      <Vista datos={props.datos} />
+    </Show>
+  );
+}
+```
+
+`when` no exige un booleano estricto: cualquier valor *truthy* activa los hijos y cualquier valor *falsy* —`false`, `null`, `undefined`, `0`, `""`, `NaN`— activa el `fallback`. El tipo lo dice literalmente: `when` es `T | undefined | null | false`. Esa coerción es deliberada y es justo lo que convierte a `Show` en el guardián de nulos idóneo, tema que retomaremos en la última lección de este nivel. Como todo control de flujo de Solid, `Show` vive **dentro** del JSX: el compilador rastrea la lectura de `when` y reevalúa la rama cuando su valor cambia, sin volver a ejecutar el cuerpo del componente. Y `fallback` es tan reactivo como los hijos: puede ser un componente con su propio estado, no solo un texto muerto.
+
+## La condición se memoiza: por qué no recrea
+
+Aquí está la propiedad que separa a `Show` de un `&&`. Internamente, `Show` envuelve `when` en un memo cuyo `equals` compara **la verdad booleana**, no el valor: en esencia `(a, b) => !a === !b`. Por eso el bloque de hijos solo se recalcula cuando `when` cruza la frontera falso↔verdadero. Mientras `when` siga siendo *truthy*, aunque su valor interno cambie de un *truthy* a otro, los hijos **no se recrean**:
+
+```tsx
+const [texto, setTexto] = createSignal("hola");
+
+// el Editor se crea UNA vez cuando texto() pasa a no-vacio,
+// y conserva su estado interno al pasar de "hola" a "adios"
+<Show when={texto()}>
+  <Editor />
+</Show>
+```
+
+La consecuencia es enorme y silenciosa: el estado interno del subárbol —el valor de un `input`, el foco, el scroll, un `createEffect` a medias— **sobrevive** a los cambios de `when` que no alteran su verdad. Compruébalo con un caso tangible: un campo no controlado dentro del `Show` mantiene lo que el usuario escribió aunque la condición pase de un *truthy* a otro *truthy*.
+
+```tsx
+const [rol, setRol] = createSignal("editor");
+
+// al cambiar rol de "editor" a "revisor", ambos truthy,
+// el input NO se vacia: Show conserva el subarbol
+<Show when={rol()}>
+  <input placeholder="tu nota" />
+</Show>
+```
+
+La documentación lo enuncia sin rodeos: sustituir un valor *truthy* por otro *truthy* no recrea el bloque hijo. Un ternario crudo no te ofrece esa garantía como capacidad nombrada; `Show` la hace explícita e incondicional.
+
+## keyed: recrear al cambiar la identidad
+
+A veces conservar el subárbol es justo lo que **no** quieres. Si pasas de editar el usuario A al usuario B, un formulario que conserva el borrador de A es un bug. Para eso está `keyed`: cambia el `equals` interno a una comparación por **identidad** —en esencia `(a, b) => a === b`—, de modo que cualquier cambio de referencia de `when`, aunque siga siendo *truthy*, **recrea** el bloque entero desde cero:
+
+```tsx
+// sin keyed: el subarbol persiste; solo los bindings finos se actualizan
+<Show when={usuario()} fallback={<Anonimo />}>
+  <Perfil />
+</Show>
+
+// con keyed: cada usuario nuevo destruye y reconstruye Perfil
+<Show when={usuario()} keyed fallback={<Anonimo />}>
+  {(u) => <Perfil id={u.id} />}
+</Show>
+```
+
+Fíjate en el segundo detalle: en la forma `keyed`, el hijo-función recibe el **valor ya estrechado** directamente (`u` es `NonNullable<T>`), no un accesor. Tiene sentido, porque el bloque está atado a la vida de *ese* valor concreto: cuando el valor cambia, el bloque muere y nace otro con el nuevo `u`. En la forma sin `keyed`, en cambio, el hijo-función recibe un **accesor** que mantiene vivo el subárbol; esa es la forma *guard* que diseccionaremos en la lección 15.5.
+
+## Elegir la política: conservar o recrear
+
+La pregunta que decide entre poner o quitar `keyed` no es de rendimiento, es de **corrección**: ¿qué debe pasarle al estado del subárbol cuando el valor cambia sin volverse nulo?
+
+Un criterio operativo: si dudas, empieza **sin** `keyed`. Conservar es el comportamiento seguro por defecto —evita trabajo y preserva estado— y solo cuando detectes contaminación entre valores distintos (un borrador que se arrastra, un efecto que no se reinicia) añades `keyed` para forzar el reseteo. Poner `keyed` "por si acaso" desperdicia recreaciones que no necesitabas.

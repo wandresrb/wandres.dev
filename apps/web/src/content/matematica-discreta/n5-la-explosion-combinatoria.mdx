@@ -1,0 +1,117 @@
+---
+title: "De dónde sale la explosión combinatoria"
+description: "Las dos operaciones de este nivel tienen consecuencias que se pagan en horas de integración continua. La lección pone el producto y la potencia uno al lado del otro para ver la asimetría entre añadir un eje y añadir un interruptor, cuenta el espacio de estados de una configuración real, explica por qué el testing exhaustivo no es difícil sino aritméticamente imposible, y repasa las cuatro cosas que se hacen en su lugar: particiones de equivalencia, pruebas por pares, propiedades y encoger el espacio en el propio tipo."
+level: 5
+order: 5
+position: "5.5"
+duration: "19 min"
+---
+
+<Lead>
+«Lo probamos con todas las combinaciones» es una frase que se dice en las reuniones y que casi nunca se cumple, y no por falta de disciplina. Un servicio con veinte interruptores de funcionalidad admite más de un millón de configuraciones; con cuarenta pasa del billón. Nadie decidió eso ni está en el código de nadie: sale de las dos operaciones que ocupan este nivel, y sale con la misma inevitabilidad con la que tres por dos son seis. Lo interesante no es el número, que es fácil de calcular, sino que la respuesta razonable no puede ser una máquina más rápida ni un presupuesto mayor. Cuando el espacio crece así, la única palanca que queda actúa sobre la forma del espacio, y eso es una decisión de diseño, no de infraestructura.
+</Lead>
+
+<Goals>
+
+- Distinguir un crecimiento por producto de uno por potencia y saber cuál domina.
+- Calcular el espacio de estados de una configuración con banderas y dimensiones mezcladas.
+- Argumentar con números por qué una prueba exhaustiva deja de ser viable y a partir de dónde.
+- Elegir entre reducir el espacio, muestrearlo o cubrirlo por pares según el caso.
+
+</Goals>
+
+## Los dos motores, uno al lado del otro
+
+Las dos operaciones del nivel hacen crecer un espacio, y lo hacen de maneras que se parecen lo justo para confundirse.
+
+El producto cartesiano crece **al añadir un eje**. Una matriz de pruebas de navegador por sistema operativo tiene tantas casillas como el producto de los dos tamaños, y añadir un tercer eje multiplica por su tamaño. Duplicar el número de navegadores duplica el total: se paga en proporción a lo que se añade.
+
+El conjunto potencia crece **al añadir un elemento**, y ahí está la asimetría. Cada elemento nuevo del conjunto original no aporta una posibilidad más: duplica todas las que había, porque cada configuración anterior se bifurca en dos según si el elemento entra o no. El tamaño del conjunto no es un factor, es el exponente.
+
+| $n$ | $n^2$ | $2^n$ | $n!$ |
+| --- | --- | --- | --- |
+| 5 | 25 | 32 | 120 |
+| 10 | 100 | 1.024 | 3.628.800 |
+| 20 | 400 | 1.048.576 | más de $10^{18}$ |
+| 40 | 1.600 | más de $10^{12}$ | más de $10^{47}$ |
+| 64 | 4.096 | más de $10^{19}$ | fuera de cualquier escala |
+
+La columna del factorial está ahí para dar perspectiva y para avisar de que $2^n$ no es la peor noticia posible: cuenta las ordenaciones de $n$ cosas y el nivel 19, Permutaciones y combinaciones, la estudia entera. Entre las tres columnas hay una diferencia de naturaleza y no de grado. En la primera, doblar $n$ multiplica el resultado por cuatro. En la segunda, sumar uno a $n$ lo multiplica por dos. El nivel 27, Crecimiento, formaliza esta jerarquía con la notación asintótica; aquí basta con mirar las filas.
+
+<Callout type="info" title="La potencia sale de la independencia, y la independencia casi nunca es cierta">
+Que $k$ interruptores den $2^k$ configuraciones supone que los $k$ son libres entre sí: cualquier combinación de encendidos y apagados es un estado posible. En la práctica esa suposición suele ser falsa —hay banderas que se excluyen, otras que solo tienen efecto si una tercera está activa, otras que dependen del plan contratado— y el espacio real es bastante menor que $2^k$. El problema no es que el número esté inflado, es que las dependencias no están escritas en ninguna parte: viven en la cabeza de quien las implementó y en algún `if` anidado. El trabajo de ingeniería que de verdad reduce el espacio consiste en hacerlas explícitas, porque una dependencia declarada en el tipo recorta el espacio de todos los que vengan después, mientras que una dependencia sabida no recorta nada y además caduca cuando esa persona cambia de equipo.
+</Callout>
+
+## Un interruptor más no añade un caso: duplica todos
+
+Un servicio con doce banderas de funcionalidad tiene $2^{12} = 4096$ configuraciones posibles, que es el cardinal del conjunto potencia del conjunto de banderas. Si la batería de pruebas de extremo a extremo tarda treinta segundos, ejecutarla en todas ellas son más de treinta y cuatro horas de máquina. Y las banderas no son la única dimensión:
+
+| dimensión | valores | espacio acumulado |
+| --- | --- | --- |
+| navegador | 3 | 3 |
+| sistema operativo | 4 | 12 |
+| idioma | 2 | 24 |
+| las 12 banderas | 4.096 | 98.304 |
+
+Noventa y ocho mil trescientas cuatro combinaciones, de las cuales la integración continua ejecuta unas cuantas decenas. La tabla mezcla los dos motores en la misma cuenta, que es lo que ocurre siempre: las tres primeras filas multiplican como un producto cartesiano y la cuarta aporta una potencia entera como uno solo de los factores.
+
+Lo que conviene retener no es el total sino la derivada. Añadir un quinto sistema operativo suma veinticuatro mil quinientas setenta y seis combinaciones; añadir una decimotercera bandera suma noventa y ocho mil trescientas cuatro, es decir, tantas como había en total. Una bandera es el cambio más barato de escribir y el más caro de todos los que se pueden hacer sobre este número.
+
+## Por qué el testing exhaustivo se rinde
+
+Conviene decirlo con precisión, porque la formulación blanda —«probarlo todo es difícil»— sugiere que con más recursos se conseguiría. No es eso. Recorrer $2^{64}$ casos a uno por nanosegundo, velocidad que ninguna batería de pruebas alcanza ni de lejos, lleva unos quinientos ochenta y cinco años. Ninguna inversión cambia ese resultado, porque la inversión actúa sobre un factor constante y el problema no está en el factor constante.
+
+De ahí se sigue una reformulación honesta del oficio de probar. Como cubrir el espacio es imposible por aritmética, la pregunta deja de ser «cuántos casos cubro» y pasa a ser «qué casos elijo y qué me autoriza a decir de los que no elegí». Esa segunda pregunta tiene respuestas técnicas de calidad muy distinta, y elegir entre ellas es una decisión de ingeniería, no un trámite.
+
+## Las cuatro cosas que se hacen en su lugar
+
+<Cards>
+  <Card icon="🗂️" title="Particiones de equivalencia">
+    Agrupar las entradas que el programa trata igual y probar una de cada grupo. Un campo de edad no tiene ciento veinte casos, tiene tres o cuatro: por debajo del mínimo, dentro, por encima, y los bordes. Reduce el espacio a mano y con conocimiento del dominio, y el nivel 13 le pone el nombre matemático que le corresponde, relación de equivalencia.
+  </Card>
+  <Card icon="🧩" title="Pruebas por pares">
+    La observación empírica es que la mayoría de los fallos por combinación se disparan con dos factores a la vez, no con siete. Un conjunto de casos que cubra todos los pares de valores cabe en decenas de pruebas donde el producto entero pedía miles: con tres factores de tres valores, nueve casos en lugar de veintisiete, y la ventaja crece con el número de factores.
+  </Card>
+  <Card icon="🎲" title="Pruebas basadas en propiedades">
+    En vez de enumerar casos, se afirma una propiedad —que descodificar lo codificado devuelve el original, que ordenar dos veces no cambia nada— y un generador muestrea el espacio por ti. Cambia «he probado estas cuarenta entradas» por «he probado diez mil al azar y la propiedad aguantó», que es una afirmación más fuerte aunque siga sin ser una demostración.
+  </Card>
+  <Card icon="✂️" title="Encoger el espacio">
+    La única de las cuatro que quita trabajo en lugar de repartirlo. Si dos banderas nunca son ciertas a la vez, sustituirlas por un tipo de tres casos baja el espacio de cuatro a tres y el cuarto estado deja de existir. No hay que probarlo, ni documentarlo, ni decidir qué hace: no se puede escribir.
+  </Card>
+</Cards>
+
+Las tres primeras administran la escasez y la cuarta la reduce, que es un orden de preferencia bastante claro cuando se puede elegir. El nivel 18 vuelve sobre este mismo cálculo cuando ya tenga establecidas las reglas del conteo.
+
+<Callout type="warn" title="«Es aceptable porque n es pequeño» tiene fecha de caducidad">
+La enumeración de subconjuntos es una técnica legítima cuando el conjunto es pequeño, y el error no está en usarla sino en no dejar escrito dónde deja de valer. Un sistema de permisos que compara conjuntos de roles enumerándolos funciona con ocho roles, tarda un segundo con veinte y se cae con treinta, y entre las tres situaciones no hay ningún despliegue que cambiara el algoritmo: solo pasaron dos años y el catálogo de roles creció como crecen todos los catálogos. El síntoma engaña: el sistema va bien mucho tiempo y luego se degrada de golpe, porque cada elemento nuevo dobla el trabajo y el salto de tolerable a imposible ocurre en una sola unidad. La defensa es barata: al escribir un bucle sobre $2^n$ elementos, dejar en el código el valor máximo de $n$ para el que se ha medido, y una comprobación que falle en voz alta al superarlo.
+</Callout>
+
+## Lo único que compra sitio es bajar el exponente
+
+Frente a un espacio de tamaño $2^n$, conviene tener presente qué compra realmente cada intervención posible, porque la intuición de que un ordenador diez veces mejor resuelve un problema diez veces mayor es exactamente la que falla aquí.
+
+| intervención | qué compra frente a $2^n$ |
+| --- | --- |
+| una máquina cien veces más rápida | seis elementos más |
+| mil núcleos en paralelo | diez elementos más |
+| diez años de mejora del hardware | del orden de otros seis o siete |
+| dividir el problema por la mitad | pasar de $2^n$ a unos $2 \cdot 2^{n/2}$ |
+| quitar un solo elemento | la mitad del espacio |
+
+La primera fila es la que más cuesta aceptar y la más útil: multiplicar por cien la velocidad permite subir $n$ en algo menos de siete, porque para ganar un elemento hace falta doblar la potencia de cálculo. La penúltima fila es la técnica que en algoritmia se llama encuentro por el medio y que con cuarenta elementos convierte un billón de casos en un par de millones. La última fila no requiere ninguna técnica: es la observación de que la palanca más potente sobre un exponente es el propio exponente, y que quitar una bandera hace más por el problema que cualquier optimización del bucle que la recorre.
+
+<Callout type="tip" title="Escribe el cardinal antes de escribir el bucle">
+La costumbre que evita casi todos los sustos de esta lección cuesta treinta segundos: antes de escribir una enumeración o un doble recorrido, escribir el cardinal del conjunto que se va a recorrer como producto o como potencia, y evaluarlo con los tamaños de producción, nunca con los del entorno de desarrollo. Dos listas de doscientos elementos dan cuarenta mil parejas y ni se notan; las mismas dos listas en producción tienen veinte mil elementos y dan cuatrocientos millones. Si el número que sale cabe en la cabeza, el bucle está bien; si no cabe, la solución no es optimizar el bucle sino no recorrer ese conjunto.
+</Callout>
+
+<Callout type="dios" title="La explosión no es un problema de rendimiento: es la forma del espacio">
+Casi todo lo que un programador aprende sobre eficiencia trata de hacer más rápido lo mismo, y por eso la primera reacción ante un espacio de $2^n$ es buscar dónde optimizar. Esta lección propone abandonar esa reacción, porque en un crecimiento exponencial el trabajo se determina antes de escribir la primera línea: lo fija la estructura del espacio, y el código solo lo recorre. La consecuencia va bastante más allá del rendimiento y llega a la forma de mirar el propio programa. Elegir un tipo es elegir un cardinal; añadir un campo booleano es firmar una multiplicación por dos; declarar una restricción es una resta que se cobra para siempre y sin intervención de nadie. Diseñar deja de ser organizar código y pasa a ser decidir cuántos estados existen, que es una pregunta con respuesta numérica y por tanto discutible con datos en vez de con preferencias. Y hay una segunda consecuencia, menos cómoda, que es la que abre el nivel siguiente. Si el espacio de comportamientos de un programa es astronómicamente mayor que el número de casos que se van a ejecutar sobre él, entonces «probado» no puede significar «correcto», y ninguna cantidad de pruebas cerrará esa distancia porque la distancia es exponencial. La única forma conocida de afirmar algo sobre todos los elementos de un conjunto sin recorrerlos es demostrarlo, y ese es exactamente el asunto del nivel 6, Qué es demostrar. Este nivel termina, entonces, dejando planteado el problema que justifica el siguiente.
+</Callout>
+
+<Challenge title="Cuenta tu espacio">
+1. Enumera en papel las dimensiones de configuración de un servicio tuyo con sus valores posibles, multiplícalas y escribe el número resultante.
+2. Cuenta las banderas de funcionalidad de tu proyecto, calcula $2^k$ y divide ese número entre la cantidad de configuraciones que la integración continua ejecuta de verdad.
+3. Calcula cuántos elementos más permite abordar una máquina mil veces más rápida frente a un espacio de tamaño $2^n$, y comprueba que el resultado no depende de $n$.
+4. Busca dos booleanos de tu código que nunca sean ciertos a la vez, sustitúyelos por un tipo de tres casos y comprueba que el espacio pasa de cuatro estados a tres.
+5. Construye a mano un conjunto de casos que cubra todos los pares de tres factores con tres valores cada uno, comprueba que te bastan nueve y compáralo con las veintisiete del producto entero.
+</Challenge>

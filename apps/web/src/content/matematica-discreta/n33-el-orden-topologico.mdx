@@ -1,0 +1,126 @@
+---
+title: "El orden topológico"
+description: "Un orden topológico es una numeración de los vértices en la que toda arista va hacia delante, y existe exactamente cuando el grafo no tiene ciclos. La lección demuestra las dos direcciones de esa equivalencia apoyándose en el lema que sostiene todo el nivel —un DAG finito y no vacío siempre tiene un vértice sin predecesores—, escribe entero el algoritmo de Kahn con grados de entrada, deriva la variante por DFS del resultado del nivel 30 según el cual toda arista que no es hacia atrás termina antes que su origen, y compara los dos con la tabla de lo que sabe hacer cada uno. El cierre es por qué esto no se puede resolver con un sort y un comparador."
+level: 33
+order: 2
+position: "33.2"
+duration: "19 min"
+---
+
+<Lead>
+El nivel 14 dejó demostrado que todo orden parcial finito admite una extensión lineal, y lo demostró con un procedimiento: quitar un minimal, ponerlo el primero, repetir. Como demostración está completa; como programa no existe, porque «quitar un minimal» esconde una búsqueda que, hecha a lo bruto, recorre el conjunto entero en cada vuelta. Entre el argumento correcto y el algoritmo que ordena cien mil módulos en un parpadeo hay una distancia que se cubre con una idea de contabilidad, y por el camino aparece algo que el nivel 14 no podía ver: la equivalencia exacta entre que exista un orden y que el grafo no tenga ciclos, con las dos direcciones demostradas y con el fallo del algoritmo convertido en el detector.
+</Lead>
+
+<Goals>
+
+- Comprobar si una secuencia dada es un orden topológico de un grafo dirigido.
+- Demostrar que un grafo dirigido finito admite orden topológico si y solo si es acíclico.
+- Implementar el algoritmo de Kahn y justificar su coste lineal en vértices y aristas.
+- Derivar el orden topológico de los tiempos de finalización de un recorrido en profundidad.
+
+</Goals>
+
+## Toda arista hacia delante
+
+Sea $G = (V, E)$ un grafo dirigido finito con $n$ vértices. Un **orden topológico** de $G$ es una enumeración $v_1, v_2, \dots, v_n$ de todos sus vértices tal que, para toda arista de $v_i$ a $v_j$, se cumple $i < j$.
+
+La definición cabe en una imagen: colóquense los vértices en una fila horizontal en el orden dado; el orden es topológico si ninguna flecha apunta hacia la izquierda. Comprobarlo es mecánico y cuesta una pasada por las aristas, no por las secuencias posibles: se anota la posición de cada vértice en un mapa y se recorre $E$ mirando que ninguna arista tenga la posición de su destino por debajo de la de su origen.
+
+Con la traducción de la lección anterior, un orden topológico del DAG es una extensión lineal de su orden parcial de alcanzabilidad, y la definición de arriba solo pide que las aristas vayan hacia delante, no todos los pares alcanzables. Las dos condiciones son la misma: si toda arista va hacia delante, todo camino va hacia delante, porque la desigualdad se encadena.
+
+## Existe si y solo si no hay ciclos
+
+Las dos direcciones se demuestran con esfuerzo muy desigual, y la fácil conviene verla primero porque explica qué está en juego.
+
+**Si hay un ciclo, no hay orden topológico.** Sea $C$ un ciclo dirigido y supóngase que existe una enumeración con todas las aristas hacia delante. Tómese el vértice de $C$ con el índice más pequeño de la enumeración, llámese $u$, y sea $w$ el vértice de $C$ que apunta a $u$ dentro del ciclo. La arista de $w$ a $u$ obliga a que el índice de $w$ sea menor que el de $u$, y $w$ está en $C$, contra la elección de $u$ como el menor. La contradicción es del nivel 7 y el argumento no depende del tamaño del ciclo.
+
+**Si no hay ciclos, hay orden topológico.** Aquí hace falta el lema del que vive el nivel entero.
+
+**Lema.** Todo DAG finito y no vacío tiene al menos un vértice sin aristas entrantes.
+
+Supóngase que no. Entonces todo vértice tiene algún predecesor. Escójase un vértice cualquiera $u_0$, un predecesor suyo $u_1$, un predecesor de $u_1$ y así sucesivamente. La sucesión $u_0, u_1, u_2, \dots$ no se puede detener nunca, porque cada vértice tiene predecesor, así que sus primeros $n + 1$ términos son $n + 1$ vértices de un conjunto de $n$: por el principio del palomar del nivel 22, dos de ellos coinciden. El tramo de la sucesión entre esas dos apariciones, leído en el sentido de las aristas, es un ciclo dirigido. Contradicción.
+
+Con el lema, la construcción es inmediata y termina: se toma un vértice sin entrantes, se pone el primero de la lista, se borra del grafo junto con sus aristas salientes, y lo que queda sigue siendo un DAG finito, así que vuelve a tener un vértice sin entrantes. Cada vuelta reduce el número de vértices en uno, luego el proceso acaba tras exactamente $n$ vueltas. Y el orden que produce es topológico porque un vértice solo entra en la lista cuando ya no queda ninguno de sus predecesores por colocar.
+
+<Callout type="info" title="El palomar hace aquí el trabajo que en el nivel 14 hacía la finitud">
+La demostración del nivel 14 obtenía el elemento minimal descartando las cadenas descendentes infinitas; esta obtiene el vértice sin entrantes con un recuento. Las dos hipótesis son distintas y merece la pena ver por qué esta versión es más fuerte. Allí se partía de un orden parcial, es decir, de una relación que ya se sabía antisimétrica y transitiva, y de ahí que la cadena descendente no pudiera repetir elemento. Aquí no se supone nada de eso: se parte de un grafo cualquiera, se sigue la cadena hacia atrás y se acepta que puede repetir; la repetición no es un problema sino la conclusión, porque es exactamente el ciclo que se quería exhibir. Ese cambio de estrategia es lo que convierte una demostración de existencia en un detector: el mismo argumento que garantiza el orden cuando no hay ciclos señala el ciclo cuando lo hay.
+</Callout>
+
+## Kahn: contar en vez de buscar
+
+El coste de la construcción anterior está entero en «tomar un vértice sin entrantes». Buscarlo recorriendo todo el grafo cuesta $\Theta(n + m)$ por vuelta y $\Theta(n \cdot (n+m))$ en total. La idea de Kahn, de 1962, es no buscar nada: mantener para cada vértice el número de predecesores que le quedan y, cuando ese número llega a cero, meterlo en una lista de disponibles.
+
+```ts
+type Grafo = Map<string, string[]> // la clave va antes que cada valor de su lista
+
+function kahn(g: Grafo): string[] {
+  const grado = new Map<string, number>([...g.keys()].map((u) => [u, 0]))
+  for (const vs of g.values()) for (const v of vs) grado.set(v, grado.get(v)! + 1)
+
+  const libres = [...grado].filter(([, d]) => d === 0).map(([u]) => u)
+  const orden: string[] = []
+  while (libres.length) {
+    const u = libres.pop()!
+    orden.push(u)
+    for (const v of g.get(u) ?? []) {
+      grado.set(v, grado.get(v)! - 1)
+      if (grado.get(v) === 0) libres.push(v)
+    }
+  }
+  if (orden.length !== grado.size) throw new Error('hay un ciclo')
+  return orden
+}
+```
+
+El grafo tiene que traer **todos** sus vértices como claves, aunque su lista esté vacía; si un vértice solo aparece como destino, no entra en el mapa de grados y la cuenta final falla por el sitio equivocado. Es el error de manejo de datos más común al usar esta función y no tiene nada que ver con la matemática.
+
+El coste es $\Theta(n + m)$ y se ve contando quién toca qué: el primer bucle mira cada arista una vez; el bucle principal saca cada vértice exactamente una vez de `libres`, y al sacarlo recorre sus aristas salientes, de modo que entre todas las vueltas cada arista se decrementa una sola vez. Ningún vértice entra dos veces en `libres`, porque solo entra en el instante en que su contador pasa a cero, y los contadores solo bajan.
+
+<Callout type="warn" title="La comprobación final no es una asserción defensiva: es el detector">
+La línea que compara `orden.length` con el número de vértices es la que convierte el algoritmo en una prueba de aciclismo, y es la primera que se cae al reescribir la función. Si el bucle se queda sin vértices libres antes de tiempo, en el resto del grafo todos los vértices conservan al menos un predecesor pendiente, y por el lema de arriba eso obliga a que haya un ciclo. Sin esa línea, la función devuelve tan campante una lista **parcial** que además es un orden topológico correcto de la parte acíclica, con lo que todas las comprobaciones que uno haría sobre el resultado pasan. Un ejecutor de migraciones con este fallo aplica las diez migraciones que puede, no dice nada de las tres que ha dejado fuera y deja la base de datos a medio migrar. Hay una variante igual de mala: decrementar el grado una vez por cada arista repetida cuando el grafo trae duplicados, o decrementarlo dos veces por descuido; en ambos casos el contador cruza el cero, la comparación con `=== 0` nunca se cumple y el vértice no entra nunca en la lista. Compararlo con `<= 0` tapa el síntoma y esconde el dato de que el grafo estaba mal construido.
+</Callout>
+
+## La otra puerta: el DFS ya lo tenía calculado
+
+La lección 30.4 dejó demostrado que, en un recorrido en profundidad, toda arista que no es hacia atrás cumple $f_v < f_u$: el destino cierra antes que el origen. En un DAG no hay aristas hacia atrás, luego **todas** las aristas lo cumplen, y ordenar los vértices por tiempo de finalización decreciente coloca a cada uno antes que a todos sus sucesores. Eso es un orden topológico, y sale del recorrido sin trabajo adicional: basta apilar cada vértice en el momento de cerrarlo y leer la pila al revés.
+
+```ts
+function porDfs(g: Grafo): string[] {
+  const visto = new Set<string>()
+  const cierre: string[] = []
+  const ir = (u: string) => {
+    visto.add(u)
+    for (const v of g.get(u) ?? []) if (!visto.has(v)) ir(v)
+    cierre.push(u) // se apila al cerrar, no al descubrir
+  }
+  for (const u of g.keys()) if (!visto.has(u)) ir(u)
+  return cierre.reverse()
+}
+```
+
+Esta versión **no detecta ciclos**. Con dos estados —visto y no visto— no se distingue el gris del negro, que es justo la distinción de la que dependía la caracterización del nivel 30, y sobre un grafo con ciclos la función no falla: devuelve una lista con todos los vértices y con alguna arista apuntando hacia atrás. El resultado es una salida verosímil e incorrecta, que es la peor categoría. Si el grafo no está validado en otro sitio, hace falta la versión de tres colores de la lección 30.4.
+
+## Los dos no son intercambiables
+
+| criterio | Kahn | por DFS |
+| --- | --- | --- |
+| dato que mantiene | un contador por vértice | tres colores y la pila de llamadas |
+| detecta el ciclo | sí, comparando longitudes al final | solo con tres colores |
+| da capas para paralelizar | sí, vaciando `libres` por tandas | no |
+| dónde está el desempate | explícito, al elegir de entre los libres | oculto en el orden de las listas |
+| memoria en el peor caso | el conjunto de libres | la pila, con riesgo de desbordarla |
+| se puede pausar y reanudar | sí, el estado es el contador | no, el estado es la pila del lenguaje |
+
+Las dos últimas filas son las que deciden en la práctica. Un DAG con una cadena de cien mil vértices desborda la pila de llamadas en cualquier lenguaje con recursión no optimizada, y un ejecutor de tareas que quiere lanzar todo lo que está libre y esperar a que termine necesita el conjunto de disponibles como estructura de primera clase, que es literalmente `libres`. La fila del desempate es el asunto de la lección siguiente.
+
+<Callout type="dios" title="El orden topológico es lo que queda de ordenar cuando no hay función de comparación">
+Vale la pena mirar qué tipo de operación es esta, porque el nombre engaña. Ordenar, en el sentido de `sort`, consiste en tener una función que ante dos elementos cualesquiera dice cuál va antes, y en dejar que el algoritmo la llame las veces que necesite. Toda la maquinaria de la ordenación por comparación descansa en que esa función define un orden total: que sea consistente, que sea transitiva y, sobre todo, que responda siempre. Un grafo de dependencias no ofrece nada de eso. Ante dos módulos que no se importan ni directa ni indirectamente, la pregunta «cuál va antes» no tiene respuesta, y la tentación de devolver cero para decir «me da igual» produce un comparador no transitivo con el que cualquier algoritmo de ordenación devuelve una permutación arbitraria, sin error y sin aviso. El orden topológico no es un `sort` con otro comparador: es lo que sustituye al `sort` cuando el comparador no existe. Y la sustitución cambia la pregunta de sitio, que es lo interesante. En lugar de preguntar por un par —cuál de estos dos va antes—, pregunta por el conjunto entero —quién no tiene a nadie delante—, y esa pregunta global sí tiene respuesta siempre que no haya ciclos. El cambio se paga en la firma: la entrada deja de ser una lista y pasa a ser un grafo, y el coste deja de ser $n \log n$ para ser lineal en vértices y aristas. Cada vez que un comparador consulte una tabla de dependencias, lo que hace falta no es arreglar el comparador.
+</Callout>
+
+<Challenge title="Ordena un grafo a mano y a máquina">
+1. Comprueba en papel cuáles de estas secuencias son órdenes topológicos del grafo con aristas de `a` a `b`, de `a` a `c`, de `b` a `d` y de `c` a `d`: la secuencia `a c b d`, la secuencia `a b d c` y la secuencia `b a c d`.
+2. Demuestra que un DAG finito y no vacío tiene también al menos un vértice sin aristas salientes, y di qué cambia en el argumento.
+3. Implementa `kahn`, bórrale la comprobación final y ejecútalo sobre un grafo con un ciclo de dos vértices colgando de una cadena; anota cuántos vértices devuelve.
+4. Escribe la función que verifica un orden topológico dado en una sola pasada por las aristas y úsala como test de las dos implementaciones.
+5. Ejecuta `porDfs` sobre un grafo con ciclo y localiza en la salida la arista que apunta hacia atrás.
+</Challenge>

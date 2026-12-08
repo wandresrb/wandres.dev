@@ -1,0 +1,273 @@
+---
+import "./RecorridoAsync.css";
+type Estado = "nueva" | "corre" | "cola" | "espera" | "lista" | "bloquea";
+interface Tarea {
+  id: string;
+  nombre: string;
+}
+interface Vista {
+  estado: Estado;
+  en?: string;
+  guarda?: string;
+}
+interface Parada {
+  titulo: string;
+  texto: string;
+  lineas: readonly number[];
+  hilo: string;
+  reloj?: string;
+  cola?: readonly string[];
+  paso?: number;
+  devuelve?: string;
+  tareas: Readonly<Record<string, Vista>>;
+  imprime?: readonly string[];
+}
+interface Props {
+  etiqueta: string;
+  tareas: readonly Tarea[];
+  paradas: readonly Parada[];
+  estados?: readonly string[];
+}
+const { etiqueta, tareas, paradas, estados } = Astro.props;
+
+const NOMBRES: Record<Estado, string> = {
+  nueva: "sin empezar",
+  corre: "corriendo",
+  cola: "en la cola",
+  espera: "esperando",
+  lista: "terminó",
+  bloquea: "bloquea el hilo",
+};
+
+const porId = new Map(tareas.map((t) => [t.id, t]));
+for (const p of paradas)
+  for (const id of [...Object.keys(p.tareas), ...(p.cola ?? [])])
+    if (!porId.has(id)) throw new Error(`Tarea desconocida: ${id}`);
+
+const conCola = paradas.some((p) => p.cola !== undefined);
+const conReloj = paradas.some((p) => p.reloj !== undefined);
+const conSalida = paradas.some((p) => (p.imprime ?? []).length > 0);
+const conDevuelve = paradas.some((p) => p.devuelve !== undefined);
+
+let impreso: string[] = [];
+const capas = paradas.map((p, i) => {
+  const antes = i > 0 ? paradas[i - 1] : undefined;
+  impreso = [...impreso, ...(p.imprime ?? [])];
+  const visibles = tareas.filter((t) => p.tareas[t.id]);
+  const cambia = (id: string) =>
+    JSON.stringify(p.tareas[id]) !== JSON.stringify(antes?.tareas[id]);
+  const resumen = [
+    `el hilo: ${p.hilo}`,
+    p.reloj ? `reloj: ${p.reloj}` : "",
+    conCola
+      ? `cola: ${(p.cola ?? []).map((c) => porId.get(c)!.nombre).join(", ") || "vacía"}`
+      : "",
+    ...visibles.map((t) => {
+      const v = p.tareas[t.id]!;
+      return [t.nombre, NOMBRES[v.estado], v.en, v.guarda]
+        .filter(Boolean)
+        .join(", ");
+    }),
+  ]
+    .filter(Boolean)
+    .join("; ");
+  return {
+    p,
+    resumen,
+    salida: [...impreso],
+    tareas: visibles.map((t) => ({
+      t,
+      v: p.tareas[t.id]!,
+      cambia: i > 0 && cambia(t.id),
+    })),
+  };
+});
+---
+
+<div
+  class="asincrono not-prose"
+  data-asincrono={JSON.stringify(paradas.map((p) => p.lineas))}
+>
+  <div class="asincrono-guia">
+    <div class="asincrono-puntos" data-puntos hidden>
+      {paradas.map((p, i) => (
+        <button
+          type="button"
+          class="asincrono-punto focus-ring"
+          data-ir={i}
+          aria-label={`Momento ${i + 1}: ${p.titulo}`}
+        >
+          {i + 1}
+        </button>
+      ))}
+    </div>
+    <ol class="asincrono-paradas" aria-live="polite">
+      {paradas.map((p, i) => (
+        <li class="asincrono-parada" data-parada={i}>
+          <p class="asincrono-titulo">
+            <span class="asincrono-n" aria-hidden="true">
+              {i + 1}
+            </span>
+            {p.titulo}
+          </p>
+          <p class="asincrono-texto" set:html={p.texto} />
+        </li>
+      ))}
+    </ol>
+  </div>
+  <div class="asincrono-cuerpo">
+    <div class="asincrono-codigo">
+      <slot />
+    </div>
+    <div class="asincrono-capas">
+      {capas.map((capa, i) => (
+        <figure
+          class="asincrono-capa"
+          data-capa={i}
+          aria-label={`${etiqueta}. Momento ${i + 1}: ${capa.resumen}.`}
+        >
+          <div class="asincrono-fila">
+            <span class="asincrono-rotulo">el hilo</span>
+            <span class="asincrono-hilo" set:html={capa.p.hilo} />
+            {conReloj && (
+              <span class="asincrono-reloj">{capa.p.reloj ?? ""}</span>
+            )}
+          </div>
+          {estados && (
+            <ol class="asincrono-estados" aria-hidden="true">
+              {estados.map((e, j) => (
+                <li data-actual={capa.p.paso === j ? "" : undefined}>{e}</li>
+              ))}
+            </ol>
+          )}
+          {conCola && (
+            <div class="asincrono-fila">
+              <span class="asincrono-rotulo">cola</span>
+              <span class="asincrono-cola">
+                {(capa.p.cola ?? []).length ? (
+                  capa.p.cola!.map((c) => (
+                    <code class="asincrono-ficha">{porId.get(c)!.nombre}</code>
+                  ))
+                ) : (
+                  <span class="asincrono-vacia">vacía</span>
+                )}
+              </span>
+            </div>
+          )}
+          <ul class="asincrono-tareas">
+            {capa.tareas.map(({ t, v, cambia }) => (
+              <li
+                class="asincrono-tarea"
+                data-estado={v.estado}
+                data-cambia={cambia ? "" : undefined}
+              >
+                <div class="asincrono-cabeza">
+                  <code class="asincrono-nombre">{t.nombre}</code>
+                  <span class="asincrono-estado">{NOMBRES[v.estado]}</span>
+                </div>
+                {v.en && (
+                  <p class="asincrono-dato">
+                    <span>va en</span> <span set:html={v.en} />
+                  </p>
+                )}
+                {v.guarda && (
+                  <p class="asincrono-dato">
+                    <span>guarda</span> <span set:html={v.guarda} />
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {conDevuelve && (
+            <div class="asincrono-fila">
+              <span class="asincrono-rotulo">poll devuelve</span>
+              <code
+                class="asincrono-devuelve"
+                data-listo={
+                  capa.p.devuelve?.startsWith("Ready") ? "" : undefined
+                }
+              >
+                {capa.p.devuelve ?? "—"}
+              </code>
+            </div>
+          )}
+          {conSalida && (
+            <div
+              class="asincrono-salida"
+              aria-label="Lo que imprimió el programa"
+            >
+              <span class="asincrono-rotulo">salida</span>
+              {capa.salida.length ? (
+                capa.salida.map((l) => <code>{l}</code>)
+              ) : (
+                <code class="asincrono-vacia">nada todavía</code>
+              )}
+            </div>
+          )}
+        </figure>
+      ))}
+    </div>
+  </div>
+</div>
+
+<script>
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  for (const raiz of document.querySelectorAll<HTMLElement>(
+    "[data-asincrono]",
+  )) {
+    const lineas: number[][] = JSON.parse(raiz.dataset.asincrono!);
+    const pre = raiz.querySelector<HTMLElement>(".asincrono-codigo pre");
+    const filas = pre ? [...pre.querySelectorAll<HTMLElement>(".line")] : [];
+    const puntos = raiz.querySelector<HTMLElement>("[data-puntos]")!;
+    const items = [...raiz.querySelectorAll<HTMLElement>("[data-parada]")];
+    const capas = [...raiz.querySelectorAll<HTMLElement>("[data-capa]")];
+    const botones = [...raiz.querySelectorAll<HTMLButtonElement>("[data-ir]")];
+    const vistas = new Set<number>();
+    let i = 0;
+
+    const mostrar = (k: number) => {
+      i = Math.max(0, Math.min(lineas.length - 1, k));
+      vistas.add(i);
+      items.forEach((it, j) => it.toggleAttribute("data-activa", j === i));
+      capas.forEach((c, j) => {
+        c.toggleAttribute("data-activa", j === i);
+        c.setAttribute("aria-hidden", String(j !== i));
+      });
+      botones.forEach((b, j) => {
+        if (j === i) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+        b.toggleAttribute("data-visto", vistas.has(j));
+      });
+      const foco = new Set(lineas[i]!.map((n) => n - 1));
+      filas.forEach((l, j) => l.classList.toggle("focused", foco.has(j)));
+      pre?.classList.toggle("has-focused", foco.size > 0);
+      avisar();
+    };
+
+    raiz.setAttribute("data-listo", "");
+    puntos.hidden = false;
+    botones.forEach((b, j) => b.addEventListener("click", () => mostrar(j)));
+    const paso = raiz.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= lineas.length - 1) return false;
+          mostrar(i + 1);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          mostrar(i - 1);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: lineas.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+    mostrar(0);
+  }
+</script>

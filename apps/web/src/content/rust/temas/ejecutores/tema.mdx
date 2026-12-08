@@ -1,0 +1,738 @@
+import RecorridoAsync from "../../../../components/learn/tema/rust/RecorridoAsync.astro";
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="dos-descargas-en-fila" titulo="Dos descargas que se esperan una a la otra" parte="Esperar a la vez">
+
+<Seccion id="esperar-a-la-vez" />
+
+La clase anterior terminó con un ejecutor mínimo, `block_on`: llama a `poll` de un futuro hasta que devuelve `Ready`. Una `async fn` es una máquina de estados que se detiene en cada `.await` y devuelve `Pending` hacia arriba.
+
+Para esta clase hace falta una espera que tarde de verdad. `dormir(ms)` es un futuro que termina cuando pasan `ms` milisegundos. Con él, una descarga simulada es esperar y devolver su nombre:
+
+```rust title="src/main.rs"
+async fn descargar(nombre: &str, ms: u64) -> &str {
+    dormir(ms).await;
+    nombre
+}
+```
+
+Cómo está hecho `dormir` por dentro se ve en el paso 3. Por ahora basta con saber que es un futuro como la `Respuesta` de la clase anterior, solo que mide tiempo real.
+
+Con dos descargas, lo primero que uno escribe es esto:
+
+```rust title="src/main.rs"
+fn main() {
+    let t0 = Instant::now();
+    block_on(async {
+        let a = descargar("a", 300).await;
+        let b = descargar("b", 200).await;
+        println!("{a} y {b}");
+    });
+    println!("{} ms", t0.elapsed().as_millis() / 100 * 100);
+}
+```
+
+```cargo title="cargo run"
+a y b
+500 ms
+```
+
+500 ms: la suma. Y tiene que ser así. El segundo `.await` está en la línea siguiente al primero, y la máquina no pasa a la línea siguiente hasta que el primero devuelve `Ready`. Mientras `a` espera, `b` todavía no existe.
+
+Las dos descargas no dependen una de otra. Podrían esperar al mismo tiempo, y el total sería lo que tarda la más larga, 300 ms. Con hilos, en la unidad 9, eso era lanzar dos hilos. Aquí hay un solo hilo, y la herramienta es otra: un futuro que contiene otros futuros y, cada vez que le preguntan, les pregunta a todos.
+
+Para escribir un futuro así hacen falta dos piezas:
+
+- `pin!`, de la clase anterior, para fijar cada futuro de adentro antes de llamar a su `poll`.
+- `poll_fn`, de `std::future`. Recibe un closure que recibe el `Context` y devuelve un `Poll`, y lo convierte en un futuro. Es la forma corta de escribir un `poll` sin declarar un struct.
+
+Con eso, este futuro corre dos descargas a la vez y se queda con la que termine primero:
+
+```rust title="src/main.rs"
+async fn la_primera<T>(a: impl Future<Output = T>, b: impl Future<Output = T>) -> T {
+    let mut a = pin!(a);
+    let mut b = pin!(b);
+    poll_fn(|cx| {
+        if let Poll::Ready(valor) = a.as_mut().poll(cx) {
+            return Poll::Ready(valor);
+        }
+        b.as_mut().poll(cx)
+    })
+    .await
+}
+
+fn main() {
+    let t0 = Instant::now();
+    let gana = block_on(la_primera(descargar("a", 300), descargar("b", 200)));
+    println!("gana {gana}");
+    println!("{} ms", t0.elapsed().as_millis() / 100 * 100);
+}
+```
+
+En cada vuelta pregunta a `a`. Si `a` terminó, gana `a`. Si no, devuelve lo que diga `b`: `Ready` si `b` terminó, `Pending` si no.
+
+```cargo title="cargo run"
+gana b
+200 ms
+```
+
+Las dos esperaron al mismo tiempo: si no, `b` no habría podido ganar a los 200 ms.
+
+¿Y qué pasó con `a`? Cuando `la_primera` devuelve, `a` se suelta sin haber terminado, y un futuro que se suelta ya no avanza. Así se cancela algo en Rust: dejando de preguntarle. Es lo mismo que viste con `avisar()` en la clase anterior, pero a la mitad del camino.
+
+</Paso>
+
+<Paso id="unir-dos-tareas" titulo="Esperar las dos: unir" parte="Esperar a la vez">
+
+`la_primera` se queda con una. Lo que hacía falta para las dos descargas es lo contrario: esperar a las dos y quedarse con las dos salidas. En tokio se llama `join`, y aquí lo vas a escribir tú con el nombre `unir`.
+
+Sale de la misma idea, con tres cuidados que `la_primera` no necesitaba:
+
+1. **Guardar la salida de la que termina primero.** Si `b` termina en la vuelta 2 y `a` en la vuelta 3, la salida de `b` tiene que esperar en algún lado. Un `Option` sirve: `None` mientras no llega.
+2. **No volver a preguntarle a la que terminó.** Un futuro que ya devolvió `Ready` no tiene más estados. La máquina de una `async fn` que recibe otro `poll` después de `Ready` entra en pánico.
+3. **Devolver `Ready` solo cuando están las dos.** Hasta entonces, `Pending`.
+
+Con esas reglas, una vuelta de `unir` pregunta a `a` si todavía no terminó, después a `b` si todavía no terminó, y mira si ya tiene las dos salidas. Dos descargas de 300 y 200 ms tardan 300.
+
+Ahora sigue esas reglas a mano. Cada tarea anota su nombre y el número de paso, espera una vuelta, y repite. La tarea `a` tiene dos pasos y `b` también. ¿En qué orden quedan las notas con `unir(a, b)`, y en qué orden con `a.await` seguido de `b.await`?
+
+<details>
+<summary>Ver el orden</summary>
+
+Con `unir`, cada vuelta pregunta a las dos, así que avanzan juntas: `a0, b0, a1, b1, a fin, b fin`.
+
+Con dos `.await` seguidos, `b` no empieza hasta que `a` termina: `a0, a1, a fin, b0, b1, b fin`.
+
+</details>
+
+Es exactamente lo que miran los tests de la app:
+
+<EnLaApp
+  practica="p-join-de-dos-tareas"
+  abre="un <code>unir</code> que compila y devuelve lo correcto, pero espera a <code>a</code> y después a <code>b</code>."
+  veras="5 tests que unen tareas que anotan en una bitácora cada vez que avanzan, y cuentan cuántas veces se llamó a <code>poll</code>."
+  haces="lo reescribes con <code>pin!</code> y <code>poll_fn</code> para que las dos avancen en la misma vuelta, sin volver a preguntarle a la que terminó, y guardas."
+/>
+
+</Paso>
+
+<Paso id="block-on-da-vueltas" titulo="Mientras tanto, block_on no para de preguntar" parte="Quién avisa">
+
+<Seccion id="el-waker" />
+
+Las descargas ya esperan a la vez. Pero hay algo que la salida no muestra. Cuenta las veces que `block_on` llamó a `poll` durante las dos descargas en fila del paso 1:
+
+```cargo title="cargo run"
+a y b
+vueltas: 13429935
+500 ms
+```
+
+Más de trece millones de preguntas en medio segundo, casi todas respondidas con `Pending`. El número cambia de una corrida a otra, pero siempre son millones: `block_on` vuelve a preguntar en cuanto recibe `Pending`, y mientras tanto un núcleo entero trabaja para nada.
+
+Lo que falta es que el ejecutor pueda dormir y que alguien lo despierte cuando valga la pena preguntar otra vez. Ese alguien no puede ser el ejecutor, porque no sabe qué espera cada futuro. Lo sabe el propio futuro: `dormir` sabe que espera un reloj, y una descarga real sabe que espera datos de la red.
+
+Para eso estaba el `Context` que la clase anterior no usó. Trae un **`Waker`**: un valor con un método `wake` que quiere decir «vuelve a preguntarle a esta tarea». El trato es este:
+
+- el futuro que devuelve `Pending` guarda una copia del `Waker` y se encarga de que alguien llame a `wake` cuando pueda avanzar;
+- el ejecutor no vuelve a preguntar hasta que alguien llame a `wake`.
+
+Si un futuro devuelve `Pending` sin dejar a nadie encargado, nadie lo despierta y la tarea se queda esperando para siempre. Los ejecutores simulados de la app se detienen con un pánico justo en ese caso.
+
+Así cumple `dormir` su parte:
+
+```rust title="src/dormir.rs"
+pub struct Dormir {
+    ms: u64,
+    estado: Option<Arc<Mutex<Estado>>>,
+}
+
+struct Estado {
+    listo: bool,
+    waker: Option<Waker>,
+}
+
+impl Future for Dormir {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        let ms = self.ms;
+        let estado = self.estado.get_or_insert_with(|| {
+            let estado = Arc::new(Mutex::new(Estado { listo: false, waker: None }));
+            let reloj = Arc::clone(&estado);
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(ms));
+                let mut e = reloj.lock().unwrap();
+                e.listo = true;
+                if let Some(waker) = e.waker.take() {
+                    waker.wake();
+                }
+            });
+            estado
+        });
+        let mut e = estado.lock().unwrap();
+        if e.listo {
+            Poll::Ready(())
+        } else {
+            e.waker = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    }
+}
+```
+
+En su primer `poll`, `dormir` pone en marcha un reloj: un hilo que duerme `ms` milisegundos y después llama a `wake`. Es perezoso como todo futuro: sin `poll`, el reloj no arranca. En cada `poll`, si el tiempo no ha pasado, deja el `Waker` en el estado compartido y devuelve `Pending`. El estado va en un `Arc<Mutex<…>>`, como en la unidad 9, porque lo tocan dos hilos: el que llama a `poll` y el del reloj.
+
+Un hilo por espera es justo lo que esta unidad quería evitar, y aquí está solo para que el ejemplo quepa en `std`. Un ejecutor de verdad tiene un solo reloj para todos los temporizadores, y para la red le pide al sistema operativo que le avise. Eso se ve al final de la clase.
+
+Del lado del ejecutor, el `Waker` tiene que despertar al hilo que duerme. La unidad 9 no lo usó, pero `std` trae justo eso: `thread::park` duerme el hilo actual hasta que otro llame a `unpark` sobre él. El trait `Wake` convierte cualquier `Arc<T>` con un método `wake` en un `Waker`:
+
+```rust title="src/main.rs"
+struct Despertador(Thread);
+
+impl Wake for Despertador {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
+}
+
+fn block_on<F: Future>(futuro: F) -> F::Output {
+    let mut futuro = pin!(futuro);
+    let waker = Waker::from(Arc::new(Despertador(thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    loop {
+        match futuro.as_mut().poll(&mut cx) {
+            Poll::Ready(valor) => return valor,
+            Poll::Pending => thread::park(),
+        }
+    }
+}
+```
+
+Las mismas dos descargas en fila, con un contador de vueltas:
+
+```cargo title="cargo run"
+a y b
+vueltas: 3
+500 ms
+```
+
+Tres preguntas: una al empezar, una cuando suena el reloj de `a` y otra cuando suena el de `b`. Entre una y otra, el hilo duerme.
+
+</Paso>
+
+<Paso id="un-ejecutor-con-cola" titulo="Muchas tareas en un hilo: el ejecutor" parte="El ejecutor">
+
+<Seccion id="el-ejecutor" />
+
+`unir` sirve cuando sabes al escribir el programa cuántas cosas vas a esperar. Un servidor no lo sabe: cada conexión que llega es una tarea nueva, y pueden ser diez o diez mil. Hace falta poder decir «corre esto también» en cualquier momento.
+
+Eso es un ejecutor con una cola. Cada **tarea** es un futuro que alguien lanzó. El ejecutor saca una tarea de la cola, llama a su `poll` y la deja de lado si devuelve `Pending`. La tarea vuelve a la cola cuando alguien llama a su `wake`. Si la cola está vacía, el hilo duerme.
+
+Todo lo que hace falta ya lo viste en otras unidades. La cola es un canal de la unidad 9, y cada tarea va en un `Arc` porque la tiene el ejecutor y también su `Waker`:
+
+```rust title="src/main.rs"
+type Futuro = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+struct Tarea {
+    futuro: Mutex<Option<Futuro>>,
+    cola: Sender<Arc<Tarea>>,
+}
+
+impl Wake for Tarea {
+    fn wake(self: Arc<Self>) {
+        let cola = self.cola.clone();
+        let _ = cola.send(self);
+    }
+}
+
+struct Ejecutor {
+    cola: Receiver<Arc<Tarea>>,
+    enviar: Sender<Arc<Tarea>>,
+}
+
+impl Ejecutor {
+    fn new() -> Ejecutor {
+        let (enviar, cola) = channel();
+        Ejecutor { cola, enviar }
+    }
+
+    fn lanzar(&self, futuro: impl Future<Output = ()> + Send + 'static) {
+        let tarea = Arc::new(Tarea {
+            futuro: Mutex::new(Some(Box::pin(futuro))),
+            cola: self.enviar.clone(),
+        });
+        self.enviar.send(tarea).unwrap();
+    }
+
+    fn correr(self) {
+        drop(self.enviar);
+        while let Ok(tarea) = self.cola.recv() {
+            let mut ranura = tarea.futuro.lock().unwrap();
+            if let Some(mut futuro) = ranura.take() {
+                let waker = Waker::from(Arc::clone(&tarea));
+                let mut cx = Context::from_waker(&waker);
+                if futuro.as_mut().poll(&mut cx).is_pending() {
+                    *ranura = Some(futuro);
+                }
+            }
+        }
+    }
+}
+```
+
+Cada pieza responde a algo:
+
+- **`Futuro`** es un futuro cualquiera que no devuelve nada. Cada `async fn` tiene su propio tipo, así que para guardarlas juntas hace falta `dyn Future`, de la unidad 6, en una caja. `Box::pin`, de la clase anterior, la pone en el montón y la fija: la caja se puede mover por el canal sin que el futuro se mueva.
+- **`Send`** está porque el `Waker` de una tarea puede llegar a otro hilo, como el reloj de `dormir`, y desde allí la manda al canal. Es la regla de la unidad 9: solo cruza a otro hilo lo que es `Send`.
+- **`wake`** es una línea: la tarea se manda a sí misma a la cola.
+- **`correr`** recibe tareas hasta que el canal se cierra. Como en la unidad 9, el canal se cierra cuando ya no queda ningún `Sender`: el del ejecutor se suelta al empezar, y cada tarea suelta el suyo cuando termina y nadie más la tiene. Una tarea que terminó deja su ranura en `None`, así que si alguien la despierta de más, no se vuelve a llamar.
+
+Tres descargas de 300, 100 y 200 ms, lanzadas en ese orden. Antes de recorrerlo, decide en qué orden terminan y cuánto tarda todo.
+
+<RecorridoAsync
+  etiqueta="Un ejecutor con tres tareas"
+  tareas={[
+    { id: "a", nombre: "a · 300 ms" },
+    { id: "b", nombre: "b · 100 ms" },
+    { id: "c", nombre: "c · 200 ms" },
+  ]}
+  paradas={[
+    {
+      titulo: "Tres tareas en la cola",
+      texto: "<code>lanzar</code> mete cada futuro en una caja y la caja en la cola. Ninguna empezó: nadie ha llamado a su <code>poll</code>.",
+      lineas: [9, 10, 11],
+      hilo: "<code>main</code> lanza tres tareas",
+      reloj: "0 ms",
+      cola: ["a", "b", "c"],
+      tareas: { a: { estado: "nueva" }, b: { estado: "nueva" }, c: { estado: "nueva" } },
+    },
+    {
+      titulo: "poll de a: su reloj arranca",
+      texto: "<code>correr</code> saca <code>a</code> y llama a su <code>poll</code>. La función corre hasta <code>dormir(300).await</code>: el reloj de 300 ms arranca, guarda el <code>Waker</code> de <code>a</code> y devuelve <code>Pending</code>. El ejecutor deja a <code>a</code> de lado.",
+      lineas: [12, 2],
+      hilo: "<code>poll</code> de <code>a</code>",
+      reloj: "0 ms",
+      cola: ["b", "c"],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>", guarda: "su reloj, que suena a los 300 ms" },
+        b: { estado: "nueva" },
+        c: { estado: "nueva" },
+      },
+    },
+    {
+      titulo: "poll de b y de c",
+      texto: "Lo mismo con las otras dos. En el mismo instante quedan tres relojes en marcha, y ninguna tarea ocupa el hilo.",
+      lineas: [12, 2],
+      hilo: "<code>poll</code> de <code>b</code> y después de <code>c</code>",
+      reloj: "0 ms",
+      cola: [],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>", guarda: "su reloj, que suena a los 300 ms" },
+        b: { estado: "espera", en: "<code>dormir(100).await</code>", guarda: "su reloj, que suena a los 100 ms" },
+        c: { estado: "espera", en: "<code>dormir(200).await</code>", guarda: "su reloj, que suena a los 200 ms" },
+      },
+    },
+    {
+      titulo: "La cola está vacía: el hilo duerme",
+      texto: "<code>recv()</code> no tiene nada que entregar, así que el hilo se duerme ahí, como en la unidad 9. No gasta nada: nadie pregunta a nadie.",
+      lineas: [12],
+      hilo: "nadie: <code>recv()</code> espera la cola",
+      reloj: "0 ms",
+      cola: [],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>" },
+        b: { estado: "espera", en: "<code>dormir(100).await</code>" },
+        c: { estado: "espera", en: "<code>dormir(200).await</code>" },
+      },
+    },
+    {
+      titulo: "100 ms: el reloj de b llama a wake",
+      texto: "Suena el reloj de <code>b</code> y llama al <code>wake</code> que guardó. <code>wake</code> manda a <code>b</code> a la cola, y <code>recv()</code> despierta al hilo.",
+      lineas: [12],
+      hilo: "despierta: llegó <code>b</code> a la cola",
+      reloj: "100 ms",
+      cola: ["b"],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>" },
+        b: { estado: "cola", en: "<code>dormir(100).await</code>", guarda: "su reloj ya sonó" },
+        c: { estado: "espera", en: "<code>dormir(200).await</code>" },
+      },
+    },
+    {
+      titulo: "poll de b: termina",
+      texto: "La máquina de <code>b</code> sigue en su <code>.await</code>. Esta vez <code>dormir</code> devuelve <code>Ready</code>, la línea 3 imprime y la tarea devuelve <code>Ready</code>. El ejecutor la suelta.",
+      lineas: [2, 3],
+      hilo: "<code>poll</code> de <code>b</code>",
+      reloj: "100 ms",
+      cola: [],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>" },
+        b: { estado: "lista" },
+        c: { estado: "espera", en: "<code>dormir(200).await</code>" },
+      },
+      imprime: [" 100 ms  b termina"],
+    },
+    {
+      titulo: "200 ms: lo mismo con c",
+      texto: "El reloj de <code>c</code> la manda a la cola, el ejecutor la saca, la llama y termina.",
+      lineas: [2, 3],
+      hilo: "<code>poll</code> de <code>c</code>",
+      reloj: "200 ms",
+      cola: [],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>" },
+        b: { estado: "lista" },
+        c: { estado: "lista" },
+      },
+      imprime: [" 200 ms  c termina"],
+    },
+    {
+      titulo: "300 ms: a, y el canal se cierra",
+      texto: "Termina <code>a</code>. Ya no queda ninguna tarea, así que tampoco queda ningún <code>Sender</code>: el canal se cierra, <code>recv()</code> devuelve <code>Err</code> y <code>correr</code> termina. Las tres esperas se solaparon: el total es lo que tarda la más larga.",
+      lineas: [2, 3, 13],
+      hilo: "<code>main</code>, después de <code>correr</code>",
+      reloj: "300 ms",
+      cola: [],
+      tareas: { a: { estado: "lista" }, b: { estado: "lista" }, c: { estado: "lista" } },
+      imprime: [" 300 ms  a termina", "total: 300 ms"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+async fn descargar(nombre: &str, ms: u64, t0: Instant) {
+    dormir(ms).await;
+    println!("{:>4} ms  {nombre} termina", ms_desde(t0));
+}
+
+fn main() {
+    let t0 = Instant::now();
+    let ejecutor = Ejecutor::new();
+    ejecutor.lanzar(descargar("a", 300, t0));
+    ejecutor.lanzar(descargar("b", 100, t0));
+    ejecutor.lanzar(descargar("c", 200, t0));
+    ejecutor.correr();
+    println!("total: {} ms", ms_desde(t0));
+}
+```
+
+</RecorridoAsync>
+
+`ms_desde(t0)` son los milisegundos desde `t0`, redondeados a la centena. Esta es la salida real:
+
+```cargo title="cargo run"
+ 100 ms  b termina
+ 200 ms  c termina
+ 300 ms  a termina
+total: 300 ms
+```
+
+En cualquier momento del recorrido se puede contestar la pregunta que importa en código async: ¿qué se ejecuta ahora, y qué espera? Casi siempre la respuesta es «nada se ejecuta, todo espera», y eso es justo lo bueno. Tres esperas comparten un hilo porque ninguna lo ocupa mientras espera.
+
+</Paso>
+
+<Paso id="una-tarea-que-bloquea" titulo="Una tarea que no suelta el hilo" parte="El ejecutor">
+
+Todo el recorrido anterior se apoya en una condición que nadie comprueba: que cada tarea devuelva el hilo pronto. Una tarea solo suelta el hilo cuando su `poll` devuelve, y su `poll` devuelve en cada `.await` que todavía no tiene respuesta. Entre dos `.await`, la tarea tiene el hilo para ella sola.
+
+Ahora alguien escribe la espera de `b` con lo que aprendió en la unidad 9, `thread::sleep`, que duerme el hilo entero:
+
+<RecorridoAsync
+  etiqueta="El mismo ejecutor, con una tarea que bloquea el hilo"
+  tareas={[
+    { id: "a", nombre: "a · 300 ms" },
+    { id: "b", nombre: "b · 500 ms" },
+    { id: "c", nombre: "c · 200 ms" },
+  ]}
+  paradas={[
+    {
+      titulo: "poll de a: su reloj arranca",
+      texto: "Igual que antes: <code>a</code> arranca su reloj de 300 ms y devuelve <code>Pending</code>.",
+      lineas: [9, 12],
+      hilo: "<code>poll</code> de <code>a</code>",
+      reloj: "0 ms",
+      cola: ["b", "c"],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>", guarda: "su reloj, que suena a los 300 ms" },
+        b: { estado: "nueva" },
+        c: { estado: "nueva" },
+      },
+    },
+    {
+      titulo: "poll de b: thread::sleep no devuelve",
+      texto: "La máquina de <code>b</code> llega a la línea 2. <code>thread::sleep</code> no es un futuro y no tiene <code>.await</code>: duerme el hilo entero 500 ms, dentro del <code>poll</code> de <code>b</code>. El ejecutor no puede sacar a nadie más de la cola.",
+      lineas: [2, 10],
+      hilo: "dentro de <code>thread::sleep</code>, en el <code>poll</code> de <code>b</code>",
+      reloj: "0 ms",
+      cola: ["c"],
+      tareas: {
+        a: { estado: "espera", en: "<code>dormir(300).await</code>" },
+        b: { estado: "bloquea", en: "<code>thread::sleep</code> de la línea 2" },
+        c: { estado: "nueva" },
+      },
+    },
+    {
+      titulo: "300 ms: a ya podría seguir",
+      texto: "Suena el reloj de <code>a</code>, que la manda a la cola. <code>a</code> está lista para avanzar, pero el único hilo sigue dentro de <code>b</code>. Y <code>c</code> ni siquiera ha empezado su espera.",
+      lineas: [2],
+      hilo: "dentro de <code>thread::sleep</code>, en el <code>poll</code> de <code>b</code>",
+      reloj: "300 ms",
+      cola: ["c", "a"],
+      tareas: {
+        a: { estado: "cola", en: "<code>dormir(300).await</code>", guarda: "su reloj ya sonó" },
+        b: { estado: "bloquea", en: "<code>thread::sleep</code> de la línea 2" },
+        c: { estado: "nueva" },
+      },
+    },
+    {
+      titulo: "500 ms: b suelta el hilo",
+      texto: "<code>thread::sleep</code> vuelve, <code>b</code> imprime y su <code>poll</code> devuelve <code>Ready</code>. Recién ahora el ejecutor puede sacar a la siguiente de la cola.",
+      lineas: [3],
+      hilo: "<code>poll</code> de <code>b</code> devuelve <code>Ready</code>",
+      reloj: "500 ms",
+      cola: ["c", "a"],
+      tareas: {
+        a: { estado: "cola", en: "<code>dormir(300).await</code>" },
+        b: { estado: "lista" },
+        c: { estado: "nueva" },
+      },
+      imprime: [" 500 ms  b termina"],
+    },
+    {
+      titulo: "poll de c: su espera empieza ahora",
+      texto: "<code>c</code> llega a su <code>dormir(200)</code> a los 500 ms. Su reloj arranca tarde: va a sonar a los 700.",
+      lineas: [11],
+      hilo: "<code>poll</code> de <code>c</code>",
+      reloj: "500 ms",
+      cola: ["a"],
+      tareas: {
+        a: { estado: "cola", en: "<code>dormir(300).await</code>" },
+        b: { estado: "lista" },
+        c: { estado: "espera", en: "<code>dormir(200).await</code>", guarda: "su reloj, que suena a los 700 ms" },
+      },
+    },
+    {
+      titulo: "poll de a: 200 ms tarde",
+      texto: "<code>a</code> estaba lista desde los 300 ms y termina a los 500. Nadie la atendió en ese tiempo.",
+      lineas: [9],
+      hilo: "<code>poll</code> de <code>a</code>",
+      reloj: "500 ms",
+      cola: [],
+      tareas: {
+        a: { estado: "lista" },
+        b: { estado: "lista" },
+        c: { estado: "espera", en: "<code>dormir(200).await</code>" },
+      },
+      imprime: [" 500 ms  a termina"],
+    },
+    {
+      titulo: "700 ms: c, y el total",
+      texto: "Termina <code>c</code>. El total pasó de 300 a 700 ms, y no por <code>b</code>: <code>b</code> tardó lo mismo que antes. Se retrasaron las otras dos, que no tenían nada que ver.",
+      lineas: [12, 13],
+      hilo: "<code>main</code>, después de <code>correr</code>",
+      reloj: "700 ms",
+      cola: [],
+      tareas: { a: { estado: "lista" }, b: { estado: "lista" }, c: { estado: "lista" } },
+      imprime: [" 700 ms  c termina", "total: 700 ms"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs"
+async fn descargar_mal(nombre: &str, ms: u64, t0: Instant) {
+    thread::sleep(Duration::from_millis(ms));
+    println!("{:>4} ms  {nombre} termina", ms_desde(t0));
+}
+
+fn main() {
+    let t0 = Instant::now();
+    let ejecutor = Ejecutor::new();
+    ejecutor.lanzar(descargar("a", 300, t0));
+    ejecutor.lanzar(descargar_mal("b", 500, t0));
+    ejecutor.lanzar(descargar("c", 200, t0));
+    ejecutor.correr();
+    println!("total: {} ms", ms_desde(t0));
+}
+```
+
+</RecorridoAsync>
+
+```cargo title="cargo run"
+ 500 ms  b termina
+ 500 ms  a termina
+ 700 ms  c termina
+total: 700 ms
+```
+
+El compilador no dice nada: `thread::sleep` dentro de una `async fn` compila sin un aviso. Y el programa no falla, solo se vuelve lento, y lento de una forma rara: la tarea culpable va a su ritmo y las demás se atrasan.
+
+Este es el error más común en código async, y tiene muchas caras. Cualquier cosa que tarde entre dos `.await` hace lo mismo:
+
+- dormir con `thread::sleep` en vez de un temporizador async;
+- leer un archivo o la red con la versión normal de `std`, que espera sin devolver `Pending`;
+- tomar un `Mutex` de `std` que otro tiene y tarda en soltar;
+- un cálculo largo, como comprimir un archivo o recorrer un millón de elementos, sin ningún `.await` en medio.
+
+La regla que sale de aquí: dentro de una tarea, toda espera es un `.await`, y el trabajo largo de CPU va a otro hilo. tokio tiene `spawn_blocking` justo para eso: corre una función normal en un hilo aparte y te da un futuro que termina cuando ella termina.
+
+Arréglalo tú. Esta función reintenta una descarga, y entre un intento y otro espera medio segundo:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="`reintentar` corre dentro del ejecutor de este paso y lo detiene entero cada vez que espera. Cambia la espera para que suelte el hilo mientras tanto."
+  inicio={[
+    "async fn reintentar(ruta: &str) -> Option<String> {",
+    "    for _ in 0..3 {",
+    "        if let Some(texto) = bajar(ruta).await {",
+    "            return Some(texto);",
+    "        }",
+    "        thread::sleep(Duration::from_millis(500));",
+    "    }",
+    "    None",
+    "}",
+  ].join("\n")}
+  solucion={[
+    "async fn reintentar(ruta: &str) -> Option<String> {",
+    "    for _ in 0..3 {",
+    "        if let Some(texto) = bajar(ruta).await {",
+    "            return Some(texto);",
+    "        }",
+    "        dormir(500).await;",
+    "    }",
+    "    None",
+    "}",
+  ].join("\n")}
+  reglas={[
+    {
+      contiene: "thread::sleep",
+      ausente: true,
+      mensaje: "`thread::sleep` duerme el hilo entero, dentro del `poll` de esta tarea. Mientras tanto el ejecutor no puede llamar a ninguna otra.",
+    },
+    {
+      contiene: "dormir(500).await",
+      mensaje: "Espera con `dormir(500).await`: devuelve `Pending`, suelta el hilo y deja un reloj encargado de llamar a `wake` a los 500 ms.",
+    },
+    {
+      contiene: "bajar(ruta).await",
+      mensaje: "El `.await` de `bajar(ruta)` tiene que quedarse: sin él, `bajar` crea un futuro que nadie espera.",
+    },
+  ]}
+  bien="Ahora cada espera es un `.await`: mientras pasan los 500 ms, `reintentar` no ocupa el hilo y el ejecutor atiende a las demás tareas."
+/>
+
+</Paso>
+
+<Paso id="tokio-y-el-limite" titulo="Lo mismo con tokio, y un límite" parte="En producción">
+
+El ejecutor de este paso cabe en 40 líneas y enseña la idea. Para un programa de verdad se usa un **runtime** ya hecho, y el más usado en Rust es tokio. Es una biblioteca que se agrega en `Cargo.toml`, no viene con `std`, y por eso los problemas de la app usan ejecutores escritos con `std`.
+
+Las tres descargas, con tokio:
+
+```rust title="src/main.rs"
+use std::time::{Duration, Instant};
+use tokio::time::sleep;
+
+fn ms_desde(t0: Instant) -> u128 {
+    t0.elapsed().as_millis() / 100 * 100
+}
+
+async fn descargar(nombre: &str, ms: u64, t0: Instant) {
+    sleep(Duration::from_millis(ms)).await;
+    println!("{:>4} ms  {nombre} termina", ms_desde(t0));
+}
+
+#[tokio::main]
+async fn main() {
+    let t0 = Instant::now();
+    let a = tokio::spawn(descargar("a", 300, t0));
+    let b = tokio::spawn(descargar("b", 100, t0));
+    let c = tokio::spawn(descargar("c", 200, t0));
+    let _ = tokio::join!(a, b, c);
+    println!("total: {} ms", ms_desde(t0));
+}
+```
+
+```cargo title="cargo run"
+ 100 ms  b termina
+ 200 ms  c termina
+ 300 ms  a termina
+total: 300 ms
+```
+
+Cada pieza de tokio tiene su pareja en lo que escribiste en esta clase:
+
+- `tokio::spawn` es tu `Ejecutor::lanzar`;
+- `tokio::join!` es tu `unir`;
+- `tokio::time::sleep` es tu `dormir`;
+- `#[tokio::main]` es tu `block_on`.
+
+`#[tokio::main]` resuelve además el E0752 de la clase anterior: escribe por ti un `main` normal, que no es `async`, arranca el runtime y le entrega tu `async fn main`.
+
+Por dentro, tokio hace mejor tres cosas:
+
+- **Un solo reloj** para todos los temporizadores, en lugar de un hilo por espera.
+- **El sistema operativo despierta a las tareas que esperan la red.** tokio le entrega todas las conexiones a `epoll` en Linux o a `kqueue` en macOS, y el sistema le dice cuáles tienen datos. Esa parte se llama reactor, y es la que llama a `wake` cuando llega una respuesta de verdad.
+- **Varios hilos**, uno por núcleo, que se reparten las tareas de la cola y se roban trabajo cuando uno se queda sin nada. Por eso `tokio::spawn` exige `Send + 'static`, como tu `lanzar`: una tarea puede empezar en un hilo y seguir en otro.
+
+La regla de no bloquear sigue igual con varios hilos. Una tarea que bloquea deja a su hilo fuera de servicio, y con tantas tareas bloqueando como hilos, el runtime se detiene igual que tu ejecutor.
+
+Queda un problema práctico. Con mil rutas, lanzar mil descargas a la vez abre mil conexiones, y el servidor del otro lado deja de contestar. Lo normal es un límite: a lo sumo, digamos, 2 descargas en vuelo. En tokio se escribe con un `Semaphore`, un contador de permisos: cada tarea pide uno antes de descargar y lo devuelve al terminar.
+
+```rust title="src/main.rs"
+let permisos = Arc::new(Semaphore::new(2));
+let mut tareas = JoinSet::new();
+for (nombre, ms) in [("a", 300), ("b", 100), ("c", 100), ("d", 300)] {
+    let permisos = Arc::clone(&permisos);
+    tareas.spawn(async move {
+        let _permiso = permisos.acquire().await.unwrap();
+        descargar(nombre, ms, t0).await;
+    });
+}
+tareas.join_all().await;
+```
+
+Con un solo futuro y sin `Semaphore`, el límite es la misma idea que `unir`, con una lista. Un futuro guarda las descargas en vuelo. En cada vuelta les pregunta a todas, saca las que terminaron y, por cada hueco libre, empieza la siguiente de la lista y le pregunta enseguida. Con límite 2 y esas cuatro descargas: en 0 empiezan `a` y `b`; en 100 termina `b` y entra `c`; en 200 termina `c` y entra `d`; `a` termina en 300 y `d` en 500.
+
+Esperar por tandas, que es lo primero que uno escribe, tarda más. Empezar `a` y `b`, esperar a que terminen las dos y recién entonces empezar `c` y `d` deja vacío el hueco de `b` mientras `a` sigue: total, 600 ms.
+
+<EnLaApp
+  practica="p-tareas-con-limite"
+  abre="una red simulada con un reloj de mentira, que avanza solo cuando todas las tareas esperan, y tres funciones vacías."
+  veras="15 tests. Además de los resultados, miran cuánto marcó el reloj al final y cuántas descargas hubo a la vez como máximo."
+  haces="escribes las descargas en orden, todas a la vez y con límite, con <code>poll_fn</code> y una lista de descargas en vuelo, y guardas. Esperar por tandas o empezar una descarga sin preguntarle enseguida se nota en el reloj."
+/>
+
+<Espiral
+  viene={[
+    {
+      donde: "La clase anterior",
+      texto: "Una <code>async fn</code> se suspende en cada <code>.await</code>, y alguien tiene que llamar a su <code>poll</code>. Ese alguien es el ejecutor de esta clase.",
+    },
+    {
+      donde: "Unidad 6 y unidad 8",
+      texto: "<code>Box&lt;dyn Future&gt;</code> guarda futuros de tipos distintos en la misma cola, y <code>Box::pin</code> los fija en el montón.",
+    },
+    {
+      donde: "Unidad 9, hilos y canales",
+      texto: "La cola del ejecutor es un canal, cada tarea va en un <code>Arc</code>, y <code>Send</code> decide qué tarea puede despertarse desde otro hilo.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Proyecto de la ruta",
+      texto: "El buscador termina como un servidor async: una tarea por conexión, con un límite de búsquedas a la vez.",
+    },
+    {
+      donde: "Ruta de concurrencia",
+      texto: "Async y bucles de eventos: un ejecutor propio con reactor, y qué tarea se queda parada cuando alguien bloquea.",
+    },
+    {
+      donde: "Ruta de sistemas operativos",
+      texto: "<code>epoll</code>, <code>kqueue</code> e <code>io_uring</code>: quién llama de verdad a <code>wake</code> cuando llegan datos de la red.",
+    },
+  ]}
+/>
+
+</Paso>

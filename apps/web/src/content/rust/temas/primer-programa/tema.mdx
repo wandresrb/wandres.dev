@@ -1,0 +1,985 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import ExamenCodigo from "../../../../components/codigo/ExamenCodigo";
+
+<Paso id="devolver-la-memoria" titulo="Un programa pide memoria y tiene que devolverla" parte="Por qué Rust">
+
+Antes de instalar nada conviene saber qué problema resuelve el lenguaje que vas a aprender, porque ese problema explica casi todas sus reglas.
+
+Un programa guarda sus datos en la memoria del computador. Piensa en uno que abre un archivo de texto para contar sus palabras. Para leerlo, le pide al sistema un espacio de memoria donde quepa el texto. Cuando termina de contar, ese espacio ya no le sirve, y tiene que devolverlo para que lo use otro dato.
+
+Pedir es fácil. Lo difícil es devolver en el momento justo, y hay dos maneras de equivocarse:
+
+- **Devolver tarde, o nunca.** El programa sigue ocupando memoria que no usa. Si eso pasa dentro de algo que se repite, como contar las palabras de mil archivos, la memoria ocupada crece hasta que se acaba.
+- **Devolver antes de tiempo.** El programa entrega el espacio, el sistema se lo da a otro dato, y una parte del programa que todavía sabía dónde estaba el texto sigue leyendo o escribiendo ahí. Lee datos que ya no son los suyos, o pisa los de otro.
+
+El segundo error es el peor, porque casi nunca se nota en el momento. El programa sigue corriendo con datos equivocados, y el fallo aparece lejos de la línea que lo causó, o solo con ciertos datos de entrada. Alguien que conoce el error puede elegir esos datos a propósito para que el programa haga lo que él quiere. Microsoft y Google revisaron durante años sus fallos de seguridad graves y llegaron a la misma cifra: cerca del 70 % venía de errores con la memoria.
+
+A la pregunta «¿quién devuelve la memoria?» hay dos respuestas clásicas:
+
+| Quién la devuelve | Cuándo se descubre un error | Lo que cuesta |
+| --- | --- | --- |
+| **Quien escribe el programa**, con una instrucción en cada lugar donde un dato deja de servir | al ejecutar, cuando el programa pasa por ahí; a veces nunca | nada mientras el programa corre; los errores los pagan sus usuarios |
+| **Un recolector**, otro programa que corre junto al tuyo y busca la memoria que ya nadie usa | no hay errores de devolver antes de tiempo | el recolector trabaja mientras tu programa corre: lo frena a ratos y necesita memoria de sobra |
+
+Rust da una tercera respuesta. Cada dato tiene un dueño, y su memoria se devuelve justo cuando el dueño deja de existir. Quién es el dueño de qué está escrito en el texto del programa, con reglas que el compilador revisa antes de que el programa exista. Si el texto usa un dato después de que su memoria se devolvió, el compilador lo rechaza. Y mientras el programa corre no hay recolector, porque el compilador ya escribió en el programa el lugar exacto donde se devuelve cada cosa.
+
+Devolver memoria se dice **liberar**, y un lenguaje en el que esos dos errores no pueden ocurrir se llama **seguro en memoria**. Rust lo es sin recolector.
+
+Todo depende de una cosa: que el compilador revise el texto entero antes de que exista el programa. La revisión no se queda en la memoria. También comprueba que cada nombre que usas exista, que cada valor tenga el tipo que se espera, y muchas reglas más:
+
+<CaminoDelPrograma
+  filas={[
+    {
+      nombre: "Si el texto cumple las reglas",
+      etapas: [
+        { titulo: "el texto", detalle: "src/main.rs" },
+        { titulo: "rustc lo revisa", detalle: "todo, antes de correr" },
+        { titulo: "el ejecutable", detalle: "se crea" },
+        { titulo: "la salida", detalle: "lo que imprime" },
+      ],
+    },
+    {
+      nombre: "Si rompe una regla",
+      etapas: [
+        { titulo: "el texto", detalle: "src/main.rs" },
+        { titulo: "rustc lo revisa", detalle: "encuentra el error", estado: "error" },
+        { titulo: "el ejecutable", detalle: "no se crea", estado: "nunca" },
+        { titulo: "la salida", detalle: "nada", estado: "nunca" },
+      ],
+    },
+  ]}
+  pie="rustc, el compilador de Rust, revisa todo el texto antes de que el programa exista. Si encuentra un error, no hay programa que correr."
+/>
+
+Eso cambia cuándo aparece un error. Un error que nadie revisa antes solo se nota cuando el programa llega a esa línea, y si la línea está en un caso que ocurre una vez al mes, el error duerme en el código hasta ese día. En Rust, un programa que rompe una regla no llega a arrancar.
+
+Tiene un precio, y conviene saberlo desde el principio. Para ver tu programa correr primero hay que convencer al compilador, y sus reglas sobre los dueños son estrictas: a veces rechaza un programa que funcionaría, porque no puede probar que funciona. La dificultad de Rust está al comienzo, en las primeras semanas, y no repartida a lo largo de los años. Esas reglas son el tema de la unidad 1.
+
+Esta clase te da lo que hace falta antes: instalar Rust, crear un programa, correrlo y leer lo que el compilador te dice cuando lo rechaza.
+
+</Paso>
+
+<Paso id="donde-se-usa" titulo="Rust se usa donde no se puede pagar ninguno de los dos precios" parte="Por qué Rust">
+
+Cada respuesta de la tabla anterior renuncia a algo. Liberar a mano renuncia a la seguridad: un descuido es un fallo que alguien puede aprovechar. El recolector renuncia al control: el programa no decide cuándo se frena ni cuánta memoria ocupa.
+
+Para la mayoría de los programas, el recolector es un buen trato. Una pausa de unos milisegundos no la nota nadie, y la memoria de sobra está disponible. Pero hay lugares donde no se puede pagar ninguno de los dos precios, y en esos lugares es donde Rust se usa hoy:
+
+| Dónde | Por qué ahí no sirve ninguna de las dos respuestas | Ejemplos |
+| --- | --- | --- |
+| El núcleo del sistema operativo, la parte que maneja el hardware | Debajo no hay otro programa que pueda recolectar, y una pausa frenaría a todos los programas del computador. Un error de memoria le da el computador entero a quien lo aproveche. | Linux acepta código en Rust desde su versión 6.1, de diciembre de 2022. Microsoft tiene partes del núcleo de Windows en Rust. |
+| Los servidores que reciben tráfico de internet | Una pausa retrasa miles de peticiones a la vez. Cualquiera puede mandarles datos elegidos a propósito para aprovechar un error. | Cloudflare escribió en Rust el proxy por el que pasa buena parte de su tráfico. Amazon escribió Firecracker, donde corren las funciones de AWS Lambda. |
+| Los dispositivos pequeños, como un sensor o un microcontrolador | Hay pocos kilobytes de memoria y a veces ningún sistema operativo. Un error deja el dispositivo en manos de quien lo engañe. | Rust puede compilar sin su biblioteca estándar, para correr directo sobre el hardware. |
+| Las herramientas de terminal | Arrancan y terminan en milisegundos, y se reparten como un solo archivo que no necesita nada más instalado. Leen archivos de cualquiera. | ripgrep, que busca texto en miles de archivos. |
+
+Las cuatro filas piden lo mismo: control sobre la memoria y ningún error de memoria, las dos cosas a la vez. Antes había que elegir una. Esa sola propiedad explica la lista entera, y te sirve para decidir si un problema nuevo es para Rust: si no necesita las dos cosas, otro lenguaje con recolector puede servirte igual de bien.
+
+</Paso>
+
+<Paso id="instalar" titulo="rustup instala Rust y cambia de versión por ti" parte="Del texto al programa">
+
+<Seccion id="del-texto-al-programa" />
+
+No se instala Rust directamente. Se instala **rustup**, un programa que descarga el compilador, lo actualiza y deja convivir varias versiones. En macOS o Linux, abre una terminal y escribe:
+
+<Editor>
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+</Editor>
+
+Acepta la instalación por defecto, cierra la terminal y abre otra. Comprueba que quedaron los programas:
+
+<Editor>
+
+```cargo title="rustc --version"
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+```
+
+```cargo title="cargo --version"
+cargo 1.99.1 (5f94df478 2026-08-27)
+```
+
+</Editor>
+
+`rustc` es el compilador: lee tu código y, si cumple las reglas, produce un programa que se puede ejecutar. `cargo` es la herramienta que vas a usar todos los días: crea proyectos, le pasa el código a `rustc` y ejecuta el resultado. Casi nunca vas a llamar a `rustc` directamente.
+
+El número `1.99.1` es la versión. Rust publica una nueva cada seis semanas, y el camino por el que llegan se llama **canal**:
+
+- **stable** es la versión para trabajar: lo que compila con una versión sigue compilando con las siguientes. Es la que instaló rustup y la que usa esta ruta.
+- **beta** es la próxima stable, en prueba durante seis semanas.
+- **nightly** se arma cada noche con lo último. Trae funciones que todavía pueden cambiar, y solo se usa para probarlas.
+
+Cuando escribes `cargo`, no corres cargo directamente. Corres un programa pequeño de rustup que mira qué versión toca en esa carpeta y le pasa la orden al cargo de esa versión. `rustup which` muestra a cuál llega:
+
+<Editor>
+
+```cargo title="rustup which cargo"
+/Users/tu/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo
+```
+
+</Editor>
+
+Las versiones instaladas viven en `~/.rustup`, cada una en su carpeta. Por eso actualizar es una sola orden, `rustup update`, y por eso un proyecto puede fijar su versión. Si en la carpeta del proyecto hay un archivo `rust-toolchain.toml` como este, rustup usa esa versión ahí dentro y la descarga si falta:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "rust-toolchain.toml", "src/main.rs"]}>
+
+```toml title="rust-toolchain.toml"
+[toolchain]
+channel = "1.99.1"
+```
+
+</Editor>
+
+Así todos los que trabajan en el proyecto compilan con el mismo compilador, aunque cada uno tenga instalada otra versión por defecto.
+
+rustup también instala piezas que no son el compilador. Con la instalación por defecto ya tienes dos que vas a usar en esta clase: `clippy`, que revisa el estilo, y `rustfmt`, que ordena el texto. Una tercera, `rust-analyzer`, le enseña Rust a tu editor; muchos editores la traen, y si el tuyo no, se agrega con `rustup component add rust-analyzer`.
+
+No instales Rust con el gestor de paquetes del sistema operativo. Esos paquetes suelen ir varias versiones atrás y no dejan tener más de una, que es justo lo que rustup resuelve.
+
+Los problemas de esta ruta se resuelven en la app de wandres, que corre en tu computador con este mismo Rust. Cada vez que algo pasa en la app, lo vas a ver en una tarjeta como esta, con lo que abre, lo que vas a ver y lo que haces:
+
+<EnLaApp
+  herramientas="rust-arregla-un-nombre"
+  titulo="Comprueba tu Rust"
+  abre="la comprobación de herramientas."
+  veras="si encuentra <code>rustc</code> y <code>cargo</code>, y si su versión es la que piden los problemas."
+  haces="solo mirar. La app no instala nada por su cuenta: si falta algo, te muestra el comando, lo corres en tu terminal y vuelves a comprobar."
+/>
+
+</Paso>
+
+<Paso id="un-proyecto" titulo="cargo new crea un proyecto y cargo run lo corre" parte="Del texto al programa" disposicion="editor">
+
+Un proyecto de Rust se crea con `cargo new`. Para uno llamado `hola`, corre `cargo new hola` en la terminal del editor.
+
+Ese comando crea una carpeta `hola` con dos archivos que importan, y un repositorio de git que por ahora no importa. Entra a la carpeta con `cd hola`. Toca cada archivo para verlo, y corre el proyecto con los otros dos botones de la terminal:
+
+<Editor
+  proyecto="hola"
+  archivos={["Cargo.toml", "src/main.rs", "Cargo.lock", "target/debug/hola"]}
+  abierto="Cargo.toml"
+  reproducir
+  crea={{
+    "cargo new hola": ["Cargo.toml", "src/main.rs"],
+    "cargo check": ["Cargo.lock", "target/debug/"],
+    "cargo run": ["Cargo.lock", "target/debug/hola"],
+  }}
+  notas={{
+    "Cargo.toml": "Describe el proyecto. Qué dice cada línea está en el texto, debajo del editor.",
+    "src/main.rs": "Es el programa. Qué dice cada línea lo ves en el paso siguiente.",
+    "cargo run": "Las tres primeras líneas son de cargo y la última es del programa. En el árbol apareció <code>target/debug/hola</code>: el ejecutable.",
+    "cargo check": "Revisa el código y se detiene: no construye el ejecutable ni lo corre. En el árbol aparece <code>target/debug</code>, pero sin <code>hola</code> adentro.",
+  }}
+>
+
+```toml title="Cargo.toml"
+[package]
+name = "hola"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+```
+
+```rust title="src/main.rs"
+fn main() {
+    println!("Hello, world!");
+}
+```
+
+```cargo title="cargo new hola"
+    Creating binary (application) `hola` package
+note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+```
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
+     Running `target/debug/hola`
+Hello, world!
+```
+
+```cargo title="cargo check"
+    Checking hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.50s
+```
+
+</Editor>
+
+`src/main.rs` es el programa. `Cargo.toml` describe el proyecto. Bajo `[package]` va cómo se llama el proyecto y qué versión es. `edition` es otra cosa, y tiene su paso al final de la clase, cuando puedas leer lo que pasa si la cambias.
+
+Bajo `[dependencies]` van las bibliotecas que el proyecto usa y que escribió otra gente. Por ahora no hay ninguna. Cuando las haya, cargo las descarga de crates.io, el repositorio público de bibliotecas de Rust, y anota en `Cargo.lock` la versión exacta de cada una, para que el proyecto compile igual en cualquier computador. Ese archivo aparece la primera vez que compilas, aunque todavía no anote nada.
+
+Cargo llama **paquete** a esta carpeta con su `Cargo.toml`, y **crate** a cada cosa que compila: aquí hay una sola, un programa ejecutable que empieza en `src/main.rs`.
+
+Para compilarlo y ejecutarlo se usa `cargo run`, dentro de esa carpeta. Las tres primeras líneas de su salida son de cargo y la última es del programa. Pasó esto:
+
+<CaminoDelPrograma
+  filas={[
+    {
+      etapas: [
+        { titulo: "1 · el texto", detalle: "src/main.rs" },
+        { titulo: "2 · Compiling", detalle: "rustc revisa y traduce" },
+        { titulo: "3 · el ejecutable", detalle: "target/debug/hola" },
+        { titulo: "4 · Running", detalle: "Hello, world!" },
+      ],
+    },
+  ]}
+  pie="Lo que hace cargo run, en orden. Si el paso 2 encuentra un error, los pasos 3 y 4 no ocurren."
+/>
+
+`Finished` dice que el paso 2 terminó bien y en cuánto tiempo. El ejecutable quedó en una carpeta nueva, `target/debug`, que cargo crea la primera vez que compila.
+
+</Paso>
+
+<Paso id="main" titulo="Qué dice main.rs" parte="Del texto al programa">
+
+Este es el programa que creó cargo:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]}>
+
+```rust title="src/main.rs"
+fn main() {
+    println!("Hello, world!");
+}
+```
+
+</Editor>
+
+`fn main()` declara una función llamada `main`. Un ejecutable de Rust empieza siempre ahí, y lo que va entre las llaves es lo que hace.
+
+`println!` escribe una línea en la terminal. El `!` dice que no es una función común: es una **macro**, un trozo de código que el compilador expande antes de compilar. Por ahora basta con saber que se llama con `!`. Cómo funcionan las macros se ve al final de la ruta.
+
+Con una variable, el programa queda así:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]}>
+
+```rust title="src/main.rs"
+fn main() {
+    let nombre = "Ada";
+    println!("Hola, {nombre}!");
+}
+```
+
+</Editor>
+
+`let nombre = "Ada";` crea una variable llamada `nombre`. Dentro del texto de `println!`, `{nombre}` se reemplaza por el valor de esa variable. Cada instrucción termina en `;`.
+
+Antes de mirar la salida, decide qué va a imprimir.
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+<Editor>
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.67s
+     Running `target/debug/hola`
+Hola, Ada!
+```
+
+</Editor>
+
+</details>
+
+Ahora agrégale una línea tú. El editor revisa lo que escribes y te dice qué falta, pero no compila: compilar y correr es lo que haces en tu terminal.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado='Agrega una variable `ciudad` con el texto `"Bogotá"` y una línea que imprima `Vives en Bogotá.` usando esa variable, como usa `{nombre}` la línea de arriba.'
+  inicio={`fn main() {
+    let nombre = "Ada";
+    println!("Hola, {nombre}!");
+}`}
+  solucion={`fn main() {
+    let nombre = "Ada";
+    let ciudad = "Bogotá";
+    println!("Hola, {nombre}!");
+    println!("Vives en {ciudad}.");
+}`}
+  reglas={[
+    {
+      contiene: "let ciudad",
+      mensaje: "Primero crea la variable: una línea que empiece con `let ciudad`.",
+    },
+    {
+      contiene: 'let ciudad = "Bogotá";',
+      mensaje: 'La variable guarda el texto entre comillas, `"Bogotá"`, y la línea termina en `;`.',
+    },
+    {
+      contiene: "{ciudad}",
+      mensaje: "En la línea que imprime, el nombre de la variable va entre llaves: `{ciudad}`. Sin llaves, `println!` escribe la palabra tal cual.",
+    },
+    {
+      contiene: 'println!("Vives en {ciudad}.");',
+      mensaje: 'La línea nueva es `println!("Vives en {ciudad}.");`: el texto entre comillas, la variable entre llaves y el `;` al final.',
+    },
+  ]}
+  bien="Ese programa imprime `Vives en Bogotá.` debajo de `Hola, Ada!`: cada `{…}` se reemplaza por el valor de la variable que nombra. La variable tiene que existir antes de la línea que la usa: si la creas después, el compilador no la encuentra."
+/>
+
+</Paso>
+
+<Paso id="texto-y-ejecutable" titulo="El texto y el ejecutable son dos archivos distintos" parte="Del texto al programa">
+
+Después de correr el programa con Ada quedan dos archivos: el texto, `src/main.rs`, y el ejecutable que cargo construyó con él, `target/debug/hola`. Cambia el texto: pon `"Grace"` donde decía `"Ada"`, y guarda.
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "Cargo.lock", "src/main.rs", "target/debug/hola"]} abierto="src/main.rs">
+
+```rust title="src/main.rs"
+fn main() {
+    let nombre = "Grace";
+    println!("Hola, {nombre}!");
+}
+```
+
+</Editor>
+
+El ejecutable es un archivo que se puede correr solo, sin cargo, escribiendo su ruta en la terminal. Si lo corres así ahora, sin compilar otra vez, ¿qué saludo imprime?
+
+<details>
+<summary>Ver lo que imprime `./target/debug/hola`</summary>
+
+<Editor>
+
+```cargo title="./target/debug/hola"
+Hola, Ada!
+```
+
+</Editor>
+
+Imprime el saludo viejo. Guardar el texto no toca el ejecutable: el ejecutable es una traducción del texto como estaba cuando se compiló, y nadie lo ha traducido de nuevo.
+
+</details>
+
+Por eso `cargo run` no solo ejecuta. Antes de ejecutar compara el texto con el ejecutable, y si el texto cambió, compila otra vez:
+
+<Editor>
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/hola`
+Hola, Grace!
+```
+
+</Editor>
+
+Si lo corres de nuevo sin tocar nada, ya no aparece `Compiling`: el ejecutable está al día y cargo lo ejecuta directo.
+
+<Editor>
+
+```cargo title="cargo run"
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/hola`
+Hola, Grace!
+```
+
+</Editor>
+
+Cargo tiene más órdenes, y la diferencia entre ellas es hasta qué paso del camino llegan:
+
+| Orden | Revisa el texto | Crea el ejecutable | Lo ejecuta |
+| --- | --- | --- | --- |
+| `cargo check` | sí | no | no |
+| `cargo build` | sí | sí, en `target/debug` | no |
+| `cargo run` | sí | sí, si el texto cambió | sí |
+| `cargo build --release` | sí | sí, optimizado, en `target/release` | no |
+
+`cargo check` hace solo la revisión, que es la parte rápida. Dice si el compilador acepta el texto y nada más: después de un `cargo check`, el ejecutable sigue siendo el viejo.
+
+<Editor>
+
+```cargo title="cargo check"
+    Checking hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+```
+
+</Editor>
+
+Es la orden que vas a usar mientras escribes. Quien aprende Rust avanza más rápido si revisa cada pocas líneas que si escribe cien y compila al final, porque cada error llega solo y cerca de la línea que lo causó.
+
+`--release` cambia el tipo de ejecutable. El de `target/debug` se compila rápido y guarda información para encontrar errores, pero corre más lento. El de `target/release` tarda más en compilarse y corre más rápido. Mientras aprendes, usa el de debug; el otro es para medir cuánto tarda un programa o para entregarlo. Corre `cargo build --release` y mira dónde aparece el ejecutable nuevo:
+
+<Editor
+  proyecto="hola"
+  archivos={["Cargo.toml", "Cargo.lock", "src/main.rs", "target/debug/hola", "target/release/hola"]}
+  abierto="src/main.rs"
+  reproducir
+  crea={{ "cargo build --release": ["target/release/hola"] }}
+  notas={{
+    "cargo build --release": "No dice <code>Running</code>: <code>build</code> crea el ejecutable y no lo corre. El nuevo quedó en <code>target/release</code>, junto al de <code>target/debug</code>, que no cambió.",
+  }}
+>
+
+```rust title="src/main.rs"
+fn main() {
+    let nombre = "Grace";
+    println!("Hola, {nombre}!");
+}
+```
+
+```cargo title="cargo build --release"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+    Finished `release` profile [optimized] target(s) in 0.12s
+```
+
+</Editor>
+
+</Paso>
+
+<Paso id="un-nombre-mal-escrito" titulo="Un nombre mal escrito" parte="Leer lo que dice el compilador">
+
+<Seccion id="leer-el-error" />
+
+Este programa tiene un nombre mal escrito en la línea 4: `nombr` en lugar de `nombre`. Esta vez `cargo run` no imprime ningún saludo:
+
+<CaminoDelPrograma
+  filas={[
+    {
+      etapas: [
+        { titulo: "1 · el texto", detalle: "src/main.rs" },
+        { titulo: "2 · Compiling", detalle: "rustc te escribe un mensaje", estado: "error" },
+        { titulo: "3 · el ejecutable", detalle: "no se crea", estado: "nunca" },
+        { titulo: "4 · Running", detalle: "no ocurre", estado: "nunca" },
+      ],
+    },
+  ]}
+  pie="El paso 2 encontró un error: en lugar de un ejecutable, rustc devuelve un mensaje."
+/>
+
+Ese mensaje es un **error de compilación**. No es tu programa fallando: tu programa todavía no existe. Es rustc avisándote qué regla rompió tu texto, en qué lugar y, a veces, cómo arreglarlo.
+
+Lo más importante para leerlo es que todo lo que dice apunta a algo que escribiste tú. Recórrelo parte por parte, mirando a la vez el mensaje y tu código. Avanza con «Siguiente» o tocando los números.
+
+<RecorridoError
+  paradas={[
+    {
+      titulo: "Qué regla se rompió",
+      texto: "La palabra <code>error</code> dice que el programa fue rechazado. <code>E0425</code> es el código de la regla, y la frase la dice: no encuentra un valor llamado <code>nombr</code> en este ámbito, es decir, en el trozo de código donde lo usaste. Ese <code>nombr</code> es el de tu línea 4.",
+      salida: [[2]],
+      codigo: [[4, "nombr"]],
+    },
+    {
+      titulo: "Dónde",
+      texto: "<code>src/main.rs:4:23</code> es el archivo, la línea 4 y la columna 23. Cuenta 23 caracteres desde el borde izquierdo de la línea 4, espacios incluidos, y caes en la <code>n</code> de <code>nombr</code>.",
+      salida: [[3, "src/main.rs:4:23"]],
+      codigo: [[4]],
+    },
+    {
+      titulo: "El dibujo",
+      texto: "rustc copia tu línea 4 tal cual, con su número a la izquierda, y debajo pone <code>^^^^^</code> justo bajo los caracteres que fallan.",
+      salida: [[5], [6, "^^^^^"]],
+      codigo: [[4, "nombr"]],
+    },
+    {
+      titulo: "Una sugerencia",
+      texto: "<code>help</code> dice que existe una variable con un nombre parecido: la que creaste en la línea 2. Abajo muestra tu línea 4 como quedaría, y el <code>+</code> marca la letra que agregaría.",
+      salida: [[8], [10], [11, "+"]],
+      codigo: [[2, "nombre"]],
+    },
+    {
+      titulo: "Más explicación",
+      texto: "<code>rustc --explain E0425</code> imprime una página con ejemplos de este error y de cómo se arregla. Todos los códigos de error tienen la suya.",
+      salida: [[13, "rustc --explain E0425"]],
+    },
+    {
+      titulo: "Lo que dice cargo",
+      texto: "La primera y la última línea son de cargo, no de rustc. <code>Compiling</code> dice que empezó a compilar; <code>could not compile</code>, que se detuvo por un error. No hay <code>Finished</code> ni <code>Running</code>: el ejecutable no se creó y nada corrió.",
+      salida: [[1], [14, "could not compile"]],
+    },
+  ]}
+>
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]}>
+
+```rust title="src/main.rs"
+fn main() {
+    let nombre = "Ada";
+    println!("Hola, {nombre}!");
+    println!("Adiós, {nombr}!");
+}
+```
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+error[E0425]: cannot find value `nombr` in this scope
+ --> src/main.rs:4:23
+  |
+4 |     println!("Adiós, {nombr}!");
+  |                       ^^^^^
+  |
+help: a local variable with a similar name exists
+  |
+4 |     println!("Adiós, {nombre}!");
+  |                            +
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `hola` (bin "hola") due to 1 previous error
+```
+
+</Editor>
+
+</RecorridoError>
+
+Léelo siempre en ese orden. La línea con `error` es la más importante: si sabes qué regla se rompió, el resto te dice dónde mirar.
+
+La sugerencia es una conjetura. Aquí acierta porque `nombr` se parece a `nombre`. Si hubieras querido usar otra variable que todavía no existe, te llevaría al sitio equivocado. Primero entiende la regla y después decide si el arreglo que propone es el que querías.
+
+Ahora arréglalo tú, con el compilador de tu computador:
+
+<EnLaApp
+  practica="p-arregla-un-nombre"
+  abre="un proyecto pequeño que no compila."
+  veras="el mismo error, E0425, en una función que arma una despedida."
+  haces="lo lees en el orden de arriba, arreglas el nombre y guardas. La app compila y corre 2 tests. Cuando pasan, esta tarjeta queda en Logrado."
+/>
+
+</Paso>
+
+<Paso id="un-error-nuevo" titulo="Un error que no has visto" parte="Leer lo que dice el compilador">
+
+Este programa también es rechazado, por una regla que todavía no conoces. No necesitas saber la regla de antemano para leer lo que responde cargo: tiene las mismas partes que el anterior. Encuéntralas tocando las líneas de la salida, en la terminal.
+
+<LeerSalida
+  partes={{
+    1: "es de cargo: empezó a compilar",
+    2: "dice la regla que se rompió, pero no dónde",
+    3: "dice el archivo, la línea y la columna",
+    5: "copia tu línea 2",
+    6: "marca con <code>-</code> otro lugar que ayuda a entender el error",
+    7: "copia tu línea 3, la que falla",
+    8: "dibuja con <code>^</code> lo que falla",
+    10: "anuncia una sugerencia",
+    12: "muestra tu línea 2 con el arreglo",
+    13: "marca con <code>+</code> lo que agregaría",
+    15: "dice cómo pedir la página de este error",
+    16: "es de cargo: no pudo compilar, así que no hay ejecutable",
+  }}
+  preguntas={[
+    {
+      pregunta: "¿Qué línea dice qué regla se rompió?",
+      lineas: [2],
+      bien: "La línea 2: <code>error[E0384]</code> y la regla en una frase, no se puede asignar dos veces a una variable inmutable.",
+    },
+    {
+      pregunta: "¿Cuál dice en qué archivo, línea y columna está?",
+      lineas: [3],
+      bien: "La línea 3: <code>src/main.rs:3:5</code>, línea 3, columna 5. Ahí empieza <code>total = total + 1</code>.",
+    },
+    {
+      pregunta: "¿Dónde está lo que propone?",
+      lineas: [10, 12, 13],
+      bien: "<code>help</code> propone volver mutable la variable, y abajo muestra tu línea 2 con <code>mut</code> agregado, marcado con <code>+++</code>.",
+    },
+  ]}
+  cierre="Las partes están donde estaban en el E0425. Hay una que no habías visto: la línea 6, con <code>-----</code>."
+>
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]}>
+
+```rust title="src/main.rs"
+fn main() {
+    let total = 3;
+    total = total + 1;
+    println!("{total}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+error[E0384]: cannot assign twice to immutable variable `total`
+ --> src/main.rs:3:5
+  |
+2 |     let total = 3;
+  |         ----- first assignment to `total`
+3 |     total = total + 1;
+  |     ^^^^^^^^^^^^^^^^^ cannot assign twice to immutable variable
+  |
+help: consider making this binding mutable
+  |
+2 |     let mut total = 3;
+  |         +++
+
+For more information about this error, try `rustc --explain E0384`.
+error: could not compile `hola` (bin "hola") due to 1 previous error
+```
+
+</Editor>
+
+</LeerSalida>
+
+Las líneas con `-----` son nuevas. El compilador marca con `^` el lugar del error y con `-` otro lugar que lo explica. Aquí señala la línea 2, donde `total` recibió su primer valor.
+
+La regla dice que no se puede asignar dos veces a una variable inmutable, una variable que no puede cambiar. En Rust, una variable creada con `let` es inmutable salvo que pidas lo contrario con `mut`. Por qué Rust lo hace así es la próxima clase.
+
+<EnLaApp
+  practica="p-arregla-una-asignacion"
+  abre="otro proyecto que no compila."
+  veras="el error E0384, en una función que suma uno a un número."
+  haces="buscas sus partes, lo arreglas cambiando una sola línea y guardas. Pasan 2 tests."
+/>
+
+</Paso>
+
+<Paso id="sin-sugerencia" titulo="Un error sin código y sin sugerencia" parte="Leer lo que dice el compilador">
+
+Los dos errores anteriores traían todo: un código, el lugar, el dibujo y una sugerencia. No todos los traen. Este programa quiere saludar, pero no dice a quién:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]}>
+
+```rust title="src/main.rs"
+fn main() {
+    println!("Hola, {}!");
+}
+```
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+error: 1 positional argument in format string, but no arguments were given
+ --> src/main.rs:2:21
+  |
+2 |     println!("Hola, {}!");
+  |                     ^^
+
+error: could not compile `hola` (bin "hola") due to 1 previous error
+```
+
+</Editor>
+
+No hay `E` con número, ni `help`, ni página para pedir con `--explain`. Quedan las partes que están siempre: la regla en la línea con `error`, el lugar en la línea con `-->` y el dibujo. Con eso alcanza.
+
+El dibujo apunta a `{}`, en la columna 21. La regla dice: hay 1 argumento posicional en el texto de formato, pero no se dio ningún argumento. El **texto de formato** es lo que va entre comillas en `println!`. Ya conoces una manera de llenar un hueco en ese texto: `{nombre}`, que toma el valor de la variable `nombre`. Unas llaves vacías, `{}`, son la otra manera: no nombran nada, y toman el valor que va después del texto, separado por una coma. Ese valor es el **argumento**, y se llama posicional porque el primer `{}` toma el primer valor, el segundo `{}` el segundo, y así.
+
+Aquí hay un `{}` y ningún valor después del texto. El arreglo es darle el suyo.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado='Arregla el error dándole a `{}` su valor: el texto `"Ada"`, después de una coma.'
+  inicio={`fn main() {
+    println!("Hola, {}!");
+}`}
+  solucion={`fn main() {
+    println!("Hola, {}!", "Ada");
+}`}
+  reglas={[
+    {
+      contiene: '"Hola, {}!"',
+      mensaje: 'Deja el texto `"Hola, {}!"` como está: el ejercicio es darle su valor al `{}`.',
+    },
+    {
+      contiene: '"Hola, {}!", "Ada"',
+      mensaje: 'Después del texto va una coma y el valor: `, "Ada"`. El `{}` toma el primer valor que sigue al texto.',
+    },
+    {
+      contiene: '"Ada");',
+      mensaje: "La línea termina en `);`: el paréntesis cierra `println!` y el punto y coma cierra la instrucción.",
+    },
+  ]}
+  bien="Ahora compila, y al correr imprime `Hola, Ada!` porque el `{}` vacío toma el primer valor después de la coma."
+/>
+
+</Paso>
+
+<Paso id="clippy-y-rustfmt" titulo="clippy y rustfmt revisan lo que el compilador acepta" parte="Leer lo que dice el compilador">
+
+El programa que acabas de arreglar compila y corre. El compilador no tiene nada más que decir. Pero rustup instaló un segundo revisor, **clippy**, que no busca reglas rotas: busca código que funciona y se puede escribir mejor. Se corre con `cargo clippy`:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]}>
+
+```rust title="src/main.rs"
+fn main() {
+    println!("Hola, {}!", "Ada");
+}
+```
+
+```cargo title="cargo clippy"
+    Checking hola v0.1.0 (/Users/tu/hola)
+warning: literal with an empty format string
+ --> src/main.rs:2:27
+  |
+2 |     println!("Hola, {}!", "Ada");
+  |                           ^^^^^
+  |
+  = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#print_literal
+  = note: `#[warn(clippy::print_literal)]` on by default
+help: try
+  |
+2 -     println!("Hola, {}!", "Ada");
+2 +     println!("Hola, Ada!");
+  |
+
+warning: `hola` (bin "hola") generated 1 warning (run `cargo clippy --fix --bin "hola" -p hola -- ` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+```
+
+</Editor>
+
+Es un mensaje que no habías visto, y se lee con las mismas partes. La primera palabra no es `error` sino `warning`, un **aviso**: algo que conviene mirar, pero que no detiene nada. Por eso al final sí aparece `Finished`.
+
+La regla está en la misma línea: un texto fijo metido en un hueco vacío del texto de formato. El lugar es `src/main.rs:2:27`, y el dibujo marca `"Ada"`. La sugerencia, después de `help: try`, viene en una forma nueva: la línea con `-` es la que quitaría y la línea con `+` es la que pondría. `"Ada"` es siempre `"Ada"`, así que puede ir escrito dentro del texto, sin hueco ni coma.
+
+El `{}` del paso anterior sirve cuando el valor cambia, por ejemplo cuando viene de una variable o de una cuenta. Con un texto fijo, clippy tiene razón. `cargo clippy --fix` aplica sus sugerencias, y la última línea del aviso lo dice.
+
+El otro revisor, **rustfmt**, no mira lo que hace el código sino cómo está escrito: sangría, espacios, dónde va cada llave. Este programa compila, pero está escrito a la carrera. `cargo fmt --check` no toca el archivo: muestra con `-` cómo está y con `+` cómo debería quedar.
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]}>
+
+```rust title="src/main.rs"
+fn main(){
+let nombre="Ada";
+    let ciudad = "Bogotá" ;
+println!("Hola, {}!",nombre);
+  println!("Vives en {}.", ciudad);}
+```
+
+```cargo title="cargo fmt --check"
+Diff in /Users/tu/hola/src/main.rs:1:
+-fn main(){
+-let nombre="Ada";
+-    let ciudad = "Bogotá" ;
+-println!("Hola, {}!",nombre);
+-  println!("Vives en {}.", ciudad);}
++fn main() {
++    let nombre = "Ada";
++    let ciudad = "Bogotá";
++    println!("Hola, {}!", nombre);
++    println!("Vives en {}.", ciudad);
++}
+```
+
+</Editor>
+
+`cargo fmt`, sin `--check`, escribe esa versión en el archivo. El formato de rustfmt es el mismo para todos los proyectos de Rust, así que nadie discute dónde va una llave, y cuando cambia un archivo, la diferencia muestra solo lo que cambió de verdad.
+
+El tercer ayudante, **rust-analyzer**, trabaja dentro del editor. Mientras escribes, le pide la revisión al compilador y te muestra los mismos errores y avisos debajo de la línea, antes de que corras nada. También te muestra el tipo de cada variable, aunque no lo hayas escrito. Los mensajes son los mismos que viste aquí, así que se leen igual.
+
+</Paso>
+
+<Paso id="edicion" titulo="El mismo texto, dos ediciones" parte="Leer lo que dice el compilador">
+
+Queda la línea de `Cargo.toml` que dejamos para el final: `edition = "2024"`. Para ver qué hace, mira este programa. En un proyecto cuyo `Cargo.toml` dice `edition = "2021"` compila y corre. Toca `Cargo.toml` en el árbol para ver la línea:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]} abierto="src/main.rs">
+
+```toml title="Cargo.toml"
+[package]
+name = "hola"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+```
+
+```rust title="src/main.rs"
+fn main() {
+    let gen = 3;
+    println!("Generación {gen}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running `target/debug/hola`
+Generación 3
+```
+
+</Editor>
+
+Con el mismo `src/main.rs` y `edition = "2024"`, el compilador lo rechaza:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]} abierto="Cargo.toml">
+
+```toml title="Cargo.toml"
+[package]
+name = "hola"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+```
+
+```rust title="src/main.rs"
+fn main() {
+    let gen = 3;
+    println!("Generación {gen}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+error: expected identifier, found reserved keyword `gen`
+ --> src/main.rs:2:9
+  |
+2 |     let gen = 3;
+  |         ^^^ expected identifier, found reserved keyword
+  |
+help: escape `gen` to use it as an identifier
+  |
+2 |     let r#gen = 3;
+  |         ++
+
+error[E0425]: cannot find value `r#gen` in this scope
+ --> src/main.rs:3:27
+  |
+3 |     println!("Generación {gen}");
+  |                           ^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `hola` (bin "hola") due to 2 previous errors
+```
+
+</Editor>
+
+Hay dos errores. Empieza por el primero: esperaba un nombre y encontró `gen`, que es una **palabra reservada**, una palabra que el lenguaje guarda para sí y que no se puede usar como nombre de variable. El dibujo marca `gen` en la línea 2.
+
+El segundo error es consecuencia del primero. Como la línea 2 no pudo crear la variable, la línea 3 no la encuentra. Por eso los errores se arreglan de arriba hacia abajo y se vuelve a compilar: a veces arreglar el primero hace desaparecer los demás. Aquí basta con cambiar el nombre, por ejemplo a `generacion`, en las dos líneas.
+
+¿Por qué una palabra que se podía usar dejó de poderse? Un lenguaje que sigue creciendo necesita palabras nuevas para cosas nuevas, y `gen` está guardada para una que todavía no existe. Pero reservar una palabra rompe todo programa que ya la usaba como nombre. Si el compilador simplemente cambiara sus reglas, programas escritos hace años dejarían de compilar de un día para otro.
+
+Rust lo resuelve así: los cambios que romperían programas viejos se juntan en una **edición**, y cada crate dice en su `Cargo.toml` con qué edición está escrito. Hay cuatro: 2015, 2018, 2021 y 2024. Un mismo compilador las conoce todas y revisa cada crate con las reglas de la suya. Por eso un proyecto en 2024 puede usar una biblioteca escrita en 2015, y las dos terminan en el mismo ejecutable.
+
+Una edición tiene límites. Puede reservar palabras, cambiar qué avisa el compilador por defecto o la forma de escribir algunas cosas. No puede cambiar lo que significan los tipos ni la biblioteca estándar, que es una sola para todas las ediciones: si pudiera, los crates de ediciones distintas no podrían trabajar juntos.
+
+`cargo new` crea los proyectos con la edición más nueva, y ese es el momento de empezar en ella. Para pasar un proyecto viejo a una edición nueva, `cargo fix --edition` reescribe lo que haga falta, y después cambias el número en `Cargo.toml`. En este programa, cambia `let gen` por `let r#gen`: `r#` delante es la forma de usar una palabra reservada como nombre, y es lo que proponía el `help`.
+
+</Paso>
+
+<Paso id="compilar-no-es-acertar" titulo="Que compile no quiere decir que esté bien" parte="Dónde termina">
+
+El compilador comprueba las reglas del lenguaje, clippy comprueba el estilo y rustfmt el formato. Ninguno sabe qué querías que hiciera tu programa.
+
+Tres unidades a 10 cada una deberían costar 30. Este programa compila sin quejarse, y clippy tampoco dice nada. Córrelo con los dos comandos de la terminal:
+
+<Editor proyecto="hola" archivos={["Cargo.toml", "src/main.rs"]} reproducir>
+
+```rust title="src/main.rs"
+fn main() {
+    let precio = 10;
+    let cantidad = 3;
+    let total = precio + cantidad;
+    println!("Total: {total}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/hola`
+Total: 13
+```
+
+```cargo title="cargo clippy"
+    Checking hola v0.1.0 (/Users/tu/hola)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+```
+
+</Editor>
+
+Sumar dos números es perfectamente válido. Lo que está mal es la fórmula, y para el compilador una suma y una multiplicación son igual de correctas.
+
+Ese tipo de error se encuentra comparando lo que el programa hace con lo que debería hacer. Para eso están los tests. Ya los usaste: en la app, después de compilar tu arreglo, corrieron 2 tests que llamaron a tu función con ejemplos y compararon el resultado con el esperado. Compilar fue la primera revisión; los tests, la segunda. En tu terminal se corren con `cargo test`, y escribirlos es el tema de una clase de la unidad 12.
+
+La promesa de Rust de la primera parte tiene el mismo borde. Lo que el compilador revisa, lo revisa siempre y antes de correr. Lo demás pasa mientras el programa corre, y ahí puede fallar:
+
+| Qué | Cuándo se comprueba | Si falla |
+| --- | --- | --- |
+| que cada nombre exista, que cada variable cambie solo con `mut`, que el texto de formato tenga sus valores | al compilar | no hay ejecutable |
+| que nadie use un dato cuya memoria ya se liberó | al compilar | no hay ejecutable |
+| que un número quepa en su tipo, o que una posición exista en una lista | mientras corre | el programa se detiene en esa línea con un mensaje |
+| que el resultado sea el que querías | nadie, salvo tus tests | el programa termina con un resultado equivocado |
+
+La segunda fila es la de la memoria. Es la que separa a Rust de las dos respuestas clásicas, y está entre las cosas que el compilador sí revisa. Tiene una excepción declarada: un bloque marcado `unsafe` apaga parte de esa revisión, y quien lo escribe responde por lo que el compilador ya no comprueba. Cuándo hace falta y cómo se escribe sin romper la promesa es la unidad 11. La tercera aparece en la próxima clase, con números que no caben. La cuarta no la revisa ningún lenguaje por ti.
+
+Así que el trabajo queda repartido. El nombre mal escrito de `nombr` lo atrapó el compilador antes de ejecutar nada. La fórmula equivocada solo la atrapa quien revisa el resultado.
+
+<Espiral
+  viene={[
+    {
+      donde: "Lo que ya sabías de programar",
+      texto: "Escribir y correr programas: que un error que nadie revisa antes aparece cuando el programa llega a esa línea.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "El E0384 otra vez: por qué en Rust las variables no cambian salvo que pidas <code>mut</code>, los avisos del compilador, y un número que no cabe y detiene el programa.",
+    },
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "El dueño de cada dato, la regla que permite liberar la memoria sin recolector. Sus errores traen varias etiquetas <code>-</code> que cuentan una historia: dónde se movió un valor y dónde se usó después.",
+    },
+    {
+      donde: "Unidad 12, módulos y crates",
+      texto: "Las bibliotecas de <code>[dependencies]</code>, crates.io y el <code>Cargo.lock</code>.",
+    },
+    {
+      donde: "Unidad 12, tests",
+      texto: "<code>cargo test</code> y cómo se escriben los tests que corrieron en la app.",
+    },
+    {
+      donde: "Cada problema de la app",
+      texto: "Cuando algo no compile, lo lees en este orden: la regla, el lugar y la sugerencia, y arreglas primero el error de arriba.",
+    },
+    {
+      donde: "Ruta de compiladores",
+      texto: "Qué fase de un compilador produce cada error que leíste aquí.",
+    },
+  ]}
+/>
+
+</Paso>
+
+<Paso id="examen" titulo="Examen de la clase" parte="Examen" modo="practicar" disposicion="examen">
+
+<ExamenCodigo
+  client:visible
+  lenguaje="rust"
+  paso="examen"
+  titulo="El ticket del parqueadero"
+  clase="Clase 1"
+  etiquetas={["let", "println!", "cuentas con enteros"]}
+  enunciado={[
+    "El parqueadero de la calle 9 cobra `3000` pesos por hora. El carro de placa `KXT-482` estuvo `4` horas.",
+    "Escribe en `main` el programa que imprime su ticket. La placa, la tarifa y las horas van en variables, y el total lo calcula el programa.",
+  ]}
+  datos='placa = "KXT-482", tarifa = 3000, horas = 4'
+  salida={["Placa: KXT-482", "Horas: 4", "A pagar: 12000"]}
+  restricciones={[
+    "Cada dato va en su propia variable, creada con `let`.",
+    "Escribir `12000` a mano no cuenta: al enviar se prueba con otra placa, otra tarifa y otras horas.",
+    "Las tres líneas salen en ese orden y con ese texto.",
+  ]}
+  minutos={30}
+  envios={3}
+  paquete="parqueadero"
+  archivo="src/main.rs"
+  inicio={`fn main() {
+      
+}`}
+  pruebas={[
+    { nombre: "Compila" },
+    {
+      nombre: "El ticket de KXT-482",
+      salida: ["Placa: KXT-482", "Horas: 4", "A pagar: 12000"],
+    },
+    {
+      nombre: "Otro carro",
+      oculta: true,
+      sustituir: {
+        enteros: { "3000": 2500, "4": 3 },
+        textos: { "KXT-482": "MBR-115" },
+      },
+      salida: ["Placa: MBR-115", "Horas: 3", "A pagar: 7500"],
+    },
+  ]}
+/>
+
+</Paso>

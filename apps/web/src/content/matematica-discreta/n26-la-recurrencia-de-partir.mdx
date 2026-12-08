@@ -1,0 +1,130 @@
+---
+title: "La recurrencia que sale de partir"
+description: "Todo algoritmo que parte el problema en trozos del mismo tipo produce una recurrencia con la misma silueta: a llamadas sobre entradas de tamaño n partido por b, más una función f que paga la partición y la combinación. La lección enseña a extraer esos tres datos de un fragmento real y a no confundir en cuántos trozos se parte con cuántos subproblemas se resuelven, que es exactamente donde se separan la búsqueda binaria y mergesort. Explica además por qué el caso base no altera la respuesta, por qué los suelos y los techos se pueden ignorar sin mentir, y qué recurrencias parecen de esta familia y no lo son."
+level: 26
+order: 1
+position: "26.1"
+duration: "18 min"
+---
+
+<Lead>
+El nivel 24 enseñó a traducir un fragmento recursivo en su recurrencia, y el 25, a resolverla cuando relaciona $T(n)$ con $T(n-1)$ y $T(n-2)$. Ninguna de las dos cosas sirve aquí. Un algoritmo que parte el problema no baja el tamaño restando sino dividiendo, y la ecuación característica no sabe qué hacer con $T(n/2)$. A cambio hay algo mejor que un método: casi todas estas recurrencias tienen la misma forma, y solo tres datos cambian de un algoritmo a otro. Sacar esos tres datos bien es todo el trabajo de este nivel; una vez están sobre la mesa, la respuesta se lee en dos líneas. Sacarlos mal es la razón por la que mucha gente sale convencida de que la búsqueda binaria y mergesort tienen la misma recurrencia, porque las dos «parten por la mitad».
+</Lead>
+
+<Goals>
+
+- Extraer de un fragmento recursivo los tres datos $a$, $b$ y $f(n)$ que lo describen.
+- Distinguir en cuántos trozos se parte de cuántos subproblemas se resuelven.
+- Escribir la recurrencia de la búsqueda binaria, de mergesort y de Karatsuba sin equivocarse de $a$.
+- Justificar por qué el caso base y los redondeos no cambian la respuesta.
+
+</Goals>
+
+## La silueta común
+
+Un algoritmo de **divide y vencerás** hace tres cosas: parte la entrada, se llama a sí mismo sobre los trozos, y combina lo que le devuelven. El coste de esas tres cosas, medido en función del tamaño $n$ de la entrada, cabe en una sola ecuación:
+
+$$
+T(n) = a \cdot T\left(\frac{n}{b}\right) + f(n)
+$$
+
+Tres datos y ninguno más. La constante $a \ge 1$ es **cuántas llamadas recursivas se ejecutan**. La constante $b > 1$ es **por cuánto se divide el tamaño** en cada llamada. Y $f(n)$ es **todo lo que cuesta el nivel actual sin contar las llamadas**: partir la entrada y combinar los resultados, sumado.
+
+| algoritmo | $a$ | $b$ | $f(n)$ | recurrencia |
+| --- | --- | --- | --- | --- |
+| búsqueda binaria | 1 | 2 | $\Theta(1)$ | $T(n) = T(n/2) + \Theta(1)$ |
+| recorrer un árbol binario equilibrado | 2 | 2 | $\Theta(1)$ | $T(n) = 2\,T(n/2) + \Theta(1)$ |
+| mergesort | 2 | 2 | $\Theta(n)$ | $T(n) = 2\,T(n/2) + \Theta(n)$ |
+| Karatsuba | 3 | 2 | $\Theta(n)$ | $T(n) = 3\,T(n/2) + \Theta(n)$ |
+| multiplicar matrices por bloques | 8 | 2 | $\Theta(n^2)$ | $T(n) = 8\,T(n/2) + \Theta(n^2)$ |
+| Strassen | 7 | 2 | $\Theta(n^2)$ | $T(n) = 7\,T(n/2) + \Theta(n^2)$ |
+
+Los órdenes $\Theta(1)$, $\Theta(n)$ y $\Theta(n^2)$ se usan aquí de forma operativa, con el significado de «cuesta como». El nivel 27, Crecimiento, es el que los define con constantes y un $n_0$; hasta entonces basta con leerlos como una etiqueta de tamaño.
+
+<Callout type="info" title="f es una suma porque partir y combinar ocurren los dos, uno antes y otro después">
+Cuesta aceptar que la partición y la combinación vayan juntas en el mismo término, porque en el código están en sitios distintos: una arriba y otra abajo de las llamadas. Pero el coste total de un nodo de la recursión es el tiempo que pasa dentro de él sin estar dentro de un hijo, y ese tiempo es la suma de los dos trozos. Que sea una suma tiene una consecuencia práctica: el más caro de los dos manda y el otro desaparece. En mergesort partir cuesta $\Theta(1)$ —calcular un punto medio— y combinar cuesta $\Theta(n)$, así que $f(n) = \Theta(n)$ y la partición no aparece por ningún sitio. En quicksort es al revés. Cuando escribas $f$, no sumes con detalle: identifica cuál de las dos mitades domina y escribe esa.
+</Callout>
+
+## Partir en dos trozos no es resolver dos subproblemas
+
+Aquí está el error que define la lección. «Parte por la mitad» describe a $b$, no a $a$, y son preguntas independientes.
+
+| algoritmo | trozos en que parte | subproblemas que resuelve | $a$ | $b$ |
+| --- | --- | --- | --- | --- |
+| búsqueda binaria | 2 | 1 | 1 | 2 |
+| mergesort | 2 | 2 | 2 | 2 |
+| Karatsuba | 2 | 3 | 3 | 2 |
+| Strassen | 4 | 7 | 7 | 2 |
+
+La búsqueda binaria parte el array en dos mitades y entra en una sola: descartar la otra es todo el negocio, y por eso $a = 1$. Mergesort parte en dos y entra en las dos: $a = 2$. Karatsuba parte cada número en dos mitades de cifras, pero con tres multiplicaciones de mitades reconstruye las cuatro que hacían falta, así que $a = 3$ con $b = 2$. Que $a$ sea mayor que $b$ no es ninguna anomalía: cuentan cosas distintas, una llamadas y otra tamaños.
+
+La fila de Strassen es la que más enseña. Una matriz de lado $n$ se parte en cuatro bloques, y el algoritmo hace siete multiplicaciones de bloques, luego $a = 7$. Pero $b$ no es 4: es 2, porque el parámetro $n$ mide el lado de la matriz y el lado de un bloque es $n/2$. **$b$ depende de qué mide $n$**, y esa es la decisión que hay que tomar antes de escribir nada. Si en Strassen decidieras medir el tamaño en número de celdas, $m = n^2$, entonces cada bloque tendría $m/4$ celdas y la recurrencia sería $T(m) = 7\,T(m/4) + \Theta(m)$, que describe el mismo algoritmo con otras letras.
+
+<Callout type="warn" title="Contar mal a cambia el exponente del resultado, no una constante">
+Confundir $a$ con el número de trozos parece un desliz menor y no lo es. Con $a = 2$ y $b = 2$ un algoritmo con partición constante cuesta $\Theta(n)$; con $a = 1$ y $b = 2$, el mismo esquema cuesta $\Theta(\log n)$. Entre las dos respuestas hay un abismo, y la única diferencia en el código es un `return` que descarta una rama. El síntoma típico en un análisis escrito a mano es el contrario: alguien cuenta las llamadas que aparecen en el texto del programa en vez de las que se ejecutan. Un `if` que elige entre `buscar(izquierda)` y `buscar(derecha)` tiene dos llamadas escritas y $a = 1$; un bucle `for` de tres vueltas con una llamada dentro tiene una llamada escrita y $a = 3$.
+</Callout>
+
+## Leer los tres datos de un fragmento
+
+El procedimiento es corto y conviene hacerlo siempre en el mismo orden. Primero se cuentan las llamadas recursivas que llegan a ejecutarse en el peor caso: eso es $a$. Después se mira con qué tamaño se llaman: si es $n/2$, entonces $b = 2$. Lo que queda del cuerpo, sin las llamadas, es $f(n)$.
+
+```ts
+let llamadas = 0
+
+const suma = (v: number[], i: number, j: number): number => {
+  llamadas++
+  if (j - i <= 1) return v[i] ?? 0
+  const m = (i + j) >> 1
+  return suma(v, i, m) + suma(v, m, j)
+}
+```
+
+Dos llamadas ejecutadas, luego $a = 2$. Cada una recibe la mitad del intervalo, luego $b = 2$. Fuera de las llamadas hay un desplazamiento, una comparación y una suma, todo de coste fijo, luego $f(n) = \Theta(1)$. La recurrencia es $T(n) = 2\,T(n/2) + \Theta(1)$. Ejecútalo con un array de mil elementos y mira `llamadas`: sale 1999, que es $2n - 1$.
+
+Si en lugar de sumar dos números hubiera que fusionar dos arrays ordenados, la última línea costaría $\Theta(n)$ y la recurrencia pasaría a ser la de mergesort. Todo el cambio está en $f$, y el hecho de que un cambio tan local mueva el resultado es lo que hace que valga la pena tener el esquema.
+
+<Callout type="tip" title="Si las llamadas están dentro de un bucle, a es el número de vueltas">
+El recuento de $a$ se hace mal cuando la recursión no está escrita como una lista de llamadas. Tres patrones cubren casi todo. Uno: llamadas sueltas en una expresión, y $a$ es cuántas son. Dos: llamadas dentro de un bucle de longitud fija, y $a$ es la longitud del bucle, aunque en el código haya una sola línea de llamada. Tres: llamadas dentro de un bucle cuya longitud depende de $n$, y entonces no hay $a$ constante y la recurrencia no es de esta familia. El tercer patrón es el que hay que saber detectar para no forzar el esquema, y aparece más de lo que parece: un recorrido que se llama sobre todos los hijos de un nodo de grado variable no tiene $a$.
+</Callout>
+
+## El caso base no aparece en la respuesta
+
+Una recurrencia sin caso base no define nada, como fijó el nivel 24: hace falta decir cuánto vale $T$ en los tamaños pequeños. Lo que no hace falta es afinarlo, porque el caso base no cambia el orden del resultado, solo sus constantes.
+
+La razón es que el caso base se ejecuta sobre entradas de tamaño acotado. Da igual que el umbral sea 1 o 32 y que el trabajo ahí sea una comparación o cuarenta: es una cantidad fija de trabajo por hoja, y multiplicar todas las hojas por una constante multiplica el total por esa constante. Por eso el convenio universal es escribir $T(1) = \Theta(1)$ y no volver a mirarlo.
+
+Sí importa, en cambio, que $b > 1$ de verdad. Con $b = 1$ la ecuación dice $T(n) = a\,T(n) + f(n)$, que no es una recurrencia: el tamaño no baja, la recursión no termina y la fórmula no define ninguna función. Que el tamaño se reduzca **por un factor**, y no en una cantidad fija, es la hipótesis silenciosa de todo el nivel.
+
+## Suelos, techos y el n que no es potencia de b
+
+El código real no divide entre dos: hace `n >> 1` por un lado y `n - (n >> 1)` por el otro. La recurrencia honesta de mergesort es
+
+$$
+T(n) = T\left(\left\lfloor \frac{n}{2} \right\rfloor\right) + T\left(\left\lceil \frac{n}{2} \right\rceil\right) + \Theta(n)
+$$
+
+y lo que se escribe en su lugar es $T(n) = 2\,T(n/2) + \Theta(n)$, que trata $n/2$ como si fuera entero. Es una simplificación deliberada y se puede demostrar que no cambia la solución asintótica de ninguna de las recurrencias de esta familia; la demostración se omite aquí y vive en el mismo sitio que la del teorema de la lección 26.3. Lo que hay que retener es que la licencia está justificada y que no es una costumbre perezosa.
+
+La licencia tiene un límite claro: vale para redondeos, no para cambios de forma. Estas son las recurrencias que parecen de la familia y no lo son.
+
+| recurrencia | ¿tiene la forma? | por qué |
+| --- | --- | --- |
+| $T(n) = 2\,T(n/2) + n$ | sí | $a = 2$, $b = 2$, $f(n) = n$ |
+| $T(n) = T(\lfloor n/2 \rfloor) + 1$ | sí | el suelo no altera el orden |
+| $T(n) = T(n-1) + n$ | no | el tamaño baja restando, no dividiendo |
+| $T(n) = T(n/3) + T(2n/3) + n$ | no | dos trozos de tamaños distintos |
+| $T(n) = 2\,T(\sqrt{n}) + \log n$ | no | el tamaño baja tomando raíz |
+
+Las tres últimas tienen solución, y algunas muy conocida, pero no sale de aquí. La lección 26.5 recoge esos casos y dice con qué se atacan.
+
+<Callout type="dios" title="Los tres números no describen el algoritmo: describen la decisión de partirlo">
+Lo que hace valiosa esta forma no es que ahorre álgebra, sino que convierte una familia entera de algoritmos en tres números comparables. Cuando alguien inventa un método de divide y vencerás está eligiendo, quiera o no, un punto en ese espacio de tres coordenadas: cuántos subproblemas acepta pagar, cuánto consigue encoger cada uno y cuánto le cuesta el pegamento. Y las tres coordenadas no valen lo mismo, cosa que la lección 26.4 pondrá en números. Vista así, la historia de los algoritmos rápidos de multiplicación deja de ser una sucesión de trucos y se lee como una única obsesión: bajar $a$ dejando $b$ quieto, de ocho multiplicaciones a siete, porque ahí está el exponente. Nadie ha intentado nunca acelerar las sumas de Strassen, y no por falta de imaginación. El hábito que esto instala es preguntar por la forma antes que por el detalle. Ante un fragmento recursivo desconocido, la pregunta útil no es qué hace, sino cuántas veces se llama, con qué tamaño y qué paga por su cuenta; tres respuestas que se sacan mirando el código treinta segundos y que fijan el resultado hasta constantes. Es la misma economía que hace útil una signatura de tipos: no cuenta la historia entera, pero cuenta la parte de la que dependen las decisiones.
+</Callout>
+
+<Challenge title="Saca los tres datos">
+1. Con papel, escribe la recurrencia de la búsqueda binaria y la de mergesort una debajo de otra y señala qué letra es la única que las diferencia.
+2. Ejecuta el fragmento de `suma` con arrays de 100, 1000 y 10000 elementos y comprueba que `llamadas` vale siempre $2n - 1$.
+3. Modifica ese fragmento para que la combinación recorra el intervalo entero en lugar de sumar dos números, y escribe la recurrencia nueva.
+4. Busca en tu código una función recursiva de verdad, cuenta sus llamadas ejecutadas y su factor de reducción, y decide si tiene esta forma o no.
+5. Toma la recurrencia $T(m) = 7\,T(m/4) + \Theta(m)$ de Strassen medida en celdas y explica por qué describe el mismo algoritmo que $T(n) = 7\,T(n/2) + \Theta(n^2)$.
+</Challenge>

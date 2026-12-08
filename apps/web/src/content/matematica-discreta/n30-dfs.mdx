@@ -1,0 +1,157 @@
+---
+title: "DFS: repartir por tiempo"
+description: "Cambiar la cola por una pila no produce el recorrido en profundidad, produce otro recorrido parecido cuyo árbol puede ser imposible para una búsqueda en profundidad de verdad. Lo que define DFS no es la estructura sino la disciplina de entrar y salir, y su producto son dos números por vértice: el instante en que se descubre y el instante en que se cierra. La lección escribe el recorrido en sus dos formas, demuestra el teorema de los paréntesis a partir de que las llamadas se apilan, traduce los intervalos a los tres colores del vértice y da la versión iterativa con marcador de cierre para los grafos que desbordan la pila de llamadas."
+level: 30
+order: 2
+position: "30.2"
+duration: "18 min"
+---
+
+<Lead>
+El recorrido en anchura repartía distancias porque su frontera imponía un orden de salida. El recorrido en profundidad no reparte ninguna distancia, y quien lo aprende como «lo mismo pero con una pila» se queda sin ver qué produce y por qué se usa donde se usa. Lo que produce son dos números por vértice, el instante en que se entra y el instante en que se sale, y esos dos números son suficientes para decidir si un vértice desciende de otro, si un grafo dirigido tiene un ciclo y en qué orden hay que ejecutar unas tareas que dependen entre sí. Además, la sustitución literal de la cola por una pila no da DFS: da un recorrido distinto con un árbol que una búsqueda en profundidad no podría haber construido nunca.
+</Lead>
+
+<Goals>
+
+- Escribir DFS con recursión anotando el instante de descubrimiento y el de cierre.
+- Demostrar el teorema de los paréntesis a partir de la disciplina de la pila de llamadas.
+- Decidir si un vértice desciende de otro comparando únicamente sus dos intervalos.
+- Convertir la versión recursiva en iterativa sin perder el instante de cierre.
+
+</Goals>
+
+## La pila no es la cola al revés
+
+La tentación es cambiar una línea. Donde BFS sacaba de la cabeza, sacar del final; el resto igual, incluida la marca puesta al meter en la frontera. El programa que sale recorre el grafo entero, no repite vértices y cuesta lo mismo, así que pasa las pruebas. Y aun así no es DFS.
+
+Sobre el grafo no dirigido con aristas $sa$, $sb$, $ac$ y $bc$, arrancando en $s$ y con las listas en orden alfabético, ese programa apila $a$ y $b$, saca $b$, apila $c$, saca $c$, y saca $a$ el último. Cada vértice guarda como padre a quien lo apiló, así que el árbol resultante cuelga $a$ y $b$ de $s$, y $c$ de $b$. Ese árbol es imposible: dice que $a$ y $c$ están en ramas distintas de $s$ pese a existir la arista $ac$. Una búsqueda en profundidad de verdad, estando en $a$ y viendo a $c$ sin visitar, habría bajado por ahí; y si al llegar a $a$ el vértice $c$ ya estuviera visitado, sería porque se llegó a él desde $a$.
+
+La diferencia está en cuándo se decide el padre. En DFS un vértice se descubre en el instante en que se entra en él, no cuando alguien lo anota como pendiente, y ese instante es el que hay que registrar.
+
+## Los dos relojes
+
+DFS entra en un vértice, agota todo lo alcanzable desde él y solo entonces vuelve. Un contador global que avanza en cada entrada y en cada salida deja dos marcas por vértice: $d_u$, el **instante de descubrimiento**, y $f_u$, el **instante de cierre**. Con la recursión no hay que hacer nada para conseguirlas, porque entrar y salir ya son dos momentos del programa.
+
+```ts
+type Grafo = Map<string, string[]>
+
+function dfs(g: Grafo) {
+  const d = new Map<string, number>()
+  const f = new Map<string, number>()
+  const padre = new Map<string, string | null>()
+  let reloj = 0
+  const visitar = (u: string) => {
+    d.set(u, ++reloj)
+    for (const w of g.get(u) ?? []) {
+      if (d.has(w)) continue
+      padre.set(w, u)
+      visitar(w)
+    }
+    f.set(u, ++reloj)
+  }
+  for (const u of g.keys()) if (!d.has(u)) { padre.set(u, null); visitar(u) }
+  return { d, f, padre }
+}
+```
+
+El bucle de fuera importa: si el grafo es dirigido, desde un vértice no se llega necesariamente a todos, así que el recorrido se relanza sobre lo que quede sin descubrir y el resultado es un **bosque**, no un árbol. Sobre este grafo dirigido, con las listas en orden alfabético:
+
+<Mermaid code={`flowchart LR
+  A["a"] --> B["b"]
+  A --> C["c"]
+  A --> D["d"]
+  B --> C
+  C --> A
+  D --> C
+  E["e"] --> D
+  E --> F["f"]
+  F --> B`} />
+
+| vértice | $d$ | $f$ | padre |
+| --- | --- | --- | --- |
+| `a` | 1 | 8 | raíz |
+| `b` | 2 | 5 | `a` |
+| `c` | 3 | 4 | `b` |
+| `d` | 6 | 7 | `a` |
+| `e` | 9 | 12 | raíz |
+| `f` | 10 | 11 | `e` |
+
+Los doce instantes, escritos en orden y abriendo un símbolo al entrar y cerrándolo al salir, forman una cadena bien formada: `(a (b (c c) b) (d d) a) (e (f f) e)`. Eso no es una casualidad de este grafo.
+
+<Callout type="info" title="Por qué hacen falta los dos números y no solo uno">
+El instante de descubrimiento por sí solo da un orden total de los vértices y poco más: dice quién se vio antes que quién, que es casi lo mismo que da BFS. Lo que aporta el segundo número es la duración, y la duración es lo que codifica la estructura. El intervalo $[d_u, f_u]$ es exactamente el tiempo que la llamada de $u$ pasa abierta, así que su longitud mide el tamaño del subárbol que cuelga de $u$: si $u$ tiene $k$ descendientes propios, su intervalo mide $2k + 1$. Un solo reloj describe una lista; dos relojes describen un anidamiento. De ahí que todo lo interesante que se hace con DFS —detectar ciclos, ordenar dependencias, encontrar puntos de articulación— sea una lectura de las relaciones entre intervalos, y no del orden de visita.
+</Callout>
+
+## El teorema de los paréntesis
+
+**Teorema.** Para dos vértices cualesquiera $u$ y $v$, los intervalos $[d_u, f_u]$ y $[d_v, f_v]$ o son disjuntos, o uno contiene enteramente al otro. Y $[d_v, f_v]$ está contenido en $[d_u, f_u]$ exactamente cuando $v$ es descendiente de $u$ en el bosque.
+
+La demostración cabe en un párrafo porque el trabajo lo hace la pila de llamadas. Supongamos $d_u < d_v$, que no quita generalidad. El reloj avanza en cada evento, así que los cuatro valores son distintos y solo hay dos posibilidades.
+
+- Si $d_v < f_u$, el vértice $v$ se descubre mientras la llamada de $u$ sigue abierta, luego la llamada de $v$ está anidada dentro de la de $u$. Una pila obliga a cerrar en orden inverso al de apertura, así que $f_v < f_u$ y el intervalo de $v$ queda dentro del de $u$. Además $v$ se descubrió desde dentro de $u$, o sea que es descendiente suyo.
+- Si $d_v > f_u$, entonces $f_u < d_v < f_v$ y los dos intervalos son disjuntos.
+
+El caso que el teorema prohíbe es el solapamiento parcial, $d_u < d_v < f_u < f_v$, y prohibirlo es justo decir que la llamada de $u$ se cierra mientras la de $v$, abierta después, sigue abierta. Eso no es una propiedad de los grafos: es la definición de pila.
+
+| relación de los intervalos | qué significa |
+| --- | --- |
+| $[d_v, f_v]$ dentro de $[d_u, f_u]$ | $v$ desciende de $u$ |
+| $[d_u, f_u]$ dentro de $[d_v, f_v]$ | $u$ desciende de $v$ |
+| disjuntos | ninguno desciende del otro |
+| solapados a medias | imposible |
+
+La consecuencia práctica es que la pregunta «¿desciende $v$ de $u$?» se contesta en tiempo constante con cuatro números, sin subir por el árbol y sin guardar el árbol. Comparando los intervalos de la tabla del apartado anterior: $c$ desciende de $a$ porque $[3,4]$ cabe en $[1,8]$; $d$ no desciende de $b$ porque $[6,7]$ y $[2,5]$ son disjuntos.
+
+## Blanco, gris y negro
+
+Los intervalos se leen mejor si se les pone nombre desde el punto de vista de un instante $t$ cualquiera del recorrido. Un vértice es **blanco** si $t < d_v$, es decir si aún no se ha descubierto; **gris** si $d_v \le t \le f_v$, con su llamada abierta; y **negro** si $t > f_v$, ya cerrado.
+
+Y hay una invariante que sostiene todo lo que viene después: **en cada instante, los vértices grises son exactamente los que están en la pila de llamadas, y forman un camino desde la raíz del árbol actual hasta el vértice en curso**. La conservación es inmediata, porque la única forma de entrar en la pila es ser vecino del vértice que está arriba, y la única de salir es cerrar. De ahí sale, sin más maquinaria, el hecho que la lección 30.4 convierte en detector de ciclos: encontrarse con un vecino gris significa haber encontrado un camino de vuelta a un antepasado.
+
+<Callout type="tip" title="Lee la cadena de paréntesis en vez del árbol">
+Al depurar un DFS, imprimir una línea por evento con sangría según la profundidad —dos espacios al entrar, dos menos al salir— produce en la consola el árbol entero sin dibujarlo. Un vértice cuyo bloque no cierra señala una recursión que se fue por donde no debía; dos bloques que se solapan a medias señalan que el cierre se está anotando en el sitio equivocado, casi siempre por hacerlo dentro del bucle de vecinos en vez de detrás. Como el teorema garantiza que la salida bien formada es la única posible, cualquier desajuste visible en la sangría es un error real y no una rareza del grafo.
+</Callout>
+
+## La pila que se desborda
+
+La recursión es el modo natural de escribir DFS y tiene un límite duro: la pila de llamadas del proceso. Un grafo con forma de cadena de un millón de vértices hunde a Node en torno a las diez mil llamadas, y el fallo llega como un desbordamiento sin ninguna pista sobre el grafo. La versión iterativa lo evita, pero apilar los vecinos y ya no basta, porque hace falta un sitio donde anotar el cierre. La solución es apilar dos entradas por vértice: una de apertura y una de cierre, esta última empujada antes que los hijos para que salga después de todos ellos.
+
+```ts
+function dfsIterativo(g: Grafo) {
+  const d = new Map<string, number>()
+  const f = new Map<string, number>()
+  let reloj = 0
+  for (const raiz of g.keys()) {
+    if (d.has(raiz)) continue
+    const pila: [string, boolean][] = [[raiz, false]]
+    while (pila.length) {
+      const [u, cerrando] = pila.pop()!
+      if (cerrando) { f.set(u, ++reloj); continue }
+      if (d.has(u)) continue
+      d.set(u, ++reloj)
+      pila.push([u, true])
+      const vecinos = g.get(u) ?? []
+      for (let i = vecinos.length - 1; i >= 0; i--) pila.push([vecinos[i], false])
+    }
+  }
+  return { d, f }
+}
+```
+
+Sobre el grafo de arriba, esta función devuelve los mismos doce números que la recursiva. Los vecinos se apilan al revés para que el primero de la lista sea el primero en salir, y la comprobación `if (d.has(u)) continue` es la que arregla el problema del primer apartado: un vértice puede estar apilado varias veces, y la marca se pone al entrar en él, no al apilarlo.
+
+<Callout type="warn" title="El cierre anotado en el sitio equivocado no rompe nada visible">
+El error más caro de esta lección es escribir `f.set(u, ++reloj)` dentro del bucle de vecinos, después de cada llamada recursiva, en vez de detrás del bucle. El programa sigue terminando, sigue visitando cada vértice una vez y los descubrimientos siguen siendo correctos; lo único que se estropea son los cierres, que dejan de ser el instante de salida y pasan a ser el de la última rama. Con eso el teorema de los paréntesis deja de valer, y todo lo que se apoye en él —el orden de dependencias del nivel 33, la clasificación de la lección siguiente— empieza a dar resultados que parecen razonables y a veces lo son. La comprobación que lo caza es contar: si el reloj final no vale exactamente el doble del número de vértices descubiertos, los cierres están mal.
+</Callout>
+
+<Callout type="dios" title="Los tiempos de DFS no miden nada temporal: son un anidamiento disfrazado de números">
+Llamar «tiempos» a $d$ y $f$ es una metáfora útil y una descripción mala, y conviene deshacerla porque lo que queda debajo es más general que este algoritmo. Los dos números no miden duración de ninguna clase: el reloj no cuenta trabajo, ni operaciones, ni nada que se pueda medir con un perfilador. Lo que hacen es codificar una estructura de árbol en un par de enteros por nodo, de manera que la relación de antepasado, que es una consulta sobre un camino, se contesta comparando dos intervalos. Eso convierte una pregunta estructural en una pregunta aritmética, y es exactamente el mismo truco que usa una base de datos cuando guarda una jerarquía con el modelo de conjuntos anidados para no tener que recorrer la tabla hacia arriba en cada consulta, o un compilador cuando numera los ámbitos para decidir si una variable es visible desde un punto del programa. La razón de que el truco funcione siempre es la misma que aquí: los árboles y las cadenas de paréntesis bien formadas son la misma cosa contada de dos maneras, y una vez se ve esa correspondencia, un recorrido en profundidad deja de parecer una forma de visitar vértices y pasa a ser lo que de verdad es, una máquina que traduce un grafo a un anidamiento. El grafo no era un árbol; el recorrido le impone uno y, de paso, deja escrita la traducción.
+</Callout>
+
+<Challenge title="Anota los dos relojes">
+1. Ejecuta el DFS del grafo de la lección con papel arrancando en `e` en vez de en `a` y escribe la nueva tabla de intervalos.
+2. Escribe la cadena de paréntesis de ese recorrido y comprueba que está bien formada.
+3. Implementa las dos versiones y comprueba con un grafo generado al azar que devuelven exactamente los mismos `d` y `f`.
+4. Escribe la función que responde si $v$ desciende de $u$ usando solo cuatro enteros, y verifícala contra un ascenso por el mapa de padres.
+5. Genera una cadena de cien mil vértices y comprueba cuál de las dos versiones sobrevive.
+</Challenge>

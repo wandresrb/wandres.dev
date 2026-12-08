@@ -1,0 +1,502 @@
+import RecorridoMemoria from "../../../../components/learn/tema/rust/RecorridoMemoria.astro";
+
+<Paso id="un-arbol-de-expresiones" titulo="Una expresión es un árbol que se contiene a sí mismo" parte="Un dueño en el montón">
+
+<Seccion id="un-dueno-en-el-monton" />
+
+Una calculadora que recibe el texto `(2 + 3) * 4` no puede calcular con las letras. Primero lo convierte en una estructura donde se vea qué operación se hace con qué: la multiplicación tiene dos partes, `2 + 3` y `4`, y la suma tiene otras dos, `2` y `3`.
+
+```text title="(2 + 3) * 4"
+        *
+       / \
+      +   4
+     / \
+    2   3
+```
+
+Eso es un árbol. Cada nodo es un número o una operación con dos hijos, y cada hijo es, a su vez, una expresión completa. rustc hace lo mismo con tu código: antes de revisar un programa, convierte cada expresión en un árbol así.
+
+Con un enum de la unidad 3, el árbol se escribe casi como se dice en español: una expresión es un número o una suma de dos expresiones.
+
+```rust title="src/main.rs"
+enum Expr {
+    Num(i64),
+    Suma(Expr, Expr),
+}
+
+fn main() {}
+```
+
+rustc lo rechaza:
+
+```cargo title="cargo run"
+error[E0072]: recursive type `Expr` has infinite size
+ --> src/main.rs:1:1
+  |
+1 | enum Expr {
+  | ^^^^^^^^^
+2 |     Num(i64),
+3 |     Suma(Expr, Expr),
+  |          ---- recursive without indirection
+  |
+help: insert some indirection (e.g., a `Box`, `Rc`, or `&`) to break the cycle
+  |
+3 |     Suma(Box<Expr>, Expr),
+  |          ++++    +
+
+For more information about this error, try `rustc --explain E0072`.
+```
+
+La primera línea dice que el tipo tiene tamaño infinito. Para entender por qué, hay que saber una cosa: para guardar un valor en una variable, Rust necesita saber cuántos bytes ocupa antes de correr el programa.
+
+Haz la cuenta. Un `Num` guarda un `i64`, que ocupa 8 bytes. Una `Suma` guarda dentro dos `Expr` enteras. Pero cada una de esas `Expr` puede ser otra `Suma`, que guarda otras dos, que pueden ser otras sumas. Para que quepa cualquier `Expr`, una `Expr` tendría que ser más grande que dos `Expr`. Ningún número de bytes cumple eso.
+
+La salida es que la suma no guarde a sus hijos dentro, sino **dónde están**. Una dirección de memoria ocupa siempre lo mismo, sea grande o chico lo que señale: 8 bytes en una máquina de 64 bits. Eso es lo que la ayuda llama *indirection*: guardar la dirección en lugar del valor.
+
+`Box<Expr>` hace justo eso. `Box::new(valor)` pide memoria en el **montón**, guarda ahí el valor y se queda solo con su dirección. El montón es la memoria que el programa pide mientras corre, la misma donde vive el texto de un `String`.
+
+```rust title="src/main.rs"
+enum Expr {
+    Num(i64),
+    Suma(Box<Expr>, Box<Expr>),
+    Mul(Box<Expr>, Box<Expr>),
+}
+
+fn evaluar(e: &Expr) -> i64 {
+    match e {
+        Expr::Num(n) => *n,
+        Expr::Suma(a, b) => evaluar(a) + evaluar(b),
+        Expr::Mul(a, b) => evaluar(a) * evaluar(b),
+    }
+}
+
+fn main() {
+    let suma = Expr::Suma(Box::new(Expr::Num(2)), Box::new(Expr::Num(3)));
+    let e = Expr::Mul(Box::new(suma), Box::new(Expr::Num(4)));
+    println!("valor: {}", evaluar(&e));
+    println!("Box<Expr>: {} bytes", size_of::<Box<Expr>>());
+    println!("Expr: {} bytes", size_of::<Expr>());
+}
+```
+
+```cargo title="cargo run"
+valor: 20
+Box<Expr>: 8 bytes
+Expr: 24 bytes
+```
+
+`size_of` dice cuántos bytes ocupa un tipo. Un `Box<Expr>` ocupa 8: una dirección. Una `Expr` ocupa 24: lo que ocupan dos direcciones, más 8 para recordar qué variante es. El tamaño dejó de depender de lo grande que sea el árbol.
+
+Fíjate en `evaluar(a)`. En la rama de `Suma`, `a` es un `&Box<Expr>`, y `evaluar` pide un `&Expr`. Funciona porque Rust sigue la dirección por ti cuando hace falta.
+
+Ya usaste `Box` en la unidad 6, para guardar `Box<dyn Trait>`: valores de tipos distintos, cuyo tamaño no se sabe al compilar. Es el mismo problema con otra cara. Allí el tamaño era desconocido; aquí sería infinito. En los dos casos, `Box` lo cambia por el tamaño fijo de una dirección.
+
+</Paso>
+
+<Paso id="quien-libera" titulo="Cada nodo se libera con su único dueño" parte="Un dueño en el montón">
+
+Un `Box` es dueño de lo que tiene en el montón, con las reglas de la unidad 1: un solo dueño, y cuando el dueño termina, libera lo suyo. Lo que importa para esta unidad es **cuándo** se libera cada nodo.
+
+Para verlo, `Expr` implementa `Drop`. Es un trait de la biblioteca estándar con un solo método, `drop`, que Rust llama justo antes de liberar el valor. Este solo imprime qué se libera:
+
+```rust title="src/main.rs"
+impl Drop for Expr {
+    fn drop(&mut self) {
+        match self {
+            Expr::Num(n) => println!("libero Num({n})"),
+            Expr::Suma(..) => println!("libero Suma"),
+            Expr::Mul(..) => println!("libero Mul"),
+        }
+    }
+}
+```
+
+Recorre el mismo `main`, sin las dos líneas de `size_of`, momento a momento. A la izquierda quedan las variables y a la derecha el montón. Cada flecha sale de un dueño y llega a lo que posee.
+
+<RecorridoMemoria
+  etiqueta="Un árbol de Box en memoria"
+  cajas={[
+    { id: "suma", texto: "suma: Suma", zona: "variables", fila: 0 },
+    { id: "e", texto: "e: Mul", zona: "variables", fila: 1 },
+    { id: "hs", texto: "Suma", zona: "monton", fila: 0, col: 0 },
+    { id: "h4", texto: "Num(4)", zona: "monton", fila: 2, col: 0 },
+    { id: "h2", texto: "Num(2)", zona: "monton", fila: 0, col: 1 },
+    { id: "h3", texto: "Num(3)", zona: "monton", fila: 1, col: 1 },
+  ]}
+  paradas={[
+    {
+      titulo: "Dos Box en el montón",
+      lineas: [2],
+      texto: "<code>suma</code> es una <code>Suma</code> guardada en la variable. Sus dos hijos están en el montón, cada uno en su <code>Box</code>. A cada caja del montón le llega una sola flecha: la de su dueño.",
+      cajas: { suma: {}, h2: {}, h3: {} },
+      flechas: ["suma -> h2", "suma -> h3"],
+    },
+    {
+      titulo: "La suma se mueve al montón",
+      lineas: [3],
+      texto: "<code>Box::new(suma)</code> mueve la suma al montón, como se mueve cualquier valor en la unidad 1. La variable <code>suma</code> ya no es dueña de nada. Ahora la raíz es <code>e</code>, una <code>Mul</code> con dos flechas.",
+      cajas: { e: {}, hs: {}, h4: {}, h2: {}, h3: {} },
+      flechas: ["e -> hs", "e -> h4", "hs -> h2", "hs -> h3"],
+    },
+    {
+      titulo: "Leer no cambia nada",
+      lineas: [4],
+      texto: "<code>evaluar</code> sigue las flechas para sumar y multiplicar. Solo lee: ningún dueño cambia.",
+      cajas: { e: {}, hs: {}, h4: {}, h2: {}, h3: {} },
+      flechas: ["e -> hs", "e -> h4", "hs -> h2", "hs -> h3"],
+      imprime: ["valor: 20"],
+    },
+    {
+      titulo: "Termina e",
+      lineas: [5],
+      texto: "Al cerrar <code>main</code>, <code>e</code> sale de su bloque. Primero Rust llama a su <code>drop</code>, que imprime. Después libera sus campos, que son los dos <code>Box</code>, en el orden en que están escritos.",
+      cajas: { e: { liberado: true }, hs: {}, h4: {}, h2: {}, h3: {} },
+      flechas: ["e -> hs", "e -> h4", "hs -> h2", "hs -> h3"],
+      imprime: ["libero Mul"],
+    },
+    {
+      titulo: "El primer Box se lleva su subárbol",
+      lineas: [5],
+      texto: "El primer <code>Box</code> libera la <code>Suma</code>. La <code>Suma</code> es dueña de dos <code>Box</code> más, así que antes de irse libera a sus hijos.",
+      cajas: {
+        e: { liberado: true },
+        hs: { liberado: true },
+        h4: {},
+        h2: { liberado: true },
+        h3: { liberado: true },
+      },
+      flechas: ["e -> h4"],
+      imprime: ["libero Suma", "libero Num(2)", "libero Num(3)"],
+    },
+    {
+      titulo: "Y el segundo",
+      lineas: [5],
+      texto: "Por último, el segundo <code>Box</code> de <code>e</code> libera <code>Num(4)</code>. Nadie tuvo que decidir cuándo liberar cada nodo: cada uno se fue con su único dueño, de la raíz hacia las hojas.",
+      cajas: {
+        hs: { liberado: true },
+        h4: { liberado: true },
+        h2: { liberado: true },
+        h3: { liberado: true },
+      },
+      flechas: [],
+      imprime: ["libero Num(4)"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let suma = Expr::Suma(Box::new(Expr::Num(2)), Box::new(Expr::Num(3)));
+    let e = Expr::Mul(Box::new(suma), Box::new(Expr::Num(4)));
+    println!("valor: {}", evaluar(&e));
+}
+```
+
+</RecorridoMemoria>
+
+Esta es la imagen para el resto de la unidad: para saber cuándo se libera un nodo, mira cuántas flechas le llegan y de dónde. Con `Box`, siempre llega una sola, y el nodo se libera cuando se libera su dueño.
+
+</Paso>
+
+<Paso id="dos-padres" titulo="Dos padres para el mismo subárbol" parte="Varios dueños">
+
+<Seccion id="contar-duenos" />
+
+Ahora la expresión es `(2 + 3) * (2 + 3)`. Las dos mitades son iguales, así que lo natural es armar `2 + 3` una vez y usarlo en los dos lados. En un árbol grande, ese subárbol podría tener miles de nodos.
+
+```rust title="src/main.rs"
+fn main() {
+    let s = Box::new(Expr::Suma(Box::new(Expr::Num(2)), Box::new(Expr::Num(3))));
+    let e = Expr::Mul(s, s);
+    println!("valor: {}", evaluar(&e));
+}
+```
+
+```cargo title="cargo run"
+error[E0382]: use of moved value: `s`
+  --> src/main.rs:17:26
+   |
+16 |     let s = Box::new(Expr::Suma(Box::new(Expr::Num(2)), Box::new(Expr::Num(3))));
+   |         - move occurs because `s` has type `Box<Expr>`, which does not implement the `Copy` trait
+17 |     let e = Expr::Mul(s, s);
+   |                       -  ^ value used here after move
+   |                       |
+   |                       value moved here
+   |
+note: if `Expr` implemented `Clone`, you could clone the value
+  --> src/main.rs:1:1
+   |
+ 1 | enum Expr {
+   | ^^^^^^^^^ consider implementing `Clone` for this type
+...
+17 |     let e = Expr::Mul(s, s);
+   |                       - you could clone this value
+
+For more information about this error, try `rustc --explain E0382`.
+```
+
+Es el error de la unidad 1. El primer `s` mueve el subárbol a la multiplicación; el segundo ya no tiene nada que dar. El compilador propone clonar. Hay tres salidas, y ninguna sirve del todo.
+
+**Clonar.** Con `#[derive(Clone)]` en `Expr`, `Expr::Mul(s.clone(), s)` compila. Pero `clone` copia el subárbol entero, nodo por nodo. Con el `Drop` de antes se ve al final:
+
+```cargo title="cargo run"
+valor: 25
+libero Mul
+libero Suma
+libero Num(2)
+libero Num(3)
+libero Suma
+libero Num(2)
+libero Num(3)
+```
+
+Dos sumas, dos `Num(2)` y dos `Num(3)`: hay dos subárboles. Con mil nodos serían mil copias. Es el error típico de la unidad 1, clonar para callar al compilador.
+
+**Prestar.** La multiplicación podría guardar dos `&Expr` en lugar de dos `Box`. Pero entonces el árbol no es dueño de sus hijos: alguien más tiene que serlo, y vivir más que el árbol, con una vida que lo diga (unidad 4). Una función que arma la expresión y la devuelve no tiene a quién dejarle el subárbol: se libera al terminar la función.
+
+**Lo que de verdad pasa.** El subárbol tiene dos dueños, las dos mitades de la multiplicación, y ninguno es más dueño que el otro. Si una mitad se suelta antes, el subárbol tiene que seguir vivo para la otra. Se puede liberar cuando se suelten las dos, y no antes. La regla de un solo dueño no puede decir eso.
+
+¿Cómo sabría el programa que ya se soltaron las dos? Contando. Junto al subárbol se guarda un número: cuántos dueños tiene ahora. Cada dueño nuevo suma uno. Cada dueño que termina resta uno. Cuando el número llega a cero, se fue el último y el subárbol se libera.
+
+Ese puntero que cuenta es `Rc<T>`, de *reference counted*: contado por referencias.
+
+</Paso>
+
+<Paso id="contar" titulo="Contar quién usa el valor" parte="Varios dueños">
+
+`Rc` está en `std::rc`. Tiene tres operaciones que importan aquí:
+
+- `Rc::new(valor)` pide memoria en el montón para el valor y para su cuenta, que empieza en 1.
+- `Rc::clone(&x)` no copia el valor. Crea otro puntero al mismo lugar y suma 1 a la cuenta.
+- Cuando un `Rc` termina, su `drop` resta 1. Si la cuenta llega a 0, libera el valor.
+
+`Rc::strong_count(&x)` lee la cuenta. `x.clone()` hace lo mismo que `Rc::clone(&x)`, pero se suele escribir la segunda forma para que se vea que no es una copia del árbol.
+
+El árbol queda igual que antes, con `Rc` donde estaba `Box`, y con el mismo `Drop`:
+
+```rust title="src/main.rs"
+use std::rc::Rc;
+
+enum Expr {
+    Num(i64),
+    Suma(Rc<Expr>, Rc<Expr>),
+}
+```
+
+Recorre este `main`. Un solo número, `Num(5)`, que termina con cuatro dueños.
+
+<RecorridoMemoria
+  etiqueta="Un valor con varios dueños Rc"
+  cajas={[
+    { id: "x", texto: "x", zona: "variables", fila: 0 },
+    { id: "e", texto: "e: Suma", zona: "variables", fila: 1 },
+    { id: "y", texto: "y", zona: "variables", fila: 2 },
+    { id: "n", texto: "Num(5)", zona: "monton", fila: 1 },
+  ]}
+  paradas={[
+    {
+      titulo: "Un dueño",
+      lineas: [2],
+      texto: "<code>Rc::new</code> pide memoria para <code>Num(5)</code> y su cuenta, que empieza en 1. Llega una flecha: la de <code>x</code>.",
+      cajas: { x: {}, n: { duenos: 1 } },
+      flechas: ["x -> n"],
+    },
+    {
+      titulo: "Dos dueños más",
+      lineas: [3],
+      texto: "Cada <code>Rc::clone(&x)</code> crea otro puntero al mismo <code>Num(5)</code> y suma 1. No hay dos números: hay uno, con tres flechas. La cuenta es eso, el número de flechas que le llegan.",
+      cajas: { x: {}, e: {}, n: { duenos: 3 } },
+      flechas: ["x -> n", "e -> n @-22", "e -> n @22"],
+    },
+    {
+      titulo: "Un dueño de paso",
+      lineas: [5, 6],
+      texto: "<code>y</code> es otro dueño, que vive solo dentro del bloque. <code>strong_count</code> lee la cuenta: 4.",
+      cajas: { x: {}, e: {}, y: {}, n: { duenos: 4 } },
+      flechas: ["x -> n", "e -> n @-22", "e -> n @22", "y -> n"],
+      imprime: ["dueños: 4"],
+    },
+    {
+      titulo: "y termina",
+      lineas: [7, 8],
+      texto: "Al cerrar el bloque, <code>y</code> termina y resta 1. El valor sigue vivo: le quedan tres flechas.",
+      cajas: { x: {}, e: {}, n: { duenos: 3 } },
+      flechas: ["x -> n", "e -> n @-22", "e -> n @22"],
+      imprime: ["dueños: 3"],
+    },
+    {
+      titulo: "Se va el primer dueño",
+      lineas: [9],
+      texto: "<code>drop(x)</code> suelta a <code>x</code> antes de que termine <code>main</code>. <code>x</code> llegó primero, pero no es más dueño que los demás: la cuenta baja a 2 y el valor se queda.",
+      cajas: { e: {}, n: { duenos: 2 } },
+      flechas: ["e -> n @-22", "e -> n @22"],
+    },
+    {
+      titulo: "Leer a través de Rc",
+      lineas: [10],
+      texto: "<code>evaluar(&e)</code> sigue las dos flechas de <code>e</code>. Las dos llevan al mismo <code>Num(5)</code>: 5 + 5.",
+      cajas: { e: {}, n: { duenos: 2 } },
+      flechas: ["e -> n @-22", "e -> n @22"],
+      imprime: ["valor: 10"],
+    },
+    {
+      titulo: "El último dueño",
+      lineas: [11],
+      texto: "<code>drop(e)</code> libera la <code>Suma</code>, y con ella sus dos <code>Rc</code>. Cada uno resta 1: queda 1, queda 0. En cero, <code>Num(5)</code> se libera. Lo liberó el último dueño, fuera cual fuera.",
+      cajas: { e: { liberado: true }, n: { liberado: true } },
+      flechas: [],
+      imprime: ["libero Suma", "libero Num(5)"],
+    },
+    {
+      titulo: "Nada queda",
+      lineas: [12],
+      texto: "Cuando el programa imprime <code>fin</code>, ya no queda nada en el montón.",
+      cajas: {},
+      flechas: [],
+      imprime: ["fin"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let x = Rc::new(Expr::Num(5));
+    let e = Expr::Suma(Rc::clone(&x), Rc::clone(&x));
+    {
+        let y = Rc::clone(&x);
+        println!("dueños: {}", Rc::strong_count(&y));
+    }
+    println!("dueños: {}", Rc::strong_count(&x));
+    drop(x);
+    println!("valor: {}", evaluar(&e));
+    drop(e);
+    println!("fin");
+}
+```
+
+</RecorridoMemoria>
+
+La regla cabe en una frase: **un valor en un `Rc` se libera cuando se va su último dueño**, sin importar cuál sea. En el dibujo, cuando ya no le llega ninguna flecha.
+
+`evaluar` no cambió. En la rama de `Suma`, `a` es ahora un `&Rc<Expr>` y sigue sirviendo donde se pide `&Expr`. `Rc` implementa `Deref`, un trait de la biblioteca estándar que le dice a Rust cómo seguir la dirección, y Rust lo usa solo. `Box` también lo implementa: por eso funcionó en el primer paso.
+
+Con eso, el cuadrado de una expresión se escribe sin copiar nada. Antes de mirar, decide qué imprime este programa y en qué orden. ¿Se libera algún nodo al cerrar el bloque que arma `e`?
+
+```rust title="src/main.rs"
+fn cuadrado(x: Rc<Expr>) -> Expr {
+    Expr::Mul(Rc::clone(&x), x)
+}
+
+fn main() {
+    let e = {
+        let dos = Rc::new(Expr::Num(2));
+        let tres = Rc::new(Expr::Num(3));
+        let s = Rc::new(Expr::Suma(dos, Rc::clone(&tres)));
+        cuadrado(s)
+    };
+    println!("valor: {}", evaluar(&e));
+}
+```
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+valor: 25
+libero Mul
+libero Suma
+libero Num(2)
+libero Num(3)
+```
+
+Al cerrar el bloque no se libera nada. `dos` se movió a la suma y `s` se movió a `cuadrado`, así que ya no eran dueños de nada. `tres` sí lo era: al terminar, `Num(3)` baja de 2 dueños a 1, porque la suma todavía lo tiene.
+
+La suma tiene dos dueños, los dos hijos de la `Mul`. Al terminar `main` se libera `e`: imprime `libero Mul`, y sus dos `Rc` bajan la cuenta de la suma a 1 y a 0. Solo con el segundo se libera la suma, y con ella `Num(2)` y `Num(3)`, que ya no tenían otro dueño.
+
+</details>
+
+Ahora escríbelo tú, con los tests mirando que el subárbol se comparta de verdad:
+
+<EnLaApp
+  practica="p-arbol-con-rc"
+  abre="el árbol de expresiones con <code>Rc</code>, con <code>evaluar</code> y <code>cuadrado</code> sin escribir."
+  veras="6 tests. Algunos calculan valores; otros miran con <code>Rc::ptr_eq</code> si los dos hijos del cuadrado apuntan al mismo nodo, y con <code>Rc::strong_count</code> cuántos dueños tiene."
+  haces="escribes las dos funciones y guardas. Si un test de dueños falla, cuenta flechas como en el recorrido."
+/>
+
+</Paso>
+
+<Paso id="solo-lectura" titulo="Lo que Rc no deja hacer" parte="Dónde termina">
+
+Con varios dueños aparece una pregunta: ¿puede uno de ellos cambiar el valor?
+
+```rust title="src/main.rs"
+use std::rc::Rc;
+
+fn main() {
+    let x = Rc::new(5);
+    let y = Rc::clone(&x);
+    *x += 1;
+    println!("{y}");
+}
+```
+
+```cargo title="cargo run"
+error[E0594]: cannot assign to data in an `Rc`
+ --> src/main.rs:6:5
+  |
+6 |     *x += 1;
+  |     ^^^^^^^ cannot assign
+  |
+  = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `Rc<i32>`
+
+For more information about this error, try `rustc --explain E0594`.
+```
+
+No se puede. Es la regla de la unidad 2: muchos que leen o uno que escribe, nunca las dos cosas a la vez. Cada dueño de un `Rc` puede leer el valor cuando quiera. Si uno pudiera escribir, los demás estarían leyendo un valor que cambia bajo sus pies. Por eso `Rc` solo entrega lectura: implementa `Deref`, pero no `DerefMut`, el trait que haría falta para escribir.
+
+Cambiar un valor compartido se puede, pero con otra herramienta y con otro precio. Es la próxima clase.
+
+`Rc` tiene otros dos bordes:
+
+- **No cruza hilos.** La cuenta de un `Rc` se suma y se resta sin protección. Si dos hilos la cambiaran a la vez, podría perder una suma. Rust no deja compilar un programa que mande un `Rc` a otro hilo. Para eso está `Arc`, con una cuenta atómica, en la unidad 9.
+- **Cuesta algo.** Cada `Rc::new` reserva espacio para el valor y para dos contadores, y cada `clone` y cada `drop` tocan la cuenta. Es poco, pero no es gratis como mover un `Box`.
+
+Así queda la elección, por cuántos dueños tiene el valor:
+
+| Dueños | Qué usar | Cuándo se libera |
+| --- | --- | --- |
+| Uno, y el valor puede ir en la variable | el valor mismo | cuando termina la variable |
+| Uno, pero hace falta el montón: un tipo recursivo o un `dyn Trait` | `Box<T>` | cuando termina su dueño |
+| Varios, y no se sabe cuál termina último | `Rc<T>` | cuando termina el último |
+
+Compartir partes de un árbol en lugar de copiarlas se usa de verdad. Las colecciones persistentes, como las del crate `im`, guardan cada versión de una lista o un mapa compartiendo con la anterior todos los nodos que no cambiaron, y los cuentan con `Rc` o con `Arc`.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "Un solo dueño que libera al terminar su bloque, y el error de usar un valor movido. Aquí lo viste con <code>Expr::Mul(s, s)</code>.",
+    },
+    {
+      donde: "Unidad 6, traits y genéricos",
+      texto: "<code>Box&lt;dyn Trait&gt;</code>, la primera vez que un valor fue al montón porque su tamaño no se conocía al compilar.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Cambiar un valor que tiene varios dueños, con <code>RefCell</code>, y los ciclos de <code>Rc</code> que nunca llegan a cero.",
+    },
+    {
+      donde: "Unidad 9, hilos",
+      texto: "<code>Arc</code>, la misma cuenta hecha segura entre hilos.",
+    },
+    {
+      donde: "Estructuras de datos: versiones que comparten",
+      texto: "Estructuras persistentes que comparten nodos entre versiones, la idea del cuadrado a gran escala.",
+    },
+  ]}
+/>
+
+</Paso>

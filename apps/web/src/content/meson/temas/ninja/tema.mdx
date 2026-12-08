@@ -1,0 +1,177 @@
+<Paso id="problema" titulo="Diez segundos sin hacer nada" parte="El grafo de un build">
+
+<Seccion id="grafo-de-compilacion" />
+
+Chromium tiene decenas de miles de archivos. Hace unos quince años, tras cambiar uno solo, su build tardaba **diez segundos en empezar a compilar**. Ese tiempo no era el compilador: era decidir qué había que hacer.
+
+Evan Martin escribió **Ninja** con una apuesta opuesta a Make: no tiene condicionales ni comodines, y nadie lo escribe a mano. Un generador como Meson ya decidió todo, y Ninja solo ejecuta el resultado. Chromium bajó a menos de un segundo.
+
+Esta clase abre la segunda fase para responder la pregunta que más te vas a hacer en un proyecto grande: **¿por qué se recompiló esto?**
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="un-grafo" titulo="Un build es un grafo" parte="El grafo de un build">
+
+Lee el archivo, y mira cómo cada línea `build` dibuja una flecha.
+
+<EscenaNinja capitulo="grafo" />
+
+</Paso>
+
+<Paso id="leer" titulo="Tres cosas y nada más" parte="El grafo de un build">
+
+`build.ninja` tiene **variables**, **reglas** y **sentencias `build`**. Mira cómo se arma cada comando.
+
+<EscenaNinja capitulo="leer" />
+
+```sh
+ninja              # construye lo marcado por defecto
+ninja app          # construye app y lo que necesite
+ninja -C build app # primero entra en la carpeta build
+ninja -n           # dice qué haría, sin hacerlo
+```
+
+</Paso>
+
+<Paso id="contagio" titulo="Qué se rehace" parte="El grafo de un build">
+
+Una salida está **desactualizada** si no existe, si una entrada es más nueva que ella, o si una entrada se va a rehacer. Prueba tú antes de verlo.
+
+<EscenaNinja capitulo="contagio" />
+
+</Paso>
+
+<Paso id="paralelo" titulo="En qué orden, y cuántos a la vez" parte="El grafo de un build">
+
+Un comando solo corre cuando sus entradas están listas: eso es el **orden topológico** que viste en Algoritmos. Ninja no necesita uno solo. Toma cualquier comando con sus entradas listas y corre varios a la vez. Cambia los núcleos.
+
+<EscenaNinja capitulo="paralelo" />
+
+</Paso>
+
+<Paso id="flecha-que-falta" titulo="La flecha que falta" parte="El grafo de un build">
+
+Un proyecto real es ancho abajo, con miles de compilaciones independientes, y estrecho arriba, donde están los enlaces. Por eso compilar acelera con más núcleos y enlazar es el tramo que se siente lento.
+
+Para que esto funcione, el grafo debe tener **cada** relación real. Aquí `gen` es un programa que escribe `errores.hpp`, y `main.cpp` lo incluye. Mira qué pasa si el grafo no lo dice.
+
+<EscenaGenerarBuild capitulo="carrera" />
+
+El tema de generar código vuelve sobre esto.
+
+</Paso>
+
+<Paso id="cabeceras" titulo="El caso difícil: las cabeceras" parte="Cabeceras y flechas especiales">
+
+Si solo el compilador sabe qué abrió, que lo diga él.
+
+<EscenaNinja capitulo="cabeceras" />
+
+GCC y Clang escriben esa lista si se lo pides, y la regla le dice a Ninja dónde está:
+
+```ninja
+rule cxx
+  command = c++ $flags -MD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+```
+
+`-MD -MF $out.d` pide escribir el **depfile**, el archivo de dependencias, junto al objeto. `deps = gcc` le dice a Ninja que lo lea, lo guarde en una base compacta, `.ninja_deps`, y lo borre. Así, la próxima vez no abre miles de archivitos.
+
+</Paso>
+
+<Paso id="barras" titulo="Flechas que no son de entrada" parte="Cabeceras y flechas especiales">
+
+Dos variantes se escriben con barras:
+
+```ninja
+build salida.o: cxx salida.cpp | herramienta || generado.hpp
+```
+
+Tras `|` va una **dependencia implícita**: si cambia, la salida se rehace, pero no aparece en `$in`. Sirve para un programa que el comando usa.
+
+Tras `||` va una **dependencia de orden**: debe existir antes, pero su cambio no rehace nada por sí solo. Sirve para cabeceras generadas: la primera vez deben existir, y después el depfile dice quién las usa.
+
+Con `restat = 1`, Ninja vuelve a mirar la salida tras correr el comando. Si quedó igual, corta el contagio a mitad de camino.
+
+<EscenaGenerarBuild capitulo="orden" />
+
+</Paso>
+
+<Paso id="rapido" titulo="Por qué es tan rápido" parte="Lo que hay debajo de Meson">
+
+Ninja es rápido porque no decide: el trabajo caro ya lo hizo el generador. No evalúa condicionales, guarda las cabeceras en una sola base y lee cada fecha una vez.
+
+Lo que **no** acelera es la compilación: un `.cpp` tarda lo mismo con cualquier herramienta. Se reduce el tiempo muerto antes de empezar y el trabajo repetido.
+
+**Dónde se usa:** Chromium con su generador GN, CMake con `-G Ninja`, así se suele compilar LLVM, y Meson por defecto.
+
+</Paso>
+
+<Paso id="lo-que-genera" titulo="Lo que escribe Meson" parte="Lo que hay debajo de Meson">
+
+Así se ve un extracto de `build/build.ninja` con Meson 1.12.1. Los nombres cambian con la versión, y `ARGS` va abreviado.
+
+```ninja
+rule cpp_COMPILER
+ command = c++ $ARGS -MD -MQ $out -MF $DEPFILE -o $out -c $in
+ deps = gcc
+ depfile = $DEPFILE_UNQUOTED
+
+build saludo.p/main.cpp.o: cpp_COMPILER ../main.cpp
+ ARGS = ... -Wall -Winvalid-pch -std=c++23 -O0 -g
+```
+
+No se edita: Meson lo regenera. Ahí está su truco para reconfigurarse solo. Mira qué pasa cuando cambias `meson.build`.
+
+<EscenaNinja capitulo="regenera" />
+
+</Paso>
+
+<Paso id="preguntar" titulo="Preguntarle al grafo" parte="Lo que hay debajo de Meson">
+
+`ninja -t` responde preguntas sobre el grafo. Pruébalas sobre el proyecto de la clase.
+
+<EscenaNinja capitulo="preguntar" />
+
+`ninja -t graph` imprime el grafo en formato de Graphviz. Meson guarda además `build/meson-info/intro-targets.json`: cada objetivo, su tipo, si entra por defecto y qué fuentes compila. El ejercicio de la app lo usa.
+
+</Paso>
+
+<Paso id="subgrafo" titulo="Construir solo lo que pides" parte="Lo que hay debajo de Meson">
+
+`ninja saludo` construye `saludo` y lo que necesita, y nada más. En Meson, un objetivo puede salir de la lista por defecto:
+
+```meson
+executable('banco', 'banco.cpp', build_by_default: false)
+```
+
+<EscenaNinja capitulo="subgrafo" />
+
+Partir un programa en objetivos no acelera por sí solo: cada `.cpp` ya tiene su objeto. Importa no repetir. Si dos programas listan las mismas fuentes, se compilan dos veces. Una biblioteca compartida las compila una sola. Lo verás en objetivos y bibliotecas.
+
+</Paso>
+
+<Paso id="taller" titulo="Rómpelo tú" parte="Lo que hay debajo de Meson">
+
+El proyecto es tuyo. Toca un archivo, compila y mira qué comandos corren.
+
+<EscenaNinja capitulo="libre" />
+
+</Paso>
+
+<Paso id="p-leer" titulo="Lee un build.ninja" parte="Leer el grafo" modo="practicar">
+
+<Seccion id="ejercicios-grafo-de-compilacion" />
+
+<Practica forma="leer-build-ninja" />
+
+</Paso>
+
+<Paso id="p-recompila" titulo="Qué se recompila" parte="Leer el grafo" modo="practicar">
+
+<Practica forma="que-recompila" />
+
+</Paso>

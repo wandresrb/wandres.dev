@@ -1,0 +1,128 @@
+---
+title: "Las listas de adyacencia"
+description: "Guardar por cada vértice solo los vecinos que tiene, y nada más. La lección define las listas de adyacencia, hace la cuenta exacta de memoria y muestra por qué el total es n más dos veces el número de aristas en el caso no dirigido, mide en un grafo de doscientos mil vértices lo que cuestan de verdad las tres variantes habituales en TypeScript, explica por qué comprobar si existe una arista concreta deja de ser gratis y qué se paga por recuperarlo con conjuntos, y avisa del vértice aislado que desaparece cuando la estructura se construye recorriendo aristas."
+level: 29
+order: 2
+position: "29.2"
+duration: "18 min"
+---
+
+<Lead>
+La matriz reserva sitio para todos los pares posibles y casi todos salen cero. La alternativa evidente es guardar únicamente lo que existe: por cada vértice, la lista de los vecinos que tiene. Suena a simplificación sin contrapartida y no lo es, porque una estructura que solo guarda lo que existe pierde la propiedad que hacía valiosa a la matriz —saber en un acceso si dos vértices concretos son adyacentes— y la sustituye por una búsqueda. El intercambio es real y tiene dos caras que conviene medir por separado: cuánta memoria se ahorra, que es muchísima y se calcula exactamente, y cuánto se encarece la consulta de adyacencia, que depende de qué variante elijas y no todas cuestan igual.
+</Lead>
+
+<Goals>
+
+- Construir las listas de adyacencia de un grafo dirigido y de uno no dirigido a partir de sus aristas.
+- Calcular la memoria exacta de la estructura y justificar de dónde sale cada sumando.
+- Elegir entre array, conjunto y array ordenado según la consulta que domine.
+- Detectar los vértices aislados que la construcción por aristas pierde.
+
+</Goals>
+
+## Una fila por vértice, y solo lo que hay
+
+Las **listas de adyacencia** de $G = (V, E)$ son una colección indexada por vértices en la que la entrada de $v$ contiene los vecinos de $v$. En un grafo dirigido, los sucesores; en uno no dirigido, todos los vecinos, y cada arista aparece en las dos entradas.
+
+Para el grafo guía del nivel —seis vértices, siete aristas, no dirigido—:
+
+| vértice | vecinos | tamaño de la fila |
+| --- | --- | --- |
+| 0 | 1, 2 | 2 |
+| 1 | 0, 2, 3 | 3 |
+| 2 | 0, 1, 4 | 3 |
+| 3 | 1, 4 | 2 |
+| 4 | 2, 3, 5 | 3 |
+| 5 | 4 | 1 |
+
+Catorce entradas en total para siete aristas, y esa es la primera identidad que hay que tener a mano: el tamaño de la fila de $v$ es el grado de $v$, y la suma de todos los tamaños es la suma de los grados, que por el lema del apretón de manos del nivel 28 vale $2\lvert E \rvert$. La estructura entera son $n$ filas y $2\lvert E \rvert$ entradas repartidas entre ellas.
+
+En un grafo dirigido cada arco se escribe una sola vez, en la fila de su origen, y la suma de tamaños es $\lvert E \rvert$ exactamente. La lista de sucesores no dice nada sobre los predecesores: si necesitas responder «quién apunta a este», hace falta construir además las listas del grafo inverso, y eso duplica la memoria. Es la misma decisión del nivel 11, lección 11.5, donde se llamaba crear el segundo índice.
+
+Escribiendo $n = \lvert V \rvert$ y $m = \lvert E \rvert$, el tamaño total es
+
+$$
+\Theta(n + 2m) \text{ no dirigido}, \qquad \Theta(n + m) \text{ dirigido}
+$$
+
+y el $n$ del principio no es decorativo: hay que reservar una fila por vértice aunque esté vacía, o de lo contrario los vértices sin vecinos desaparecen.
+
+<Callout type="info" title="Por qué el n sigue estando ahí">
+Es tentador quedarse solo con las filas no vacías y guardar la estructura como un mapa de vértice a lista, ahorrándose las filas vacías. Funciona, y a veces es lo correcto, pero deja de ser una representación del grafo: pasa a ser una representación del conjunto de aristas indexado por origen, y en ella un vértice aislado es indistinguible de un vértice que no existe. Para muchos algoritmos eso es fatal. Contar componentes conexas, que es el nivel 31, da un número menor si los vértices aislados no aparecen; un orden topológico del nivel 33 omite los nodos sin dependencias ni dependientes; y un recorrido que arranca desde todos los vértices no arranca desde los que no están en el mapa. El conjunto $V$ es parte del grafo y no se deduce de $E$. Si guardas solo el mapa, guarda $V$ aparte.
+</Callout>
+
+## Lo que se paga: comprobar una arista concreta
+
+Con la matriz, «¿son adyacentes $i$ y $j$?» era una lectura. Con listas, hay que buscar $j$ dentro de la fila de $i$, y el coste es proporcional al grado de $i$. En el grafo guía la diferencia no se nota porque las filas tienen uno, dos o tres elementos; en un grafo donde un vértice tiene cien mil vecinos, sí.
+
+Ese detalle decide más algoritmos de lo que parece. Cualquier procedimiento que dentro de un bucle sobre aristas pregunte si existe otra arista concreta multiplica su coste por el grado medio. El ejemplo estándar es contar triángulos recorriendo cada arista y preguntando por el tercer lado: sobre listas de arrays, el coste se dispara; sobre matriz, es una lectura, y esa es una de las pocas situaciones en las que la matriz gana de calle.
+
+Las tres variantes habituales para la fila, con lo que cada una da y quita:
+
+| variante de la fila | ¿está la arista? | recorrer vecinos | borrar una arista | memoria por entrada |
+| --- | --- | --- | --- | --- |
+| array sin ordenar | $\Theta(\text{grado})$ | óptimo, contiguo | $\Theta(\text{grado})$ | mínima |
+| conjunto de dispersión | $\Theta(1)$ esperado | correcto, con saltos | $\Theta(1)$ esperado | la mayor con diferencia |
+| array ordenado | $\Theta(\log \text{grado})$ | óptimo, contiguo | $\Theta(\text{grado})$ | mínima |
+
+El array ordenado es la opción que se olvida y suele ser la buena cuando el grafo no cambia después de construirse: da búsqueda logarítmica sin pagar ni un byte extra, mantiene la contigüidad que hace rápido el recorrido, y además permite intersectar dos filas en tiempo lineal recorriéndolas a la vez, que es justo lo que necesita contar vecinos comunes. El conjunto de dispersión da la búsqueda en tiempo constante esperado, y su precio no está en el orden de crecimiento sino en la constante y en la memoria, que es donde se hunde.
+
+## Lo que cuesta de verdad en TypeScript
+
+La diferencia entre las variantes no es teórica y se puede medir. Sobre un grafo dirigido aleatorio de $n = 200\,000$ vértices y dos millones de arcos —grado medio diez—, construido tres veces y medido con el recolector forzado antes de cada lectura:
+
+| estructura | memoria | bytes por arco | frente a la más barata |
+| --- | --- | --- | --- |
+| `Map<number, Set<number>>` | 81,8 MB | 42,9 | 9,7 veces |
+| array de arrays | 36,6 MB | 19,2 | 4,4 veces |
+| dos `Int32Array` planos | 8,4 MB | 4,4 | 1 |
+
+La última fila es la que se comprueba con aritmética y sin medir: $4(n+1)$ bytes para los índices más $4m$ para los destinos, con enteros de 32 bits, son $4 \cdot 200001 + 4 \cdot 2000000 = 8\,800\,004$ bytes, es decir 8,4 MB. Coincide con lo medido hasta el último dígito porque un `Int32Array` no tiene nada alrededor. Esa forma plana es la que la lección 29.5 desarrolla con su nombre propio.
+
+Las otras dos filas son el coste de los objetos. Un `Set` de JavaScript reserva su tabla interna, la sobredimensiona para mantener el factor de carga y guarda cada número como una entrada con cabecera, y todo eso sumado son casi cuarenta y tres bytes por arco donde el dato son cuatro. Un array de números en V8 es bastante mejor pero tampoco es un bloque plano: sobredimensiona al crecer y cada array tiene su cabecera.
+
+Para poner las tres cifras en contexto, la matriz de bits de ese mismo grafo ocuparía $200000^2/8 = 5 \cdot 10^9$ bytes, es decir unos 4,8 GB, cuando el grafo cabe en 8,4 MB. Es un factor de casi seiscientos, y es el argumento entero de la lección siguiente.
+
+<Callout type="warn" title="El Set es la elección por defecto y casi nunca es la correcta">
+`Map<number, Set<number>>` es lo que sale escribir cuando uno no lo piensa: es legible, evita duplicados solo, y `has` responde en tiempo constante. En grafos pequeños es perfecto. En cuanto el grafo tiene millones de aristas, esa estructura cuesta diez veces lo que costaría la equivalente plana y recorre los vecinos saltando por la memoria en lugar de en línea, con lo que pierde también en velocidad de recorrido, que es la operación que más se hace. El síntoma es un servicio que consume gigabytes para un grafo que sobre el papel ocupa decenas de megabytes. La regla práctica: usa `Set` mientras el grafo quepa cómodamente y cambies aristas a menudo; en cuanto el grafo sea grande y estático, la fila es un array, ordenado si haces consultas de pertenencia.
+</Callout>
+
+## Construirlas, y construirlas bien
+
+La construcción es un bucle sobre las aristas, y la única sutileza está en el grafo no dirigido, donde cada arista se inserta dos veces:
+
+```ts
+const n = 6
+const E: [number, number][] = [[0,1],[0,2],[1,2],[1,3],[2,4],[3,4],[4,5]]
+const ady: number[][] = Array.from({ length: n }, () => [])
+for (const [u, v] of E) { ady[u].push(v); ady[v].push(u) }
+ady.forEach(fila => fila.sort((a, b) => a - b))
+// [[1,2],[0,2,3],[0,1,4],[1,4],[2,3,5],[4]]
+```
+
+El `Array.from` con la longitud $n$ es lo que garantiza que existan las filas vacías: es la traducción literal del aviso sobre los vértices aislados. Y el `sort` final convierte la variante de array sin ordenar en la de array ordenado, con un coste de $\Theta(m \log m)$ pagado una sola vez.
+
+La comprobación de que la construcción no ha perdido ni duplicado nada es contar:
+
+```ts
+const total = ady.reduce((s, fila) => s + fila.length, 0)
+// 14, que tiene que ser 2 * E.length
+```
+
+Cualquier discrepancia entre ese total y $2m$ es un error, y de los dos posibles el peligroso es que salga $m$ en lugar de $2m$: significa que has escrito solo una de las dos inserciones y que tienes un grafo dirigido creyendo tener uno no dirigido, exactamente el mismo fallo que en la matriz produce una matriz no simétrica.
+
+<Callout type="tip" title="La fila es el vértice, y por eso los recorridos son lineales">
+La razón de que las listas sean la representación por defecto de casi todo no es la memoria, es esta: el trabajo que hace un recorrido es «dame los vecinos de este vértice», y las listas lo contestan leyendo exactamente tantos elementos como vecinos hay. Sumado sobre todos los vértices, ese trabajo es $\sum_{v} \text{grado}(v) = 2m$, que es lineal en el tamaño del grafo. La matriz contesta la misma pregunta leyendo $n$ casillas por vértice, y sumado sale $n^2$ pase lo que pase. Si al leer un algoritmo de grafos ves un coste $\Theta(n + m)$, está escrito sobre listas; si ves $\Theta(n^2)$, está escrito sobre matriz. El nivel 30, Recorridos, usa la primera forma en todos sus análisis, y ahora ya sabes de dónde sale el $m$.
+</Callout>
+
+<Callout type="dios" title="Guardar solo lo que existe cambia qué preguntas tienen respuesta directa">
+Hay una diferencia entre las dos representaciones que es más profunda que la memoria y que se ve mejor formulándola como una asimetría lógica. La matriz almacena una respuesta para cada par: sabe que la arista está y sabe, con el mismo esfuerzo, que la arista no está. Las listas almacenan únicamente las presencias, y la ausencia no está guardada en ninguna parte: se deduce, y se deduce agotando la búsqueda. Por eso una pregunta afirmativa puede terminar antes de tiempo y una negativa nunca, y por eso el coste de comprobar adyacencia sobre listas es el grado en el peor caso, que es siempre el caso en que la arista no existe. Esa asimetría entre lo registrado y lo deducible aparece en cualquier estructura dispersa y es la fuente de una clase entera de decisiones de diseño. Un índice invertido responde «qué documentos contienen esta palabra» y no responde «qué palabras no contiene este documento» sin recorrerlo todo. Un registro de eventos guarda lo que pasó y no lo que no pasó, y cualquier consulta sobre ausencias es cara. Un filtro de Bloom lleva la idea al extremo y renuncia a una de las dos direcciones a propósito. Cuando eliges guardar solo lo que existe estás eligiendo, sin que nadie te lo diga, que las preguntas por la ausencia serán las caras. Reconocerlo a tiempo evita descubrirlo cuando el perfilador señala un bucle que parecía inocente.
+</Callout>
+
+<Challenge title="Cuenta las filas">
+1. Escribe a mano las listas de adyacencia del grafo guía visto como dirigido, con las aristas orientadas del vértice menor al mayor, y comprueba que la suma de tamaños pasa de 14 a 7.
+2. Construye a mano las listas del grafo inverso de ese dirigido y di qué fila cambia más.
+3. Implementa la construcción y añade la comprobación de que el total de entradas es $2m$; rómpela a propósito quitando una de las dos inserciones y observa qué grados salen mal.
+4. Mide en tu entorno la memoria de un `Map<number, Set<number>>` con un millón de arcos y compárala con la de un array de arrays equivalente.
+5. Escribe la función que dice si dos vértices son adyacentes sobre filas ordenadas usando búsqueda binaria, y cuenta cuántas comparaciones hace en el peor caso de una fila de mil vecinos.
+</Challenge>

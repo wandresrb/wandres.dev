@@ -1,0 +1,141 @@
+---
+import "./LeerSalida.css";
+interface Pregunta {
+  pregunta: string;
+  lineas: readonly number[];
+  bien: string;
+}
+interface Props {
+  partes: Readonly<Record<number, string>>;
+  preguntas: readonly Pregunta[];
+  cierre: string;
+}
+const { partes, preguntas, cierre } = Astro.props;
+---
+
+<div
+  class="leer-salida not-prose"
+  data-leer-salida={JSON.stringify({ partes, preguntas })}
+>
+  <slot />
+  <div class="leer-guia" aria-live="polite">
+    <ol class="leer-preguntas">
+      {preguntas.map((p, i) => (
+        <li class="leer-pregunta" data-pregunta={i}>
+          <p class="leer-enunciado">
+            <span class="leer-cuenta">
+              {i + 1} de {preguntas.length}
+            </span>
+            {p.pregunta}
+          </p>
+          <p class="leer-respuesta" set:html={p.bien} />
+        </li>
+      ))}
+    </ol>
+    <p class="leer-aviso" data-aviso hidden></p>
+    <p class="leer-cierre" data-cierre set:html={cierre} />
+    <div class="leer-acciones" data-acciones hidden>
+      <button type="button" class="enlace type-caption" data-ver>
+        Ver respuesta
+      </button>
+      <button type="button" class="enlace type-caption" data-otra hidden>
+        Siguiente pregunta
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  type Pregunta = { pregunta: string; lineas: number[]; bien: string };
+  type Datos = { partes: Record<string, string>; preguntas: Pregunta[] };
+
+  for (const raiz of document.querySelectorAll<HTMLElement>(
+    "[data-leer-salida]",
+  )) {
+    const { partes, preguntas }: Datos = JSON.parse(raiz.dataset.leerSalida!);
+    const propias = raiz.querySelectorAll<HTMLElement>(
+      '[data-language="cargo"] .line',
+    );
+    const editor = raiz
+      .closest("[data-paso]")
+      ?.querySelector<HTMLElement>("[data-editor]");
+    if (!propias.length) editor?.setAttribute("data-lectura", "");
+    const lineas = [
+      ...(propias.length
+        ? propias
+        : (editor?.querySelectorAll<HTMLElement>(
+            '[data-language="cargo"] .line',
+          ) ?? [])),
+    ];
+    const items = [...raiz.querySelectorAll<HTMLElement>("[data-pregunta]")];
+    const aviso = raiz.querySelector<HTMLElement>("[data-aviso]")!;
+    const cierre = raiz.querySelector<HTMLElement>("[data-cierre]")!;
+    const acciones = raiz.querySelector<HTMLElement>("[data-acciones]")!;
+    const ver = raiz.querySelector<HTMLButtonElement>("[data-ver]")!;
+    const otra = raiz.querySelector<HTMLButtonElement>("[data-otra]")!;
+    let i = 0;
+
+    const limpiar = () =>
+      lineas.forEach((l) => l.removeAttribute("data-marca"));
+
+    const activar = (k: number) => {
+      i = k;
+      limpiar();
+      aviso.hidden = true;
+      otra.hidden = true;
+      ver.hidden = k >= preguntas.length;
+      items.forEach((it, j) => it.toggleAttribute("data-activa", j === k));
+      if (k >= preguntas.length) {
+        cierre.toggleAttribute("data-visible", true);
+        acciones.hidden = true;
+      }
+    };
+
+    const resolver = () => {
+      const p = preguntas[i]!;
+      limpiar();
+      p.lineas.forEach((n) =>
+        lineas[n - 1]?.setAttribute("data-marca", "bien"),
+      );
+      aviso.hidden = true;
+      items[i]!.toggleAttribute("data-hecha", true);
+      ver.hidden = true;
+      if (i < preguntas.length - 1) otra.hidden = false;
+      else activar(preguntas.length);
+    };
+
+    const elegir = (n: number) => {
+      if (i >= preguntas.length || items[i]!.hasAttribute("data-hecha")) return;
+      const p = preguntas[i]!;
+      if (p.lineas.includes(n)) {
+        resolver();
+        return;
+      }
+      limpiar();
+      lineas[n - 1]?.setAttribute("data-marca", "mal");
+      const es = partes[n];
+      aviso.textContent = es
+        ? `Esa línea ${es}. Busca otra.`
+        : "Esa línea está vacía: solo separa. Busca otra.";
+      aviso.hidden = false;
+    };
+
+    lineas.forEach((l, k) => {
+      const n = k + 1;
+      l.setAttribute("role", "button");
+      l.setAttribute("tabindex", "0");
+      l.setAttribute("aria-label", `Línea ${n}: ${l.textContent || "vacía"}`);
+      l.addEventListener("click", () => elegir(n));
+      l.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        elegir(n);
+      });
+    });
+    ver.addEventListener("click", resolver);
+    otra.addEventListener("click", () => activar(i + 1));
+    raiz.setAttribute("data-listo", "");
+    acciones.hidden = false;
+    activar(0);
+  }
+</script>

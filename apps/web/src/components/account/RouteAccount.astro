@@ -1,0 +1,61 @@
+---
+import RouteContent from "../learn/RouteContent.astro";
+import type { AreaId } from "../learn/routes";
+import type { RouteHeroData } from "../learn/RouteHero.astro";
+import { readAppPages, readAsset } from "@lib/study/app-pages-read";
+import { readAccount, readResultadosEjercicios } from "@lib/study/account-read";
+import { estadoEnLaApp, type EstadoEnLaApp } from "@lib/study/practica-estado";
+import type { Proyecto } from "@lib/study/proyectos";
+import type { Subruta } from "@lib/study/subrutas";
+import type { ProgressMetaFile } from "@lib/study/progress-meta-client";
+import { routeUnits, routeView, type RouteView } from "@lib/study/study-view";
+
+interface Props {
+  trackId: string;
+  hero: RouteHeroData;
+  proyecto?: Proyecto | undefined;
+  subrutas?: Subruta[] | undefined;
+  lineas?: Record<string, AreaId> | undefined;
+}
+const { trackId, hero, proyecto, subrutas, lineas } = Astro.props;
+const user = Astro.locals.user;
+
+let meta: ProgressMetaFile;
+let view: RouteView | undefined;
+let estadosHitos: Record<string, EstadoEnLaApp> | undefined;
+if (user) {
+  const [data, resultados] = await Promise.all([
+    readAccount(user.id, Astro.url),
+    proyecto ? readResultadosEjercicios(user.id) : undefined,
+  ]);
+  meta = data.meta;
+  view = routeView(
+    trackId,
+    data.snapshot,
+    data.remote,
+    data.meta,
+    data.pages.topics,
+    data.queue,
+  );
+  if (resultados && proyecto)
+    estadosHitos = Object.fromEntries(
+      proyecto.hitos.map((h) => [
+        h.exerciseId,
+        estadoEnLaApp(h.exerciseId, resultados),
+      ]),
+    );
+} else {
+  const pages = await readAppPages(Astro.url);
+  meta = await readAsset<ProgressMetaFile>(pages.metaUrl, Astro.url);
+}
+---
+
+<RouteContent
+  hero={hero}
+  units={routeUnits(meta, trackId)}
+  view={view}
+  proyecto={proyecto}
+  subrutas={subrutas}
+  lineas={lineas}
+  estadosHitos={estadosHitos}
+/>

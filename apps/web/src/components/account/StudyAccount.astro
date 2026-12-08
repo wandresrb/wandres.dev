@@ -1,0 +1,58 @@
+---
+import { STUDY_HOME } from "@lib/app-paths";
+import { readAccount } from "@lib/study/account-read";
+import { readAppPages } from "@lib/study/app-pages-read";
+import { studyHomeView, type StudyHomeView } from "@lib/study/study-view";
+import Continue from "../study/Continue.astro";
+import Explore from "../study/Explore.astro";
+import type { StudyRoute } from "../study/types";
+
+const user = Astro.locals.user;
+
+const routes: StudyRoute[] = (await readAppPages(Astro.url)).study.routes;
+let view: StudyHomeView | undefined;
+let failed = false;
+if (user)
+  try {
+    const data = await readAccount(user.id, Astro.url);
+    view = studyHomeView(
+      data.snapshot,
+      data.remote,
+      data.meta,
+      data.pages.topics,
+    );
+  } catch (error) {
+    console.error("study: no se pudo leer el progreso", error);
+    failed = true;
+  }
+const current = view?.continue;
+const route = current && routes.find((r) => r.id === current.trackId);
+---
+
+<div class="flex flex-[1_0_auto] flex-col gap-(--section-app)">
+  {failed && (
+    <div role="alert" class="tarjeta alert" data-tam="compacta">
+      <p class="m-0 flex-[1_1_22rem]">
+        <strong>No pudimos cargar tu progreso.</strong> Revisa tu conexión e
+        inténtalo de nuevo.
+      </p>
+      <a href={STUDY_HOME} class="enlace">
+        Reintentar
+      </a>
+    </div>
+  )}
+  {current && <Continue view={current} mark={route?.mark} area={route?.area} />}
+  <Explore routes={routes} progress={view?.routes} />
+</div>
+<style>
+  .alert {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--stack-md) var(--inset-sm);
+    color: var(--foreground);
+    background: color-mix(in oklab, var(--destructive) 12%, var(--glass));
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--destructive) 35%, transparent);
+  }
+</style>

@@ -1,0 +1,224 @@
+<Paso id="problema" titulo="Cien mil líneas que no escribiste" parte="Organizar, diagnosticar y migrar">
+
+<Seccion id="reparar" />
+
+Hasta aquí has escrito proyectos desde cero. El trabajo real casi nunca es así. Lo normal es heredar cien mil líneas con un build que alguien escribió hace años, que falla en la máquina nueva del equipo, y cuyo autor ya no está. Te piden que lo arregles. O te preguntan si conviene pasar a Meson, y quieren una respuesta con razones.
+
+Hacen falta tres cosas: ver cómo se organizan los proyectos grandes, tener un método para un build roto y saber cuándo un cambio de herramienta vale la pena.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="postgres" titulo="PostgreSQL y systemd: añadir, convivir, retirar" parte="Organizar, diagnosticar y migrar">
+
+Ninguna migración dijo «era más bonito». Cada una respondió a un dolor con nombre.
+
+En PostgreSQL, su wiki lo explica: Autoconf envejece y cada vez menos contribuyentes saben tocarlo, el make recursivo es lento al recompilar y el sistema de Windows corre las pruebas en serie. Mira qué hizo, versión a versión.
+
+<EscenaDiagnostico capitulo="casos" />
+
+**SciPy y NumPy** migraron por una fecha: Python retiraba `distutils`, sobre el que se construía `numpy.distutils`. Ya que había que migrar, Ralf Gommers cambió de sistema y midió: el build bajó a unos 1 minuto 48 segundos, unas cuatro veces más rápido, porque `numpy.distutils` apenas compilaba en paralelo. SciPy pasó a Meson en la 1.9 y NumPy en la 1.26.
+
+</Paso>
+
+<Paso id="qemu" titulo="QEMU, GTK y Mesa" parte="Organizar, diagnosticar y migrar">
+
+**QEMU** enseña que migrar no obliga a tirarlo todo. Mira qué corre cuando escribes lo de siempre.
+
+<EscenaDiagnostico capitulo="fachada" />
+
+**Mesa** documenta Meson con Ninja como su forma de compilar, incluidos Windows y la compilación cruzada.
+
+De estos casos salen tres lecciones. Migrar responde a un dolor que se puede medir. La convivencia de dos sistemas es normal durante un tiempo, y se paga. Y el usuario final no debería notarlo.
+
+</Paso>
+
+<Paso id="subdir" titulo="Una variable antes de existir" parte="Organizar, diagnosticar y migrar">
+
+Un `meson.build` de cien líneas no escala a miles de archivos. Los proyectos grandes tienen casi siempre esta forma: el archivo raíz hace muy poco, y cada carpeta describe lo suyo.
+
+```text
+proyecto/
+├── meson.build      ← project(), opciones, comprobaciones, orden de subdir
+├── meson.options    ← lo que el usuario puede elegir
+├── include/
+├── src/meson.build  ← fuentes y bibliotecas de esta parte
+├── pruebas/meson.build
+└── subprojects/zlib.wrap
+```
+
+Todo se apoya en una propiedad del lenguaje que viste en su tema. Mírala correr.
+
+<EscenaDiagnostico capitulo="organizar" />
+
+</Paso>
+
+<Paso id="comodines" titulo="Por qué no existe src/*.cpp" parte="Organizar, diagnosticar y migrar">
+
+La lista de fuentes se escribe a mano, archivo por archivo. La FAQ de Meson explica por qué: necesita la lista exacta para ser rápido. Si dependiera del disco, habría que mirarlo en cada build. Prueba el atajo que usa la gente.
+
+<EscenaDiagnostico capitulo="comodines" />
+
+</Paso>
+
+<Paso id="conjuntos" titulo="common_ss y specific_ss en QEMU" parte="Organizar, diagnosticar y migrar">
+
+**QEMU** lleva esto al extremo. Para no repetir listas, cada carpeta añade archivos a **conjuntos de fuentes** con nombre: `common_ss` para todos los emuladores, `system_ss` para los de sistema, `specific_ss` para lo que se compila una vez por arquitectura. Meson trae un módulo, `sourceset`, para esto.
+
+<EscenaDiagnostico capitulo="conjuntos" />
+
+No lo necesitas en un proyecto normal, pero enseña algo: cuando el build se hace grande, se vuelve un modelo de datos, y conviene diseñarlo.
+
+</Paso>
+
+<Paso id="format" titulo="meson format en CI" parte="Organizar, diagnosticar y migrar">
+
+La guía de estilo pide tres costumbres: listas de archivos ordenadas, coma final en cada elemento, y opciones booleanas llamadas `foo`, no `enable-foo`. Las costumbres no se sostienen con buena voluntad. Desde Meson 1.5 existe `meson format`, alias `fmt`.
+
+<EscenaDiagnostico capitulo="format" />
+
+</Paso>
+
+<Paso id="ci" titulo="Un CI corto" parte="Organizar, diagnosticar y migrar">
+
+La documentación de Meson da este patrón para GitHub Actions:
+
+```yaml
+- run: pip install meson ninja
+- run: meson setup builddir/
+  env:
+    CC: gcc
+- run: meson test -C builddir/ -v
+- uses: actions/upload-artifact@v4
+  if: failure()
+  with:
+    name: ${{ matrix.os }}_Meson_Testlog
+    path: builddir/meson-logs/testlog.txt
+```
+
+`meson test` compila lo que haga falta, así que no se necesita `meson compile`. Si algo falla, se guarda `testlog.txt`: sin ese archivo, el fallo de CI no se puede leer. Y conviene una matriz de versiones de Meson: tu proyecto promete una versión mínima en `meson_version`, y solo una prueba con esa versión demuestra que la promesa es cierta.
+
+</Paso>
+
+<Paso id="metodo" titulo="La biblioteca figuras no compila" parte="Organizar, diagnosticar y migrar">
+
+Cuando un build falla, el error suele estar lejos de la causa. Lo primero es averiguar **en qué fase** se rompió. Son cuatro: en las tres primeras alguien da un error, y en la última nadie dice nada. Decide tú en cada cruce.
+
+<EscenaDiagnostico capitulo="metodo" />
+
+La regla de oro: **arregla el primero y vuelve a correr**. Muchos errores son consecuencia del primero, y Meson se detiene en el primero de configuración de todas formas.
+
+</Paso>
+
+<Paso id="abi" titulo="16 bytes de un lado, 8 del otro" parte="Organizar, diagnosticar y migrar">
+
+El último fallo no dio error. Mira el mismo `Punto` desde los dos lados.
+
+<EscenaDiagnostico capitulo="abi" />
+
+Es la violación de la regla de una definición que viste en la ruta de C++.
+
+</Paso>
+
+<Paso id="comparar" titulo="Comparar dos líneas" parte="Organizar, diagnosticar y migrar">
+
+El arreglo no es copiar la bandera a `demo`: mañana habrá otro usuario.
+
+<EscenaDiagnostico capitulo="comparar" />
+
+Una costumbre lo evita desde antes: una prueba que compile `sizeof(Punto)` en los dos lados, como la que trae el ejercicio de la app.
+
+</Paso>
+
+<Paso id="trampas" titulo="Quitar el síntoma" parte="Organizar, diagnosticar y migrar">
+
+Hay trampas que pone uno mismo. La más común es hacer desaparecer el síntoma en vez de la causa. Ya viste una: borrar `subdir('pruebas')` deja todo en verde, y deja el proyecto sin pruebas.
+
+<EscenaDiagnostico capitulo="trampas" />
+
+</Paso>
+
+<Paso id="autotools" titulo="Desde Autotools o desde CMake" parte="Organizar, diagnosticar y migrar">
+
+<EscenaDiagnostico capitulo="traducir" />
+
+Si el proyecto usa CMake, no hay una guía equivalente en la documentación. Existe un guion, `tools/cmake2meson.py`, en el repositorio de Meson. Tómalo como un punto de partida: traduce la forma, no el propósito.
+
+</Paso>
+
+<Paso id="convivir" titulo="Tu proyecto en Meson, su biblioteca en CMake" parte="Organizar, diagnosticar y migrar">
+
+La pregunta más frecuente no es migrar, sino **convivir**. Hay tres vías, de mejor a peor:
+
+1. `dependency('foo')`. Si la biblioteca está instalada, Meson busca con `pkg-config` y, si no, con CMake. Quien la usa no nota la diferencia.
+2. Un wrap con `method = cmake`, disponible desde 1.3, o el módulo `cmake` con `cmake.subproject('foo')`, para compilarla como subproyecto. Sus objetivos se usan como dependencias.
+3. Escribir un `meson.build` para esa biblioteca. La documentación del módulo avisa de que no todos los proyectos van a funcionar, y dice que esta es la vía más segura.
+
+El sentido contrario también existe: el módulo `pkgconfig` genera un `.pc`, y el módulo `cmake` genera archivos de paquete con `write_basic_package_version_file()` y `configure_package_config_file()`.
+
+</Paso>
+
+<Paso id="migrar" titulo="«Porque es más moderno»" parte="Organizar, diagnosticar y migrar">
+
+Esto no es documentación oficial: es criterio. El plan del lateral imita a PostgreSQL y a systemd. Primero, la pregunta de si hace falta.
+
+<EscenaDiagnostico capitulo="migrar" />
+
+</Paso>
+
+<Paso id="no-usar" titulo="Cuándo Meson te frena" parte="Organizar, diagnosticar y migrar">
+
+Meson no es la respuesta a todo. Recorre los criterios en contra, uno por uno.
+
+<EscenaDiagnostico capitulo="frenos" />
+
+</Paso>
+
+<Paso id="decidir" titulo="Pesa tu proyecto" parte="Organizar, diagnosticar y migrar">
+
+Encaja muy bien en un proyecto de C o C++ con varias plataformas, dependencias del sistema y necesidad de compilar cruzado. Enciende lo que le pase a tu proyecto.
+
+<EscenaDiagnostico capitulo="decidir" />
+
+</Paso>
+
+<Paso id="taller" titulo="Ordena tú" parte="Organizar, diagnosticar y migrar">
+
+Heredas este orden, y Meson se detiene. Muévelo hasta cumplir los tres retos.
+
+<EscenaDiagnostico capitulo="orden-libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="GLib, GTK, systemd y compañía" parte="Organizar, diagnosticar y migrar">
+
+La lista de usuarios de la documentación de Meson incluye GLib, GTK, systemd, Mesa, QEMU, PostgreSQL, GStreamer, Wayland, X.Org, NumPy y SciPy. Si programas en Linux, seguramente corres software compilado con Meson en este momento.
+
+Esta clase cierra la ruta y usa casi todo: **lenguaje de Meson** para el ámbito de `subdir()`, **objetivos y bibliotecas** para `declare_dependency`, **opciones** para `configure_file`, **compilación cruzada** en QEMU y **C++ con Meson** para las banderas. Retoma **compilación y ODR** en su caso más difícil.
+
+Vuelve en la ruta **build**, que estudia el problema general, y en cualquier proyecto que heredes. Ahí está el trabajo real.
+
+</Paso>
+
+<Paso id="p-diagnosticar" titulo="Diagnostica el error" parte="Un build que no es tuyo" modo="practicar">
+
+<Seccion id="ejercicios-reparar" />
+
+Antes de elegir, di en qué fase falló cada caso.
+
+<Practica forma="diagnosticar-el-error" />
+
+</Paso>
+
+<Paso id="p-organizar" titulo="Organiza el proyecto" parte="Un build que no es tuyo" modo="practicar">
+
+<Practica forma="organizar-el-proyecto" />
+
+</Paso>
+
+<Paso id="p-migrar" titulo="Decide la migración" parte="Un build que no es tuyo" modo="practicar">
+
+<Practica forma="decidir-la-migracion" />
+
+</Paso>

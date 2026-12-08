@@ -1,0 +1,607 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import AtraparCandidatas from "../../../../components/learn/tema/rust/AtraparCandidatas";
+
+<Paso id="compila-y-falla" titulo="Compila, pasa sus tests y está mal" parte="Lo que el compilador no ve">
+
+<Seccion id="lo-que-no-ve" />
+
+En la primera clase de la ruta, un programa sumaba el precio y la cantidad en vez de multiplicarlos. Compilaba sin una queja e imprimía `Total: 13`. Para el compilador, una suma y una multiplicación son igual de correctas.
+
+Desde entonces el compilador aprendió a garantizar mucho más. Hoy rechaza un valor usado después de moverse, una referencia que sobrevive a su dato, un `match` que olvida un caso, un `Result` que nadie mira y un valor que cruza a otro hilo sin poder hacerlo. Todo eso ya no tienes que comprobarlo tú.
+
+Pero el precio por la cantidad sigue igual que el primer día. Esta clase es sobre esa pregunta: **¿qué sigue sin garantía aunque compile?**
+
+Un ejemplo. Una lista de resultados muestra 10 por página, y alguien tiene que calcular cuántas páginas hacen falta:
+
+```rust title="src/lib.rs"
+pub fn paginas(total: usize, por_pagina: usize) -> usize {
+    total / por_pagina + 1
+}
+```
+
+`/` entre enteros descarta el resto: `10 / 3` da 3. El `+ 1` está para la última página, la que queda incompleta. ¿Está bien?
+
+Para saberlo hay que llamarla con números y mirar qué devuelve. Escribir eso en `main` y mirarlo a ojo sirve una vez. Lo que se quiere es que esa comprobación quede escrita y se repita cada vez que alguien cambie la función. Eso es un **test**: una función que llama a tu código con un caso y comprueba el resultado.
+
+`cargo new --lib` ya deja uno escrito al final de `src/lib.rs`. Con tus casos queda así:
+
+```rust title="src/lib.rs"
+pub fn paginas(total: usize, por_pagina: usize) -> usize {
+    total / por_pagina + 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn devuelve_un_numero() {
+        let n = paginas(10, 3);
+        assert!(n >= 0);
+    }
+
+    #[test]
+    fn diez_de_a_tres() {
+        assert_eq!(paginas(10, 3), 4);
+    }
+}
+```
+
+Las piezas que importan:
+
+- **`#[test]`** encima de una función la marca como test. No la llama nadie desde tu código: la llama `cargo test`.
+- **`assert_eq!(a, b)`** compara dos valores. Si son iguales, no pasa nada. Si no, hace panic con los dos valores, y ese test falla. `assert!(condicion)` es lo mismo con una condición.
+- **`mod tests`** es un módulo como los de la clase anterior. Lo de encima, `#[cfg(test)]` y `use super::*`, lo explica el paso 3.
+
+`cargo test` compila el crate en una versión que incluye los tests, los corre uno por uno y cuenta cuántos pasaron:
+
+```cargo title="cargo test"
+   Compiling paginador v0.1.0 (/Users/tu/paginador)
+warning: comparison is useless due to type limits
+  --> src/lib.rs:12:17
+   |
+12 |         assert!(n >= 0);
+   |                 ^^^^^^
+   |
+   = note: `#[warn(unused_comparisons)]` on by default
+
+warning: `paginador` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running unittests src/lib.rs (target/debug/deps/paginador-394b8459e5727568)
+
+running 2 tests
+test tests::devuelve_un_numero ... ok
+test tests::diez_de_a_tres ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests paginador
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+Los dos pasan. Y la función está mal: con 10 resultados de a 5 hacen falta 2 páginas, y devuelve 3.
+
+Mira los dos tests. El primero comprueba que el resultado no es negativo, y un `usize` nunca lo es: el compilador ya lo garantiza, y por eso avisa que esa comparación no sirve. Ese test no puede fallar con ninguna función que tenga esta firma. El segundo sí prueba un valor, pero eligió un caso donde la versión equivocada acierta por suerte.
+
+Ese es el error que esta clase quiere evitar: **probar lo que el compilador ya garantiza**, o casos que no distinguen lo correcto de lo equivocado. La suite pasa, y no dice nada.
+
+</Paso>
+
+<Paso id="la-firma-no-basta" titulo="Una firma admite muchas funciones, y un test elige la tuya" parte="Lo que el compilador no ve">
+
+Piensa en lo que el compilador sabe de `paginas`: recibe dos `usize` y devuelve un `usize`. Hay muchísimas funciones con esa firma, y el compilador acepta cualquiera. Cuál de ellas es la correcta no lo dice la firma. Lo dice la especificación:
+
+> Cuántas páginas hacen falta para mostrar `total` resultados, con `por_pagina` en cada una. Una página incompleta cuenta. Sin resultados, no hay páginas.
+
+Cada test es una pregunta con su respuesta: «con estos números, debería dar esto». Una función que responde distinto queda descartada. Un buen test descarta funciones equivocadas. Uno que todas pasan no descarta ninguna.
+
+Abajo hay cuatro candidatas para el cuerpo de `paginas`. Todas compilan y ninguna cumple la especificación, pero cada una se equivoca en un sitio distinto. Prueba números: verás lo que da cada una y lo que pide la especificación. Cuando un caso distinga a alguna, agrégalo a la suite. Intenta atraparlas a las cuatro con la menor cantidad de tests.
+
+<AtraparCandidatas client:visible total="10" porPagina="3" />
+
+¿Dónde las encontraste? Seguramente no en casos como 10 de a 3, donde casi todas aciertan. Cada una cayó en un **borde** de la especificación:
+
+- **un múltiplo exacto**, 10 de a 5: la A acierta y la B suma una página que no existe;
+- **un total que no es múltiplo**, 10 de a 3: la A pierde la página incompleta;
+- **cero resultados**: la B y la D inventan una página vacía;
+- **el `usize` más grande**: la C suma antes de dividir, y la suma no cabe.
+
+La C es la fórmula que aparece en muchos libros, y es correcta para cualquier total razonable. Solo se rompe al final del tipo, donde `total + por_pagina` pasa del máximo. En un test eso es un panic:
+
+```cargo title="cargo test"
+---- tests::el_total_mas_grande stdout ----
+
+thread 'tests::el_total_mas_grande' (9014755) panicked at src/lib.rs:2:6:
+attempt to add with overflow
+```
+
+El compilador no puede saber qué totales vas a recibir. Un test en el borde sí lo pregunta.
+
+Así se eligen los casos: no los que se te ocurren primero, sino los bordes donde una función equivocada y una correcta responden distinto. Cero, uno, el máximo del tipo, un múltiplo exacto y uno que no lo es. Un texto vacío, una lista de un solo elemento, una letra que ocupa más de un byte.
+
+Queda `por_pagina` en 0. Ahí las cuatro hacen panic, y la correcta también: dividir entre 0 no tiene respuesta. Eso no lo arregla un test, porque la especificación no dice qué tiene que pasar. Hay que decidirlo. Si escribes «hace panic» en la documentación, lo pruebas con `#[should_panic]` encima del test, que pasa solo si el test hace panic. O cambias el tipo del parámetro por `NonZeroUsize`, un entero que no puede ser 0: entonces el compilador lo garantiza y ese test sobra. Pasar una garantía de los tests a los tipos es lo que hiciste toda la ruta.
+
+</Paso>
+
+<Paso id="dentro-del-crate" titulo="El módulo de tests es un hijo, y ve lo privado" parte="Lo que el compilador no ve">
+
+Ahora las dos líneas que quedaron sin explicar.
+
+**`#[cfg(test)]`** es el mismo atributo que encendía las features en la clase anterior. Dice «compila esto solo al correr los tests». `cargo build` deja fuera el módulo entero, y el programa que entregas no carga con los tests.
+
+**`use super::*;`** trae todo lo del módulo padre. `super` es el módulo de arriba; aquí, la raíz del crate, donde está `paginas`.
+
+Y la regla de visibilidad de la clase anterior dice algo útil aquí: lo privado lo ven el módulo donde está declarado **y los que están dentro de él**. `tests` está dentro de la raíz, así que ve todo lo de la raíz, también lo que no es `pub`. Si `paginas` usara una función auxiliar privada, el test podría probarla directamente.
+
+Por eso estos tests se llaman **tests unitarios**: prueban las piezas de dentro, una por una. Con los bordes del paso anterior y la versión correcta, `total.div_ceil(por_pagina)`, que divide redondeando hacia arriba sin pasarse del máximo:
+
+```rust title="src/lib.rs"
+pub fn paginas(total: usize, por_pagina: usize) -> usize {
+    total.div_ceil(por_pagina)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_ultima_pagina_incompleta_cuenta() {
+        assert_eq!(paginas(10, 3), 4);
+    }
+
+    #[test]
+    fn un_multiplo_exacto_no_suma_otra() {
+        assert_eq!(paginas(10, 5), 2);
+    }
+
+    #[test]
+    fn sin_resultados_no_hay_paginas() {
+        assert_eq!(paginas(0, 5), 0);
+    }
+
+    #[test]
+    fn el_total_mas_grande() {
+        assert_eq!(paginas(usize::MAX, 2), usize::MAX / 2 + 1);
+    }
+}
+```
+
+Cada test lleva un nombre que dice qué regla prueba. Cuando uno falle dentro de un año, ese nombre es lo primero que vas a leer. Así se veía un fallo con la versión B del primer paso, cuando a su suite se le agregó un test `diez_de_a_cinco` que pide 2:
+
+```cargo title="cargo test"
+running 2 tests
+test tests::diez_de_a_tres ... ok
+test tests::diez_de_a_cinco ... FAILED
+
+failures:
+
+---- tests::diez_de_a_cinco stdout ----
+
+thread 'tests::diez_de_a_cinco' (9013947) panicked at src/lib.rs:16:9:
+assertion `left == right` failed
+  left: 3
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::diez_de_a_cinco
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+`left` es el primer valor de `assert_eq!` y `right`, el segundo. Por eso se escribe primero lo que devolvió tu código y después lo que se esperaba: la función dio 3 y tenía que dar 2. Es el mismo formato que leías en la app cuando un test fallaba.
+
+Completa tú un módulo de tests:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Este módulo no compila y no corre lo que debería. Haz que solo se compile al correr los tests, que vea `paginas`, y que `sin_resultados_no_hay_paginas` sea un test que compruebe el caso de cero resultados."
+  inicio={`mod tests {
+    #[test]
+    fn la_ultima_pagina_incompleta_cuenta() {
+        assert_eq!(paginas(10, 3), 4);
+    }
+
+    fn sin_resultados_no_hay_paginas() {
+    }
+}
+`}
+  solucion={`#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_ultima_pagina_incompleta_cuenta() {
+        assert_eq!(paginas(10, 3), 4);
+    }
+
+    #[test]
+    fn sin_resultados_no_hay_paginas() {
+        assert_eq!(paginas(0, 5), 0);
+    }
+}
+`}
+  reglas={[
+    {
+      contiene: "#[cfg(test)] mod tests",
+      mensaje: "Sin `#[cfg(test)]` encima de `mod tests`, el módulo se compila también en el programa que entregas.",
+    },
+    {
+      contiene: ["use super::*;", "use super::paginas;", "use crate::paginas;"],
+      mensaje: "Dentro de `tests`, `paginas` no existe hasta que la traes del módulo padre: `use super::*;`.",
+    },
+    {
+      contiene: "#[test] fn sin_resultados_no_hay_paginas()",
+      mensaje: "Sin `#[test]` encima, `sin_resultados_no_hay_paginas` es una función común: `cargo test` no la corre.",
+    },
+    {
+      contiene: "assert_eq!(paginas(0,",
+      mensaje: "El caso es cero resultados: `assert_eq!(paginas(0, 5), ...)`.",
+    },
+    {
+      contiene: "), 0);",
+      mensaje: "Sin resultados no hay páginas: lo esperado es `0`, el segundo valor de `assert_eq!`.",
+    },
+  ]}
+  bien="Eso es. El módulo solo existe al correr los tests, ve todo lo de la raíz, y el caso de cero ya atrapa a dos de las cuatro candidatas."
+/>
+
+</Paso>
+
+<Paso id="desde-fuera" titulo="tests/ y la documentación: tu crate visto desde fuera" parte="Desde fuera">
+
+<Seccion id="desde-fuera" />
+
+Los tests unitarios ven todo, y eso tiene un riesgo: pueden probar algo que ningún usuario puede tocar, o pasar aunque la cara pública esté rota. Hace falta también probar el crate como lo usa alguien de fuera.
+
+Para eso está la carpeta **`tests/`**, junto a `src/`. Cada archivo de ahí se compila como **otro crate** que depende del tuyo. Solo ve lo `pub`, y lo pide por su camino, como cualquier usuario:
+
+```rust title="tests/paginas.rs"
+use paginador::paginas;
+
+#[test]
+fn cien_resultados_de_a_veinte() {
+    assert_eq!(paginas(100, 20), 5);
+}
+```
+
+Este archivo no necesita `#[cfg(test)]` ni `mod tests`: todo lo que hay en `tests/` es de prueba. Son los **tests de integración**, porque prueban las piezas ya juntas, por la puerta de entrada. El `tests/public.rs` de cada problema de la app es exactamente esto.
+
+Y hay un tercer lugar. La documentación de una función se escribe encima de ella, con `///`, y puede llevar un ejemplo entre tres comillas invertidas:
+
+```rust title="src/lib.rs"
+/// Cuántas páginas hacen falta para mostrar `total` resultados,
+/// con `por_pagina` en cada una.
+///
+/// ```
+/// assert_eq!(paginador::paginas(10, 3), 4);
+/// ```
+pub fn paginas(total: usize, por_pagina: usize) -> usize {
+    total.div_ceil(por_pagina)
+}
+```
+
+Ese ejemplo es lo que el usuario lee en docs.rs. `cargo test` también lo compila y lo corre, como un test más. Así el ejemplo de la documentación no puede quedar viejo: si cambias la función y el ejemplo deja de valer, falla.
+
+Con los tres juntos, `cargo test` corre tres grupos:
+
+```cargo title="cargo test"
+   Compiling paginador v0.1.0 (/Users/tu/paginador)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (target/debug/deps/paginador-394b8459e5727568)
+
+running 4 tests
+test tests::un_multiplo_exacto_no_suma_otra ... ok
+test tests::la_ultima_pagina_incompleta_cuenta ... ok
+test tests::el_total_mas_grande ... ok
+test tests::sin_resultados_no_hay_paginas ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/paginas.rs (target/debug/deps/paginas-a9f585ce04e017f2)
+
+running 1 test
+test cien_resultados_de_a_veinte ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests paginador
+
+running 1 test
+test src/lib.rs - paginas (line 4) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.27s; merged doctests compilation took 0.14s
+```
+
+Los tests unitarios corren en desorden: libtest los ejecuta en varios hilos a la vez, y cada uno termina cuando termina. Por eso un test no puede depender de otro.
+
+| Dónde | Qué ve | Para qué |
+|---|---|---|
+| `mod tests` en `src/` | todo, también lo privado | las piezas de dentro, una por una |
+| `tests/` | solo lo `pub` | el crate entero, como lo usa otro |
+| `///` en la documentación | solo lo `pub` | que el ejemplo que lee el usuario funcione |
+
+Ahora escribe tú una suite, para otra función con bordes que el compilador no ve. En la app hay una diferencia: la app solo corre su `tests/public.rs`, no tus archivos de `tests/`. Así que tu suite va en `src/lib.rs`, como una función que recibe la versión que tiene que juzgar, y la app la llama con una versión correcta y con seis que compilan:
+
+<EnLaApp
+  practica="p-test-de-integracion"
+  abre="un proyecto con <code>suite</code>, una función que recibe una versión de <code>recortar(texto, max)</code>, la que acorta un título a <code>max</code> caracteres con <code>…</code> al final."
+  veras="que la suite ya tiene dos comprobaciones, y una es <code>largo.len() &gt;= 0</code>: rustc avisa que no sirve. Fallan 5 de 7 tests: tu suite deja pasar a cinco versiones equivocadas."
+  haces="lees la especificación del enunciado, buscas sus bordes y agregas <code>assert_eq!</code> hasta que la suite atrape a las seis sin rechazar a la correcta. Cuando pasan los 7, esta tarjeta queda en Logrado."
+/>
+
+Una pista para los bordes de `recortar`: mide en caracteres, y no todas las letras ocupan un byte.
+
+</Paso>
+
+<Paso id="lo-que-una-funcion-no-puede" titulo="Lo que una función no puede hacer: vec! y println!" parte="Código que escribe código">
+
+<Seccion id="macros" />
+
+En tu primer programa apareció `println!`, con un `!` que la clase explicó así: no es una función, es una macro, y cómo funcionan se ve al final de la ruta. Llegó el final.
+
+Mira por qué `vec!` no puede ser una función. `vec![7, 4 + 1, 9]` recibe tres valores; `vec![1]`, uno; `vec![]`, ninguno. Una función de Rust tiene un número fijo de parámetros, cada uno con su tipo. Y `vec![0; 4]` ni siquiera es una lista de valores: es un valor, un `;` y una cantidad. Ninguna firma acepta eso.
+
+Lo que sí sabes escribir es el código que `vec![7, 4 + 1, 9]` tiene que producir:
+
+```rust
+{
+    let mut v = Vec::new();
+    v.push(7);
+    v.push(4 + 1);
+    v.push(9);
+    v
+}
+```
+
+Un bloque entre llaves es una expresión, como viste en la unidad 0: vale lo que vale su última línea, aquí `v`. Para otra lista, el bloque es el mismo con otro número de `push`. Hay un patrón: un `push` por cada elemento.
+
+Una **macro** escribe ese código por ti. Recibe lo que escribiste entre los corchetes, no como valores sino como código sin compilar, y lo cambia por otro código, antes de que el compilador revise tipos o préstamos. Ese cambio se llama **expansión**.
+
+`macro_rules!` declara una macro con reglas de la forma «si lo que llega tiene esta forma, escribe este código»:
+
+```rust title="src/main.rs"
+macro_rules! mi_vec {
+    ( $( $x:expr ),* ) => {
+        {
+            let mut v = Vec::new();
+            $( v.push($x); )*
+            v
+        }
+    };
+}
+
+fn main() {
+    let notas = mi_vec![7, 4 + 1, 9];
+    println!("{notas:?}");
+}
+```
+
+Léela de afuera hacia dentro:
+
+- **`( ... ) => { ... }`** es una regla. A la izquierda va la forma que acepta; a la derecha, el código que escribe en su lugar.
+- **`$x:expr`** captura una expresión y la llama `$x`. `expr` dice qué clase de código acepta: `7`, `4 + 1` y `leer()` son expresiones. Hay otras clases, como `ident` para un nombre o `ty` para un tipo.
+- **`$( ... ),*`** es una repetición: lo de dentro, cero o más veces, separado por comas. Con tres elementos, `$x` captura tres expresiones.
+- **`$( v.push($x); )*`**, a la derecha, repite lo de dentro una vez por cada captura de `$x`.
+
+```cargo title="cargo run"
+   Compiling macros v0.1.0 (/Users/tu/macros)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running `target/debug/macros`
+[7, 5, 9]
+```
+
+Esto es `main` después de expandir las macros. Lo imprime rustc, y aquí va repartido en líneas para que se lea:
+
+```rust title="main, expandido"
+fn main() {
+    let notas = {
+        let mut v = Vec::new();
+        v.push(7);
+        v.push(4 + 1);
+        v.push(9);
+        v
+    };
+    {
+        ::std::io::_print(format_args!("{0:?}\n", notas));
+    };
+}
+```
+
+Tu macro escribió el bloque de antes, con un `push` por elemento. Y al final está `println!` expandido: también es una macro, y se vuelve una llamada a una función de la biblioteca estándar. Por eso `println!` puede revisar al compilar que `{notas:?}` nombra una variable que existe: lee el texto entre comillas antes de que el programa exista.
+
+</Paso>
+
+<Paso id="solo-las-formas-que-escribiste" titulo="Una macro solo acepta las formas que escribiste" parte="Código que escribe código">
+
+Una macro no adivina. Si lo que llega no encaja en ninguna regla, el programa no compila. Con una coma al final de la lista:
+
+```cargo title="cargo run"
+   Compiling macros v0.1.0 (/Users/tu/macros)
+error: unexpected end of macro invocation
+  --> src/main.rs:12:33
+   |
+ 1 | macro_rules! mi_vec {
+   | ------------------- when calling this macro
+...
+12 |     let notas = mi_vec![7, 5, 9,];
+   |                                 ^ missing tokens in macro arguments
+   |
+note: while trying to match meta-variable `$x:expr`
+  --> src/main.rs:2:10
+   |
+ 2 |     ( $( $x:expr ),* ) => {
+   |          ^^^^^^^
+
+error: could not compile `macros` (bin "macros") due to 1 previous error
+```
+
+Este error no tiene código como `E0603`: los errores de las macros los escribe el que compara la entrada con las reglas, y dicen dónde dejó de encajar. Aquí, después de la última coma esperaba otra expresión y no llegó nada. La regla pide comas *entre* elementos, no después del último.
+
+Se arregla en la forma: **`$(,)?`** acepta una coma opcional al final. `?` quiere decir cero o una vez, como `*` quiere decir cero o más.
+
+```rust
+( $( $x:expr ),* $(,)? ) => { ... }
+```
+
+Y con la otra forma de `vec!`:
+
+```cargo title="cargo run"
+   Compiling macros v0.1.0 (/Users/tu/macros)
+error: no rules expected `;`
+  --> src/main.rs:12:26
+   |
+ 1 | macro_rules! mi_vec {
+   | ------------------- when calling this macro
+...
+12 |     let ceros = mi_vec![0; 3];
+   |                          ^ no rules expected this token in macro call
+   |
+   = note: while trying to match `,`
+```
+
+Leyó el `0` como expresión y después esperaba `,`. Encontró `;`. Ninguna regla habla de `;`, y esa forma no existe para tu macro.
+
+Una macro puede tener varias reglas, separadas por `;`. Rust prueba la primera; si no encaja, la siguiente, y usa la primera que encaje. Para `[valor; n]` hace falta una segunda regla que capture dos expresiones con un `;` entre ellas. Esa la escribes tú, y antes conviene ver una trampa.
+
+</Paso>
+
+<Paso id="pegar-dos-veces" titulo="Lo que la macro pega dos veces se evalúa dos veces" parte="Código que escribe código">
+
+Una macro no recibe valores: recibe código, y lo pega donde la regla dice. Si lo pega dos veces, ese código corre dos veces.
+
+```rust title="src/main.rs"
+macro_rules! doble {
+    ($x:expr) => {
+        $x + $x
+    };
+}
+
+fn leer() -> i32 {
+    println!("leyendo...");
+    5
+}
+
+fn main() {
+    let total = doble!(leer());
+    println!("total: {total}");
+}
+```
+
+Antes de mirar, decide cuántas veces se imprime `leyendo...`.
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+   Compiling macros v0.1.0 (/Users/tu/macros)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `target/debug/macros`
+leyendo...
+leyendo...
+total: 10
+```
+
+</details>
+
+Dos veces. `doble!(leer())` se expande a `leer() + leer()`. Con una función, `leer()` se habría evaluado una vez antes de entrar, como un argumento cualquiera. Con una macro, quien la llama escribió `leer()` una vez y corrió dos. Si `leer` leyera de verdad una línea de un archivo, se comería dos.
+
+El arreglo es evaluar una vez y guardar: `{ let x = $x; x + x }`. Lo mismo pasa con `[valor; n]`: si el `push($valor)` va dentro del bucle, el valor se evalúa `n` veces. Guárdalo antes del bucle y empuja copias con `clone()`.
+
+Y aquí aparece algo que puede preocupar. Si `mi_vec!` declara su propia `v`, ¿qué pasa si quien la llama también tiene una `v`?
+
+```rust title="src/main.rs"
+fn main() {
+    let v = 10;
+    let w = mi_vec![v, v + 1];
+    println!("{w:?}");
+}
+```
+
+Expandido, parece roto:
+
+```rust title="main, expandido"
+fn main() {
+    let v = 10;
+    let w = {
+        let mut v = Vec::new();
+        v.push(v);
+        v.push(v + 1);
+        v
+    };
+    {
+        ::std::io::_print(format_args!("{0:?}\n", w));
+    };
+}
+```
+
+`v.push(v)` empujaría un vector dentro de sí mismo. Pero compila e imprime `[10, 11]`. Las macros de Rust son **higiénicas**: cada nombre recuerda dónde se escribió. La `v` de la macro y la `v` de `main` se imprimen igual, pero para el compilador son dos variables distintas. Una macro que solo pegara texto sí las habría confundido.
+
+Falta un detalle para que otro crate use tu macro: **`#[macro_export]`** encima de `macro_rules!`. La publica en la raíz del crate, aunque esté escrita dentro de un módulo, y desde fuera se trae como cualquier otra cosa: `use practice::mi_vec;`. Es parte de la cara pública, como lo `pub` de la clase anterior.
+
+Ahora escribe `mi_vec!` completa, con sus dos formas:
+
+<EnLaApp
+  practica="p-macro-vec-minima"
+  abre="un crate con <code>mi_vec!</code> exportada, pero con una sola regla que acepta cualquier cosa y devuelve un <code>Vec</code> vacío."
+  veras="que compila y fallan 9 de 11 tests: la lista vacía sale bien por casualidad, y todo lo demás sale vacío."
+  haces="escribes una regla para la lista, con su coma final opcional, y otra para <code>[valor; n]</code>, que evalúa el valor una sola vez. Cuando pasan los 11 tests, esta tarjeta queda en Logrado."
+/>
+
+Una macro cuesta más que una función: sus errores son más difíciles de leer, y su firma no dice qué tipos acepta. Úsala solo cuando una función no puede hacer el trabajo, como aquí. `#[derive(Debug)]` también es una macro, de otra clase, que se escribe en un crate aparte y lee un struct entero. Esa no la cubre esta ruta.
+
+</Paso>
+
+<Paso id="lo-que-sigue-sin-garantia" titulo="Lo que sigue sin garantía aunque compile" parte="Cierre">
+
+La pregunta del principio tiene una respuesta concreta. Aunque compile, siguen sin garantía:
+
+- **los valores**: que `paginas(10, 5)` dé 2 y no 3;
+- **los bordes**: el cero, el máximo del tipo, la letra de dos bytes;
+- **los panics**: una suma que se desborda, una división entre cero, un índice fuera del texto;
+- **las reglas que tus tipos no dicen**: que la longitud de tu `Vec` mínimo no pase de su capacidad;
+- **la cara pública**: que lo que prometiste en la versión 1.4 siga funcionando en la 1.5.
+
+Todo lo demás ya lo garantiza el compilador, y un test que lo compruebe de nuevo no puede fallar. Los tests van donde el compilador no llega.
+
+Con esta clase termina la ruta. Empezaste leyendo lo que el compilador te decía. Terminas sabiendo qué te garantiza, qué tienes que probar tú y cómo darle a otros un crate que usan sin leer su código. El último grado de la ruta es ese: publicar un crate propio, con su cara pública, su versión, su documentación y su suite.
+
+<Espiral
+  viene={[
+    {
+      donde: "Primera clase de la ruta",
+      texto: "Que compile no quiere decir que esté bien: <code>Total: 13</code>. Y <code>println!</code>, la macro que quedó pendiente.",
+    },
+    {
+      donde: "La clase anterior",
+      texto: "Lo privado lo ve el módulo y sus hijos, y por eso <code>mod tests</code> ve todo. <code>tests/</code> es otro crate y solo ve la cara pública.",
+    },
+    {
+      donde: "Unidad 0, expresiones",
+      texto: "Un bloque entre llaves vale lo que vale su última línea, y eso es lo que escribe <code>mi_vec!</code>.",
+    },
+    {
+      donde: "Unidad 5, errores",
+      texto: "<code>assert_eq!</code> falla con un panic, y un test falla cuando su función hace panic.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Proyecto de la ruta",
+      texto: "El buscador se publica con una suite que lo prueba desde fuera y ejemplos en su documentación que <code>cargo test</code> corre.",
+    },
+    {
+      donde: "Cada problema de la app",
+      texto: "Abre <code>tests/public.rs</code> y lee qué borde prueba cada test antes de escribir el código.",
+    },
+  ]}
+/>
+
+</Paso>

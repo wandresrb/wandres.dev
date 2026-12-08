@@ -1,0 +1,118 @@
+---
+title: "El ciclo es el error"
+description: "Detectar un ciclo es la parte fácil y la que ya estaba resuelta en el nivel 30; lo que decide si la herramienta sirve es qué informa. La lección ordena los cuatro niveles de mensaje —hay un ciclo, estos módulos están implicados, este es el ciclo concreto, y aquí está el import con su línea—, muestra por qué el conjunto que Kahn deja sin colocar es un sobreconjunto contaminado y no el ciclo, escribe la pasada extra que extrae un ciclo real caminando hacia atrás por los predecesores, distingue los sistemas que rechazan el ciclo de los que le dan significado con un punto fijo y de los que devuelven un valor a medio inicializar sin avisar, y cierra con las cuatro maniobras que rompen una dependencia circular y lo que cuesta cada una."
+level: 33
+order: 4
+position: "33.4"
+duration: "19 min"
+---
+
+<Lead>
+La parte difícil de las dependencias circulares no es encontrarlas. El nivel 30 dejó demostrado que una arista hacia atrás en cualquier recorrido en profundidad es exactamente un ciclo, y la lección 33.2 añadió un segundo detector que sale gratis del algoritmo de Kahn. Con eso el problema matemático está cerrado. Lo que sigue abierto es lo otro, que es donde estas herramientas se ganan o se pierden la vida: qué se le cuenta a quien tiene delante un proyecto de dos mil módulos y un mensaje que dice que hay una dependencia circular. Entre ese mensaje y el que nombra los tres imports concretos que forman el bucle hay una pasada de más sobre el grafo y varias horas de diferencia, y la pasada de más no es evidente, porque el conjunto que el detector deja sobre la mesa no es el ciclo.
+</Lead>
+
+<Goals>
+
+- Distinguir el conjunto de vértices que Kahn deja sin colocar del ciclo que contiene.
+- Extraer un ciclo concreto caminando hacia atrás por los predecesores del resto.
+- Decidir si un ciclo del sistema que se tiene delante debe rechazarse, resolverse por punto fijo o no debería existir.
+- Elegir entre las cuatro maniobras que rompen una dependencia circular según lo que cada una cuesta.
+
+</Goals>
+
+## Un booleano no es un diagnóstico
+
+Los cuatro niveles de mensaje que puede dar un detector cuestan muy poco unos más que otros y valen muy distinto.
+
+| lo que informa | qué cuesta calcularlo | qué le queda por hacer a quien lo lee |
+| --- | --- | --- |
+| hay una dependencia circular | nada, es el fallo de la comprobación final | encontrar el ciclo a mano |
+| estos veinte módulos están implicados | el conjunto que sobra, gratis | separar el ciclo de lo que cuelga de él |
+| este es el ciclo, en orden | una pasada más sobre el resto | decidir qué arista cortar |
+| este es el ciclo, con fichero y línea | guardar la posición al construir el grafo | cortar |
+
+El salto de valor está entre la segunda y la tercera fila, y el de coste está entre la tercera y la cuarta. La cuarta no exige nada del algoritmo: exige que el grafo se construya guardando de dónde salió cada arista, lo cual se decide mucho antes, cuando se lee el código fuente, y no se puede recuperar después. Una herramienta que descarta esa información al construir el grafo se ha cerrado la puerta del mejor mensaje sin saberlo.
+
+## Lo que sobra no es el ciclo
+
+Cuando `kahn` termina con menos vértices de los que había, la tentación es informar de los que faltan. Ese conjunto contiene el ciclo, pero contiene bastante más: contiene todo lo que un ciclo alcanza.
+
+En el grafo con `a` antes que `b`, `b` antes que `a`, y `b` antes que `c`, `d` y `e`, el algoritmo no coloca ninguno de los cinco vértices, porque `a` y `b` se bloquean mutuamente y los otros tres esperan a `b`. El ciclo tiene dos módulos y el informe tendría cinco. En un proyecto real la proporción es peor: un ciclo de dos ficheros en el fondo de una biblioteca deja sin colocar todo lo que la usa, que puede ser medio proyecto.
+
+<Callout type="info" title="Lo que sobra es exactamente lo alcanzable desde un ciclo">
+El conjunto que queda tiene una caracterización limpia y merece enunciarla, porque explica a la vez por qué es un mal informe y por qué es un buen punto de partida. Un vértice sobrevive al algoritmo si y solo si es alcanzable desde algún vértice de algún ciclo, él mismo incluido. De ida: si un vértice está en un ciclo, alguno de sus predecesores del ciclo nunca se coloca, así que su contador nunca llega a cero, y lo mismo se propaga hacia delante. De vuelta: en el subgrafo que sobra, todo vértice conserva al menos un predecesor pendiente, luego caminando hacia atrás se puede seguir indefinidamente y por el palomar de la lección 33.2 se acaba repitiendo un vértice, con lo que se llega a un ciclo. Esa segunda mitad de la demostración no es solo un argumento: es el procedimiento que extrae el ciclo, y por eso vale la pena leerla dos veces.
+</Callout>
+
+Convertida en código, la vuelta de la demostración es una pasada corta que necesita el grafo de predecesores, que es la inversa de la lección 12.5.
+
+```ts
+// resto: lo que Kahn dejo sin colocar. pred: predecesores de cada vertice.
+function cicloDelResto(pred: Map<string, string[]>, resto: Set<string>): string[] {
+  const visto = new Map<string, number>()
+  const camino: string[] = []
+  let u = [...resto][0]
+  while (!visto.has(u)) {
+    visto.set(u, camino.length)
+    camino.push(u)
+    u = pred.get(u)!.find((p) => resto.has(p))! // en el resto siempre queda uno
+  }
+  return [u, ...camino.slice(visto.get(u)!).reverse()]
+}
+```
+
+El bucle da como mucho $n + 1$ vueltas, así que el ciclo se obtiene en tiempo lineal a partir de un fallo que era un booleano. El otro camino, el de la lección 30.4, devuelve el ciclo directamente desde la pila de vértices grises; los dos sirven y la elección depende de cuál de los dos detectores esté ya en el sistema.
+
+## Uno es poco y todos son demasiados
+
+Con un ciclo en la mano aparece la siguiente pregunta, que es la que separa un informe útil de un vertedero: si hay varios, ¿cuántos se informan?
+
+Todos no. El número de ciclos elementales de un grafo dirigido crece exponencialmente con el número de vértices —un grafo completo de $n$ vértices los tiene del orden de $n!$— y enumerarlos, aunque tiene algoritmo con nombre, el de Johnson, produce salidas que nadie lee. Uno solo tampoco basta cuando el proyecto tiene ciclos en tres sitios independientes, porque el equipo arregla uno, vuelve a ejecutar y se encuentra otro, tres veces.
+
+El nivel 31, Conectividad, ya dio la unidad correcta: las componentes fuertemente conexas de tamaño mayor que uno son exactamente los bloques de módulos mutuamente alcanzables, y son tantas como problemas independientes hay. El informe que funciona combina las dos cosas, y cada una hace un trabajo distinto. **El bloque delimita el alcance** —estos siete módulos forman una unidad de la que no se sale— y **el ciclo concreto aporta la prueba** —esta cadena de cuatro imports es la que lo cierra—. Sin el bloque, quien lee no sabe cuánto código está afectado; sin el ciclo, no sabe qué línea borrar. Un informe con un bloque y un ciclo por bloque cabe en una pantalla y es accionable.
+
+## Ciclos que sí significan algo
+
+No todo sistema con dependencias circulares está roto. Lo que decide es si el valor de cada elemento se define por un orden o por una condición que se cumple a la vez para todos.
+
+<Cards>
+  <Card icon="🚫" title="Rechazar">
+    Lo correcto cuando el valor de cada nodo se calcula a partir de valores ya terminados: compilación, migraciones, resolución de paquetes, arranque de servicios. Aquí el ciclo no es difícil de resolver, es imposible, y la herramienta honesta se detiene y lo dice.
+  </Card>
+  <Card icon="🔁" title="Resolver por punto fijo">
+    Lo correcto cuando lo que se busca no es un valor calculado en orden sino una asignación que satisfaga todas las ecuaciones a la vez. Se itera desde un valor inicial hasta que nada cambia, y la convergencia se garantiza con la monotonía del nivel 15. Es lo que hace el cálculo iterativo de una hoja de cálculo, el análisis de flujo de datos de un compilador y la inferencia de tipos de un grupo de funciones mutuamente recursivas.
+  </Card>
+  <Card icon="🕳️" title="Devolver algo a medias">
+    No es una tercera política: es la ausencia de política. El sistema entrega un valor parcialmente inicializado y sigue, y el fallo aparece después, lejos y sin relación aparente con la causa. Cuando esto pasa, la pregunta no es cómo protegerse del valor a medias sino por qué el ciclo no se rechazó.
+  </Card>
+</Cards>
+
+<Callout type="warn" title="El import circular de JavaScript no falla: devuelve indefinido">
+El caso que más tiempo hace perder es el tercero, y el ejemplo canónico está en los módulos de JavaScript. Si `a` importa `b` y `b` importa `a`, el cargador no informa de ningún ciclo: empieza a inicializar uno de los dos, llega al import del otro, lo inicializa entero y devuelve al primero un módulo cuyas exportaciones aún no están asignadas. Con `require`, lo que se recibe es un objeto vacío; con módulos nativos, una referencia que lanza un error de zona muerta temporal en cuanto se usa en el cuerpo. En los dos casos el fallo depende de cuál de los dos módulos se cargó primero, es decir, del orden topológico que el empaquetador eligió entre los válidos, que es el asunto de la lección 33.3. De ahí la firma característica: el código funciona, se cambia una línea de un tercer fichero, el orden de carga cambia y algo revienta en un módulo que nadie ha tocado. Python es un poco más honesto y suele lanzar un error de importación parcial, pero el mecanismo es idéntico. La defensa no es reordenar los imports: es tener un detector de ciclos ejecutándose en integración continua.
+</Callout>
+
+## Cómo se rompe
+
+| maniobra | qué hace | qué cuesta |
+| --- | --- | --- |
+| invertir la arista | uno de los dos pasa a depender de una interfaz que el otro implementa | una indirección y un sitio donde registrarla |
+| extraer lo común | lo que ambos usan sale a un tercer módulo del que los dos dependen | un módulo más y un nombre que hay que acertar |
+| diferir el uso | la referencia se resuelve al usarla y no al cargar | el fallo se muda del arranque al primer uso |
+| fusionar los dos | pasan a ser un solo módulo | se pierde una frontera, que a veces era la buena |
+
+La cuarta fila es la que el nivel 31 defendía y no es una rendición: si dos módulos se necesitan mutuamente en varios puntos, la frontera entre ellos no coincide con ninguna frontera de responsabilidad, y fusionarlos hace explícito lo que ya era cierto. La tercera es la más usada y la más peligrosa, porque no rompe el ciclo: lo esconde moviéndolo a un momento en el que el detector estático ya no mira.
+
+<Callout type="tip" title="La comprobación más barata cabe en una línea de integración continua">
+Antes de instalar nada, hay una prueba que cuesta un comando y da un número: contar las componentes fuertemente conexas del grafo de imports y compararlo con el número de módulos. Si los dos números coinciden, no hay ni un solo ciclo y se puede añadir la comparación como paso de integración continua para que no vuelva a haberlos. Si no coinciden, la diferencia es el número de módulos que están atrapados en algún bloque, y ese número es la métrica que hay que ver bajar. La ventaja de vigilarlo como número y no como lista es que no exige arreglar todo hoy: fija el valor actual como techo y falla cuando suba, que es la forma realista de meter una restricción nueva en un proyecto que ya lleva años.
+</Callout>
+
+<Callout type="dios" title="Un ciclo no es un fallo del grafo: es un conjunto de afirmaciones que no pueden ser todas ciertas">
+Conviene mirar qué clase de error es este, porque no se parece a los demás y tantas herramientas lo tratan mal. Una arista de dependencia es una afirmación sobre el tiempo: esto tiene que estar hecho antes que aquello. Un conjunto de aristas es un conjunto de afirmaciones de ese tipo, y un ciclo prueba que ese conjunto es contradictorio, igual que lo sería pedir un número mayor que sí mismo. Eso cambia dónde está el error y quién puede arreglarlo. No hay un fallo en el programa que recorre el grafo, ni un caso límite que la implementación no cubra, ni una optimización pendiente: la especificación que alguien escribió, casi siempre sin darse cuenta de que la estaba escribiendo, pide algo que no existe. Por eso el único comportamiento honesto ante un ciclo es informar, y por eso informar bien no es un detalle de ergonomía sino la totalidad de lo que la herramienta puede aportar. La consecuencia para quien diseña sistemas es un criterio corto y exigente: cualquier mecanismo que calcule valores siguiendo dependencias tiene que decidir de antemano qué hace con un ciclo, y solo hay dos decisiones defendibles, rechazarlo o darle un significado explícito con un punto fijo y su criterio de parada. La tercera opción, que es no haberlo decidido, no evita el problema: lo convierte en un valor a medio construir que circula por el sistema y que romperá algo lejos del sitio donde se generó, el día en que el orden de carga cambie por un motivo sin relación aparente.
+</Callout>
+
+<Challenge title="Del booleano al ciclo">
+1. Dibuja en papel el grafo con `a` antes que `b`, `b` antes que `a`, y `b` antes que `c`, `d` y `e`, y anota qué informaría cada uno de los cuatro niveles de mensaje.
+2. Recorre a mano `cicloDelResto` sobre ese grafo empezando por `d` y comprueba que devuelve el ciclo de dos vértices.
+3. Implementa el detector completo: `kahn` con la comprobación final, la inversión del grafo y la extracción del ciclo, y ejecútalo sobre un proyecto tuyo.
+4. Escribe dos módulos que se importen mutuamente en tu lenguaje habitual, ejecútalos y anota el mensaje o el valor exacto que recibe cada uno.
+5. Cuenta las componentes fuertemente conexas del grafo de imports de tu proyecto y compáralo con el número de ficheros.
+</Challenge>

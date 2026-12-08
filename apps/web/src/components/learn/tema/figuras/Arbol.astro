@@ -1,0 +1,106 @@
+---
+interface Props {
+  nodos: readonly (string | number | null)[];
+  foco?: readonly (string | number)[];
+  cambio?: readonly (string | number)[];
+  notas?: Readonly<Record<string, string>>;
+  hueco?: number;
+  titulo?: string;
+}
+const {
+  nodos,
+  foco = [],
+  cambio = [],
+  notas = {},
+  hueco = 44,
+  titulo,
+} = Astro.props;
+const ROW = 62;
+const R = 17;
+const last = nodos.findLastIndex((v) => v !== null);
+const depth = Math.floor(Math.log2(last + 1)) + 1;
+const width = 2 ** (depth - 1) * hueco;
+const pos = (i: number) => {
+  const level = Math.floor(Math.log2(i + 1));
+  const first = 2 ** level - 1;
+  const span = width / 2 ** level;
+  return { x: span * (i - first) + span / 2, y: level * ROW + R + 4 };
+};
+const vivos = nodos.flatMap((v, i) => (v === null ? [] : [{ v, i }]));
+const parent = (i: number) => Math.floor((i - 1) / 2);
+const has = (list: readonly (string | number)[], v: string | number) =>
+  list.map(String).includes(String(v));
+const label = `${titulo ? titulo + ". " : ""}Árbol con raíz ${nodos[0]}; ${vivos
+  .flatMap(({ v, i }) => {
+    const kids = [2 * i + 1, 2 * i + 2]
+      .map((c, k) =>
+        nodos[c] == null ? "" : `${k ? "derecho" : "izquierdo"} ${nodos[c]}`,
+      )
+      .filter(Boolean);
+    return kids.length ? [`hijos de ${v}: ${kids.join(" y ")}`] : [];
+  })
+  .join("; ")}.`;
+---
+
+<figure class="not-prose my-4 flex flex-col items-center gap-2">
+  <svg
+    role="img"
+    aria-label={label}
+    viewBox={`0 0 ${width} ${depth * ROW + 8}`}
+    width={Math.max(width, 120)}
+    class="h-auto max-w-full text-foreground"
+  >
+    {vivos
+      .filter(({ i }) => i > 0)
+      .map(({ i }) => (
+        <line
+          x1={pos(parent(i)).x}
+          y1={pos(parent(i)).y}
+          x2={pos(i).x}
+          y2={pos(i).y}
+          stroke="currentColor"
+          stroke-opacity="0.5"
+        />
+      ))}
+    {vivos.map(({ v, i }) => {
+      const { x, y } = pos(i);
+      const changed = has(cambio, v);
+      const w = Math.max(2 * R, String(v).length * 8 + 12);
+      return (
+        <g>
+          <rect
+            x={x - w / 2}
+            y={y - R}
+            width={w}
+            height={2 * R}
+            rx={R}
+            class={changed ? "fill-accent" : "fill-background"}
+            stroke="currentColor"
+            stroke-width={has(foco, v) ? 3 : 1.5}
+          />
+          <text
+            x={x}
+            y={y}
+            text-anchor="middle"
+            dominant-baseline="central"
+            class="fill-current text-sm font-semibold"
+          >
+            {v}
+            {changed ? "*" : ""}
+          </text>
+          {notas[String(v)] && (
+            <text
+              x={x}
+              y={y + R + 11}
+              text-anchor="middle"
+              class="fill-muted-foreground text-[10px]"
+            >
+              {notas[String(v)]}
+            </text>
+          )}
+        </g>
+      );
+    })}
+  </svg>
+  {titulo && <figcaption class="type-caption">{titulo}</figcaption>}
+</figure>

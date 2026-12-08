@@ -1,0 +1,510 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import CaraPublica from "../../../../components/learn/tema/rust/CaraPublica";
+
+<Paso id="otro-crate" titulo="Llevas once unidades escribiendo para otro crate" parte="Un crate y quien lo usa">
+
+<Seccion id="un-crate" />
+
+Mira la primera línea del `tests/public.rs` de cualquier problema de la app. En el de la unidad 5 decía:
+
+```rust title="tests/public.rs"
+use practice::{leer_config, Config, ErrorConfig};
+```
+
+Tú escribías `src/lib.rs`. Ese archivo de tests lo escribió otra persona, sin mirar tu código, y aun así podía llamar a tu `leer_config`. ¿Cómo sabía qué podía usar? Por la firma y por una palabra que estaba delante: `pub`.
+
+Hasta ahora era un detalle del problema. Esta clase lo vuelve el tema: cómo se organiza un código que otros van a usar sin leerlo, qué ven y qué no, y qué les prometes cuando lo publicas.
+
+Empieza por el nombre de lo que escribías. Un **crate** es lo que rustc compila de una vez: un archivo raíz y todo lo que ese archivo incluye. Hay dos clases:
+
+- un crate **binario** tiene `main` y se vuelve un programa que se ejecuta. Su raíz es `src/main.rs`, como en la primera clase de la ruta;
+- un crate **de biblioteca** no tiene `main`. No se ejecuta: otros crates lo usan. Su raíz es `src/lib.rs`.
+
+En la app, tu `src/lib.rs` es un crate de biblioteca que se llama `practice`, porque así lo dice su `Cargo.toml`. `tests/public.rs` se compila aparte, como otro crate que depende del tuyo. Por eso escribe `practice::` delante de cada cosa que usa.
+
+Un mismo proyecto de cargo, un **paquete**, puede tener las dos raíces a la vez. Este es el comienzo del buscador de texto, el proyecto de la ruta. `cargo new --lib buscador` crea `src/lib.rs`, y se le agrega un `src/main.rs`:
+
+```text title="buscador/"
+buscador/
+├── Cargo.toml
+└── src/
+    ├── lib.rs
+    └── main.rs
+```
+
+`lib.rs` tiene el índice: guarda líneas de texto y dice en cuáles aparece una palabra. `main.rs` es un programa pequeño que lo usa:
+
+```rust title="src/main.rs"
+use buscador::Indice;
+
+fn main() {
+    let mut indice = Indice::nuevo();
+    indice.agregar("El gato duerme.");
+    indice.agregar("Un perro y un gato.");
+    indice.agregar("Nadie duerme aquí.");
+    println!("gato: {:?}", indice.buscar("gato"));
+    println!("duerme: {:?}", indice.buscar("Duerme"));
+}
+```
+
+```cargo title="cargo run"
+   Compiling buscador v0.1.0 (/Users/tu/buscador)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running `target/debug/buscador`
+gato: [1, 2]
+duerme: [1, 3]
+```
+
+Aunque viven en la misma carpeta, `main.rs` usa la biblioteca igual que la usaría un proyecto ajeno: con `use buscador::...`, por su nombre. No hay atajo por estar al lado. Lo que `main.rs` puede usar es lo mismo que podría usar cualquiera.
+
+</Paso>
+
+<Paso id="todo-privado" titulo="Por defecto, nadie de fuera ve nada" parte="Un crate y quien lo usa">
+
+Con el tiempo, `lib.rs` crece: partir el texto en palabras, el índice, las consultas. Si todo queda suelto en un archivo, cuesta encontrar qué va con qué. Rust deja agruparlo en **módulos**: cajas con nombre dentro del crate.
+
+```rust title="src/lib.rs"
+mod texto {
+    pub fn palabras(linea: &str) -> Vec<String> {
+        linea.split_whitespace().map(normalizar).collect()
+    }
+
+    fn normalizar(palabra: &str) -> String {
+        palabra
+            .trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    }
+}
+
+pub mod indice {
+    use crate::texto;
+
+    pub struct Indice {
+        lineas: Vec<Vec<String>>,
+    }
+
+    impl Indice {
+        pub fn nuevo() -> Indice {
+            Indice { lineas: Vec::new() }
+        }
+
+        pub fn agregar(&mut self, linea: &str) {
+            self.lineas.push(texto::palabras(linea));
+        }
+
+        pub fn buscar(&self, palabra: &str) -> Vec<usize> {
+            let palabra = palabra.to_lowercase();
+            let mut encontradas = Vec::new();
+            for (i, linea) in self.lineas.iter().enumerate() {
+                if linea.contains(&palabra) {
+                    encontradas.push(i + 1);
+                }
+            }
+            encontradas
+        }
+    }
+}
+
+pub use indice::Indice;
+```
+
+`mod texto { ... }` declara un módulo llamado `texto`. Dentro de él, `palabras` parte una línea y pasa cada palabra por `normalizar`, que le quita los signos de los bordes y la pone en minúsculas. `indice` guarda las líneas ya partidas.
+
+Para nombrar algo de otro módulo se escribe su **camino**, como en una carpeta: `crate::texto::palabras`. `crate` es la raíz del crate propio; desde fuera, la raíz se llama por el nombre del crate, `buscador`. `use crate::texto;` trae el nombre `texto` para no escribir el camino entero cada vez. La última línea, `pub use`, la explica el paso siguiente.
+
+Ahora mira las palabras `pub`. Están en unos sitios y faltan en otros, y eso decide qué puede usar `main.rs`. Si intenta llamar a `palabras` directamente:
+
+```rust title="src/main.rs"
+fn main() {
+    let palabras = buscador::texto::palabras("¡Hola, gato!");
+    println!("{palabras:?}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling buscador v0.1.0 (/Users/tu/buscador)
+error[E0603]: module `texto` is private
+ --> src/main.rs:2:30
+  |
+2 |     let palabras = buscador::texto::palabras("¡Hola, gato!");
+  |                              ^^^^^  -------- function `palabras` is not publicly re-exported
+  |                              |
+  |                              private module
+  |
+note: the module `texto` is defined here
+ --> src/lib.rs:1:1
+  |
+1 | mod texto {
+  | ^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0603`.
+error: could not compile `buscador` (bin "buscador") due to 1 previous error
+```
+
+`palabras` sí es `pub`. El problema está antes, en el camino: el módulo `texto` es privado. La regla es una sola:
+
+- **Lo que no lleva `pub` es privado.** Lo ve el módulo donde está declarado y los módulos que están dentro de ese. Nadie más.
+- **Lo que lleva `pub` lo ve cualquiera que pueda llegar hasta el módulo que lo contiene.**
+
+Por eso `indice` puede usar `texto::palabras`: los dos están dentro de la raíz, y `palabras` es `pub`. Y por eso nadie de fuera de `texto`, ni siquiera `indice`, puede llamar a `normalizar`.
+
+¿Por qué privado por defecto, y no al revés? Porque lo que es `pub` es una promesa. Si mañana cambias el nombre de `normalizar`, solo tienes que arreglar `texto`. Si fuera `pub` y alguien la usara desde su crate, cambiarle el nombre rompería un programa que ni conoces. Lo privado lo puedes cambiar cuando quieras. Lo público, no.
+
+</Paso>
+
+<Paso id="abrir-caminos" titulo="Un camino de fuera tiene que cruzar todas sus puertas" parte="La cara pública de un crate">
+
+<Seccion id="la-cara-publica" />
+
+Desde fuera, un camino como `buscador::texto::palabras` es una fila de puertas: el crate, el módulo `texto` y la función `palabras`. Cada `pub` abre una. El camino llega solo si todas están abiertas.
+
+Queda una herramienta, la línea del final de `lib.rs`: **`pub use`**. Un `use` común trae un nombre para usarlo dentro del módulo. Con `pub` delante, además lo **reexporta**: el nombre queda publicado también en ese lugar, como si estuviera declarado ahí. `pub use indice::Indice;` en la raíz crea un segundo camino, `buscador::Indice`, que llega al mismo struct.
+
+Pruébalo. Arriba está el crate, con todo privado como lo deja Rust si no dices nada. Abajo, cinco caminos que escribiría otro crate. Abre y cierra puertas hasta que entiendas qué necesita cada camino.
+
+<CaraPublica
+  client:visible
+  crate="buscador"
+  modulos={[
+    {
+      nombre: "texto",
+      items: [
+        { tipo: "fn", nombre: "palabras", firma: "palabras(linea: &str) -> Vec<String>" },
+        { tipo: "fn", nombre: "normalizar", firma: "normalizar(palabra: &str) -> String" },
+      ],
+    },
+    {
+      nombre: "indice",
+      items: [{ tipo: "struct", nombre: "Indice", firma: "Indice { … }" }],
+    },
+  ]}
+  reexportes={[
+    { modulo: "indice", item: "Indice" },
+    { modulo: "texto", item: "palabras" },
+  ]}
+  usos={[
+    "buscador::texto::palabras",
+    "buscador::texto::normalizar",
+    "buscador::indice::Indice",
+    "buscador::Indice",
+    "buscador::palabras",
+  ]}
+/>
+
+Hay tres cosas que vale la pena haber visto:
+
+1. **Una función `pub` dentro de un módulo privado no le sirve a nadie de fuera.** La puerta del módulo está cerrada antes.
+2. **`pub use` abre un camino nuevo aunque el módulo siga privado.** Con `palabras` pública y `pub use texto::palabras;`, `buscador::palabras` funciona y `buscador::texto::palabras` sigue sin funcionar. La raíz puede ver `palabras` porque `texto` está dentro de ella; desde fuera, solo se ve la puerta que la raíz abrió.
+3. **No se puede reexportar lo que la raíz no ve.** `pub use texto::palabras;` con `palabras` privada rompe el propio crate: la raíz no está dentro de `texto`.
+
+Lo segundo es lo que usan los crates de verdad. Por dentro se organizan como les conviene, y en la raíz publican con `pub use` los pocos nombres que el usuario necesita, con caminos cortos. Esos nombres son la **cara pública** del crate, su API. Mientras la cara no cambie, el interior se puede reorganizar entero, mover módulos, partirlos o renombrarlos, sin que ningún usuario lo note.
+
+Ahora dale tú su cara al buscador:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Haz que otro crate pueda escribir `use buscador::Indice;` y `use buscador::palabras;`. Los dos módulos siguen privados, y `normalizar` también."
+  inicio={`mod texto {
+    fn palabras(linea: &str) -> Vec<String> {
+        linea.split_whitespace().map(normalizar).collect()
+    }
+
+    fn normalizar(palabra: &str) -> String {
+        palabra.to_lowercase()
+    }
+}
+
+mod indice {
+    struct Indice {
+        lineas: Vec<Vec<String>>,
+    }
+}
+`}
+  solucion={`mod texto {
+    pub fn palabras(linea: &str) -> Vec<String> {
+        linea.split_whitespace().map(normalizar).collect()
+    }
+
+    fn normalizar(palabra: &str) -> String {
+        palabra.to_lowercase()
+    }
+}
+
+mod indice {
+    pub struct Indice {
+        lineas: Vec<Vec<String>>,
+    }
+}
+
+pub use indice::Indice;
+pub use texto::palabras;
+`}
+  reglas={[
+    {
+      contiene: ["pub mod texto", "pub mod indice"],
+      ausente: true,
+      mensaje: "No hace falta abrir los módulos. Con `pub use` en la raíz, los caminos cortos llegan, y lo de dentro queda libre para cambiar.",
+    },
+    {
+      contiene: "pub fn normalizar",
+      ausente: true,
+      mensaje: "`normalizar` es un detalle de `texto`, y ningún camino la pide. Déjala privada: así la puedes cambiar sin romper a nadie.",
+    },
+    {
+      contiene: "pub lineas",
+      ausente: true,
+      mensaje: "El campo `lineas` puede seguir privado: el camino pide el struct, no lo que tiene dentro.",
+    },
+    {
+      contiene: ["pub use indice::Indice;", "pub use crate::indice::Indice;", "pub use self::indice::Indice;"],
+      mensaje: "Falta el camino `buscador::Indice`. Se abre en la raíz con `pub use indice::Indice;`.",
+    },
+    {
+      contiene: ["pub use texto::palabras;", "pub use crate::texto::palabras;", "pub use self::texto::palabras;"],
+      mensaje: "Falta el camino `buscador::palabras`: escribe `pub use texto::palabras;` en la raíz.",
+    },
+    {
+      contiene: "pub struct Indice",
+      mensaje: "La raíz no puede reexportar `Indice` si es privado dentro de `indice`: rustc diría `struct Indice is private`. Escribe `pub` delante de `struct`.",
+    },
+    {
+      contiene: "pub fn palabras",
+      mensaje: "La raíz no puede reexportar `palabras` si es privada dentro de `texto`. Escribe `pub` delante de `fn palabras`.",
+    },
+  ]}
+  bien="Eso es. Dos nombres públicos con caminos cortos, y el interior entero sigue privado: los módulos y `normalizar` se pueden cambiar mañana sin romper a nadie."
+/>
+
+</Paso>
+
+<Paso id="campos-privados" titulo="Un campo privado deja la promesa en tus manos" parte="La cara pública de un crate">
+
+`Indice` es `pub`, pero su campo `lineas` no. Las dos cosas se deciden por separado: un struct público puede tener todos sus campos privados. Desde fuera se puede usar el tipo, pasarlo, guardarlo y llamar a sus métodos públicos, pero no tocar lo que tiene dentro:
+
+```rust title="src/main.rs"
+use buscador::Indice;
+
+fn main() {
+    let mut indice = Indice::nuevo();
+    indice.agregar("El gato duerme.");
+    println!("{}", indice.lineas.len());
+}
+```
+
+```cargo title="cargo run"
+   Compiling buscador v0.1.0 (/Users/tu/buscador)
+error[E0616]: field `lineas` of struct `Indice` is private
+ --> src/main.rs:6:27
+  |
+6 |     println!("{}", indice.lineas.len());
+  |                           ^^^^^^ private field
+
+For more information about this error, try `rustc --explain E0616`.
+error: could not compile `buscador` (bin "buscador") due to 1 previous error
+```
+
+Tampoco se puede escribir `Indice { lineas: ... }` desde fuera: para construir un `Indice` hay que pasar por `Indice::nuevo`. Eso sirve para dos cosas.
+
+**Nadie construye un valor que rompa tus reglas.** En la unidad 11 escribiste un `Vec` mínimo. Su promesa era que la longitud nunca pasa de la capacidad, y el código `unsafe` de dentro dependía de eso. Si sus campos fueran públicos, cualquiera podría escribir una longitud de 100 sobre un búfer de 4. Con los campos privados, solo tus métodos los cambian, y tus métodos cuidan la regla.
+
+**Puedes cambiar cómo está hecho.** Hoy `Indice` guarda todas las líneas y las recorre en cada búsqueda. Mañana podrías cambiarlo por un `HashMap` de cada palabra a sus líneas, como los de la unidad 7, que responde sin recorrer nada. Como `lineas` es privado, ese cambio no rompe a nadie: `nuevo`, `agregar` y `buscar` siguen con la misma firma.
+
+Esto no lo garantiza Rust. Rust garantiza que nadie de fuera toque el campo. Que tus métodos cuiden de verdad la regla lo tienes que comprobar tú, y para eso son los tests de la próxima clase.
+
+</Paso>
+
+<Paso id="archivos" titulo="Cuando lib.rs crece, cada módulo va a su archivo" parte="La cara pública de un crate">
+
+Un módulo no tiene que estar escrito entre llaves. Si en `lib.rs` escribes solo la declaración, con `;` en vez del cuerpo, rustc busca el cuerpo en un archivo con el nombre del módulo:
+
+```rust title="src/lib.rs"
+mod texto;
+pub mod indice;
+
+pub use indice::Indice;
+```
+
+```text title="buscador/"
+buscador/
+├── Cargo.toml
+└── src/
+    ├── indice.rs
+    ├── lib.rs
+    ├── main.rs
+    └── texto.rs
+```
+
+`src/texto.rs` tiene lo que antes iba entre las llaves de `mod texto`, sin la línea `mod texto {`. Es el mismo módulo con la misma regla de `pub`, en otro archivo. El archivo no hace al módulo: lo hace la línea `mod texto;`. Un archivo que ninguna línea `mod` menciona no se compila.
+
+Un módulo dentro de otro sigue igual: `mod consulta;` dentro de `src/indice.rs` busca `src/indice/consulta.rs`.
+
+En la app solo puedes editar `src/lib.rs`, así que ahí los módulos van entre llaves. El árbol de módulos, los caminos y las puertas son los mismos.
+
+</Paso>
+
+<Paso id="versiones" titulo="Lo que promete un número de versión" parte="Lo que promete una versión">
+
+<Seccion id="publicar" />
+
+Del otro lado, quien usa tu crate lo pide en su `Cargo.toml`, en la sección `[dependencies]` que hasta ahora estaba vacía:
+
+```toml title="Cargo.toml"
+[dependencies]
+buscador = "0.3"
+```
+
+Esa línea no pide una versión exacta. Pide «una versión compatible con la 0.3», y cargo elige la mayor que haya publicada. Una semana después puede salir la 0.3.5, y el siguiente `cargo update` la instala sin que el usuario cambie nada. Para que eso no le rompa el programa, el número de versión tiene que decir algo.
+
+Lo dice con una convención que se llama **versionado semántico**: tres números, `MAYOR.MENOR.PARCHE`, y cada uno promete algo sobre la cara pública.
+
+| Cambiaste | Qué le pasa al que usa tu crate | Sube | De `1.4.2` pasa a |
+|---|---|---|---|
+| un error por dentro, sin tocar nada `pub` | nada, solo que funciona mejor | PARCHE | `1.4.3` |
+| agregaste algo `pub`: una función, un método, un tipo | nada: lo nuevo no lo obliga a cambiar | MENOR | `1.5.0` |
+| quitaste o renombraste algo `pub`, cambiaste una firma o volviste privado un campo | su código puede dejar de compilar | MAYOR | `2.0.0` |
+
+Por eso tanto cuidado con `pub`. Cada cosa pública que agregas te obliga a mantenerla hasta la próxima versión mayor. Lo privado no entra en la tabla: cámbialo como quieras.
+
+Con esa promesa, cargo sabe qué puede instalar sin preguntar. `buscador = "1.4"` acepta cualquier `1.x.y` desde la `1.4.0`, pero no la `2.0.0`. Antes de la `1.0.0` la regla se corre un lugar: en `0.3.1`, el número que promete compatibilidad es el 3. La `0.4.0` puede romper, porque un crate que todavía empieza en 0 está avisando que su API se está decidiendo.
+
+Cargo anota en `Cargo.lock` la versión exacta que eligió. Así, el mismo proyecto compilado mañana en otra máquina usa las mismas versiones, hasta que alguien corra `cargo update`.
+
+Esa decisión de cargo, leer versiones, ordenarlas y quedarse con la mayor que un requisito acepta, es la práctica de esta unidad. Es un crate pequeño con su propia cara pública, y su suite lo usa desde fuera, como cargo:
+
+<EnLaApp
+  practica="p-crate-con-su-suite"
+  abre="un crate con <code>Version</code>, <code>ErrorVersion</code>, <code>Requisito</code> y <code>elegir</code>, todo suelto en la raíz y casi todo con <code>todo!()</code>."
+  veras="que no compila: la suite pide <code>practice::version::Version</code> y <code>practice::requisito::Requisito</code>, y esos módulos no existen. El enunciado trae la regla de cada operador, <code>^</code>, <code>~</code> y <code>=</code>, y tablas de ejemplos."
+  haces="primero organizas los módulos y la cara pública con <code>pub use</code>, hasta que compile. Después escribes cada función y guardas cada vez que quieras probar. Cuando pasan los 23 tests, esta tarjeta queda en Logrado."
+/>
+
+Si `1.10.0` te sale menor que `1.9.0`, estás comparando texto en vez de números.
+
+</Paso>
+
+<Paso id="features" titulo="Features: partes del crate que enciende quien lo usa" parte="Lo que promete una versión">
+
+A veces una parte del crate solo le sirve a algunos usuarios. Un resumen del índice, por ejemplo: útil para quien lo depura, código de más para los demás. Cargo deja marcar esas partes como **features**: trozos de código que existen solo si quien usa el crate los pide.
+
+Una feature se declara con un nombre en `Cargo.toml`:
+
+```toml title="Cargo.toml"
+[package]
+name = "buscador"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+resumen = []
+```
+
+Y en el código, `#[cfg(feature = "resumen")]` encima de algo dice «compila esto solo si la feature `resumen` está encendida»:
+
+```rust title="src/indice.rs"
+impl Indice {
+    #[cfg(feature = "resumen")]
+    pub fn resumen(&self) -> String {
+        let palabras: usize = self.lineas.iter().map(|l| l.len()).sum();
+        format!("{} líneas, {} palabras", self.lineas.len(), palabras)
+    }
+}
+```
+
+Si en el `main.rs` del principio cambias la última línea por `println!("{}", indice.resumen());` y no enciendes la feature, para el compilador ese método no existe:
+
+```cargo title="cargo run"
+   Compiling buscador v0.1.0 (/Users/tu/buscador)
+error[E0599]: no method named `resumen` found for struct `Indice` in the current scope
+ --> src/main.rs:9:27
+  |
+9 |     println!("{}", indice.resumen());
+  |                           ^^^^^^^ method not found in `Indice`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `buscador` (bin "buscador") due to 1 previous error
+```
+
+Con la feature encendida, sí:
+
+```cargo title="cargo run --features resumen"
+   Compiling buscador v0.1.0 (/Users/tu/buscador)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running `target/debug/buscador`
+gato: [1, 2]
+3 líneas, 11 palabras
+```
+
+Un proyecto que depende de tu crate la enciende en su propio `Cargo.toml`: `buscador = { version = "0.1", features = ["resumen"] }`.
+
+Una regla de las features: **solo agregan**. Si dos crates de un mismo programa dependen del tuyo y uno pide `resumen`, cargo compila tu crate una sola vez, con `resumen` encendida para los dos. Una feature que quitara o cambiara algo le rompería el programa al que no la pidió.
+
+Las features no se practican en la app: allí `Cargo.toml` es fijo, igual para todos los problemas, y no declara ninguna. Pruébalas en un proyecto tuyo con `cargo new --lib`.
+
+</Paso>
+
+<Paso id="publicar" titulo="Publicar: lo que otros leen en vez de tu código" parte="Lo que promete una versión">
+
+Publicar un crate es subirlo a **crates.io**, el registro donde cargo busca las dependencias. Antes, `Cargo.toml` necesita dos datos más: una descripción de una línea y una licencia, que dice qué pueden hacer otros con tu código.
+
+```toml title="Cargo.toml"
+[package]
+name = "buscador"
+version = "0.1.0"
+edition = "2024"
+description = "Busca en qué líneas de un texto aparece una palabra"
+license = "MIT"
+```
+
+`cargo publish --dry-run` hace todo lo de publicar menos subirlo: empaqueta el crate, lo compila desde el paquete para comprobar que no le falta nada y se detiene:
+
+```cargo title="cargo publish --dry-run"
+    Updating crates.io index
+warning: manifest has no documentation, homepage or repository
+  |
+  = note: see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
+   Packaging buscador v0.1.0 (/Users/tu/buscador)
+    Packaged 7 files, 2.6KiB (1.4KiB compressed)
+   Verifying buscador v0.1.0 (/Users/tu/buscador)
+   Compiling buscador v0.1.0 (/Users/tu/buscador/target/package/buscador-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.32s
+   Uploading buscador v0.1.0 (/Users/tu/buscador)
+warning: aborting upload due to dry run
+```
+
+El aviso pide un enlace a la documentación o al repositorio. No es obligatorio, pero quien encuentre tu crate lo va a buscar. Sin `--dry-run`, y con una cuenta en crates.io, el crate se sube.
+
+Una versión publicada no se puede borrar ni cambiar. Si tiene un error, publicas otra. Hay una forma de retirarla, `cargo yank`, que le dice a cargo que no la elija en proyectos nuevos, pero los que ya la usan la siguen descargando. Por eso la tabla del paso anterior importa: cada número que publicas es una promesa que queda escrita.
+
+Quien encuentra tu crate en crates.io no lee tu código. Lee su documentación, que docs.rs genera y publica sola para cada crate de crates.io. `cargo doc --open` la genera en tu máquina: una página por cada cosa `pub`, con su firma. Lo privado no aparece. La cara pública de esta clase es, literalmente, lo que el usuario ve.
+
+Cada página lleva el texto que escribas encima de la función con `///`, y ese texto puede tener ejemplos de código. Esos ejemplos los corre `cargo test`, y es el tema de la próxima clase: lo que la cara pública promete y el compilador no comprueba.
+
+<Espiral
+  viene={[
+    {
+      donde: "Cada problema de la app",
+      texto: "<code>use practice::...</code> en <code>tests/public.rs</code>: otro crate que usa el tuyo y solo ve lo <code>pub</code>.",
+    },
+    {
+      donde: "Unidad 3, structs y métodos",
+      texto: "Un struct con sus métodos. Aquí, además, decides qué campos y qué métodos ve quien lo usa.",
+    },
+    {
+      donde: "Unidad 11, unsafe",
+      texto: "La API segura del <code>Vec</code> mínimo: los campos privados son lo que impide que alguien rompa la regla que el código <code>unsafe</code> necesita.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Tests dentro del crate, que ven lo privado, y tests en <code>tests/</code>, que solo ven la cara pública. Y las macros, que también se exportan.",
+    },
+    {
+      donde: "Proyecto de la ruta",
+      texto: "El buscador termina publicado como crate: ahí decides su cara pública, su versión y sus features, y corres <code>cargo publish</code>.",
+    },
+  ]}
+/>
+
+</Paso>

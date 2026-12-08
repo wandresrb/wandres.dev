@@ -1,0 +1,379 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import SiteHeader from "../../site/SiteHeader.astro";
+import ClaseBarra from "./ClaseBarra.astro";
+import ClaseHerramientas from "./ClaseHerramientas.astro";
+import PracticaCompletada from "../../account/PracticaCompletada.astro";
+import PracticaItems from "./PracticaItems.astro";
+import Grain from "@ui/astro/Grain.astro";
+import { pillVariants } from "@ui/variants/pill";
+import { ChevronLeftIcon, ChevronRightIcon } from "@ui/solid/icons";
+import { courseForTrack, courseHref, temaHref } from "@lib/study/courses";
+import { studySearchIndex } from "@lib/study/search";
+import type { StudyTrack } from "@lib/study/graph";
+import type { TemaArmado } from "@lib/study/tema-model";
+import "../../../styles/study.css";
+import "./clase.css";
+
+interface Props {
+  track: StudyTrack;
+  tema: TemaArmado;
+}
+const { track, tema: armado } = Astro.props;
+const { tema } = armado;
+const texto = (await Astro.slots.render("default")).replace(
+  'data-paso="',
+  'data-activo data-paso="',
+);
+const { url: searchIndexUrl } = await studySearchIndex();
+const course = courseForTrack(track.id);
+
+const pasos = [
+  ...texto.matchAll(
+    /data-paso="([^"]+)" data-titulo="([^"]+)" data-parte="([^"]+)" data-modo="([^"]+)"/g,
+  ),
+].map(([, id, titulo, parte, modo]) => ({ id, titulo, parte, modo }));
+const enPasos = [...texto.matchAll(/data-en-la-app="([^"]+)"/g)].map(
+  ([, id]) => id!,
+);
+const sueltas = tema.practicaControlada.filter((p) => !enPasos.includes(p.id));
+if (sueltas.length)
+  pasos.push({
+    id: "en-la-app",
+    titulo: "Escríbelo en código",
+    parte: "En la app",
+    modo: "practicar",
+  });
+const partes = (modo: string) => [
+  ...new Set(pasos.filter((p) => p.modo === modo).map((p) => p.parte)),
+];
+const modos = [
+  { id: "estudiar", nombre: "Estudiar" },
+  { id: "practicar", nombre: "Practicar" },
+].filter((m) => partes(m.id).length > 0);
+const anterior = pillVariants({ tone: "glass-secondary", size: "sm" });
+const siguiente = pillVariants({ tone: "glass", size: "sm" });
+---
+
+<Layout
+  title={`${tema.title} · wandres.dev`}
+  description={tema.description}
+  skipTo="#contenido-principal"
+>
+  <div
+    class="clase-fondo flex min-h-dvh flex-col text-foreground"
+    data-clase
+    data-por-pasos
+  >
+    <Grain id="grain-clase" strong />
+    <SiteHeader searchIndexUrl={searchIndexUrl} secciones={false}>
+      <ClaseBarra
+        ruta={track.entry.data.title}
+        rutaHref={courseHref(course)}
+        clase={tema.title}
+        pasos={pasos}
+      />
+    </SiteHeader>
+    <div class="clase-marco">
+      <ClaseHerramientas />
+      <aside
+        id="clase-riel"
+        class="clase-riel vidrio"
+        aria-label="Partes de la clase"
+      >
+        <nav aria-label="Pasos de la clase" class="flex flex-col gap-5">
+          {modos.map((m) => (
+            <div class="flex flex-col gap-3">
+              <h2 class="type-label text-gold-text">{m.nombre}</h2>
+              {partes(m.id).map((parte) => (
+                <div class="flex flex-col gap-0.5">
+                  <h3 class="type-caption font-semibold text-foreground/75">
+                    {parte}
+                  </h3>
+                  <ol class="m-0 flex list-none flex-col gap-0.5 p-0">
+                    {pasos
+                      .filter((p) => p.modo === m.id && p.parte === parte)
+                      .map((p) => (
+                        <li>
+                          <a
+                            href={`#${p.id}`}
+                            data-riel={p.id}
+                            class="avance-item clase-item focus-ring"
+                            set:html={p.titulo}
+                          />
+                        </li>
+                      ))}
+                  </ol>
+                </div>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+      <main id="contenido-principal" class="clase-escenario">
+        <h1 class="sr-only">{tema.title}</h1>
+        <div id="study-lesson-content" class="contents">
+          <Fragment set:html={texto} />
+        </div>
+        {sueltas.length > 0 && (
+          <section
+            id="en-la-app"
+            data-paso="en-la-app"
+            data-modo="practicar"
+            aria-labelledby="paso-en-la-app"
+            class="flex flex-col gap-4"
+          >
+            <header class="clase-medida flex flex-col gap-1">
+              <p class="type-caption text-gold-text">En la app</p>
+              <h2
+                id="paso-en-la-app"
+                tabindex="-1"
+                class="type-title outline-none"
+              >
+                Escríbelo en código
+              </h2>
+            </header>
+            <div class="clase-medida flex flex-col gap-4">
+              <p class="type-body">
+                En la app de wandres lo escribes en tu lenguaje y lo corres en
+                tu Mac. Los casos de ejemplo te muestran qué falla, y al
+                comprobar sabes si tu programa es correcto.
+              </p>
+              <PracticaCompletada
+                server:defer
+                temaId={tema.id}
+                excluir={enPasos}
+              >
+                <PracticaItems
+                  slot="fallback"
+                  practicas={sueltas}
+                  secciones={tema.secciones}
+                />
+              </PracticaCompletada>
+            </div>
+          </section>
+        )}
+        <nav class="clase-pie" aria-label="Avanzar en la clase">
+          <button
+            type="button"
+            data-anterior
+            aria-label="Anterior"
+            class={anterior}
+          >
+            <ChevronLeftIcon aria-hidden="true" class="size-4" />
+            <span>Anterior</span>
+          </button>
+          <div class="clase-pie-centro">
+            <button type="button" hidden data-reproducir class={anterior}>
+              Reproducir
+            </button>
+            <span data-cuenta class="type-caption text-muted-foreground"></span>
+          </div>
+          <button type="button" data-siguiente class={siguiente}>
+            <span data-siguiente-texto>Siguiente</span>
+            <ChevronRightIcon aria-hidden="true" class="size-4" />
+          </button>
+        </nav>
+      </main>
+    </div>
+    <span
+      id="code-announcer"
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+    ></span>
+    <div
+      hidden
+      data-moment
+      data-track-id={track.id}
+      data-lesson-id={tema.lessonId}
+      data-position="1"
+      data-href={temaHref(tema)}
+      data-title={tema.title}
+    ></div>
+  </div>
+</Layout>
+
+<script>
+  import { EVENTO_ESCENA, controlDe } from "@lib/study/clase-control";
+  import { enhanceCodeBlocks } from "@ui/primitives/code-block";
+  import { initStudyProgress } from "../study-progress";
+
+  const raiz = document.querySelector<HTMLElement>("[data-clase]");
+  const anunciador = document.getElementById("code-announcer");
+  if (raiz)
+    enhanceCodeBlocks(raiz, (mensaje) => {
+      if (anunciador) anunciador.textContent = mensaje;
+    });
+  const pasos = [...document.querySelectorAll<HTMLElement>("[data-paso]")];
+  if (raiz && pasos.length) {
+    const clave = `clase:${location.pathname}`;
+    const leer = (): string[] => {
+      try {
+        return JSON.parse(localStorage.getItem(clave) ?? "[]");
+      } catch {
+        return [];
+      }
+    };
+    const vistos = new Set(leer());
+    const guardar = () => {
+      try {
+        localStorage.setItem(clave, JSON.stringify([...vistos]));
+      } catch {}
+    };
+    const anterior = raiz.querySelector<HTMLButtonElement>("[data-anterior]")!;
+    const siguiente =
+      raiz.querySelector<HTMLButtonElement>("[data-siguiente]")!;
+    const siguienteTexto = raiz.querySelector("[data-siguiente-texto]")!;
+    const cuenta = raiz.querySelector("[data-cuenta]")!;
+    const reproducir =
+      raiz.querySelector<HTMLButtonElement>("[data-reproducir]")!;
+    const segmentos = [
+      ...document.querySelectorAll<HTMLButtonElement>("[data-ir-paso]"),
+    ];
+    let actual = 0;
+
+    const controlActual = () => controlDe(pasos[actual]!.dataset.paso);
+
+    const ESPERA_ESCENA = 3000;
+    let mostradoEn = performance.now();
+    const escenaPorCargar = () =>
+      !controlActual() &&
+      performance.now() - mostradoEn < ESPERA_ESCENA &&
+      Boolean(
+        pasos[actual]!.querySelector("astro-island[ssr]:has(.escena, .ej)"),
+      );
+
+    const pintarBarra = () => {
+      const i = actual;
+      const control = controlActual();
+      const escena = control?.estado();
+      segmentos.forEach((s) => {
+        const j = pasos.findIndex((p) => p.dataset.paso === s.dataset.irPaso);
+        s.firstElementChild!.className =
+          j === i
+            ? "progreso-en-curso"
+            : vistos.has(s.dataset.irPaso!)
+              ? "progreso-hecho"
+              : "progreso-pista";
+        if (j === i) s.setAttribute("aria-current", "step");
+        else s.removeAttribute("aria-current");
+      });
+      cuenta.textContent =
+        escena && escena.total > 1
+          ? `Paso ${i + 1} de ${pasos.length} · ${escena.i + 1} de ${escena.total}`
+          : `Paso ${i + 1} de ${pasos.length}`;
+      reproducir.hidden = !control?.alternar;
+      reproducir.textContent = escena?.sonando ? "Pausar" : "Reproducir";
+      reproducir.disabled = Boolean(escena?.bloqueada);
+      anterior.disabled = i === 0 && !escena?.i;
+      const alFinal =
+        i === pasos.length - 1 && (!escena || escena.i >= escena.total - 1);
+      siguiente.disabled =
+        alFinal || Boolean(escena?.bloqueada) || escenaPorCargar();
+      const proximo = pasos[i + 1];
+      const dentro = escena && escena.i < escena.total - 1;
+      siguienteTexto.textContent = escena?.etiqueta
+        ? escena.etiqueta
+        : !dentro && proximo && proximo.dataset.modo !== pasos[i]!.dataset.modo
+          ? "Ir a practicar"
+          : "Siguiente";
+    };
+
+    const mostrar = (i: number, enfocar: boolean) => {
+      if (i !== actual) controlActual()?.pausar?.();
+      actual = i;
+      mostradoEn = performance.now();
+      setTimeout(pintarBarra, ESPERA_ESCENA);
+      const paso = pasos[i]!;
+      vistos.add(paso.dataset.paso!);
+      guardar();
+      pasos.forEach((p) => p.toggleAttribute("data-activo", p === paso));
+      raiz.querySelectorAll<HTMLElement>("[data-riel]").forEach((a) => {
+        const id = a.dataset.riel!;
+        if (id === paso.dataset.paso) a.setAttribute("aria-current", "step");
+        else a.removeAttribute("aria-current");
+        a.toggleAttribute("data-visto", vistos.has(id));
+      });
+      pintarBarra();
+      history.replaceState(null, "", `#${paso.dataset.paso}`);
+      if (enfocar) {
+        scrollTo({ top: 0 });
+        paso.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+      }
+    };
+
+    const desdeHash = () => {
+      const id = decodeURIComponent(location.hash.slice(1));
+      if (!id) return 0;
+      const i = pasos.findIndex(
+        (p) =>
+          p.dataset.paso === id || p.querySelector(`[id="${CSS.escape(id)}"]`),
+      );
+      return Math.max(i, 0);
+    };
+
+    anterior.addEventListener("click", () => {
+      if (!controlActual()?.anterior()) mostrar(actual - 1, true);
+    });
+    siguiente.addEventListener("click", () => {
+      if (!controlActual()?.siguiente()) mostrar(actual + 1, true);
+    });
+    reproducir.addEventListener("click", () => controlActual()?.alternar?.());
+    segmentos.forEach((s) =>
+      s.addEventListener("click", () =>
+        mostrar(
+          pasos.findIndex((p) => p.dataset.paso === s.dataset.irPaso),
+          true,
+        ),
+      ),
+    );
+    document.addEventListener(EVENTO_ESCENA, pintarBarra);
+    raiz.querySelectorAll<HTMLAnchorElement>("[data-riel]").forEach((a) =>
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        mostrar(
+          pasos.findIndex((p) => p.dataset.paso === a.dataset.riel),
+          true,
+        );
+      }),
+    );
+    addEventListener("hashchange", () => mostrar(desdeHash(), true));
+    mostrar(desdeHash(), false);
+    raiz.setAttribute("data-listo", "");
+  }
+
+  const html = document.documentElement;
+  const palanca = document.querySelector<HTMLElement>("[data-palanca]");
+  const riel = document.querySelector<HTMLElement>(".clase-riel");
+  if (palanca && riel) {
+    const abrir = (abierto: boolean) => {
+      html.toggleAttribute("data-indice-abierto", abierto);
+      palanca.setAttribute("aria-expanded", String(abierto));
+    };
+    abrir(false);
+    palanca.addEventListener("click", () =>
+      abrir(!html.hasAttribute("data-indice-abierto")),
+    );
+    riel.addEventListener("click", (e) => {
+      if ((e.target as Element).closest("[data-riel]")) abrir(false);
+    });
+    document.addEventListener("pointerdown", (e) => {
+      const objetivo = e.target as Node;
+      if (
+        html.hasAttribute("data-indice-abierto") &&
+        !riel.contains(objetivo) &&
+        !palanca.contains(objetivo)
+      )
+        abrir(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !html.hasAttribute("data-indice-abierto"))
+        return;
+      abrir(false);
+      palanca.focus();
+    });
+  }
+
+  initStudyProgress();
+</script>

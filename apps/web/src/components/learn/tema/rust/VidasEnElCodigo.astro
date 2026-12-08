@@ -1,0 +1,228 @@
+---
+import "./VidasEnElCodigo.css";
+interface Barra {
+  nombre: string;
+  desde: number;
+  hasta: number;
+  tipo: "dato" | "referencia";
+  atada?: boolean;
+  rojo?: readonly [number, number];
+}
+interface Variante {
+  etiqueta: string;
+  barras: readonly Barra[];
+  compila: boolean;
+  veredicto: string;
+}
+interface Props {
+  variantes: readonly Variante[];
+  elegir?: string;
+}
+const { variantes, elegir } = Astro.props;
+const columnas = [
+  ...new Set(variantes.flatMap((v) => v.barras.map((b) => b.nombre))),
+];
+const describir = (b: Barra) =>
+  b.tipo === "dato"
+    ? `${b.nombre} vive de la línea ${b.desde} a la ${b.hasta}${b.atada ? ", y de ahí sale el préstamo" : ""}.`
+    : `${b.nombre} se usa de la línea ${b.desde} a la ${b.hasta}${b.rojo ? `, y en la ${b.rojo[0]} rompe la regla` : ""}.`;
+---
+
+<figure
+  class="vidas not-prose"
+  data-vidas={JSON.stringify(variantes.map((v) => v.barras))}
+>
+  {variantes.length > 1 && (
+    <div class="vidas-elegir">
+      {elegir && <p class="vidas-elegir-titulo">{elegir}</p>}
+      <div class="vidas-opciones" role="radiogroup" aria-label={elegir}>
+        {variantes.map((v, i) => (
+          <button
+            type="button"
+            role="radio"
+            class="vidas-opcion focus-ring"
+            data-variante={i}
+            aria-checked={i === 0 ? "true" : "false"}
+            set:html={v.etiqueta}
+          />
+        ))}
+      </div>
+    </div>
+  )}
+  <div class="vidas-cuerpo">
+    <div class="vidas-codigo">
+      <slot />
+    </div>
+    <div class="vidas-barras" aria-hidden="true">
+      {columnas.map((nombre) => (
+        <div
+          class="vidas-columna"
+          data-columna={nombre}
+          data-corto={nombre.length <= 2 ? "" : undefined}
+        >
+          <span class="vidas-nombre">{nombre}</span>
+          <span class="vidas-barra">
+            <span class="vidas-rojo" />
+          </span>
+        </div>
+      ))}
+    </div>
+  </div>
+  <div class="vidas-veredictos" aria-live="polite">
+    {variantes.map((v, i) => (
+      <div
+        class="vidas-veredicto"
+        data-veredicto={i}
+        data-compila={v.compila ? "si" : "no"}
+        hidden={i !== 0}
+      >
+        <p class="vidas-sello">{v.compila ? "Compila" : "No compila"}</p>
+        <p class="vidas-texto" set:html={v.veredicto} />
+        <ul class="sr-only">
+          {v.barras.map((b) => (
+            <li>{describir(b)}</li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+  <figcaption class="vidas-leyenda">
+    <span>
+      <i class="vidas-muestra" data-tipo="dato"></i>un dato: de su{" "}
+      <code>let</code> a la <code>{"}"}</code> de su bloque
+    </span>
+    <span>
+      <i class="vidas-muestra" data-tipo="dato" data-atada></i>el dato del que
+      sale la referencia
+    </span>
+    <span>
+      <i class="vidas-muestra" data-tipo="referencia"></i>una referencia: de
+      donde nace a su último uso
+    </span>
+    <span>
+      <i class="vidas-muestra" data-tipo="rojo"></i>donde se rompe la regla
+    </span>
+  </figcaption>
+</figure>
+
+<script>
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  type Barra = {
+    nombre: string;
+    desde: number;
+    hasta: number;
+    tipo: "dato" | "referencia";
+    atada?: boolean;
+    rojo?: [number, number];
+  };
+
+  for (const raiz of document.querySelectorAll<HTMLElement>("[data-vidas]")) {
+    const variantes: Barra[][] = JSON.parse(raiz.dataset.vidas!);
+    const bloques = [
+      ...raiz.querySelectorAll<HTMLElement>(
+        ".vidas-codigo .wandres-code-block",
+      ),
+    ];
+    const cuerpo = raiz.querySelector<HTMLElement>(".vidas-cuerpo")!;
+    const columnas = [...raiz.querySelectorAll<HTMLElement>("[data-columna]")];
+    const opciones = [
+      ...raiz.querySelectorAll<HTMLButtonElement>("[data-variante]"),
+    ];
+    const veredictos = [
+      ...raiz.querySelectorAll<HTMLElement>("[data-veredicto]"),
+    ];
+    for (const c of columnas)
+      c.style.setProperty("--largo", String(c.dataset.columna!.length));
+    for (const b of bloques) b.classList.add("has-line-numbers");
+    let i = 0;
+
+    const pintar = () => {
+      const bloque = bloques.length > 1 ? bloques[i]! : bloques[0]!;
+      bloques.forEach((b) => (b.style.display = b === bloque ? "" : "none"));
+      const lineas = [...bloque.querySelectorAll<HTMLElement>(".line")];
+      const base = (columnas[0] ?? cuerpo).getBoundingClientRect().top;
+      const linea = (n: number) =>
+        lineas[Math.min(Math.max(n, 1), lineas.length) - 1]!;
+      const arriba = (n: number) => linea(n).getBoundingClientRect().top - base;
+      const abajo = (n: number) =>
+        linea(n).getBoundingClientRect().bottom - base;
+      const barras = variantes[i]!;
+      const rojas = new Set<number>();
+      for (const columna of columnas) {
+        const b = barras.find((x) => x.nombre === columna.dataset.columna);
+        columna.toggleAttribute("data-fuera", !b);
+        if (!b) continue;
+        columna.dataset.tipo = b.tipo;
+        columna.toggleAttribute("data-atada", Boolean(b.atada));
+        columna.toggleAttribute("data-rojo", Boolean(b.rojo));
+        const barra = columna.querySelector<HTMLElement>(".vidas-barra")!;
+        const top = arriba(b.desde) + 3;
+        barra.style.top = `${top}px`;
+        barra.style.height = `${abajo(b.hasta) - 3 - top}px`;
+        if (b.rojo) {
+          const [r0, r1] = b.rojo;
+          const rojo = columna.querySelector<HTMLElement>(".vidas-rojo")!;
+          rojo.style.top = `${arriba(r0) + 3 - top}px`;
+          rojo.style.height = `${abajo(r1) - arriba(r0)}px`;
+          for (let n = r0; n <= r1; n++) rojas.add(n);
+        }
+      }
+      lineas.forEach((l, k) =>
+        l.toggleAttribute("data-roja", rojas.has(k + 1)),
+      );
+    };
+
+    const elegir = (k: number) => {
+      i = Math.max(0, Math.min(variantes.length - 1, k));
+      opciones.forEach((o, j) =>
+        o.setAttribute("aria-checked", j === i ? "true" : "false"),
+      );
+      veredictos.forEach((v, j) => (v.hidden = j !== i));
+      pintar();
+      avisar();
+    };
+
+    opciones.forEach((o, j) => o.addEventListener("click", () => elegir(j)));
+    raiz
+      .querySelector("[role=radiogroup]")
+      ?.addEventListener("keydown", (e) => {
+        const tecla = (e as KeyboardEvent).key;
+        const paso =
+          tecla === "ArrowRight" || tecla === "ArrowDown"
+            ? 1
+            : tecla === "ArrowLeft" || tecla === "ArrowUp"
+              ? -1
+              : 0;
+        if (!paso) return;
+        e.preventDefault();
+        elegir((i + paso + variantes.length) % variantes.length);
+        opciones[i]?.focus();
+      });
+
+    new ResizeObserver(pintar).observe(cuerpo);
+    pintar();
+    void document.fonts?.ready.then(pintar);
+
+    const paso = raiz.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso && variantes.length > 1)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= variantes.length - 1) return false;
+          elegir(i + 1);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          elegir(i - 1);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: variantes.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+  }
+</script>

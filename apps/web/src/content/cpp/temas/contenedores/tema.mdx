@@ -1,0 +1,265 @@
+<Paso id="problema" titulo="Funciona, hasta que no" parte="Elegir contenedor">
+
+<Seccion id="elegir-contenedor" />
+
+Un servicio guarda las sesiones de sus usuarios. Llega una petición con un número de sesión y hay que encontrarla. Cada hora se recorren todas para expirar las viejas. Alguien escribió esto, porque le sonaba adecuado:
+
+```cpp
+std::list<Sesion> sesiones;
+```
+
+En las pruebas, con diez sesiones, nadie nota nada. En producción, con doscientas mil, cada petición recorre la lista entera y el servidor se arrastra. El arreglo cabe en una línea, pero para escribirla hay que saber qué hace cada contenedor en memoria y qué cuesta.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="mapa" titulo="El mapa de la biblioteca" parte="Elegir contenedor">
+
+Un **contenedor** es un tipo de la biblioteca estándar que guarda una colección de valores y es dueño de ellos: cuando se destruye, destruye lo que contiene. Es RAII sobre una estructura de datos.
+
+| Familia       | Tipos                                             | Qué hay debajo               |
+| ------------- | ------------------------------------------------- | ---------------------------- |
+| Contiguos     | `std::array`, `std::vector`                       | array fijo; vector dinámico  |
+| Por bloques   | `std::deque`                                      | varios bloques con un índice |
+| Enlazados     | `std::list`, `std::forward_list`                  | lista doble; lista simple    |
+| Ordenados     | `std::map`, `std::set`                            | árbol balanceado             |
+| Por hash      | `std::unordered_map`, `std::unordered_set`        | tabla hash con cubetas       |
+| Planos, C++23 | `std::flat_map`, `std::flat_set`                  | array ordenado               |
+| Adaptadores   | `std::stack`, `std::queue`, `std::priority_queue` | envuelven otro contenedor    |
+
+La norma no dice «árbol rojinegro». Dice qué costo debe tener cada operación y qué pasa con los elementos cuando el contenedor cambia. Esas promesas casi obligan a una estructura concreta.
+
+</Paso>
+
+<Paso id="vector" titulo="std::vector: la opción por defecto" parte="Elegir contenedor">
+
+Es tu vector dinámico de Estructuras de datos. Mira qué le pide al montón al meter cinco enteros. Los números son los que registró un programa real.
+
+<EscenaDisposicion capitulo="vector" />
+
+`v[i]` es O(1) y `push_back` es O(1) amortizado. Insertar en medio es O(n), porque hay que correr todo lo que sigue.
+
+</Paso>
+
+<Paso id="reserve" titulo="reserve evita mudarse" parte="Elegir contenedor">
+
+Cada bloque nuevo copia o mueve todo lo que había. Si sabes cuántos elementos habrá, pide la capacidad antes.
+
+<EscenaDisposicion capitulo="crecer" />
+
+</Paso>
+
+<Paso id="emplace" titulo="Dos detalles de vector" parte="Elegir contenedor">
+
+**`emplace_back` construye en el sitio.** `push_back(x)` recibe un objeto ya hecho y lo copia o lo mueve dentro. `emplace_back(a, b)` recibe los argumentos del constructor y crea el objeto directamente en el vector. Es el paquete de argumentos reenviado del tema de cálculo en compilación.
+
+**`vector<bool>` no es un vector de `bool`.** Por una decisión histórica guarda bits, no bytes. `v[0]` no devuelve una referencia a un `bool`, sino un objeto intermediario. Si quieres bytes, usa `std::vector<char>`.
+
+</Paso>
+
+<Paso id="deque" titulo="std::deque: por los dos lados" parte="Elegir contenedor">
+
+A veces hay que añadir por los dos lados, y un vector solo crece bien por detrás.
+
+<EscenaDisposicion capitulo="deque" />
+
+Usa `deque` cuando necesites añadir por los dos lados.
+
+</Paso>
+
+<Paso id="list" titulo="std::list: un nodo por elemento" parte="Elegir contenedor">
+
+Un **`std::list`** es una lista doble. Mira qué le cuesta guardar cinco enteros.
+
+<EscenaDisposicion capitulo="lista" />
+
+Insertar o quitar en un punto que ya tienes es O(1). Mover nodos entre listas sin copiar, con `splice`, también. Eso es casi todo lo que tiene a su favor.
+
+</Paso>
+
+<Paso id="recorrer" titulo="El mismo O(n), miles de veces más" parte="Elegir contenedor">
+
+Recorrer es O(n) en las dos. Medimos cuánto cuesta cada elemento, en esta máquina y con `-O2`.
+
+<EscenaCostoMedido capitulo="recorrer" />
+
+Es lo que predice la localidad de Estructuras de datos. Si dudas entre `vector` y `list`, la respuesta casi siempre es `vector`, incluso con inserciones en medio, salvo que los elementos sean enormes y no se puedan mover.
+
+</Paso>
+
+<Paso id="map" titulo="std::map: el orden" parte="Elegir contenedor">
+
+**`std::map<K, V>`** guarda pares ordenados por clave. Buscar, insertar y borrar son O(log n).
+
+<EscenaDisposicion capitulo="mapa" />
+
+`lower_bound(k)` encuentra la primera clave que no es menor que `k`, lo que da consultas por rango: encuentras el primero y recorres de menor a mayor.
+
+</Paso>
+
+<Paso id="unordered" titulo="std::unordered_map: las cubetas" parte="Elegir contenedor">
+
+**`std::unordered_map<K, V>`** es una tabla hash. Buscar es O(1) de media y O(n) en el peor caso. No hay orden.
+
+<EscenaDisposicion capitulo="hash" />
+
+Para usarla con tu propio tipo como clave necesitas una función hash y una igualdad. `reserve` también existe aquí, y evita rehacer la tabla mientras se llena.
+
+Esa forma la impone la norma. Por eso existen bibliotecas fuera de ella, como `absl::flat_hash_map` de Abseil, que guardan los elementos en la propia tabla. Son más rápidas, a cambio de dar menos garantías sobre la dirección de los elementos.
+
+</Paso>
+
+<Paso id="corchetes" titulo="Los corchetes insertan" parte="Elegir contenedor">
+
+Tres detalles de uso que evitan errores reales. Fíjate en el tamaño tras cada línea.
+
+<EscenaElegir capitulo="corchetes" />
+
+</Paso>
+
+<Paso id="flat-map" titulo="std::flat_map, de C++23" parte="Elegir contenedor">
+
+Si un diccionario se lee mucho y cambia poco, un array ordenado es mejor que un árbol. **`std::flat_map`** es dos `vector` paralelos, uno con claves ordenadas y otro con valores. Es tu array ordenado como diccionario, con la interfaz de un `map`.
+
+<EscenaCostoMedido capitulo="buscar" />
+
+Buscar es búsqueda binaria e insertar es O(n). Lo tienen libstdc++ desde GCC 15 y libc++ desde la versión 20, y funcionó en el Apple clang 21 de esta máquina.
+
+</Paso>
+
+<Paso id="cpp26" titulo="Lo que añade C++26" parte="Elegir contenedor">
+
+Dos contenedores nuevos: `std::inplace_vector`, con capacidad fija y los elementos dentro del propio objeto, sin montón, y `std::hive`, que reutiliza los huecos de los elementos borrados sin mover a los demás. Así se ve el primero, como modelo:
+
+<EscenaEnSitio capitulo="memoria" />
+
+`inplace_vector` está en libstdc++ de GCC 16 como experimental. Ninguno está en el Apple clang 21 de esta máquina, así que aquí no se pudo probar. Los verás en el tema de C++26.
+
+</Paso>
+
+<Paso id="elegir" titulo="Elegir, pregunta a pregunta" parte="Elegir contenedor">
+
+Vuelve a las sesiones. Cada pregunta tacha candidatos.
+
+<EscenaElegir capitulo="elegir" />
+
+Si cambia un dato, cambia la respuesta. Si hubiera que listar las sesiones por orden de identificador, volvería `std::map`. Si fueran 200 elementos y casi nunca cambiaran, ganaría un `vector` ordenado o `flat_map`.
+
+</Paso>
+
+<Paso id="libre-elegir" titulo="Cambia el perfil" parte="Elegir contenedor">
+
+Empieza siempre por la operación dominante. Di qué queda antes de avanzar.
+
+<EscenaElegir capitulo="libre" />
+
+</Paso>
+
+<Paso id="otro-error" titulo="Otro tipo de error" parte="Qué se invalida y por qué">
+
+<Seccion id="invalidacion" />
+
+Elegir mal un contenedor hace el programa lento. Lo siguiente lo hace incorrecto.
+
+<EscenaDisposicion capitulo="invalida" />
+
+Es el «usar después de liberar» de C23, escondido. Si el programa guarda referencias a elementos mucho tiempo, la decisión correcta no es tener cuidado: es elegir un contenedor que no mueva lo que guarda.
+
+</Paso>
+
+<Paso id="iterador" titulo="Qué es invalidar" parte="Qué se invalida y por qué">
+
+Un **iterador** es un objeto que señala un elemento de un contenedor, como un puntero generalizado: `*it` da el elemento y `++it` avanza.
+
+Un iterador, un puntero o una referencia queda **invalidado** cuando una operación del contenedor hace que ya no se pueda usar. ¿Y un índice?
+
+<EscenaAlgoritmo capitulo="indice" />
+
+Usar algo invalidado es comportamiento indefinido. Los iteradores se ven completos en la clase siguiente.
+
+</Paso>
+
+<Paso id="reglas" titulo="Qué se mueve en memoria" parte="Qué se invalida y por qué">
+
+No hay que memorizar una tabla: se deduce de la estructura. La pregunta es siempre **qué se mueve en memoria**.
+
+<EscenaInvalidar capitulo="reglas" />
+
+Que una referencia sigue viva se puede medir. Que un iterador dejó de valer, no, porque usarlo es indefinido: esa parte es lo que dice la norma.
+
+</Paso>
+
+<Paso id="libre-invalidar" titulo="Prueba tú" parte="Qué se invalida y por qué">
+
+Antes de elegir, pregúntate qué se mueve.
+
+<EscenaInvalidar capitulo="libre" />
+
+</Paso>
+
+<Paso id="borrar" titulo="Borrar mientras recorres" parte="Qué se invalida y por qué">
+
+Es el error más repetido de esta familia. Sigue el iterador mientras el bucle quita los pares.
+
+<EscenaInvalidar capitulo="borrar" />
+
+</Paso>
+
+<Paso id="erase-if" titulo="Ya viene hecho" parte="Qué se invalida y por qué">
+
+Desde C++20, `std::erase_if` hace esto para `vector`, `deque`, `list`, `map` y los demás, y devuelve cuántos quitó. En un `vector` hay otra razón para preferirlo.
+
+<EscenaInvalidar capitulo="erase-if" />
+
+</Paso>
+
+<Paso id="detectar" titulo="Cómo se detecta" parte="Qué se invalida y por qué">
+
+Estos errores no fallan de forma confiable: es lo peor que tienen. Las herramientas sí los ven.
+
+- **AddressSanitizer** detecta el acceso a memoria liberada al correr. Es lo que usan los problemas de esta ruta.
+- **`_GLIBCXX_DEBUG`** activa en libstdc++ una versión con comprobaciones de iteradores, que detecta incluso los casos en que la memoria sigue siendo válida. Cambia el tamaño de los contenedores, así que todo el programa debe compilarse con esa macro.
+
+En el tema de diagnóstico se ven con detalle.
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Qué se invalida y por qué">
+
+- **LLVM** tiene su propia colección (`SmallVector`, `DenseMap`) y **Abseil** la suya (`flat_hash_map`), porque los contenedores estándar no siempre dan el rendimiento que necesitan.
+- **`std::vector`** es la estructura por defecto en casi todo el C++ moderno.
+- Los **motores de juego** usan reservas de memoria por bloques, que dan direcciones estables con mejor localidad. De ahí viene `std::hive`.
+- Las consultas por rango, como «eventos entre dos fechas», son el uso típico de un árbol o de un array ordenado.
+
+Esta clase retoma **vector dinámico**, **tablas hash**, **árboles balanceados** y **localidad** de Estructuras de datos, y **memoria** de C23. Vuelve en **iteradores y algoritmos**, en **rangos**, donde una vista guarda iteradores que se invalidan igual, en **hilos y cerrojos** y en **diagnóstico**.
+
+</Paso>
+
+<Paso id="p-perfil" titulo="Elige por el perfil" parte="Elegir contenedor" modo="practicar">
+
+<Seccion id="ejercicios-elegir" />
+
+<Practica forma="elegir-por-perfil" />
+
+</Paso>
+
+<Paso id="p-sorpresa" titulo="La sorpresa de la interfaz" parte="Elegir contenedor" modo="practicar">
+
+<Practica forma="sorpresa-de-la-interfaz" />
+
+</Paso>
+
+<Paso id="p-valido" titulo="¿Sigue siendo válido?" parte="Qué se invalida y por qué" modo="practicar">
+
+<Seccion id="ejercicios-invalidacion" />
+
+<Practica forma="sigue-valido" />
+
+</Paso>
+
+<Paso id="p-borrar" titulo="Borrar mientras recorres" parte="Qué se invalida y por qué" modo="practicar">
+
+<Practica forma="borrar-mientras-recorres" />
+
+</Paso>

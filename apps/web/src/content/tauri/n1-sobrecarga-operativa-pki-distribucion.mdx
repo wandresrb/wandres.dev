@@ -1,0 +1,92 @@
+---
+title: "La sobrecarga operativa del escritorio frente al modelo web"
+description: "Los costes de ingeniería y operación del software instalado: infraestructura de compilación cruzada, cadena de confianza PKI (firma y notarización), fragmentación de motores WebView y superficie de ataque en el host."
+level: 1
+order: 9
+position: "1.9"
+duration: "16 min"
+---
+
+## La cadena de compilación y empaquetado multiplataforma
+
+Desplegar una aplicación web consiste en sincronizar archivos estáticos y bundles de JavaScript hacia una red de entrega de contenidos (CDN), donde la actualización se vuelve inmediatamente accesible para cualquier cliente mediante una recarga HTTP.
+
+En una aplicación Tauri, el código Rust debe compilarse a código máquina nativo para cada arquitectura de procesador y sistema operativo objetivo:
+
+```text
+[Matriz de compilación y empaquetado nativo]
+
+Código Fuente (Rust + Frontend)
+  ├── x86_64-apple-darwin       ──> Binario Mach-O ──┐
+  ├── aarch64-apple-darwin      ──> Binario Mach-O ──┴─> Lipo (Universal Binary) ──> .dmg / .app
+  ├── x86_64-pc-windows-msvc    ──> Binario PE/COFF ───> WiX Toolset / NSIS ───────> .msi / .exe
+  └── x86_64-unknown-linux-gnu  ──> Binario ELF ───────> dpkg / AppImage / Flatpak ─> .deb / .AppImage
+```
+
+Esta matriz impone fricciones técnicas permanentes:
+1. **Límites de compilación cruzada**: Compilar binarios de macOS que utilicen frameworks nativos del sistema (Cocoa, WebKit, Security) requiere el SDK oficial de Apple, lo que obliga a disponer de agentes de integración continua (CI) ejecutándose sobre hardware de Apple.
+2. **Compatibilidad de ABI de C en Linux**: Un binario compilado contra una versión reciente de `glibc` en Ubuntu 24.04 fallará al enlazarse dinámicamente en una distribución Debian o RHEL con una versión anterior de `libc.so.6`. Es necesario compilar sobre contenedores con la versión mínima soportada de `glibc` o enlazar estáticamente con `musl`.
+3. **Distribución de dependencias del sistema**: En Windows es indispensable verificar la presencia del runtime de WebView2 o distribuir el instalador Evergreen; en Linux, el paquete debe declarar dependencias explícitas sobre `libwebkit2gtk-4.1`.
+
+## La cadena de confianza criptográfica: firma y notarización
+
+En el escritorio, los sistemas operativos modernos no permiten la ejecución directa de binarios descargados de internet sin validar su procedencia mediante **infraestructura de clave pública (PKI)**:
+
+```bash
+# Pipeline de firma y notarización en macOS para un bundle de Tauri
+codesign --deep --force --options runtime \
+  --sign "Developer ID Application: Tu Empresa (TEAMID)" \
+  --entitlements entitlements.plist \
+  "dist/bundle/macos/TuApp.app"
+
+# Envío al servicio de notarización de Apple
+xcrun notarytool submit "dist/bundle/dmg/TuApp.dmg" \
+  --keychain-profile "AC_PASSWORD" --wait
+
+# Grapado del ticket criptográfico en el instalador
+xcrun stapler staple "dist/bundle/dmg/TuApp.dmg"
+```
+
+Si este proceso se omite:
+- **macOS Gatekeeper** bloquea la apertura del archivo y muestra al usuario una advertencia indicando que el binario está dañado o proviene de un desarrollador no identificado.
+- **Microsoft Defender SmartScreen** muestra una pantalla de bloqueo preventiva hasta que el binario acumula suficiente reputación algorítmica en la red de Microsoft o se firma con un certificado EV (*Extended Validation*) o *Azure Trusted Signing*.
+
+Asimismo, la distribución de actualizaciones requiere implementar un sistema de **actualizador seguro** verificado criptográficamente mediante firmas Ed25519 en el cliente:
+
+```json
+// tauri.conf.json: verificación criptográfica del actualizador
+{
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk...",
+      "endpoints": [
+        "https://releases.tuempresa.com/updates/{{target}}/{{current_version}}"
+      ]
+    }
+  }
+}
+```
+
+## La fragmentación de los motores WebView del host
+
+A diferencia de un navegador web moderno donde el usuario ejecuta un cliente auto-actualizado con frecuencia quincenal, Tauri utiliza deliberadamente la Webview que el sistema operativo ya tiene instalada para evitar empaquetar decenas de megabytes de un runtime propio:
+
+Esta arquitectura traslada al equipo el problema de la **fragmentación de motores**: un fallo de renderizado o una incompatibilidad de CSS en una versión concreta de WebKitGTK o WKWebView no puede resolverse pidiéndole al usuario que actualice su navegador, sino aplicando *polyfills* o código condicional en el frontend.
+
+## Radio de explosión (*Blast Radius*) de seguridad
+
+El sandbox del navegador ofrece una garantía de contención inigualable: si una dependencia de JavaScript (del árbol de `npm`) sufre una vulnerabilidad de inyección o incluye código malicioso, su capacidad de daño está estrictamente limitada a las cookies, tokens de sesión y almacenamiento accesibles bajo la Política del Mismo Origen en esa pestaña.
+
+En una aplicación de escritorio, si la frontera de IPC no está blindada mediante el sistema de **capabilities y permisos** de Tauri, un ataque de Cross-Site Scripting (XSS) en la interfaz puede alcanzar el proceso Core en Rust y transformarse en una **ejecución remota de código (RCE)** en la máquina del usuario:
+
+```text
+[Comparación de impacto de seguridad]
+
+Ataque XSS en Web:
+  [Inyección XSS] ──> Acceso a localStorage / API del origen ──> [Sandbox del navegador bloquea el resto]
+
+Ataque XSS en Escritorio (sin permisos granulares):
+  [Inyección XSS en Webview] ──(IPC sin acotar)──> [Proceso Core en Rust] ──> Lectura de ~/.ssh, Shell RCE
+```
+
+Esta asimetría exige que el desarrollo en escritorio aplique el principio de mínimo privilegio en cada comando expuesto a la Webview, asumiendo que la interfaz web debe ser tratada como una zona potencialmente hostil.

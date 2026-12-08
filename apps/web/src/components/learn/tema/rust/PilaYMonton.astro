@@ -1,0 +1,515 @@
+---
+import "./PilaYMonton.css";
+interface Variable {
+  id: string;
+  nombre: string;
+  tipo: string;
+  valor?: string;
+  texto?: string;
+  len?: number;
+  cap?: number;
+  movida?: boolean;
+  peligro?: boolean;
+}
+interface Marco {
+  id: string;
+  nombre: string;
+  variables: readonly Variable[];
+}
+interface Bloque {
+  id: string;
+  texto: string;
+  cap: number;
+  liberado?: boolean;
+}
+interface Estado {
+  lineas: readonly number[];
+  texto: string;
+  pila: readonly Marco[];
+  monton?: readonly Bloque[];
+  salida?: readonly string[];
+  aviso?: string;
+}
+interface Props {
+  estados: readonly Estado[];
+  etiqueta: string;
+}
+const { estados, etiqueta } = Astro.props;
+---
+
+<figure
+  class="pym not-prose"
+  data-pym={JSON.stringify(estados)}
+  aria-label={etiqueta}
+>
+  <div class="pym-guia">
+    <div class="pym-puntos" data-puntos hidden>
+      {estados.map((_, i) => (
+        <button
+          type="button"
+          class="pym-punto focus-ring"
+          data-ir={i}
+          aria-label={`Momento ${i + 1} de ${estados.length}`}
+        >
+          {i + 1}
+        </button>
+      ))}
+    </div>
+    <ol class="pym-textos" aria-live="polite">
+      {estados.map((e, i) => (
+        <li class="pym-texto" data-texto={i}>
+          <span class="pym-n" aria-hidden="true">
+            {i + 1}
+          </span>
+          <span set:html={e.texto} />
+        </li>
+      ))}
+    </ol>
+    <div class="pym-lineas" data-lineas hidden></div>
+  </div>
+  <div class="pym-codigo">
+    <slot />
+  </div>
+  <div class="pym-memoria" data-memoria hidden>
+    <div class="pym-zona" data-zona="pila">
+      <p class="pym-zona-titulo">
+        Pila <span>las variables de cada función</span>
+      </p>
+      <div class="pym-marcos" data-marcos></div>
+    </div>
+    <div class="pym-zona" data-zona="monton">
+      <p class="pym-zona-titulo">
+        Montón <span>lo que se pide al correr</span>
+      </p>
+      <div class="pym-bloques" data-bloques>
+        <p class="pym-vacio" data-vacio>
+          vacío
+        </p>
+      </div>
+    </div>
+    <svg class="pym-flechas" aria-hidden="true" data-flechas></svg>
+  </div>
+  <p class="pym-aviso" data-aviso hidden></p>
+  <div class="pym-salida" data-salida hidden>
+    <span class="pym-salida-titulo">Salida del programa</span>
+    <pre data-salida-lineas></pre>
+  </div>
+</figure>
+
+<script>
+  import { gsap } from "gsap";
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  type Variable = {
+    id: string;
+    nombre: string;
+    tipo: string;
+    valor?: string;
+    texto?: string;
+    len?: number;
+    cap?: number;
+    movida?: boolean;
+    peligro?: boolean;
+  };
+  type Marco = { id: string; nombre: string; variables: Variable[] };
+  type Bloque = { id: string; texto: string; cap: number; liberado?: boolean };
+  type Estado = {
+    lineas: number[];
+    texto: string;
+    pila: Marco[];
+    monton?: Bloque[];
+    salida?: string[];
+    aviso?: string;
+  };
+
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dur = (s: number) => (reducido ? 0 : s);
+  const SVG = "http://www.w3.org/2000/svg";
+
+  const crear = (etiqueta: string, clase: string, texto?: string) => {
+    const el = document.createElement(etiqueta);
+    el.className = clase;
+    if (texto !== undefined) el.textContent = texto;
+    return el;
+  };
+
+  function celda(nombre: string, valor: string) {
+    const el = crear("span", "pym-celda");
+    el.dataset.celda = nombre;
+    el.append(crear("small", "", nombre));
+    el.append(crear("span", "", valor));
+    return el;
+  }
+
+  function pintarVariable(el: HTMLElement, v: Variable) {
+    const antes = {
+      len: el.dataset.len,
+      cap: el.dataset.cap,
+      valor: el.dataset.valor,
+    };
+    el.toggleAttribute("data-movida", Boolean(v.movida));
+    el.toggleAttribute("data-peligro", Boolean(v.peligro));
+    el.dataset.len = String(v.len ?? "");
+    el.dataset.cap = String(v.cap ?? "");
+    el.dataset.valor = v.valor ?? "";
+    const cabeza = crear("div", "pym-var-cabeza");
+    cabeza.append(crear("code", "pym-nombre", v.nombre));
+    cabeza.append(crear("span", "pym-tipo", v.tipo));
+    if (v.movida) cabeza.append(crear("span", "pym-etiqueta", "movida"));
+    const celdas = crear("div", "pym-celdas");
+    if (v.texto !== undefined) {
+      const ptr = crear("span", "pym-celda");
+      ptr.dataset.celda = "ptr";
+      ptr.append(crear("small", "", "ptr"));
+      if (v.movida) ptr.append(crear("span", "", "—"));
+      else {
+        const punto = crear("span", "pym-punto-ptr");
+        punto.dataset.punto = "";
+        ptr.append(punto);
+      }
+      celdas.append(
+        ptr,
+        celda("len", v.movida ? "—" : String(v.len ?? "")),
+        celda("cap", v.movida ? "—" : String(v.cap ?? "")),
+      );
+    } else celdas.append(celda("valor", v.valor ?? ""));
+    el.replaceChildren(cabeza, celdas);
+    const cambiaron = [
+      antes.len !== undefined && antes.len !== el.dataset.len && "len",
+      antes.cap !== undefined && antes.cap !== el.dataset.cap && "cap",
+      antes.valor !== undefined && antes.valor !== el.dataset.valor && "valor",
+    ].filter(Boolean) as string[];
+    if (!v.movida)
+      for (const nombre of cambiaron)
+        el.querySelector(`[data-celda="${nombre}"]`)?.classList.add(
+          "pym-cambio",
+        );
+  }
+
+  function pintarBloque(el: HTMLElement, b: Bloque) {
+    el.toggleAttribute("data-liberado", Boolean(b.liberado));
+    const letras = [...b.texto];
+    const bytes = crear("div", "pym-bytes");
+    for (let k = 0; k < Math.max(b.cap, letras.length); k++) {
+      const byte = crear("span", "pym-byte", letras[k] ?? "");
+      if (letras[k] === undefined) byte.dataset.libre = "";
+      bytes.append(byte);
+    }
+    const pie = b.liberado
+      ? "liberado: vuelve al montón"
+      : `${letras.length} de ${b.cap} bytes en uso`;
+    el.replaceChildren(bytes, crear("span", "pym-bloque-pie", pie));
+    el.setAttribute(
+      "aria-label",
+      b.liberado ? `Texto «${b.texto}», liberado` : `Texto «${b.texto}»`,
+    );
+  }
+
+  function reconciliar<T extends { id: string }>(
+    padre: HTMLElement,
+    datos: readonly T[],
+    clave: string,
+    nuevo: (d: T) => HTMLElement,
+    pintar: (el: HTMLElement, d: T) => void,
+    animar: boolean,
+    alQuitar: () => void,
+  ) {
+    const vivos = new Map(
+      [...padre.querySelectorAll<HTMLElement>(`:scope > [${clave}]`)].map(
+        (el) => [el.getAttribute(clave)!, el],
+      ),
+    );
+    let anterior: HTMLElement | null = null;
+    for (const d of datos) {
+      let el = vivos.get(d.id);
+      const es = !el;
+      if (!el) {
+        el = nuevo(d);
+        el.setAttribute(clave, d.id);
+      }
+      vivos.delete(d.id);
+      pintar(el, d);
+      const destino: ChildNode | null = anterior
+        ? anterior.nextSibling
+        : padre.firstChild;
+      if (destino !== el) padre.insertBefore(el, destino);
+      anterior = el;
+      if (es && animar && !reducido)
+        gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.4 });
+    }
+    for (const el of vivos.values()) {
+      if (!animar || reducido) {
+        el.remove();
+        continue;
+      }
+      el.removeAttribute(clave);
+      gsap.to(el, {
+        opacity: 0,
+        duration: 0.25,
+        onComplete: () => {
+          el.remove();
+          alQuitar();
+        },
+      });
+    }
+  }
+
+  for (const raiz of document.querySelectorAll<HTMLElement>("[data-pym]")) {
+    const estados: Estado[] = JSON.parse(raiz.dataset.pym!);
+    const memoria = raiz.querySelector<HTMLElement>("[data-memoria]")!;
+    const marcos = raiz.querySelector<HTMLElement>("[data-marcos]")!;
+    const bloques = raiz.querySelector<HTMLElement>("[data-bloques]")!;
+    const vacio = raiz.querySelector<HTMLElement>("[data-vacio]")!;
+    const svg = raiz.querySelector<SVGSVGElement>("[data-flechas]")!;
+    const aviso = raiz.querySelector<HTMLElement>("[data-aviso]")!;
+    const salida = raiz.querySelector<HTMLElement>("[data-salida]")!;
+    const salidaLineas = raiz.querySelector<HTMLElement>(
+      "[data-salida-lineas]",
+    )!;
+    const puntos = raiz.querySelector<HTMLElement>("[data-puntos]")!;
+    const botones = [...raiz.querySelectorAll<HTMLButtonElement>("[data-ir]")];
+    const textos = [...raiz.querySelectorAll<HTMLElement>("[data-texto]")];
+    const pre = raiz.querySelector<HTMLElement>(".pym-codigo pre");
+    const lineas = pre ? [...pre.querySelectorAll<HTMLElement>(".line")] : [];
+    const conSalida = estados.some((e) => e.salida?.length);
+    const vistos = new Set<number>();
+    let flechasPrevias = new Set<string>();
+    let i = 0;
+
+    const dibujarFlechas = (animar: boolean) => {
+      const base = memoria.getBoundingClientRect();
+      if (!base.width) return;
+      const e = estados[i]!;
+      const actuales = new Set<string>();
+      const nuevos: Element[] = [];
+      let carril = 0;
+      for (const marco of e.pila)
+        for (const v of marco.variables) {
+          if (!v.texto || v.movida) continue;
+          const tarjeta = memoria.querySelector(`[data-var="${v.id}"]`);
+          const punto = tarjeta?.querySelector("[data-punto]");
+          const celdas = tarjeta?.querySelector(".pym-celdas");
+          const bloque = memoria.querySelector(`[data-bloque="${v.texto}"]`);
+          if (!tarjeta || !punto || !celdas || !bloque) continue;
+          const p = punto.getBoundingClientRect();
+          const t = tarjeta.getBoundingClientRect();
+          const c = celdas.getBoundingClientRect();
+          const b = bloque.getBoundingClientRect();
+          const x0 = p.left + p.width / 2 - base.left;
+          const y0 = p.top + p.height / 2 - base.top;
+          const yC = c.bottom - base.top + 4;
+          const xS = t.right - base.left + 5 + carril * 4;
+          const izq = b.left - base.left;
+          const arriba = b.top - base.top;
+          const alLado = izq > xS + 8;
+          carril++;
+          const salida = `M ${x0} ${y0} V ${yC - 4} Q ${x0} ${yC} ${x0 + 4} ${yC}`;
+          let d: string;
+          let punta: string;
+          if (alLado) {
+            const x1 = izq - 2;
+            const y1 = Math.min(
+              Math.max(yC, arriba + 16),
+              b.bottom - base.top - 16,
+            );
+            const medio = (xS + x1) / 2;
+            d = `${salida} H ${xS} C ${medio} ${yC}, ${medio} ${y1}, ${x1 - 7} ${y1}`;
+            punta = `${x1},${y1} ${x1 - 8},${y1 - 4.5} ${x1 - 8},${y1 + 4.5}`;
+          } else {
+            const x1 = b.right - base.left + 2;
+            const y1 = arriba + Math.min(b.height / 2, 18);
+            d = `${salida} H ${xS - 4} Q ${xS} ${yC} ${xS} ${yC + 4} V ${y1 - 4} Q ${xS} ${y1} ${xS - 4} ${y1} H ${x1 + 7}`;
+            punta = `${x1},${y1} ${x1 + 8},${y1 - 4.5} ${x1 + 8},${y1 + 4.5}`;
+          }
+          const clave = `${v.id}>${v.texto}`;
+          actuales.add(clave);
+          const camino = document.createElementNS(SVG, "path");
+          camino.setAttribute("class", "pym-flecha");
+          camino.setAttribute("d", d);
+          const cabeza = document.createElementNS(SVG, "polygon");
+          cabeza.setAttribute("class", "pym-flecha-punta");
+          cabeza.setAttribute("points", punta);
+          if (v.peligro) {
+            camino.setAttribute("data-peligro", "");
+            cabeza.setAttribute("data-peligro", "");
+          }
+          if (animar && !flechasPrevias.has(clave)) nuevos.push(camino, cabeza);
+          svg.append(camino, cabeza);
+        }
+      for (const viejo of [...svg.children].slice(
+        0,
+        svg.children.length - actuales.size * 2,
+      ))
+        viejo.remove();
+      flechasPrevias = actuales;
+      if (reducido) return;
+      for (const el of nuevos) {
+        if (el instanceof SVGPathElement) {
+          const largo = el.getTotalLength();
+          gsap.fromTo(
+            el,
+            { strokeDasharray: largo, strokeDashoffset: largo },
+            {
+              strokeDashoffset: 0,
+              duration: 0.6,
+              delay: 0.15,
+              ease: "power2.out",
+            },
+          );
+        } else
+          gsap.fromTo(
+            el,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.2, delay: 0.65 },
+          );
+      }
+    };
+
+    const redibujar = () => dibujarFlechas(false);
+
+    const mostrar = (k: number, animar: boolean) => {
+      i = Math.max(0, Math.min(estados.length - 1, k));
+      vistos.add(i);
+      const e = estados[i]!;
+      textos.forEach((t, j) => t.toggleAttribute("data-activo", j === i));
+      botones.forEach((b, j) => {
+        if (j === i) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+        b.toggleAttribute("data-visto", vistos.has(j));
+      });
+      const cajaLineas = raiz.querySelector<HTMLElement>("[data-lineas]")!;
+      cajaLineas.hidden = !e.lineas.length || !lineas.length;
+      cajaLineas.replaceChildren(
+        ...e.lineas.map((n) => {
+          const fila = crear("p", "pym-linea");
+          fila.append(
+            crear("span", "", `línea ${n}`),
+            crear("span", "", (lineas[n - 1]?.textContent ?? "").trim()),
+          );
+          return fila;
+        }),
+      );
+      const enFoco = new Set(e.lineas.map((n) => n - 1));
+      lineas.forEach((l, j) => l.classList.toggle("focused", enFoco.has(j)));
+      pre?.classList.toggle("has-focused", enFoco.size > 0);
+
+      reconciliar(
+        marcos,
+        e.pila,
+        "data-marco",
+        (m) => {
+          const el = crear("div", "pym-marco");
+          el.append(crear("p", "pym-marco-nombre", m.nombre));
+          el.append(crear("div", "pym-vars"));
+          return el;
+        },
+        (el, m) => {
+          el.querySelector(".pym-marco-nombre")!.textContent =
+            `función ${m.nombre}`;
+          const vars = el.querySelector<HTMLElement>(".pym-vars")!;
+          reconciliar(
+            vars,
+            m.variables,
+            "data-var",
+            () => crear("div", "pym-var"),
+            pintarVariable,
+            animar,
+            redibujar,
+          );
+        },
+        animar,
+        redibujar,
+      );
+      const monton = e.monton ?? [];
+      vacio.hidden = monton.length > 0;
+      reconciliar(
+        bloques,
+        monton,
+        "data-bloque",
+        () => crear("div", "pym-bloque"),
+        pintarBloque,
+        animar,
+        redibujar,
+      );
+      if (vacio.parentElement === bloques && !vacio.hidden)
+        bloques.prepend(vacio);
+
+      aviso.hidden = !e.aviso;
+      aviso.textContent = e.aviso ?? "";
+      salida.hidden = !conSalida;
+      salidaLineas.textContent = (e.salida ?? []).join("\n");
+
+      if (animar && !reducido) {
+        const activo = textos[i];
+        if (activo)
+          gsap.fromTo(
+            activo,
+            { opacity: 0, y: 4 },
+            { opacity: 1, y: 0, duration: dur(0.3), ease: "power2.out" },
+          );
+        if (e.aviso)
+          gsap.fromTo(
+            aviso,
+            { x: -4 },
+            { x: 0, duration: 0.4, ease: "elastic.out(1, 0.3)" },
+          );
+      }
+      dibujarFlechas(animar);
+      avisar();
+    };
+
+    raiz.setAttribute("data-listo", "");
+    memoria.hidden = false;
+    puntos.hidden = false;
+    botones.forEach((b, j) =>
+      b.addEventListener("click", () => mostrar(j, true)),
+    );
+
+    const pasoEl = raiz.closest<HTMLElement>("[data-paso]");
+    const paso = pasoEl?.dataset.paso;
+    const fueraDeVista = () => {
+      const r = raiz.getBoundingClientRect();
+      const m = memoria.getBoundingClientRect();
+      return m.top > innerHeight - 220 || r.bottom < 120;
+    };
+    const traer = () =>
+      scrollBy({
+        top: raiz.getBoundingClientRect().top - 80,
+        behavior: reducido ? "auto" : "smooth",
+      });
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= estados.length - 1) return false;
+          if (fueraDeVista()) {
+            traer();
+            return true;
+          }
+          mostrar(i + 1, true);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          if (fueraDeVista()) {
+            traer();
+            return true;
+          }
+          mostrar(i - 1, true);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: estados.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+    if (pasoEl)
+      new MutationObserver(redibujar).observe(pasoEl, {
+        attributes: true,
+        attributeFilter: ["data-activo"],
+      });
+    new ResizeObserver(redibujar).observe(memoria);
+    mostrar(0, false);
+  }
+</script>

@@ -1,0 +1,104 @@
+---
+title: "Anatomía del atributo d"
+description: "El atributo d es un lenguaje con gramática propia: tokens, comandos implícitos, mayúsculas y minúsculas, y las reglas de separación que hacen legal escribir M10-20L.5.5."
+level: 17
+order: 1
+position: "17.1"
+duration: "17 min"
+---
+
+## Un intérprete con tres registros
+
+Cuando el motor procesa una `d`, mantiene tres piezas de estado, y todos los comportamientos raros salen de ahí.
+
+El **punto actual** es dónde está el lápiz. Empieza indefinido: por eso una `d` que no comienza con `M` es un error y no se dibuja nada. Cada comando de dibujo lo actualiza.
+
+El **punto inicial de la subruta** es adónde vuelve `Z`. Se fija con cada `M` y no cambia hasta el siguiente `M`. Una `d` puede tener muchas subrutas, y cada `Z` cierra la suya.
+
+El **punto de control reflejado** es el estado que sirve a `S` y a `T`. Guarda el último punto de control de la curva anterior para poder espejarlo. Si el comando anterior no era del tipo compatible, se considera que coincide con el punto actual.
+
+Con esos tres registros, el alfabeto completo es de diez comandos:
+
+| Comando | Nombre | Parámetros por repetición |
+|---|---|---|
+| `M` | moveto | 2 |
+| `L` | lineto | 2 |
+| `H` | horizontal lineto | 1 |
+| `V` | vertical lineto | 1 |
+| `C` | curveto cúbico | 6 |
+| `S` | shorthand cúbico | 4 |
+| `Q` | curveto cuadrático | 4 |
+| `T` | shorthand cuadrático | 2 |
+| `A` | arco elíptico | 7 |
+| `Z` | closepath | 0 |
+
+Y nada más. No hay condicionales, no hay bucles, no hay variables. Todo lo que se dibuja en la web con vectores sale de estas diez letras.
+
+## Mayúscula y minúscula
+
+Cada comando tiene dos formas. La mayúscula interpreta sus coordenadas en el **sistema de coordenadas del usuario**, en absoluto. La minúscula las interpreta como un **desplazamiento respecto al punto actual**.
+
+```html
+<!-- Absoluto: cada punto se lee tal cual -->
+<path d="M 20 20 L 80 20 L 80 60 L 20 60 Z" />
+
+<!-- Relativo: cada numero es un incremento -->
+<path d="m 20 20 l 60 0 l 0 40 l -60 0 z" />
+```
+
+Las dos dibujan el mismo rectángulo. Las diferencias prácticas son tres y cada una manda en un contexto distinto.
+
+**El peso.** En una forma orgánica con cientos de puntos cercanos, las coordenadas relativas son números pequeños con pocos dígitos: `l3.2 1.1` frente a `L 415.4 288.7`. Es una de las razones por las que los optimizadores convierten a relativo, y por las que un SVG de icono exportado parece ilegible. La ganancia real puede rondar el 20 o el 30 por ciento del tamaño de la `d` antes de comprimir; después de Brotli la diferencia se reduce bastante, porque los números repetidos comprimen bien.
+
+**La robustez ante la edición.** Con coordenadas absolutas puedes cambiar un punto y el resto no se mueve. Con relativas, cambiar un valor **desplaza todo lo que viene después**. Para una ruta generada por código eso es irrelevante; para una que un humano va a tocar es una tortura.
+
+**La composición.** Trasladar una subruta relativa entera es cambiar un solo `m` inicial. Trasladar una absoluta es sumar el desplazamiento a todos los pares. Cuando construyes un sprite pegando trozos, relativo es lo que quieres.
+
+`Z` y `z` son idénticos: no llevan parámetros, así que no hay nada que interpretar en absoluto ni en relativo.
+
+## Repetición implícita
+
+Un comando puede ir seguido de varios juegos de parámetros. El motor repite el mismo comando por cada juego. Es la regla que hace que las `d` reales sean mucho más cortas de lo que serían con un comando por segmento:
+
+```html
+<!-- Explicito -->
+<path d="M 10 10 L 40 10 L 40 40 L 10 40 Z" />
+<!-- Con repeticion implicita -->
+<path d="M 10 10 L 40 10 40 40 10 40 Z" />
+```
+
+La regla vale para todos los comandos con parámetros, incluido `A` con sus siete valores por repetición. Y tiene **una excepción, la de `M`**: los juegos de coordenadas que siguen al primero en un `M` no se interpretan como más `moveto` sino como `lineto`. Un `M 10 10 20 20 30 10` equivale a `M 10 10 L 20 20 L 30 10`. Con `m` minúscula, las repeticiones son `l` relativas.
+
+La razón de esa excepción es puramente pragmática: dos `moveto` seguidos no tienen sentido geométrico, porque el primero no dibuja nada y el segundo lo sobrescribe. Aprovechar la sintaxis para el caso útil ahorra una letra en la construcción más frecuente del formato.
+
+## La gramática de los separadores
+
+Aquí está la parte que hace ilegibles las `d` minificadas. Las reglas exactas:
+
+1. El espacio en blanco entre tokens es opcional **siempre que el token siguiente se pueda distinguir sin él**.
+2. Una letra de comando siempre delimita: no hace falta espacio antes ni después.
+3. Un signo `-` delimita un número, porque no puede aparecer en mitad de uno salvo tras `e`.
+4. Un `.` empieza un número nuevo si el número anterior ya tenía punto decimal.
+5. Las comas son separadores como el espacio, y se pueden mezclar.
+
+De ahí salen construcciones perfectamente legales que parecen erratas:
+
+```html
+<path d="M10-20L.5.5.7.9z" />
+```
+
+Que se lee: `M 10 -20`, luego `L 0.5 0.5`, luego (repetición implícita) `L 0.7 0.9`, luego `z`. El `-20` no necesita espacio porque el guion delimita. El `.5.5` son dos números porque el segundo punto abre uno nuevo. Y el `.7.9` es la repetición implícita del `L`.
+
+Los números pueden llevar notación exponencial (`1e3`, `2.5e-4`), y ese es el punto donde los parsers escritos a mano suelen fallar. Si vas a analizar `d` por tu cuenta, no lo hagas con una expresión regular ingenua: usa un tokenizador con estado, o mejor, deja que el navegador lo haga por ti.
+
+```js
+// Dejar que el motor parsee y devuelva la geometria muestreada
+const p = document.querySelector('path');
+const total = p.getTotalLength();
+const muestras = Array.from({ length: 101 }, (_, i) => {
+  const { x, y } = p.getPointAtLength((i / 100) * total);
+  return [x, y];
+});
+```
+
+Ese muestreo no te devuelve los comandos, pero sí la curva, y para la mayoría de los usos reales (medir, colocar objetos a lo largo de una ruta, comparar dos formas) es más útil que la cadena.

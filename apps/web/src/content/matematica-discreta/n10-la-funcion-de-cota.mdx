@@ -1,0 +1,160 @@
+---
+title: "La función de cota"
+description: "Un invariante puede ser cierto para siempre en un bucle que no termina nunca: conservar no es progresar, y por eso la corrección de un bucle son dos demostraciones separadas y no una. La segunda necesita una función de cota, una cantidad entera que decrece estrictamente en cada vuelta y no puede bajar de cero, que es la medida bien fundada del nivel 9 vestida de bucle. La lección reúne las cotas de los bucles habituales, muestra que un `while (true)` obliga a imponerle una desde fuera, construye el par lexicográfico para un recorrido de grafo donde ninguna variable decrece sola, y separa los cuelgues de los bucles que no terminan a propósito."
+level: 10
+order: 3
+position: "10.3"
+duration: "19 min"
+---
+
+<Lead>
+La demostración de la lección anterior tenía una hipótesis metida de tapadillo en su último paso: «se sale del bucle, luego...». Si no se sale, el argumento no dice nada, y no hay en él ni una línea que impida ese caso. El agujero es real y tiene una demostración célebre de lo grande que es: `while (true) {}` conserva absolutamente todos los invariantes que se le quieran enunciar, con inicialización y conservación impecables, y no devuelve un resultado incorrecto jamás por el sencillo motivo de que no devuelve nada. Conservar es una promesa de que nada empeora; no es una promesa de que algo avance. Para lo segundo hace falta otro objeto, y ese objeto no mira lo que se mantiene sino lo que se gasta.
+</Lead>
+
+<Goals>
+
+- Distinguir corrección parcial de corrección total y saber cuál demuestra cada herramienta.
+- Proponer una función de cota y verificar sus dos condiciones sobre el cuerpo del bucle.
+- Diagnosticar un bucle que conserva su invariante y no termina.
+- Construir un par lexicográfico como cota cuando ninguna variable decrece por sí sola.
+
+</Goals>
+
+## El bucle que lo cumple todo y no acaba
+
+El ejemplo de laboratorio es aburrido; el que aparece en producción, no. Esta es una búsqueda binaria con un solo carácter cambiado respecto de la versión buena:
+
+```ts
+function contiene(a: number[], x: number): boolean {
+  let lo = 0, hi = a.length - 1
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (a[mid] === x) return true
+    if (a[mid] < x) lo = mid       // deberia ser mid + 1
+    else hi = mid - 1
+  }
+  return false
+}
+```
+
+El invariante que uno querría —«si `x` está en `a`, su índice está entre `lo` y `hi`»— es perfectamente cierto en todas las vueltas: `lo = mid` no descarta ninguna posición que pudiera contener a `x`, solo descarta menos de las que podría. Inicialización, correcta. Conservación, correcta. Y con `a = [1, 2]` y `x = 2` el programa se cuelga: `lo` vale 0, `hi` vale 1, `mid` vale 0, y `lo = mid` deja las tres variables como estaban. El estado se repite y se repetirá siempre.
+
+Eso es lo que la lección anterior demostraba y lo que no: quedó probada la **corrección parcial**, la implicación «si termina, el resultado es correcto». La **corrección total** añade la afirmación de que termina, y las dos se demuestran por separado porque tratan de asuntos distintos.
+
+| propiedad | qué afirma | herramienta | qué la rompe |
+| --- | --- | --- | --- |
+| corrección parcial | si acaba, acaba bien | el invariante | un estado que viola la afirmación |
+| terminación | acaba | la función de cota | un estado que se repite o que no progresa |
+
+## La cota y sus dos condiciones
+
+Una **función de cota** de un bucle es una expresión $V$ sobre las variables del programa, con valores enteros, que cumple dos cosas:
+
+1. **Decrece estrictamente.** Si $V_k$ es su valor en la evaluación número $k$ de la guarda, entonces $V_{k+1} < V_k$ para toda vuelta que llegue a ejecutarse.
+2. **Está acotada por abajo.** Mientras la guarda sea cierta, $V \ge 0$.
+
+De ahí sale el teorema en una línea. Si el bucle diera vueltas para siempre, se tendría una sucesión infinita de enteros
+
+$$
+V_0 > V_1 > V_2 > V_3 > \cdots \ge 0
+$$
+
+y una sucesión estrictamente decreciente de naturales no puede ser infinita. El argumento es el principio de buena ordenación del nivel 8, usado tal cual: el conjunto de todos esos valores no es vacío, luego tiene mínimo, luego hay un $V_m$ que es el más pequeño de todos; pero la primera condición obliga a que exista $V_{m+1}$ y sea menor todavía, lo cual es absurdo. Dicho sin conjuntos: entre $V_0$ y cero solo caben $V_0 + 1$ enteros, y el bucle no puede dar más vueltas que enteros hay.
+
+Conviene ver en qué se diferencia del invariante, porque las dos son afirmaciones sobre el mismo punto del bucle y hacen trabajos opuestos:
+
+| | invariante | función de cota |
+| --- | --- | --- |
+| tipo de afirmación | booleana | numérica |
+| qué exige de una vuelta | que **no cambie** su valor de verdad | que **cambie**, y siempre a la baja |
+| qué demuestra | que el resultado es correcto | que hay resultado |
+| dónde se rompe | en el estado | en el progreso |
+| si falta | el bucle miente | el bucle se cuelga |
+
+<Callout type="info" title="Separadas no quiere decir independientes: la cota se demuestra con el invariante">
+Es tentador leer la tabla anterior como dos demostraciones que se hacen en despachos distintos, y no lo son del todo. La segunda condición de la cota —que no baje de cero— casi nunca se puede establecer mirando solo la expresión: en la búsqueda binaria, que `hi - lo` sea no negativa no es un hecho sobre la resta, es una consecuencia de la cláusula `lo <= hi`, que forma parte del invariante. El orden habitual es, por tanto, invariante primero y cota después, apoyándose en él como hipótesis. Ese acoplamiento explica un fenómeno común: reforzar el invariante con una desigualdad aparentemente inútil sobre los índices, del tipo que uno tiende a omitir por evidente, suele ser justo lo que hace demostrable la terminación.
+</Callout>
+
+## Es la medida decreciente del nivel 9, en un bucle
+
+El trabajo conceptual está hecho desde la lección 9.4: allí quedó definido el orden bien fundado, quedó claro con los racionales positivos por qué tener suelo no basta, y quedó el par lexicográfico como recurso para cuando ningún argumento decrece solo. La cota de un bucle es esa misma medida, formulada sobre una vuelta en vez de sobre una llamada, y la traducción es literal.
+
+| recursión bien fundada (nivel 9) | bucle |
+| --- | --- |
+| medida del argumento | cota sobre el estado |
+| la llamada recursiva la reduce | la vuelta la reduce |
+| el caso base es el mínimo | la guarda falsa es el mínimo |
+| sin medida, recursión infinita | sin cota, bucle infinito |
+
+Que sean la misma cosa no es sorprendente si se recuerda que un bucle y una recursión de cola son transformables el uno en la otra sin tocar nada más. Lo útil es que las cotas se transfieren: la medida que uno escribiría para la versión recursiva sirve tal cual para la iterativa.
+
+<Callout type="tip" title="La cota se comprueba en tres líneas y en el peor momento posible">
+Cuando un bucle se cuelga y no se ve por qué, la forma más rápida de localizar la vuelta culpable es medir la cota en vez de imprimir el estado entero. Se guarda su valor al entrar en el cuerpo, se recalcula al final y se comprueba que ha bajado: `const v = hi - lo` arriba, `console.assert(hi - lo < v)` abajo. El aviso salta en la primera vuelta que no progresa, que suele ser la primera vuelta a secas, en vez de en la millonésima. Y si al ir a escribir esa línea uno descubre que no sabe qué expresión poner, ya tiene el diagnóstico: el bucle no tenía cota, y por eso no acaba.
+</Callout>
+
+## Cotas para los bucles de todos los días
+
+| bucle | cota | por qué decrece | por qué no baja de cero |
+| --- | --- | --- | --- |
+| `for (i = 0; i < n; i++)` | `n - i` | `i` crece de uno en uno | la guarda exige `i < n` |
+| `while (lo < hi)` con dos índices que se acercan | `hi - lo` | cada rama estrecha el intervalo | la guarda exige `lo < hi` |
+| `while (n > 0) n >>= 1` | `n` | el desplazamiento lo parte por la mitad | la guarda exige `n > 0` |
+| `while (nodo !== null)` sobre una lista | nodos que quedan por delante | `nodo` avanza uno | no hay listas de longitud negativa |
+| `while (pendientes.size > 0)` sobre un DAG | tamaño de `pendientes` | cada vuelta saca uno y no reencola | el tamaño de un conjunto |
+| `while (true)` con salida por `return` | hay que imponerla desde fuera | — | — |
+
+Las cinco primeras son mecánicas y se leen de la guarda: cuando el bucle tiene una condición de parada explícita, esa condición suele regalar la segunda mitad de la demostración. La última es la que obliga a pensar, porque un bucle sin guarda no ofrece nada gratis.
+
+```ts
+async function conReintentos<T>(op: () => Promise<T>, intentos: number): Promise<T> {
+  let restantes = intentos
+  while (true) {
+    try { return await op() }
+    catch (e) { if (--restantes === 0) throw e }
+  }
+}
+```
+
+La cota es `restantes`, y sus dos condiciones hay que reformularlas porque no hay guarda de la que colgarlas: toda vuelta que dé otra vuelta la decrementa, y ninguna vuelta se da con `restantes` en cero, porque ahí sale el `throw`. La cota no estaba en el problema, se ha metido a mano, y ese es el papel real del parámetro `intentos`. Quitarlo y dejar `while (true)` con un `catch` vacío es escribir a conciencia un bucle sin cota: ante un fallo permanente no termina jamás. Y sobre la búsqueda en general vale aquí lo que la lección 9.4 dejó dicho para las recursiones: puede ser arbitrariamente difícil, hay bucles de tres líneas cuya terminación es un problema abierto, y no existe procedimiento general que la produzca.
+
+Caso aparte son los bucles que no terminan **a propósito**: el de eventos de un servidor, el de un juego, el de un intérprete interactivo, el consumidor que espera en una cola. Para ellos no hay cota que buscar porque no terminar es la especificación, y lo que se demuestra es otra cosa: que cada vuelta por separado acaba y que el invariante se mantiene indefinidamente. El error no es que un bucle así no termine, es confundirlo con uno que sí debía hacerlo.
+
+<Callout type="warn" title="Decrecer y no aumentar no son lo mismo">
+Casi todos los bucles infinitos reales fallan por la palabra «estrictamente». `lo = mid` no aumenta la cota `hi - lo`, y quedarse igual basta para colgar el programa en cuanto `mid` coincide con `lo`. Lo mismo pasa con una cola de trabajo que se procesa mientras se le añaden elementos y con un reintento que no decrementa el contador en la rama del error. La comprobación que los caza a todos cabe en una línea: tomar la rama del cuerpo que menos hace y preguntarse si en **esa** rama la cota baja al menos uno. Si hay una sola rama en la que se queda igual, no hay demostración, y el bucle no se cuelga todavía solo porque los datos aún no han pasado por ahí.
+</Callout>
+
+## Cuando ninguna variable decrece sola
+
+Este recorrido de un grafo no tiene ninguna variable que baje en todas las vueltas: la pila crece cuando se descubren vecinos.
+
+```ts
+function alcanzables(g: Map<string, string[]>, inicio: string): Set<string> {
+  const vistos = new Set<string>()
+  const pila = [inicio]
+  while (pila.length > 0) {
+    const v = pila.pop()!
+    if (vistos.has(v)) continue
+    vistos.add(v)
+    for (const w of g.get(v) ?? []) pila.push(w)
+  }
+  return vistos
+}
+```
+
+La cota es el par formado por el número de nodos aún no vistos y el tamaño de la pila, es decir `(n - vistos.size, pila.length)`, con el orden lexicográfico: primero se comparan las primeras componentes y solo en caso de empate las segundas. Hay dos ramas y cada una hace bajar el par por un motivo distinto. Si `v` ya estaba visto, el `continue` deja `vistos` igual y la pila con un elemento menos: empata la primera componente y baja la segunda. Si `v` es nuevo, `vistos` gana un elemento y la primera componente baja; da igual cuántos vecinos se apilen, porque en el orden lexicográfico la segunda componente ni se llega a mirar.
+
+Ese es el patrón general y aparece en cuanto un bucle tiene fases: una componente cuenta el progreso grueso que nunca retrocede y otra el trabajo fino dentro de la fase actual. Un compilador que aplica reglas de reescritura, un planificador que reencola tareas degradándolas de prioridad. En todos ellos ninguna magnitud individual sirve, y el par sale solo en cuanto uno se pregunta qué es lo que nunca vuelve atrás.
+
+Y para no confundir dos preguntas parecidas: la cota demuestra que el bucle acaba, no dice cuándo. Su valor inicial acota por arriba el número de vueltas y de ahí sale el coste, pero eso ya es contar, y contar es el nivel 27.
+
+<Callout type="dios" title="Invariante y cota son seguridad y vivacidad, y ninguna de las dos la caza un test">
+Las dos herramientas de este nivel no van juntas por casualidad: son los dos únicos tipos de propiedad que puede tener un sistema que evoluciona en el tiempo, y la distinción tiene nombre desde los años setenta. Un invariante es una propiedad de **seguridad**: afirma que algo malo no ocurre nunca, y su rasgo característico es que si se viola, se viola en un instante concreto que se puede señalar con el dedo. Una cota demuestra una propiedad de **vivacidad**: afirma que algo bueno acaba ocurriendo, y su rasgo es el contrario, que ninguna ejecución finita la refuta jamás, porque por muchas vueltas que se observen sin resultado la siguiente podría traerlo. De ahí sale una consecuencia práctica que casi nadie enuncia y todo el mundo padece: los tests detectan violaciones de seguridad razonablemente bien, porque basta llegar al estado malo y comprobarlo, y son estructuralmente incapaces de detectar violaciones de vivacidad, porque la única evidencia sería una ejecución infinita que nadie puede esperar a que acabe. Por eso el arsenal contra los cuelgues es de otra naturaleza: tiempos de espera, que son la confesión de que la vivacidad no se demostró y se prefiere abortar; detectores de interbloqueo, que buscan el ciclo en el grafo de espera porque un ciclo sí es una condición de seguridad; y presupuestos de reintentos, que imponen por la fuerza la cota que el bucle no tenía. Preguntarse si hace falta garantizar que nada malo pase o que algo bueno llegue decide de entrada qué herramienta puede darlo.
+</Callout>
+
+<Challenge title="Busca lo que se gasta">
+1. Escribe con papel la cota del bucle que invierte una cadena con dos índices que se acercan, y comprueba las dos condiciones sobre cada rama del cuerpo.
+2. Ejecuta la búsqueda binaria rota de la lección con `[1, 2]` y `x = 2` bajo un contador de vueltas, imprime `lo`, `hi` y `mid`, y di cuántas vueltas pasan antes de que la cota `hi - lo` se quede quieta.
+3. Da una cota para un bucle que normaliza una ruta eliminando un segmento `..` y el que lo precede en cada vuelta hasta que no quede ninguno, y decide si el número de segmentos basta para todas las entradas.
+4. Busca en tu código un bucle de reintentos y comprueba si existe una rama en la que el contador no se decremente; si existe, has encontrado un bucle sin demostración de terminación.
+5. Construye un bucle que conserve un invariante no trivial y no termine nunca, con la condición de que su cuerpo no contenga ningún `while (true)` ni ninguna constante en la guarda.
+</Challenge>

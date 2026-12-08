@@ -1,0 +1,3343 @@
+openapi: 3.1.0
+info:
+  title: wandres API
+  version: 1.0.0
+  summary: API compartida de la web y de la app de escritorio de wandres.dev (apps/web/src/api, montada en el Worker wandres-dev).
+  description: |
+    Contrato HTTP de la API tal como está en el código (`apps/web/src/api`), servida por el
+    Worker `wandres-dev` junto a la web (ADR 0001, `docs/arch/decisions/0001-un-worker.md`).
+
+    **Alcance.** Cubre `/api/*`. Las rutas de Better Auth (`/api/auth/*`) se documentan como grupo;
+    su detalle está en la documentación de Better Auth.
+
+    **Autenticación.** Cada operación indica una de dos formas:
+    - Cookie de sesión de Better Auth (`sessionCookie`). Las escrituras y `/api/live` exigen que el
+      header `Origin` sea el de la web (o una preview de la web de la misma rama).
+    - Bearer: access token JWT de Better Auth (`bearerAuth`) emitido para el recurso `<origin>/api`,
+      con el scope indicado en `x-required-scope`. Los tokens de máquina (`client_credentials`,
+      `sub` = `client_id`) y los que llevan `cnf` (sender-constrained) se rechazan.
+
+    Si el header `Authorization` está presente, manda el bearer aunque haya cookie. Un bearer mal
+    formado responde 401 `invalid_authorization`.
+
+    **Errores.** Los cuerpos de error son `{ "error": "<código>" }`. Los códigos son los que
+    devuelve el código; cada operación los lista. `Cache-Control: no-store` salvo donde se indica.
+
+    **Scopes del bearer** (`apps/web/src/api/oauth-scopes.ts`): `progress:read`, `progress:write`,
+    `checker:read`, `review:read`, `review:write`, `github:token`.
+
+    **Previews.** Cada rama tiene su preview en `<rama>-wandres-dev.wandresrb.workers.dev`, con la
+    web y la API en el mismo origen (sin CORS).
+  contact:
+    name: wandres.dev
+    url: https://wandres.dev
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://wandres.dev
+    description: Producción.
+  - url: https://{branch}-wandres-dev.wandresrb.workers.dev
+    description: Preview de una rama.
+    variables:
+      branch:
+        default: main
+        description: Nombre de la rama normalizado por Cloudflare.
+tags:
+  - name: Auth
+    description: Better Auth (`/api/auth/*`). Referencia completa en https://www.better-auth.com/docs.
+  - name: Usuario
+    description: Identidad de la sesión o del token.
+  - name: Progreso
+    description: Snapshot del progreso y eventos de aprendizaje (ADR-0011 y eventos de progreso).
+  - name: Revisión
+    description: Cola de repaso compartida (FSRS en `packages/contracts`).
+  - name: Logros
+    description: Logros y constancia.
+  - name: Estudio
+    description: Eventos narrativos de los temas.
+  - name: Desktop
+    description: GitHub para crear repos de ejercicios.
+  - name: Tiempo real
+    description: WebSocket de cambios por usuario.
+paths:
+  /api/auth/{path}:
+    parameters:
+      - name: path
+        in: path
+        required: true
+        description: Subruta de Better Auth (sesión, magic link, GitHub/GitLab, OAuth provider, JWKS).
+        schema:
+          type: string
+    get:
+      tags:
+        - Auth
+      security: []
+      operationId: betterAuthGet
+      summary: Better Auth (lectura)
+      description: |
+        Reenvío completo a `createAuth(...).handler` (`apps/web/src/api/routes/auth.ts`). Incluye, entre otras,
+        `/api/auth/get-session` (sesión de cookie) y `/api/auth/jwks` y las rutas del OAuth provider
+        (`@better-auth/oauth-provider`). No se documenta cada una: ver https://www.better-auth.com/docs.
+        Las rutas `/token` y `/oauth2/register` y `/oauth2/create-client` están deshabilitadas (`disabledPaths`).
+      responses:
+        "200":
+          description: Respuesta de Better Auth.
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags:
+        - Auth
+      security: []
+      operationId: betterAuthPost
+      summary: Better Auth (escritura)
+      description: |
+        Reenvío a Better Auth. Las peticiones no GET pasan por el límite `AUTH_LIMIT` (20 por minuto y por IP).
+        Los endpoints de envío de email (`/sign-in/magic-link`) exigen un token de Turnstile en `x-captcha-response`.
+        La solicitud de autorización OAuth de desktop usa el cliente `NATIVE_CLIENT_ID`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: Cuerpo específico de cada endpoint de Better Auth.
+      responses:
+        "200":
+          description: Respuesta de Better Auth.
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/github/callback:
+    get:
+      tags:
+        - Desktop
+      operationId: githubCallback
+      summary: Retorno de GitHub tras instalar o autorizar la App
+      description: |
+        Sin cookie ni bearer: `state` (firmado con HMAC, 30 minutos) dice qué usuario de wandres es.
+        Guarda el refresh token de GitHub cifrado y responde una página HTML para el navegador.
+        Responde 503 si la App no está configurada (`GITHUB_APP_*`, `GITHUB_TOKEN_KEY`).
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: Código de autorización de GitHub.
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: Estado firmado emitido por `/api/github/token` (409).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cuenta de GitHub conectada (página HTML).
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: Estado vencido o inválido, o GitHub rechazó la autorización (página HTML).
+          content:
+            text/html:
+              schema:
+                type: string
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "502":
+          description: No se pudo leer el usuario de GitHub (página HTML).
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: GitHub no está configurado (página HTML).
+          content:
+            text/html:
+              schema:
+                type: string
+  /api/me:
+    get:
+      tags:
+        - Usuario
+      operationId: getMe
+      summary: Usuario de la sesión
+      description: Devuelve el id del usuario autenticado. Cualquier método responde igual en el código; solo se documenta GET.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:read
+      responses:
+        "200":
+          description: Usuario autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/TokenVerificationUnavailable"
+  /api/progress:
+    get:
+      tags:
+        - Progreso
+      operationId: getProgress
+      summary: Snapshot del progreso del usuario
+      description: |
+        Proyección de `study_position`, evidencia, eventos (últimos 500), cola de repaso y resúmenes de diagnóstico
+        (`projectProgressSnapshot`).
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:read
+      responses:
+        "200":
+          description: Snapshot del progreso.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgressSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/progress/concepts:
+    get:
+      tags:
+        - Progreso
+      operationId: getProgressConcepts
+      summary: Dominio del alumno por concepto y nivel
+      description: |
+        La proyección `concept_state` (spec 0002 §10.7): por concepto, el nivel sostenido (el más alto
+        en `dominado`) y el en curso, y por nivel su estado, los aciertos por origen (web, app verificada
+        y repaso), las formas acertadas frente a las que pide el catálogo y las que faltan. `analyzed: false`
+        (`formsRequired: 0`) es un nivel sin análisis: nunca cuenta como dominado. Todavía no devuelve
+        `suggested` (necesita la D1 de contenido).
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:read
+      responses:
+        "200":
+          description: Un elemento por concepto con evidencia.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConceptProgress"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/TokenVerificationUnavailable"
+  /api/progress/attempts:
+    post:
+      tags:
+        - Progreso
+      operationId: postProgressAttempt
+      summary: Subir un intento de ejercicio (desktop)
+      description: |
+        Valida el ejercicio contra la versión publicada en la D1 de contenido (`problem_version`) o, en el
+        formato viejo, contra `exercise_root` (`exercise_id` + `manifest_id`), y escribe
+        `exercise.started` y, si el intento terminó, `exercise.result_recorded` por el mismo camino que
+        `POST /api/progress/events`. Cuerpo máximo 64 KiB.
+        Errores del validador: 409 `artifact_revision_mismatch` (el ejercicio existe con otro manifiesto) y
+        422 `exercise_not_found`, o `version_not_found` (el problema existe sin esa versión: pide la vigente).
+        Si no hay validador, 503.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StudyAttemptUpload"
+      responses:
+        "201":
+          description: Intento aceptado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttemptAccepted"
+        "400":
+          description: |
+            `invalid_json` o `invalid_study_attempt`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: |
+            `origin` (cookie con Origin ajeno) o `insufficient_scope` (bearer).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: |
+            `artifact_revision_mismatch`, o `progress_event_conflict` si el evento ya existe con otro contenido.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          description: "`exercise_not_found` o `version_not_found`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: "`exercise_validator_unavailable`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/progress/events:
+    post:
+      tags:
+        - Progreso
+      operationId: postProgressEvent
+      summary: Registrar un evento de progreso
+      description: |
+        Acepta dos formas de cuerpo, distinguidas por `kind`:
+        - un `ProgressEvent` (v1 o v2);
+        - `diagnosis.summary` (modo privacidad de desktop; 201 también al reenviar).
+
+        Los eventos `activity.evaluated`, `exercise.verified` y `exercise.diagnosed` con `source: server` solo
+        los escribe el servidor (403 `server_event_only`). Repetir un evento idéntico responde 200; uno distinto
+        con el mismo `eventId` responde 409 `progress_event_conflict`.
+        Con cookie, cualquier escritura exige `Origin` de la web.
+        Un evento que dispara revisión responde la cabecera `x-wandres-live: review`.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/ProgressEvent"
+                - $ref: "#/components/schemas/DiagnosisSummary"
+      responses:
+        "200":
+          description: Evento ya guardado con el mismo contenido (duplicado idempotente).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventAccepted"
+        "201":
+          description: Evento guardado. Si es `activity.submitted`, incluye la evaluación del servidor.
+          headers:
+            x-wandres-live:
+              description: "`review` cuando el evento añadió un elemento de repaso."
+              schema:
+                type: string
+                enum:
+                  - review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventAccepted"
+        "400":
+          description: |
+            `invalid_json`, `invalid_progress_event`, `invalid_diagnosis_summary`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: |
+            `server_event_only`, `origin` o `insufficient_scope`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: |
+            `progress_event_conflict`, `artifact_revision_mismatch`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          description: |
+            `exercise_not_found`, `version_not_found` (un intento de un problema publicado con una versión
+            que la API no conoce: la app pide la vigente) o `outcome_required` (activity.submitted sin resultado). En el tema laboratorio:
+            `response_required` (sin `response`), `invalid_activity_response` (no corresponde a la actividad) y
+            `unknown_activity` (el id es del tema pero no existe). `unknown_concept`: `concepts` cita un id que no está
+            en el catálogo del build. `review_item_mismatch`: un repaso del laboratorio
+            que no responde un ítem del alumno con la misma forma.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: |
+            `exercise_validator_unavailable`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/progress/events/batch:
+    post:
+      tags:
+        - Progreso
+      operationId: postProgressEventBatch
+      summary: Registrar hasta 100 eventos de progreso
+      description: |
+        Cada elemento se trata como `POST /api/progress/events`. Los que se guardan no se deshacen si otro
+        falla. Responde 409 si algún elemento es `conflict` (los demás quedan guardados).
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - events
+              properties:
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    oneOf:
+                      - $ref: "#/components/schemas/ProgressEvent"
+                      - $ref: "#/components/schemas/DiagnosisSummary"
+              additionalProperties: false
+      responses:
+        "200":
+          description: Resultado por elemento (ninguno en conflicto).
+          headers:
+            x-wandres-live:
+              description: "`review` si algún elemento añadió un elemento de repaso."
+              schema:
+                type: string
+                enum:
+                  - review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResults"
+        "400":
+          description: "`invalid_json` o `invalid_progress_event_batch` (no es un array de 1 a 100 elementos)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "409":
+          description: Al menos un elemento es `conflict`. Mismo cuerpo que el 200.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResults"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/review/due:
+    get:
+      tags:
+        - Revisión
+      operationId: getReviewDue
+      summary: Cola de repaso
+      description: |
+        Calcula con FSRS el estado de cada elemento a partir de sus eventos (`reviewQueue`). Los elementos
+        `skill` reciben `artifactRevision` solo cuando el manifiesto es inequívoco.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: review:read
+      parameters:
+        - name: at
+          in: query
+          required: false
+          description: Instante de evaluación (por defecto, ahora).
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Elementos vencidos y próximos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewDue"
+        "400":
+          description: "`invalid_at`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/review/events:
+    get:
+      tags:
+        - Revisión
+      operationId: getReviewEvents
+      summary: Eventos de revisión de la cuenta, paginados
+      description: |
+        Página de hasta 200 eventos en orden de llegada. `after` es el `cursor` de la página anterior
+        (un número de secuencia); `cursor` es null cuando no hay más.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: review:read
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Cursor de la página anterior (dígitos, hasta 15).
+          schema:
+            type: string
+            pattern: ^\d{1,15}$
+            default: "0"
+      responses:
+        "200":
+          description: Página de eventos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewEventPage"
+        "400":
+          description: "`invalid_cursor`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags:
+        - Revisión
+      operationId: postReviewEvents
+      summary: Subir eventos de revisión (1 a 100)
+      description: |
+        Idempotente por `eventId`. Un `eventId` ya guardado con el mismo contenido va a `duplicates`; con otro
+        contenido o de otro usuario va a `conflicts` (responde 409, pero el resto queda guardado). Un `review.result`
+        de un ítem del tema laboratorio va a `rejected` con `graded_by_server` (responde 409): ese repaso lo califica
+        el servidor. Cuerpo máximo 64 KiB.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: review:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewEventBatch"
+      responses:
+        "200":
+          description: Resultado del lote, sin conflictos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewEventWrite"
+        "400":
+          description: "`invalid_json` o `invalid_review_events`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "409":
+          description: Algún `eventId` está en `conflicts` o en `rejected`. Mismo cuerpo que el 200.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewEventWrite"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/achievements:
+    get:
+      tags:
+        - Logros
+      operationId: getAchievements
+      summary: Logros, evidencia y constancia
+      description: |
+        Recalcula logros y constancia a partir de la evidencia aceptada y los guarda (`achievement_grant`,
+        `constancy_activity`). Solo GET; otros métodos responden 405.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:read
+      responses:
+        "200":
+          description: Estado de logros.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Achievements"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/achievements/settings:
+    put:
+      tags:
+        - Logros
+      operationId: putAchievementsSettings
+      summary: Cambiar la zona horaria de la constancia
+      description: |
+        Un cambio pendiente a la vez: el nuevo valor entra en vigor el siguiente día civil. Los cambios
+        pendientes anteriores se borran. Los días ya aceptados conservan su zona original.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - zone
+              properties:
+                zone:
+                  $ref: "#/components/schemas/Timezone"
+      responses:
+        "200":
+          description: Cambio programado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AchievementsSettingsResult"
+        "400":
+          description: "`invalid_json`, `invalid_timezone` o `payload_too_large` (aquí el 413 llega como 400)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/study/topics/progress:
+    get:
+      tags:
+        - Estudio
+      operationId: getStudyTopicsProgress
+      summary: Eventos narrativos y evidencia de temas
+      description: |
+        Devuelve los eventos crudos; la API no conoce la estructura de los temas (la web la proyecta). El parámetro
+        `revision` se acepta y se ignora. Solo GET: otros métodos responden 404.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:read
+      parameters:
+        - name: revision
+          in: query
+          required: false
+          description: Aceptado y sin efecto.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Eventos narrativos y evidencia.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudyTopicsProgress"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/study/moments/events:
+    post:
+      tags:
+        - Estudio
+      operationId: postStudyMomentEvents
+      summary: Subir eventos narrativos (1 a 100)
+      description: |
+        Idempotente por `eventId`. Responde 200 aunque algún elemento sea `conflict`; mirar `results`.
+        Cuerpo máximo 64 KiB.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NarrativeBatch"
+      responses:
+        "200":
+          description: Resultado por evento.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NarrativeResults"
+        "400":
+          description: "`invalid_json` o `invalid_moment_events`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/github/token:
+    post:
+      tags:
+        - Desktop
+      operationId: postGithubToken
+      summary: Token de GitHub para crear el repo de un ejercicio
+      description: |
+        Renueva el refresh token guardado (GitHub lo rota en cada uso), crea el repo privado si `create` es true
+        (422 de GitHub, "ya existe", se trata como éxito) y devuelve un token de usuario de corta duración.
+        Sin autorización utilizable responde 409 con las URLs de instalación y autorización; el `state` que llevan
+        tiene 30 minutos. Solo POST (otros métodos, 405).
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: github:token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GithubTokenRequest"
+      responses:
+        "200":
+          description: Token de GitHub para el repo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubToken"
+        "400":
+          description: "`invalid_json` o `invalid_repo`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/InsufficientScope"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          description: "`github_authorization_required`: hay que instalar o autorizar la App."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubAuthorizationRequired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`github_unavailable` o `github_repo_create_failed`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "`github_unavailable` (la App no está configurada)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/live:
+    get:
+      tags:
+        - Tiempo real
+      operationId: liveSocket
+      summary: WebSocket de cambios del usuario
+      description: |
+        WebSocket (OpenAPI no modela WS; esta operación describe el handshake). Cada usuario tiene un Durable
+        Object `UserHub` (`apps/web/src/api/user-hub.ts`) que reenvía avisos a todos sus dispositivos abiertos.
+
+        Mensajes del servidor (texto JSON): `{ "type": "progress" | "review", "at": "<ISO date-time>" }`. El
+        cliente vuelve a pedir los datos correspondientes al recibirlo. El cliente no envía nada: lo que mande se ignora.
+        Avisos que genera la API: un `progress` tras una escritura de `progress/*`, `study/moments/events` o
+        `achievements/settings` con éxito; un `review` tras una escritura de `review/events` o de un evento que
+        añade revisión (cabecera `x-wandres-live`).
+
+        Con cookie, la petición debe llevar `Origin` de la web (403 `origin` si no). Sin cabecera `Upgrade: websocket`, 426.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      x-required-scope: progress:read
+      responses:
+        "101":
+          description: "Switching Protocols: conexión WebSocket abierta."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`origin` (cookie con Origin ajeno) o `insufficient_scope`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "426":
+          description: "`websocket_required`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: "`live_unavailable` (no hay namespace de UserHub)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: |
+        Cookie de sesión de Better Auth. En https (producción y previews) el nombre lleva el prefijo
+        `__Secure-` (`__Secure-better-auth.session_token`). Con cookie, las escrituras y `/api/live` exigen
+        `Origin` de la web (ver `info.description`).
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Access token JWT de Better Auth para el recurso `<origin>/api`, con el scope de `x-required-scope`.
+        Vida de 900 s (`accessTokenTtl`). Rechazados: tokens de máquina y tokens con `cnf`.
+  responses:
+    Unauthenticated:
+      description: |
+        Sin sesión o bearer inválido. Códigos: `unauthenticated` (cookie), `invalid_authorization`
+        (cabecera Bearer mal formada), `invalid_token` (firma, emisor, audiencia, vencimiento o token de máquina).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InsufficientScope:
+      description: "`insufficient_scope`: el token no tiene el scope requerido por la operación."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TokenVerificationUnavailable:
+      description: "`token_verification_unavailable`: no se pudieron obtener las claves de Better Auth."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RateLimited:
+      description: "`rate_limited`: límite por usuario (`API_LIMIT`) o por IP en `/api/auth` (`AUTH_LIMIT`). Espera 60 s."
+      headers:
+        Retry-After:
+          schema:
+            type: string
+            example: "60"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BadRequest:
+      description: Petición inválida.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Ruta o recurso inexistente (`not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MethodNotAllowed:
+      description: "`method_not_allowed`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: "`payload_too_large`: el cuerpo supera 64 KiB."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: Código de error estable (ver la operación).
+      examples:
+        - error: unauthenticated
+    Me:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          description: Id de usuario de Better Auth.
+    AttemptAccepted:
+      type: object
+      required:
+        - attemptId
+        - accepted
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        accepted:
+          type: boolean
+          const: true
+    ConceptProgress:
+      type: object
+      required: [conceptId, sustainedLevel, currentLevel, levels, ruleVersion]
+      properties:
+        conceptId:
+          type: string
+        sustainedLevel:
+          type: [integer, "null"]
+          minimum: 1
+        currentLevel:
+          type: [integer, "null"]
+          minimum: 1
+        ruleVersion:
+          type: integer
+        levels:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                level,
+                state,
+                passes,
+                formsPassed,
+                formsRequired,
+                analyzed,
+                missingForms,
+                verification,
+              ]
+            properties:
+              level:
+                type: integer
+                minimum: 1
+              state:
+                type: string
+                enum: [visto, practicando, dominado, por_repasar]
+              passes:
+                type: object
+                required: [web, app, review]
+                properties:
+                  web:
+                    type: integer
+                  app:
+                    type: integer
+                  review:
+                    type: integer
+              formsPassed:
+                type: integer
+              formsRequired:
+                type: integer
+              analyzed:
+                type: boolean
+              missingForms:
+                type: array
+                items:
+                  type: string
+              verification:
+                type: object
+                description: |
+                  Aciertos por quién calificó, cuenten o no con la regla vigente. Con `countClientReported`
+                  en false (hoy), los `clientReported` se guardan pero no cuentan para el dominio. La web
+                  decide si lo muestra (WAN-325).
+                required: [serverVerified, serverEvaluated, clientReported]
+                properties:
+                  serverVerified:
+                    type: integer
+                    minimum: 0
+                  serverEvaluated:
+                    type: integer
+                    minimum: 0
+                  clientReported:
+                    type: integer
+                    minimum: 0
+              invalidated:
+                type: object
+                required: [reason, version, suggested]
+                properties:
+                  reason:
+                    type: [string, "null"]
+                  version:
+                    type: string
+                  suggested:
+                    type: [object, "null"]
+                    description: |
+                      Otra variante vigente para el mismo concepto y nivel. Prefiere una forma que le falte al
+                      alumno; es null si no hay ninguna.
+                    required: [problemId, variant]
+                    properties:
+                      problemId:
+                        type: string
+                      variant:
+                        type: string
+    EventAccepted:
+      type: object
+      required:
+        - eventId
+        - accepted
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        accepted:
+          type: boolean
+          const: true
+        evaluation:
+          type: object
+          description: |
+            Solo para `activity.submitted`. Fuera del tema laboratorio, el servidor registra el resultado que reporta la página
+            (`client_reported`). En el tema laboratorio califica `response` con la definición del build, ignora `outcome` y
+            guarda `server_evaluated` (spec 0002 §3).
+          required:
+            - eventId
+            - outcome
+          properties:
+            eventId:
+              type: string
+              format: uuid
+            outcome:
+              type: string
+              enum:
+                - passed
+                - failed
+            feedback:
+              type: string
+              description: Solo en el tema laboratorio. El texto de la actividad para ese resultado.
+    BatchResults:
+      type: object
+      required:
+        - results
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required:
+              - status
+            properties:
+              eventId:
+                type: string
+                description: Presente cuando el elemento trae un `eventId` string.
+              status:
+                type: string
+                enum:
+                  - accepted
+                  - duplicate
+                  - conflict
+                  - rejected
+                description: accepted = 201, duplicate = 200, conflict = 409 `progress_event_conflict`, rejected = cualquier otro error.
+              error:
+                type: string
+              evaluation:
+                type: object
+                description: Evaluación del servidor, si el elemento era `activity.submitted`.
+    ReviewEventWrite:
+      type: object
+      required:
+        - accepted
+        - duplicates
+        - conflicts
+      properties:
+        accepted:
+          type: array
+          items:
+            type: string
+            format: uuid
+        duplicates:
+          type: array
+          items:
+            type: string
+            format: uuid
+        conflicts:
+          type: array
+          items:
+            type: string
+            format: uuid
+        rejected:
+          type: array
+          description: |
+            Eventos que no se guardan. `graded_by_server`: un `review.result` de un ítem del tema laboratorio; ese
+            repaso lo califica el servidor, y la web lo responde con `activity.submitted` y `origin: repaso`.
+          items:
+            type: object
+            required: [eventId, error]
+            properties:
+              eventId:
+                type: string
+                format: uuid
+              error:
+                type: string
+                enum: [graded_by_server]
+    AchievementsSettingsResult:
+      type: object
+      required:
+        - zone
+        - effectiveAt
+      properties:
+        zone:
+          $ref: "#/components/schemas/Timezone"
+        effectiveAt:
+          type: string
+          format: date-time
+    StudyTopicsProgress:
+      type: object
+      required:
+        - version
+        - narrative
+        - evidence
+      properties:
+        version:
+          type: integer
+          const: 1
+        narrative:
+          type: array
+          items:
+            $ref: "#/components/schemas/NarrativeEvent"
+        evidence:
+          type: array
+          items:
+            type: object
+            required:
+              - activityId
+              - passed
+              - exerciseId
+              - source
+            properties:
+              activityId:
+                type: string
+              passed:
+                type: boolean
+              exerciseId:
+                type:
+                  - string
+                  - "null"
+              source:
+                type: string
+                enum:
+                  - server_evaluated
+                  - server_verified
+                  - client_reported
+    NarrativeResults:
+      type: object
+      required:
+        - results
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required:
+              - eventId
+              - status
+            properties:
+              eventId:
+                type: string
+                format: uuid
+              status:
+                type: string
+                enum:
+                  - accepted
+                  - conflict
+              error:
+                type: string
+                const: moment_event_conflict
+    GithubTokenRequest:
+      type: object
+      required:
+        - repo
+      properties:
+        repo:
+          type: string
+          pattern: ^wandres-[a-z0-9][a-z0-9-]{0,80}$
+          description: Nombre del repo, con prefijo `wandres-`.
+        create:
+          type: boolean
+          description: "Si es true, crea el repo privado (`auto_init: false`)."
+    GithubToken:
+      type: object
+      required:
+        - token
+        - expiresAt
+        - owner
+        - repo
+      properties:
+        token:
+          type: string
+          description: Token de usuario de GitHub (App), de corta duración. No se guarda.
+        expiresAt:
+          type: string
+          format: date-time
+        owner:
+          type: string
+          description: Login de GitHub del usuario.
+        repo:
+          type: string
+    GithubAuthorizationRequired:
+      type: object
+      required:
+        - error
+        - installUrl
+        - authorizeUrl
+      properties:
+        error:
+          type: string
+          const: github_authorization_required
+        installUrl:
+          type: string
+          format: uri
+        authorizeUrl:
+          type: string
+          format: uri
+    StudyAttemptUpload:
+      type: object
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        exerciseId:
+          type: string
+          minLength: 1
+          maxLength: 240
+          pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+        contentRevision:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        artifactRevision:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        deviceId:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        startedAt:
+          type: integer
+          minimum: 0
+          maximum: 8640000000000000
+        finishedAt:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 8640000000000000
+            - type: "null"
+        outcome:
+          anyOf:
+            - type: string
+              enum:
+                - passed
+                - failed
+                - abandoned
+            - type: "null"
+        runtimeMs:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+        codeHash:
+          anyOf:
+            - type: string
+              pattern: ^[a-f0-9]{64}$
+            - type: "null"
+      required:
+        - attemptId
+        - exerciseId
+        - artifactRevision
+        - deviceId
+        - startedAt
+        - finishedAt
+        - outcome
+        - runtimeMs
+        - codeHash
+      additionalProperties: false
+    ProgressEvent:
+      anyOf:
+        - oneOf:
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 1
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: position.saved
+                position:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                    mode:
+                      type: string
+                      enum:
+                        - route
+                        - map
+                    route:
+                      type: object
+                      properties:
+                        journeyId:
+                          type: string
+                          pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                        stepId:
+                          type: string
+                          minLength: 1
+                          maxLength: 240
+                          pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                        position:
+                          type: string
+                          minLength: 1
+                          maxLength: 32
+                      required:
+                        - journeyId
+                        - stepId
+                        - position
+                      additionalProperties: false
+                    href:
+                      type: string
+                      maxLength: 500
+                      pattern: ^\/study(-backup)?\/
+                    title:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                    updatedAt:
+                      type: string
+                      format: date-time
+                      pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  required:
+                    - trackId
+                    - lessonId
+                    - mode
+                    - route
+                    - href
+                    - title
+                    - updatedAt
+                  additionalProperties: false
+              required:
+                - version
+                - eventId
+                - occurredAt
+                - content
+                - kind
+                - position
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 1
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: exercise.started
+                exerciseId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                attemptId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              required:
+                - version
+                - eventId
+                - occurredAt
+                - content
+                - kind
+                - exerciseId
+                - attemptId
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 1
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: exercise.finished
+                exerciseId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                attemptId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                outcome:
+                  type: string
+                  enum:
+                    - passed
+                    - failed
+                    - abandoned
+              required:
+                - version
+                - eventId
+                - occurredAt
+                - content
+                - kind
+                - exerciseId
+                - attemptId
+                - outcome
+              additionalProperties: false
+        - oneOf:
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 2
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                deviceId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                context:
+                  type: object
+                  properties:
+                    journeyId:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                    stepId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    position:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                  required:
+                    - journeyId
+                    - stepId
+                    - position
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: position.saved
+                position:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                    mode:
+                      type: string
+                      enum:
+                        - route
+                        - map
+                    route:
+                      type: object
+                      properties:
+                        journeyId:
+                          type: string
+                          pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                        stepId:
+                          type: string
+                          minLength: 1
+                          maxLength: 240
+                          pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                        position:
+                          type: string
+                          minLength: 1
+                          maxLength: 32
+                      required:
+                        - journeyId
+                        - stepId
+                        - position
+                      additionalProperties: false
+                    href:
+                      type: string
+                      maxLength: 500
+                      pattern: ^\/study(-backup)?\/
+                    title:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                    updatedAt:
+                      type: string
+                      format: date-time
+                      pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  required:
+                    - trackId
+                    - lessonId
+                    - mode
+                    - route
+                    - href
+                    - title
+                    - updatedAt
+                  additionalProperties: false
+              required:
+                - version
+                - eventId
+                - deviceId
+                - occurredAt
+                - content
+                - context
+                - kind
+                - position
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 2
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                deviceId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                context:
+                  type: object
+                  properties:
+                    journeyId:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                    stepId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    position:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                  required:
+                    - journeyId
+                    - stepId
+                    - position
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: activity.submitted
+                activityId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                attemptId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                response: {}
+                outcome:
+                  type: string
+                  enum:
+                    - passed
+                    - failed
+                review:
+                  anyOf:
+                    - type: object
+                      properties:
+                        app:
+                          type: string
+                          enum:
+                            - web
+                            - any
+                      required:
+                        - app
+                      additionalProperties: false
+                    - type: "null"
+                assisted:
+                  type: boolean
+                  description: El alumno usó una pista o vio la solución; el acierto no cubre su forma.
+                origin:
+                  type: string
+                  const: repaso
+                  description: |
+                    Respondida desde la cola de repaso. En el tema laboratorio el servidor la califica, escribe
+                    evidencia de repaso y deriva el `review.result`.
+                reviewItemId:
+                  type: string
+                  maxLength: 260
+                  pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  description: |
+                    Solo con `origin: repaso`: el ítem de la cola que se responde. En el tema laboratorio la página muestra
+                    otro isomorfo de la misma forma, así que la actividad y el ítem difieren. Si falta, el ítem es el de la
+                    actividad respondida. En el laboratorio, el ítem tiene que ser del alumno y tener los mismos conceptos y
+                    formas que la actividad; si no, 422 `review_item_mismatch`.
+                concepts:
+                  type: array
+                  maxItems: 20
+                  description: |
+                    Fuera del tema laboratorio, los conceptos que declara la actividad (ids del catálogo); un id
+                    desconocido da 422 `unknown_concept`. Se guarda como `client_reported`. En el laboratorio se ignora:
+                    el servidor los toma del build.
+                  items:
+                    type: string
+                    maxLength: 120
+                    pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+              required:
+                - version
+                - eventId
+                - deviceId
+                - occurredAt
+                - content
+                - context
+                - kind
+                - activityId
+                - attemptId
+                - response
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 2
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                deviceId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                context:
+                  type: object
+                  properties:
+                    journeyId:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                    stepId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    position:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                  required:
+                    - journeyId
+                    - stepId
+                    - position
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: activity.evaluated
+                activityId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                attemptId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                outcome:
+                  type: string
+                  enum:
+                    - passed
+                    - failed
+                feedback:
+                  type: string
+                  maxLength: 2000
+              required:
+                - version
+                - eventId
+                - deviceId
+                - occurredAt
+                - content
+                - context
+                - kind
+                - activityId
+                - attemptId
+                - outcome
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 2
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                deviceId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                context:
+                  type: object
+                  properties:
+                    journeyId:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                    stepId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    position:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                  required:
+                    - journeyId
+                    - stepId
+                    - position
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: exercise.started
+                exerciseId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                artifactRevision:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                attemptId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              required:
+                - version
+                - eventId
+                - deviceId
+                - occurredAt
+                - kind
+                - exerciseId
+                - attemptId
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 2
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                deviceId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                context:
+                  type: object
+                  properties:
+                    journeyId:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                    stepId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    position:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                  required:
+                    - journeyId
+                    - stepId
+                    - position
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: exercise.result_recorded
+                exerciseId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                artifactRevision:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                attemptId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                outcome:
+                  type: string
+                  enum:
+                    - passed
+                    - failed
+                    - abandoned
+                runtimeMs:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                codeHash:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+              required:
+                - version
+                - eventId
+                - deviceId
+                - occurredAt
+                - kind
+                - exerciseId
+                - attemptId
+                - outcome
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 2
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                deviceId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                context:
+                  type: object
+                  properties:
+                    journeyId:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                    stepId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    position:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                  required:
+                    - journeyId
+                    - stepId
+                    - position
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: exercise.verified
+                studyAttempt:
+                  type: object
+                  properties:
+                    attemptId:
+                      type: string
+                      format: uuid
+                      pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                    contentRevision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - attemptId
+                  additionalProperties: false
+                exerciseId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                artifactRevision:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                sessionId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                submissionHash:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                commitSha:
+                  type: string
+                  pattern: ^[a-f0-9]{40}$
+                passed:
+                  type: boolean
+              required:
+                - version
+                - eventId
+                - deviceId
+                - occurredAt
+                - kind
+                - exerciseId
+                - sessionId
+                - submissionHash
+                - passed
+              additionalProperties: false
+            - type: object
+              properties:
+                version:
+                  type: number
+                  const: 2
+                eventId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                deviceId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                occurredAt:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                content:
+                  type: object
+                  properties:
+                    trackId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    lessonId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    revision:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - trackId
+                    - lessonId
+                  additionalProperties: false
+                context:
+                  type: object
+                  properties:
+                    journeyId:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                    stepId:
+                      type: string
+                      minLength: 1
+                      maxLength: 240
+                      pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                    position:
+                      type: string
+                      minLength: 1
+                      maxLength: 32
+                  required:
+                    - journeyId
+                    - stepId
+                    - position
+                  additionalProperties: false
+                kind:
+                  type: string
+                  const: exercise.diagnosed
+                exerciseId:
+                  type: string
+                  minLength: 1
+                  maxLength: 240
+                  pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                sessionId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                case:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                concept:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                source:
+                  type: string
+                  enum:
+                    - local
+                    - server
+              required:
+                - version
+                - eventId
+                - deviceId
+                - occurredAt
+                - kind
+                - exerciseId
+                - case
+                - concept
+                - source
+              additionalProperties: false
+    DiagnosisSummary:
+      type: object
+      properties:
+        kind:
+          type: string
+          const: diagnosis.summary
+        eventId:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        week:
+          type: string
+          pattern: ^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$
+        concept:
+          type: string
+          minLength: 1
+          maxLength: 120
+        count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+        - kind
+        - eventId
+        - week
+        - concept
+        - count
+      additionalProperties: false
+    ReviewEventBatch:
+      type: object
+      properties:
+        events:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  version:
+                    type: number
+                    const: 1
+                  eventId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  deviceId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  occurredAt:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  itemId:
+                    type: string
+                    maxLength: 260
+                    pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  kind:
+                    type: string
+                    const: review.item_added
+                  itemKind:
+                    type: string
+                    enum:
+                      - comprehension
+                      - skill
+                      - recall
+                  app:
+                    type: string
+                    enum:
+                      - web
+                      - desktop
+                      - any
+                  ref:
+                    type: string
+                    minLength: 1
+                    maxLength: 240
+                    pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  revision:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                required:
+                  - version
+                  - eventId
+                  - deviceId
+                  - occurredAt
+                  - itemId
+                  - kind
+                  - itemKind
+                  - app
+                  - ref
+                additionalProperties: false
+              - type: object
+                properties:
+                  version:
+                    type: number
+                    const: 1
+                  eventId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  deviceId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  occurredAt:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  itemId:
+                    type: string
+                    maxLength: 260
+                    pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  kind:
+                    type: string
+                    const: review.item_retired
+                required:
+                  - version
+                  - eventId
+                  - deviceId
+                  - occurredAt
+                  - itemId
+                  - kind
+                additionalProperties: false
+              - type: object
+                properties:
+                  version:
+                    type: number
+                    const: 1
+                  eventId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  deviceId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  occurredAt:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  itemId:
+                    type: string
+                    maxLength: 260
+                    pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  kind:
+                    type: string
+                    const: review.result
+                  rating:
+                    type: string
+                    enum:
+                      - again
+                      - hard
+                      - good
+                      - easy
+                  app:
+                    type: string
+                    enum:
+                      - web
+                      - desktop
+                  revision:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                required:
+                  - version
+                  - eventId
+                  - deviceId
+                  - occurredAt
+                  - itemId
+                  - kind
+                  - rating
+                  - app
+                additionalProperties: false
+      required:
+        - events
+      additionalProperties: false
+    ReviewEventPage:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  version:
+                    type: number
+                    const: 1
+                  eventId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  deviceId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  occurredAt:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  itemId:
+                    type: string
+                    maxLength: 260
+                    pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  kind:
+                    type: string
+                    const: review.item_added
+                  itemKind:
+                    type: string
+                    enum:
+                      - comprehension
+                      - skill
+                      - recall
+                  app:
+                    type: string
+                    enum:
+                      - web
+                      - desktop
+                      - any
+                  ref:
+                    type: string
+                    minLength: 1
+                    maxLength: 240
+                    pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  revision:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                required:
+                  - version
+                  - eventId
+                  - deviceId
+                  - occurredAt
+                  - itemId
+                  - kind
+                  - itemKind
+                  - app
+                  - ref
+                additionalProperties: false
+              - type: object
+                properties:
+                  version:
+                    type: number
+                    const: 1
+                  eventId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  deviceId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  occurredAt:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  itemId:
+                    type: string
+                    maxLength: 260
+                    pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  kind:
+                    type: string
+                    const: review.item_retired
+                required:
+                  - version
+                  - eventId
+                  - deviceId
+                  - occurredAt
+                  - itemId
+                  - kind
+                additionalProperties: false
+              - type: object
+                properties:
+                  version:
+                    type: number
+                    const: 1
+                  eventId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  deviceId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  occurredAt:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  itemId:
+                    type: string
+                    maxLength: 260
+                    pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  kind:
+                    type: string
+                    const: review.result
+                  rating:
+                    type: string
+                    enum:
+                      - again
+                      - hard
+                      - good
+                      - easy
+                  app:
+                    type: string
+                    enum:
+                      - web
+                      - desktop
+                  revision:
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                required:
+                  - version
+                  - eventId
+                  - deviceId
+                  - occurredAt
+                  - itemId
+                  - kind
+                  - rating
+                  - app
+                additionalProperties: false
+        cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - events
+        - cursor
+      additionalProperties: false
+    ReviewDue:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        due:
+          type: array
+          items:
+            type: object
+            properties:
+              itemId:
+                type: string
+                maxLength: 260
+                pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              itemKind:
+                type: string
+                enum:
+                  - comprehension
+                  - skill
+                  - recall
+              app:
+                type: string
+                enum:
+                  - web
+                  - desktop
+                  - any
+              ref:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              revision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              artifactRevision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              state:
+                type: string
+                enum:
+                  - new
+                  - learning
+                  - review
+                  - relearning
+              due:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              reps:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              lapses:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              stability:
+                type: number
+                minimum: 0
+              difficulty:
+                type: number
+                minimum: 0
+              lastReview:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - itemId
+              - itemKind
+              - app
+              - ref
+              - state
+              - due
+              - reps
+              - lapses
+              - stability
+              - difficulty
+            additionalProperties: false
+        upcoming:
+          type: array
+          items:
+            type: object
+            properties:
+              itemId:
+                type: string
+                maxLength: 260
+                pattern: ^(activity|exercise|recall):[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              itemKind:
+                type: string
+                enum:
+                  - comprehension
+                  - skill
+                  - recall
+              app:
+                type: string
+                enum:
+                  - web
+                  - desktop
+                  - any
+              ref:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              revision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              artifactRevision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              state:
+                type: string
+                enum:
+                  - new
+                  - learning
+                  - review
+                  - relearning
+              due:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              reps:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              lapses:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              stability:
+                type: number
+                minimum: 0
+              difficulty:
+                type: number
+                minimum: 0
+              lastReview:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - itemId
+              - itemKind
+              - app
+              - ref
+              - state
+              - due
+              - reps
+              - lapses
+              - stability
+              - difficulty
+            additionalProperties: false
+      required:
+        - at
+        - due
+        - upcoming
+      additionalProperties: false
+    ProgressSnapshot:
+      type: object
+      properties:
+        version:
+          type: number
+          const: 1
+        review:
+          type: object
+          properties:
+            dueCount:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            nextDue:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            byApp:
+              type: object
+              properties:
+                web:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                desktop:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                any:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+              required:
+                - web
+                - desktop
+                - any
+              additionalProperties: false
+          required:
+            - dueCount
+            - byApp
+          additionalProperties: false
+        diagnoses:
+          type: array
+          items:
+            type: object
+            properties:
+              eventId:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              exerciseId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              case:
+                type: string
+                minLength: 1
+                maxLength: 120
+              concept:
+                type: string
+                minLength: 1
+                maxLength: 120
+              source:
+                type: string
+                enum:
+                  - local
+                  - server
+              occurredAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - eventId
+              - exerciseId
+              - case
+              - concept
+              - source
+              - occurredAt
+            additionalProperties: false
+        diagnosisSummaries:
+          type: array
+          items:
+            type: object
+            properties:
+              week:
+                type: string
+              concept:
+                type: string
+                minLength: 1
+                maxLength: 120
+              count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+              - week
+              - concept
+              - count
+            additionalProperties: false
+        positions:
+          type: array
+          items:
+            type: object
+            properties:
+              trackId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              lessonId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              revision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              mode:
+                type: string
+                enum:
+                  - route
+                  - map
+              route:
+                type: object
+                properties:
+                  journeyId:
+                    type: string
+                    pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+                  stepId:
+                    type: string
+                    minLength: 1
+                    maxLength: 240
+                    pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+                  position:
+                    type: string
+                    minLength: 1
+                    maxLength: 32
+                required:
+                  - journeyId
+                  - stepId
+                  - position
+                additionalProperties: false
+              href:
+                type: string
+                maxLength: 500
+                pattern: ^\/study(-backup)?\/
+              title:
+                type: string
+                minLength: 1
+                maxLength: 240
+              updatedAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - trackId
+              - lessonId
+              - mode
+              - route
+              - href
+              - title
+              - updatedAt
+            additionalProperties: false
+        attempts:
+          type: array
+          items:
+            type: object
+            properties:
+              attemptId:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              exerciseId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              artifactRevision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              startedAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              finishedAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              outcome:
+                type: string
+                enum:
+                  - passed
+                  - failed
+                  - abandoned
+            required:
+              - attemptId
+              - exerciseId
+            additionalProperties: false
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              eventId:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              lessonId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              revision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              activityId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              passed:
+                type: boolean
+              recordedAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              source:
+                type: string
+                enum:
+                  - server_evaluated
+                  - server_verified
+                  - client_reported
+              exerciseId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+            required:
+              - eventId
+              - activityId
+              - passed
+            additionalProperties: false
+        routes:
+          type: array
+          items:
+            type: object
+            properties:
+              routeId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              journeyId:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,79}$
+              currentStepId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              currentLessonId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              position:
+                type: string
+                minLength: 1
+                maxLength: 32
+              state:
+                type: string
+                enum:
+                  - not_started
+                  - in_progress
+                  - evidence_pending
+                  - evidenced
+                  - reinforcement_recommended
+                  - review_required
+              evidenceCount:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              updatedAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - routeId
+              - journeyId
+              - currentStepId
+              - currentLessonId
+              - position
+              - state
+              - evidenceCount
+              - updatedAt
+            additionalProperties: false
+        pendingEvents:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        recentEvents:
+          type: array
+          items:
+            type: object
+            properties:
+              eventId:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              kind:
+                type: string
+                enum:
+                  - position.saved
+                  - activity.submitted
+                  - activity.evaluated
+                  - exercise.started
+                  - exercise.finished
+                  - exercise.result_recorded
+                  - exercise.verified
+                  - exercise.diagnosed
+              lessonId:
+                type: string
+                minLength: 1
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$
+              occurredAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - eventId
+              - kind
+              - occurredAt
+            additionalProperties: false
+      required:
+        - version
+        - positions
+        - attempts
+        - evidence
+        - routes
+        - pendingEvents
+        - recentEvents
+      additionalProperties: false
+    Achievements:
+      type: object
+      properties:
+        version:
+          type: number
+          const: 1
+        grants:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                enum:
+                  - first-proof
+                  - first-exercise
+                  - practice-10
+                  - bridge
+                  - streak-3
+                  - streak-7
+                  - streak-30
+                  - weeks-4
+                  - review-10
+                  - return
+              ruleVersion:
+                type: number
+                const: 1
+              scope:
+                type: string
+                const: global
+              earnedAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              evidenceRefs:
+                minItems: 1
+                type: array
+                items:
+                  type: string
+            required:
+              - id
+              - ruleVersion
+              - scope
+              - earnedAt
+              - evidenceRefs
+            additionalProperties: false
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              eventId:
+                type: string
+              lessonId:
+                type: string
+              ref:
+                type: string
+              kind:
+                type: string
+                enum:
+                  - proof
+                  - exercise
+                  - review
+              acceptedAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - eventId
+              - lessonId
+              - ref
+              - kind
+              - acceptedAt
+            additionalProperties: false
+        progress:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        constancy:
+          type: object
+          properties:
+            zone:
+              anyOf:
+                - type: string
+                  maxLength: 100
+                - type: "null"
+            pendingZone:
+              anyOf:
+                - type: string
+                  maxLength: 100
+                - type: "null"
+            effectiveAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                - type: "null"
+            today:
+              type: string
+            refreshAt:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            current:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            longest:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            restAvailable:
+              type: boolean
+            days:
+              type: array
+              items:
+                type: object
+                properties:
+                  date:
+                    type: string
+                  count:
+                    type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                required:
+                  - date
+                  - count
+                additionalProperties: false
+          required:
+            - zone
+            - pendingZone
+            - effectiveAt
+            - today
+            - refreshAt
+            - current
+            - longest
+            - restAvailable
+            - days
+          additionalProperties: false
+      required:
+        - version
+        - grants
+        - evidence
+        - progress
+        - constancy
+      additionalProperties: false
+    Timezone:
+      type: string
+      maxLength: 100
+    NarrativeEvent:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        deviceId:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        topicId:
+          type: string
+          maxLength: 240
+          pattern: ^[a-z0-9][a-z0-9/-]*$
+        momentId:
+          type: string
+          minLength: 1
+          maxLength: 80
+        revision:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        occurredAt:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - eventId
+        - deviceId
+        - topicId
+        - momentId
+        - occurredAt
+      additionalProperties: false
+    NarrativeBatch:
+      type: object
+      properties:
+        events:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            type: object
+            properties:
+              eventId:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              deviceId:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              topicId:
+                type: string
+                maxLength: 240
+                pattern: ^[a-z0-9][a-z0-9/-]*$
+              momentId:
+                type: string
+                minLength: 1
+                maxLength: 80
+              revision:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+              occurredAt:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            required:
+              - eventId
+              - deviceId
+              - topicId
+              - momentId
+              - occurredAt
+            additionalProperties: false
+      required:
+        - events
+      additionalProperties: false

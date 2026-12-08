@@ -1,0 +1,605 @@
+import RecorridoMemoria from "../../../../components/learn/tema/rust/RecorridoMemoria.astro";
+
+<Paso id="una-variable-compartida" titulo="Una variable que cambia en todas partes" parte="Cambiar lo compartido">
+
+<Seccion id="mutar-lo-compartido" />
+
+La clase anterior terminó en un borde: `Rc` reparte lectura y nada más. Ese borde aparece en cuanto el árbol de expresiones tiene variables.
+
+Piensa en una hoja de cálculo. La celda B1 dice `= A1 * A1 + 1`. Cuando cambias A1, B1 se recalcula sola. En el árbol, A1 es un nodo `Var` que aparece dos veces, compartido con `Rc`:
+
+```text title="x * x + 1"
+        +
+       / \
+      *   1
+     / \
+    x   x      los dos son el mismo nodo
+```
+
+Ese nodo tiene un dueño más: la parte del programa que cambia el valor de `x`. Con un `Rc<i64>` no se puede, por el error E0594 de la clase anterior.
+
+¿Por qué el compilador no lo deja? Con `&` y `&mut` comprueba la regla de la unidad 2, muchos que leen o uno que escribe, leyendo el código: ve dónde empieza y dónde termina cada préstamo. Con `Rc`, cuántos dueños hay y cuál de ellos está leyendo en este momento depende de lo que pase al correr. La cuenta es un número que cambia en ejecución, y no está escrito en ninguna parte del texto. Como no puede saber si alguien lee mientras otro escribe, el compilador se pone en lo peor y no deja escribir.
+
+Si el compilador no puede comprobar la regla, alguien tiene que comprobarla mientras el programa corre. `Rc` ya lleva en ejecución una cuenta de dueños. Un valor podría llevar igual una cuenta de préstamos: cuántos lo están leyendo ahora mismo y si alguien lo está escribiendo.
+
+- Quien quiere leer pide permiso. Si nadie escribe, se anota un lector más.
+- Quien quiere escribir pide permiso. Solo se le da si nadie lee ni escribe.
+- Quien termina, se borra del registro.
+- Si dar un permiso rompería la regla, el programa se detiene en lugar de seguir con datos que alguien cambió por debajo.
+
+Eso hace `RefCell<T>`, de `std::cell`. `borrow()` pide leer y `borrow_mut()` pide escribir. Cada uno devuelve una **guardia**: un valor que funciona como un `&` o un `&mut` al contenido, y que al terminar borra su préstamo del registro.
+
+Con eso, la variable del árbol es un `Rc<RefCell<i64>>`. Se lee de adentro hacia afuera: un `i64`, dentro de un `RefCell` que lleva el registro de préstamos, dentro de un `Rc` que lleva la cuenta de dueños. Cada capa hace una sola cosa.
+
+```rust title="src/main.rs"
+use std::cell::RefCell;
+use std::rc::Rc;
+
+enum Expr {
+    Num(i64),
+    Var(Rc<RefCell<i64>>),
+    Suma(Rc<Expr>, Rc<Expr>),
+    Mul(Rc<Expr>, Rc<Expr>),
+}
+
+fn evaluar(e: &Expr) -> i64 {
+    match e {
+        Expr::Num(n) => *n,
+        Expr::Var(v) => *v.borrow(),
+        Expr::Suma(a, b) => evaluar(a) + evaluar(b),
+        Expr::Mul(a, b) => evaluar(a) * evaluar(b),
+    }
+}
+
+fn main() {
+    let x = Rc::new(RefCell::new(3));
+    let vx = Rc::new(Expr::Var(Rc::clone(&x)));
+    let cuadrado = Rc::new(Expr::Mul(Rc::clone(&vx), vx));
+    let e = Expr::Suma(cuadrado, Rc::new(Expr::Num(1)));
+    println!("con x = 3: {}", evaluar(&e));
+    *x.borrow_mut() = 4;
+    println!("con x = 4: {}", evaluar(&e));
+}
+```
+
+```cargo title="cargo run"
+con x = 3: 10
+con x = 4: 17
+```
+
+`*x.borrow_mut() = 4;` pide escribir, cambia el valor a través de la guardia con `*` y suelta la guardia al terminar la instrucción. En `evaluar`, `*v.borrow()` pide leer, copia el número y suelta la guardia al volver. El árbol no cambió: cambió el número que los dos `Var` comparten.
+
+Fíjate en que `x` no es `mut`. Se cambia el contenido a través de un `Rc`, que solo entrega `&`. A eso se le llama **mutabilidad interior**: quien comprueba la regla de préstamos ya no es el compilador, es el valor.
+
+</Paso>
+
+<Paso id="cuando-chocan" titulo="Cuando dos préstamos chocan" parte="Cambiar lo compartido">
+
+El registro de un `RefCell` se ve cuando dos préstamos se cruzan. Este programa guarda una lectura y, mientras la tiene, pide escribir. Recórrelo.
+
+<RecorridoMemoria
+  etiqueta="Un RefCell y su registro de préstamos"
+  cajas={[
+    { id: "x", texto: "x", zona: "variables", fila: 0 },
+    { id: "lectura", texto: "lectura: Ref", zona: "variables", fila: 1 },
+    { id: "c", texto: "RefCell(3)", zona: "monton", fila: 0 },
+  ]}
+  paradas={[
+    {
+      titulo: "Nadie lo usa",
+      lineas: [5],
+      texto: "Un <code>RefCell</code> con el 3, dentro de un <code>Rc</code>. Además de la cuenta de dueños, ahora hay un registro de préstamos, vacío.",
+      cajas: { x: {}, c: { duenos: 1, prestamo: "sin préstamos" } },
+      flechas: ["x -> c"],
+    },
+    {
+      titulo: "Un lector",
+      lineas: [6],
+      texto: "<code>x.borrow()</code> pide leer. Como nadie escribe, el registro anota un lector y entrega una guardia de tipo <code>Ref</code>. La flecha punteada es el préstamo: no cuenta como dueño. Mientras <code>lectura</code> exista, el lector sigue anotado.",
+      cajas: { x: {}, lectura: {}, c: { duenos: 1, prestamo: "1 lector" } },
+      flechas: ["x -> c", "lectura => c"],
+    },
+    {
+      titulo: "Leer a través de la guardia",
+      lineas: [7],
+      texto: "<code>*lectura</code> lee el 3 a través de la guardia.",
+      cajas: { x: {}, lectura: {}, c: { duenos: 1, prestamo: "1 lector" } },
+      flechas: ["x -> c", "lectura => c"],
+      imprime: ["x vale 3"],
+    },
+    {
+      titulo: "Pedir escribir con un lector vivo",
+      lineas: [8],
+      texto: "<code>x.borrow_mut()</code> pide escribir. El registro dice que hay un lector, así que dar la escritura rompería la regla. Ningún compilador lo detuvo: el programa ya está corriendo. El <code>RefCell</code> entra en pánico, y la línea 9 nunca corre.",
+      cajas: {
+        x: {},
+        lectura: {},
+        c: { duenos: 1, prestamo: "¡choque!", alerta: true },
+      },
+      flechas: ["x -> c", "lectura => c"],
+      panico: [
+        "thread 'main' (8858394) panicked at src/main.rs:8:8:",
+        "RefCell already borrowed",
+      ],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn main() {
+    let x = Rc::new(RefCell::new(3));
+    let lectura = x.borrow();
+    println!("x vale {}", *lectura);
+    *x.borrow_mut() = 4;
+    println!("x vale {}", *lectura);
+}
+```
+
+</RecorridoMemoria>
+
+Escrito con `&x` y una asignación a `x`, este mismo programa no compila: es el error E0506 de la unidad 2, *cannot assign to `x` because it is borrowed*. Con `RefCell` compila, y falla al correr.
+
+Ese es el precio de mover la comprobación. El error aparece en ejecución, y solo si ese camino se ejecuta. Es justo el tipo de error que la clase 1 de la ruta celebraba que Rust atrapara antes de correr: con `RefCell` lo traes de vuelta.
+
+El choque más común no se ve tan claro como ese. Esta función suma una celda en otra, y la segunda llamada usa la misma celda como origen y destino:
+
+```rust title="src/main.rs"
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn sumar_en(destino: &RefCell<i64>, origen: &RefCell<i64>) {
+    *destino.borrow_mut() += *origen.borrow();
+}
+
+fn main() {
+    let a = Rc::new(RefCell::new(3));
+    let b = Rc::new(RefCell::new(4));
+    sumar_en(&a, &b);
+    println!("a vale {}", a.borrow());
+    let otra = Rc::clone(&a);
+    sumar_en(&a, &otra);
+    println!("a vale {}", a.borrow());
+}
+```
+
+```cargo title="cargo run"
+a vale 7
+
+thread 'main' (8858486) panicked at src/main.rs:5:14:
+RefCell already borrowed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+La línea 5 parece una sola operación, pero pide dos préstamos. En un `+=` con números, Rust evalúa primero el lado derecho: `origen.borrow()` crea una guardia de lectura. Esa guardia no tiene nombre; es un valor temporal, y los temporales duran hasta el final de la instrucción. Mientras sigue viva, `destino.borrow_mut()` pide escribir. Con `a` y `b` no pasa nada, porque son dos `RefCell` distintos. Con `a` y `otra`, que comparten el mismo, es el choque del recorrido.
+
+Se arregla terminando la lectura antes de pedir la escritura. Dos instrucciones en lugar de una:
+
+```rust title="src/main.rs"
+fn sumar_en(destino: &RefCell<i64>, origen: &RefCell<i64>) {
+    let valor = *origen.borrow();
+    *destino.borrow_mut() += valor;
+}
+```
+
+```cargo title="cargo run"
+a vale 7
+a vale 14
+```
+
+Si un choque es posible y prefieres decidir qué hacer en lugar de entrar en pánico, `try_borrow_mut()` devuelve un `Result`, como los de la unidad 5.
+
+<EnLaApp
+  practica="p-contador-con-refcell"
+  abre="un <code>Contador</code> que guarda su cuenta en un <code>Rc&lt;RefCell&lt;u32&gt;&gt;</code>, con todos sus métodos recibiendo <code>&self</code>."
+  veras="7 tests. Uno suma un contador consigo mismo: si pides los dos préstamos en la misma instrucción, entra en pánico como <code>sumar_en</code>."
+  haces="escribes <code>compartir</code>, <code>sumar</code>, <code>valor</code> y <code>sumar_de</code>, y guardas."
+/>
+
+</Paso>
+
+<Paso id="un-ciclo" titulo="Un ciclo que nunca llega a cero" parte="Los ciclos">
+
+<Seccion id="romper-el-ciclo" />
+
+Ahora un árbol de carpetas. Cada carpeta es dueña de sus hijas, como el árbol de expresiones. Pero hay algo nuevo: para escribir la ruta completa de una carpeta, como `home/notas`, o para subir a la carpeta de arriba, cada hija necesita llegar a su padre.
+
+Con lo que hay hasta ahora, el padre es otro `Rc`:
+
+```rust title="src/main.rs"
+use std::cell::RefCell;
+use std::rc::Rc;
+
+struct Carpeta {
+    nombre: String,
+    padre: Option<Rc<Carpeta>>,
+    hijas: RefCell<Vec<Rc<Carpeta>>>,
+}
+
+impl Drop for Carpeta {
+    fn drop(&mut self) {
+        println!("libero {}", self.nombre);
+    }
+}
+
+fn ruta(c: &Carpeta) -> String {
+    match &c.padre {
+        Some(p) => format!("{}/{}", ruta(p), c.nombre),
+        None => c.nombre.clone(),
+    }
+}
+```
+
+`padre` es un `Option` porque la carpeta de arriba de todo no tiene padre. `hijas` va en un `RefCell` por lo del paso anterior: la carpeta está compartida con `Rc` y hay que agregarle hijas después de crearla.
+
+Recorre el `main` y mira las flechas al final.
+
+<RecorridoMemoria
+  etiqueta="Dos carpetas que se apuntan con Rc"
+  cajas={[
+    { id: "home", texto: "home", zona: "variables", fila: 0 },
+    { id: "notas", texto: "notas", zona: "variables", fila: 1.6 },
+    { id: "h", texto: "Carpeta home", zona: "monton", fila: 0 },
+    { id: "n", texto: "Carpeta notas", zona: "monton", fila: 1.6 },
+  ]}
+  paradas={[
+    {
+      titulo: "La carpeta de arriba",
+      lineas: [2, 3, 4, 5, 6],
+      texto: "<code>home</code> no tiene padre y todavía no tiene hijas. Un dueño.",
+      cajas: { home: {}, h: { duenos: 1 } },
+      flechas: ["home -> h"],
+    },
+    {
+      titulo: "La hija es dueña del padre",
+      lineas: [7, 8, 9, 10, 11],
+      texto: "<code>notas</code> guarda a su padre con <code>Rc::clone(&home)</code>. Eso la hace dueña de <code>home</code>, que ya tiene dos.",
+      cajas: { home: {}, notas: {}, h: { duenos: 2 }, n: { duenos: 1 } },
+      flechas: ["home -> h", "notas -> n", "n -> h @-34"],
+    },
+    {
+      titulo: "El padre es dueño de la hija",
+      lineas: [12],
+      texto: "<code>home</code> agrega a <code>notas</code> a sus hijas. Ahora cada carpeta es dueña de la otra.",
+      cajas: { home: {}, notas: {}, h: { duenos: 2 }, n: { duenos: 2 } },
+      flechas: ["home -> h", "notas -> n", "n -> h @-34", "h -> n @-34"],
+    },
+    {
+      titulo: "Todo funciona",
+      lineas: [13, 14, 15],
+      texto: "<code>ruta</code> sube por <code>padre</code> y arma <code>home/notas</code>. Las cuentas son 2 y 2.",
+      cajas: { home: {}, notas: {}, h: { duenos: 2 }, n: { duenos: 2 } },
+      flechas: ["home -> h", "notas -> n", "n -> h @-34", "h -> n @-34"],
+      imprime: ["home/notas", "dueños de home: 2", "dueños de notas: 2"],
+    },
+    {
+      titulo: "Termina notas",
+      lineas: [16],
+      texto: "Al cerrar <code>main</code>, las variables terminan en orden inverso. Primero <code>notas</code>: su carpeta baja a 1, porque <code>home</code> la sigue teniendo.",
+      cajas: { home: {}, h: { duenos: 2 }, n: { duenos: 1 } },
+      flechas: ["home -> h", "n -> h @-34", "h -> n @-34"],
+    },
+    {
+      titulo: "Termina home, y no se libera nada",
+      lineas: [16],
+      texto: "Después <code>home</code>: su carpeta baja a 1, porque <code>notas</code> la sigue teniendo. No queda ninguna variable, y cada carpeta conserva una flecha que llega, la de la otra. Las cuentas no bajarán nunca de 1. No se imprime ningún <code>libero</code>.",
+      cajas: { h: { duenos: 1 }, n: { duenos: 1 } },
+      flechas: ["n -> h @-34", "h -> n @-34"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let home = Rc::new(Carpeta {
+        nombre: String::from("home"),
+        padre: None,
+        hijas: RefCell::new(Vec::new()),
+    });
+    let notas = Rc::new(Carpeta {
+        nombre: String::from("notas"),
+        padre: Some(Rc::clone(&home)),
+        hijas: RefCell::new(Vec::new()),
+    });
+    home.hijas.borrow_mut().push(Rc::clone(&notas));
+    println!("{}", ruta(&notas));
+    println!("dueños de home: {}", Rc::strong_count(&home));
+    println!("dueños de notas: {}", Rc::strong_count(&notas));
+}
+```
+
+</RecorridoMemoria>
+
+Lo que imprimió el programa son esas tres líneas, y nada más. ¿Cuándo se liberan estos nodos? Nunca. Ninguna parte del programa puede llegar a ellos, y aun así cada uno tiene un dueño: el otro. Es una **fuga de memoria**. El programa no falla; esa memoria simplemente no vuelve hasta que el proceso termina. Un programa que crea y suelta árboles así todo el día crece sin parar.
+
+Y el compilador no avisa. Rust promete que nunca usarás memoria ya liberada. No promete que toda la memoria se libere: una fuga como esta compila sin una sola advertencia.
+
+Contar referencias no basta para liberar un ciclo: dentro de él, nadie llega a cero. Rust no tiene un recolector que, mientras el programa corre, busque ciclos como este y los libere. El ciclo hay que evitarlo al escribir el código.
+
+</Paso>
+
+<Paso id="puntero-debil" titulo="Un puntero que no es dueño" parte="Los ciclos">
+
+Mira qué flecha sobra. `home` es dueña de `notas`: si se borra `home`, se borra lo que hay dentro. Pero `notas` no es dueña de su padre. El padre existía antes que ella, y no tiene por qué durar más por culpa de una hija. La hija solo necesita saber dónde está su padre.
+
+Hace falta una flecha que lleve al valor pero **no cuente** como dueño. Y una flecha así trae un problema: como no mantiene vivo el valor, ese valor puede liberarse mientras ella sigue existiendo. Antes de usarla, hay que preguntar si lo que señala sigue vivo.
+
+Eso es `Weak<T>`, de `std::rc`:
+
+- `Rc::downgrade(&rc)` crea un `Weak` al mismo valor. Suma 1 a otra cuenta, la de débiles, y deja la de dueños igual.
+- `weak.upgrade()` pregunta. Devuelve un `Option<Rc<T>>`: `Some` con un `Rc` si el valor sigue vivo, y con él un dueño más mientras lo uses; `None` si ya se liberó. Es un `Option` de la unidad 3 por la misma razón que siempre: el valor puede no estar.
+- `Weak::new()` crea un `Weak` que no señala nada. Sirve para la carpeta de arriba, que no tiene padre.
+
+Las carpetas cambian en dos líneas: `padre` es un `Weak`, y `ruta` pregunta antes de subir.
+
+```rust title="src/main.rs"
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
+struct Carpeta {
+    nombre: String,
+    padre: Weak<Carpeta>,
+    hijas: RefCell<Vec<Rc<Carpeta>>>,
+}
+
+fn ruta(c: &Carpeta) -> String {
+    match c.padre.upgrade() {
+        Some(p) => format!("{}/{}", ruta(&p), c.nombre),
+        None => c.nombre.clone(),
+    }
+}
+```
+
+El `Drop` que imprime es el mismo. Recorre el `main` otra vez. La flecha discontinua es el `Weak`.
+
+<RecorridoMemoria
+  etiqueta="Dos carpetas con el padre en un Weak"
+  cajas={[
+    { id: "home", texto: "home", zona: "variables", fila: 0 },
+    { id: "notas", texto: "notas", zona: "variables", fila: 1.6 },
+    { id: "h", texto: "Carpeta home", zona: "monton", fila: 0 },
+    { id: "n", texto: "Carpeta notas", zona: "monton", fila: 1.6 },
+  ]}
+  paradas={[
+    {
+      titulo: "La carpeta de arriba",
+      lineas: [2, 3, 4, 5, 6],
+      texto: "<code>Weak::new()</code>: <code>home</code> no tiene padre. Un dueño, ningún débil.",
+      cajas: { home: {}, h: { duenos: 1, debiles: 0 } },
+      flechas: ["home -> h"],
+    },
+    {
+      titulo: "La hija apunta sin ser dueña",
+      lineas: [7, 8, 9, 10, 11],
+      texto: "<code>Rc::downgrade(&home)</code> suma un débil. La cuenta de dueños de <code>home</code> sigue en 1: la flecha discontinua no cuenta.",
+      cajas: {
+        home: {},
+        notas: {},
+        h: { duenos: 1, debiles: 1 },
+        n: { duenos: 1, debiles: 0 },
+      },
+      flechas: ["home -> h", "notas -> n", "n ~> h @-34"],
+    },
+    {
+      titulo: "El padre sí es dueño",
+      lineas: [12],
+      texto: "Igual que antes, <code>home</code> guarda a <code>notas</code> con un <code>Rc</code>. Hacia abajo, las flechas cuentan.",
+      cajas: {
+        home: {},
+        notas: {},
+        h: { duenos: 1, debiles: 1 },
+        n: { duenos: 2, debiles: 0 },
+      },
+      flechas: ["home -> h", "notas -> n", "n ~> h @-34", "h -> n @-34"],
+    },
+    {
+      titulo: "Subir preguntando",
+      lineas: [13, 14, 15, 16],
+      texto: "<code>ruta</code> llama a <code>upgrade</code>, recibe <code>Some</code> y sube. Mientras dura esa llamada hay un dueño más de <code>home</code>; al volver, se va.",
+      cajas: {
+        home: {},
+        notas: {},
+        h: { duenos: 1, debiles: 1 },
+        n: { duenos: 2, debiles: 0 },
+      },
+      flechas: ["home -> h", "notas -> n", "n ~> h @-34", "h -> n @-34"],
+      imprime: [
+        "home/notas",
+        "dueños de home: 1",
+        "débiles de home: 1",
+        "dueños de notas: 2",
+      ],
+    },
+    {
+      titulo: "Termina notas",
+      lineas: [17],
+      texto: "Primero termina la variable <code>notas</code>. Su carpeta baja a 1: la sigue teniendo <code>home</code>.",
+      cajas: {
+        home: {},
+        h: { duenos: 1, debiles: 1 },
+        n: { duenos: 1, debiles: 0 },
+      },
+      flechas: ["home -> h", "n ~> h @-34", "h -> n @-34"],
+    },
+    {
+      titulo: "Termina home, y esta vez llega a cero",
+      lineas: [17],
+      texto: "Después termina <code>home</code>. La única flecha que contaba era la suya, así que su carpeta llega a 0 y se libera. Al liberarse, suelta su lista de hijas.",
+      cajas: { h: { liberado: true }, n: { duenos: 1, debiles: 0 } },
+      flechas: ["h -> n @-34"],
+      imprime: ["libero home"],
+    },
+    {
+      titulo: "Y se lleva a la hija",
+      lineas: [17],
+      texto: "La carpeta <code>notas</code> pierde su último dueño y se libera también. No queda nada.",
+      cajas: { h: { liberado: true }, n: { liberado: true } },
+      flechas: [],
+      imprime: ["libero notas"],
+    },
+  ]}
+>
+
+```rust title="src/main.rs" lineNumbers
+fn main() {
+    let home = Rc::new(Carpeta {
+        nombre: String::from("home"),
+        padre: Weak::new(),
+        hijas: RefCell::new(Vec::new()),
+    });
+    let notas = Rc::new(Carpeta {
+        nombre: String::from("notas"),
+        padre: Rc::downgrade(&home),
+        hijas: RefCell::new(Vec::new()),
+    });
+    home.hijas.borrow_mut().push(Rc::clone(&notas));
+    println!("{}", ruta(&notas));
+    println!("dueños de home: {}", Rc::strong_count(&home));
+    println!("débiles de home: {}", Rc::weak_count(&home));
+    println!("dueños de notas: {}", Rc::strong_count(&notas));
+}
+```
+
+</RecorridoMemoria>
+
+¿Para qué sirve la cuenta de débiles, si no decide nada? Cuando los dueños llegan a 0, el valor se libera. Pero el bloque pequeño donde viven las dos cuentas se queda hasta que también se van los débiles, para que un `upgrade` tardío siempre tenga dónde mirar y pueda responder `None`.
+
+Ahora el caso que obliga a preguntar. Mismas carpetas, pero `home` se suelta antes de pedir la ruta. Decide qué imprime antes de mirar.
+
+```rust title="src/main.rs"
+fn main() {
+    let home = Rc::new(Carpeta {
+        nombre: String::from("home"),
+        padre: Weak::new(),
+        hijas: RefCell::new(Vec::new()),
+    });
+    let notas = Rc::new(Carpeta {
+        nombre: String::from("notas"),
+        padre: Rc::downgrade(&home),
+        hijas: RefCell::new(Vec::new()),
+    });
+    home.hijas.borrow_mut().push(Rc::clone(&notas));
+    drop(home);
+    println!("{}", ruta(&notas));
+}
+```
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+libero home
+notas
+libero notas
+```
+
+`drop(home)` suelta al único dueño de la carpeta `home`, que se libera enseguida. Su lista de hijas baja la cuenta de `notas` a 1, pero la variable `notas` la sigue teniendo.
+
+Después, `ruta` pregunta por el padre. `upgrade` devuelve `None`, porque `home` ya no existe, y la ruta queda en `notas`. Con un `Rc` en `padre`, `home` no se habría liberado; con un `&Carpeta`, el compilador no habría dejado soltarla.
+
+</details>
+
+Así queda la regla para elegir el tipo de cada flecha. Las que bajan, del dueño a lo que posee, son `Rc`. Las que vuelven hacia arriba o van de lado, y solo necesitan encontrar algo que otro mantiene vivo, son `Weak`.
+
+</Paso>
+
+<Paso id="elegir" titulo="Box, Rc, RefCell o nada de eso" parte="Elegir">
+
+Después de esta unidad hay una tentación: escribir `Rc<RefCell<T>>` en todas partes. Con eso el compilador casi nunca se queja. Compila, y muchas veces funciona.
+
+Pero cada `RefCell` cambia un error de compilación por un pánico posible, que aparece solo si ese camino se ejecuta. Cada `Rc` cambia un dueño claro por una cuenta que hay que seguir con la cabeza, y abre la puerta a ciclos que nadie libera. Son herramientas para cuando la regla simple no alcanza, no un reemplazo de ella.
+
+Las preguntas, en orden:
+
+| Pregunta | Si la respuesta es sí |
+| --- | --- |
+| ¿Tiene un solo dueño? | el valor mismo, o `Box` si tiene que ir al montón |
+| ¿Alguien solo necesita usarlo un rato, mientras el dueño sigue ahí? | un préstamo, `&` o `&mut` |
+| ¿Tiene varios dueños y no se sabe cuál termina último? | `Rc` |
+| ¿Además, alguno de ellos lo cambia? | `RefCell` dentro del `Rc`, solo en la parte que cambia |
+| ¿Una flecha solo necesita encontrar algo que otro mantiene vivo? | `Weak` |
+
+Decide cada caso antes de abrir la respuesta.
+
+<details>
+<summary>Una función recibe una lista de precios y le aplica un descuento. Nadie más la usa mientras tanto.</summary>
+
+Un `&mut Vec<f64>`. Hay un dueño y un préstamo que el compilador puede comprobar leyendo el código. Un `RefCell` solo movería el error a la ejecución.
+
+</details>
+
+<details>
+<summary>Un compilador guarda un árbol de sintaxis en el que una subexpresión aparece en dos lugares. Nunca cambia.</summary>
+
+`Rc<Expr>`, como el cuadrado de la clase anterior. Varios dueños, solo lectura. Un `RefCell` no aporta nada si nadie escribe.
+
+</details>
+
+<details>
+<summary>Tres botones de una interfaz comparten un contador de clics, y cada uno suma.</summary>
+
+Varios dueños que cambian el valor: `Rc<RefCell<u32>>`, como el contador de la app. Para un número existe además `Cell<u32>`, también en `std::cell`: cambia el valor entero de una vez con `set` y lo copia con `get`, sin prestar nunca, así que no puede chocar. Sirve para valores que se copian, como un `u32`; para un `Vec`, no.
+
+</details>
+
+<details>
+<summary>Un nodo de un árbol necesita llegar a su padre.</summary>
+
+`Weak<Nodo>`. El padre es dueño de sus hijos; el hijo solo necesita encontrarlo. Con un `Rc` habría un ciclo como el de las carpetas.
+
+</details>
+
+Un grafo junta todo: nodos a los que llegan muchas aristas, y ciclos por todas partes. Una forma de ordenarlo con lo de esta unidad:
+
+- El grafo es el único dueño de sus nodos: un `Vec<Rc<Nodo>>`.
+- Las aristas no son dueñas: cada nodo guarda sus vecinos como `Weak`. Así ningún ciclo se mantiene vivo solo, y quitar un nodo del grafo lo libera aunque otros lo apunten.
+- Lo único que cambia de un nodo es su lista de vecinos, así que solo esa lista va en un `RefCell`, no el nodo entero.
+
+No es la única forma. Muchos grafos en Rust no usan nada de esto: guardan los nodos en un `Vec` y las aristas como índices, números `usize`. No hay cuentas ni préstamos en ejecución. A cambio, un índice puede quedar señalando a un nodo que ya se quitó, y nadie avisa. La ruta de estructuras de datos compara esas representaciones.
+
+<EnLaApp
+  practica="p-grafo-compartido"
+  abre="un grafo dirigido que llega como texto, <code>a -> b, c</code>, con un <code>Nodo</code> al que le falta lo que necesita para recordar a sus vecinos."
+  veras="12 tests en tres grupos: nodos compartidos, aristas que se agregan con <code>&self</code>, y nodos que se liberan, también en ciclos y en un anillo de 2000."
+  haces="eliges el tipo de cada flecha, escribes las funciones y guardas. Si un test de liberar falla, busca la flecha que sobra, como en las carpetas."
+/>
+
+Con eso, la pregunta de esta unidad tiene respuesta en cada caso. ¿Cuándo se libera este nodo?
+
+| El nodo está en | Se libera |
+| --- | --- |
+| un `Box` | cuando se libera su único dueño |
+| un `Rc` | cuando se va el último dueño, sea cual sea |
+| un ciclo de `Rc` | nunca |
+| un `Rc`, con flechas `Weak` que le llegan | cuando se van sus dueños; los `Weak` no cuentan |
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "Muchos que leen o uno que escribe. <code>RefCell</code> es la misma regla, comprobada al correr en lugar de al compilar.",
+    },
+    {
+      donde: "La clase anterior",
+      texto: "<code>Rc</code> y su cuenta de dueños, y el borde en que terminó: solo deja leer.",
+    },
+    {
+      donde: "Clase 1 de la ruta",
+      texto: "Un error que solo aparece si ese camino se ejecuta. El pánico de <code>RefCell</code> es de ese tipo.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 9, hilos",
+      texto: "<code>Arc</code> y <code>Mutex</code>, la versión de <code>Rc</code> y <code>RefCell</code> para varios hilos. Un <code>Mutex</code> también comprueba en ejecución, pero en vez de entrar en pánico, espera.",
+    },
+    {
+      donde: "Estructuras de datos: representar grafos",
+      texto: "Listas de adyacencia con índices o con punteros, y cuándo conviene cada una.",
+    },
+  ]}
+/>
+
+</Paso>

@@ -1,0 +1,88 @@
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - test
+  - secret-detection
+  - componentes
+
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
+
+variables:
+  AST_ENABLE_MR_PIPELINES: "true"
+
+sast:
+  stage: test
+
+# La plantilla deja secret_detection con allow_failure: true. Aquí bloquea, y un segundo job lee el informe
+# y falla si tiene hallazgos (no imprime el valor del secreto, solo archivo, línea y tipo).
+secret_detection:
+  stage: secret-detection
+  allow_failure: false
+
+secretos-bloquean:
+  stage: secret-detection
+  image: alpine:3.22.1
+  needs:
+    - job: secret_detection
+      artifacts: true
+  rules: !reference [secret_detection, rules]
+  before_script:
+    - apk add --no-cache jq > /dev/null
+  script:
+    - test -f gl-secret-detection-report.json
+    - |
+      hallazgos=$(jq '.vulnerabilities | length' gl-secret-detection-report.json)
+      if [ "$hallazgos" -gt 0 ]; then
+        jq -r '.vulnerabilities[] | "\(.location.file):\(.location.start_line) \(.name)"' gl-secret-detection-report.json
+        echo "La detección de secretos encontró $hallazgos hallazgo(s)."
+        exit 1
+      fi
+
+riesgo:
+  stage: test
+  image: debian:bookworm-slim
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq curl ca-certificates git > /dev/null
+  script:
+    - scripts/riesgo.sh "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+
+.componente:
+  stage: componentes
+  needs: []
+
+web:
+  extends: .componente
+  trigger:
+    include: apps/web/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - changes:
+        paths: &web
+          - .gitlab-ci.yml
+          - apps/web/**/*
+        compare_to: refs/heads/main
+      if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - changes:
+        paths: *web
+      if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+infra:
+  extends: .componente
+  trigger:
+    include: infra/.gitlab-ci.yml
+    strategy: depend
+  rules:
+    - changes:
+        paths: &infra [.gitlab-ci.yml, infra/**/*]
+        compare_to: refs/heads/main
+      if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - changes:
+        paths: *infra
+      if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

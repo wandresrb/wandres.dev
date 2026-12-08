@@ -1,0 +1,418 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="no-sabes-cuantos" titulo="Un texto trae las palabras que trae" parte="Una lista que crece">
+
+<Seccion id="vec" />
+
+Esta unidad termina con un programa que lee un texto y dice qué palabras se repiten más. Lo primero que necesita es guardar las palabras.
+
+Hasta ahora, cada valor que guardabas tenía su variable, o su campo dentro de un struct. Las dos cosas se cuentan al escribir el programa: si escribes tres `let`, hay tres valores.
+
+Cuántas palabras tiene un texto no lo sabes al escribir el programa. Lo sabes cuando el programa ya lo leyó. Hace falta un solo valor que guarde muchos y que pueda crecer mientras el programa corre. En Rust se llama `Vec`:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut palabras = Vec::new();
+    palabras.push(String::from("sol"));
+    palabras.push(String::from("mar"));
+    palabras.push(String::from("sol"));
+    println!("{} palabras", palabras.len());
+    println!("la primera es {}", palabras[0]);
+    println!("{palabras:?}");
+}
+```
+
+`Vec::new()` crea una lista vacía. `push` agrega un valor al final, y por eso `palabras` es `mut`: la lista cambia. `len()` dice cuántos valores tiene. `palabras[0]` es el primero, porque las posiciones empiezan en 0. Y `{palabras:?}` imprime la lista entera en el formato de depuración que viste con `#[derive(Debug)]`.
+
+Desde esta clase, la salida de un programa se muestra con `cargo run -q`. La `-q` (de _quiet_, callado) quita las líneas de cargo y deja solo lo que imprime tu programa:
+
+```cargo title="cargo run -q"
+3 palabras
+la primera es sol
+["sol", "mar", "sol"]
+```
+
+Un `Vec` guarda valores de un solo tipo. Este es un `Vec<String>`: el tipo de sus elementos va entre `<` y `>`, como en los genéricos de la unidad anterior. No hizo falta escribirlo porque el compilador lo dedujo del primer `push`.
+
+Si ya conoces los valores del principio, la macro `vec!` crea el `Vec` con ellos: `vec![String::from("sol"), String::from("mar")]`.
+
+</Paso>
+
+<Paso id="cuando-no-cabe" titulo="Lo que pasa cuando ya no cabe uno más" parte="Una lista que crece">
+
+Un `Vec` guarda sus elementos igual que un `String` guarda su texto: en un bloque de memoria que el programa pide mientras corre, el **heap**. La variable `palabras` solo tiene tres datos: dónde empieza ese bloque, cuántos elementos hay (su largo, `len`) y cuántos caben (su **capacidad**).
+
+El bloque tiene un tamaño fijo. ¿Qué pasa cuando está lleno y llega otro `push`? Este programa lo muestra. Después de cada `push` imprime el largo, la capacidad y la dirección del bloque: `as_ptr()` da la dirección donde empieza, y `{:p}` la escribe.
+
+```rust title="src/main.rs"
+fn main() {
+    let mut numeros = Vec::new();
+    for n in 1..=5 {
+        numeros.push(n);
+        println!(
+            "len {} · capacidad {} · bloque en {:p}",
+            numeros.len(),
+            numeros.capacity(),
+            numeros.as_ptr()
+        );
+    }
+}
+```
+
+```cargo title="cargo run -q"
+len 1 · capacidad 4 · bloque en 0x102fa1190
+len 2 · capacidad 4 · bloque en 0x102fa1190
+len 3 · capacidad 4 · bloque en 0x102fa1190
+len 4 · capacidad 4 · bloque en 0x102fa1190
+len 5 · capacidad 8 · bloque en 0x102fa1200
+```
+
+Los cuatro primeros caben en un bloque de 4. El quinto no cabe: el `Vec` pide un bloque nuevo más grande, copia ahí los cuatro, agrega el quinto y libera el bloque viejo. Por eso la dirección cambió en la última línea.
+
+<Celdas valores={[1, 2, 3, 4]} titulo="Antes del quinto push: el bloque en 0x102fa1190, lleno" />
+
+<Celdas valores={[1, 2, 3, 4, 5, null, null, null]} cambio={[4]} titulo="Después: otro bloque, en 0x102fa1200, con espacio para 8" />
+
+Copiar todo cuesta, pero pasa pocas veces: cada bloque nuevo es bastante más grande que el anterior, así que la mayoría de los `push` caben sin mudarse. En promedio, un `push` cuesta poco. Rust no promete que el bloque nuevo sea exactamente el doble, solo ese costo promedio. La ruta de estructuras de datos hace la cuenta en «El vector que crece».
+
+Ahora piensa en una referencia a un elemento. `&palabras[0]` apunta dentro del bloque. Si después un `push` muda los elementos a otro bloque, esa referencia queda apuntando a memoria liberada. Rust no deja que eso pase:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut palabras = vec![String::from("sol"), String::from("mar")];
+    let primera = &palabras[0];
+    palabras.push(String::from("luz"));
+    println!("{primera}");
+}
+```
+
+`push` cambia la lista, así que necesita prestarla para escribir: `&mut palabras`. Pero `primera` es un préstamo que lee, y sigue vivo hasta el `println!`. Es la regla de la unidad 2, muchas referencias que leen o una que escribe, nunca las dos a la vez. El compilador lo rechaza con el error E0502.
+
+<details>
+<summary>Ver el error completo</summary>
+
+```cargo title="cargo run -q"
+error[E0502]: cannot borrow `palabras` as mutable because it is also borrowed as immutable
+ --> src/main.rs:4:5
+  |
+3 |     let primera = &palabras[0];
+  |                    -------- immutable borrow occurs here
+4 |     palabras.push(String::from("luz"));
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mutable borrow occurs here
+5 |     println!("{primera}");
+  |                ------- immutable borrow later used here
+
+For more information about this error, try `rustc --explain E0502`.
+error: could not compile `palabras` (bin "palabras") due to 1 previous error
+```
+
+</details>
+
+Aquí `palabras` tenía capacidad para 2 y el `push` sí la habría mudado. Pero el compilador no mira cuánto cabe: la regla vale aunque hubiera espacio de sobra. Si necesitas la primera palabra después del `push`, úsala antes, o pídela otra vez después.
+
+</Paso>
+
+<Paso id="pedir-uno" titulo="Pedir una posición que no existe" parte="Una lista que crece">
+
+En una lista de 3, `palabras[10]` no tiene respuesta. Rust no lee la memoria que hay más allá del bloque: detiene el programa con un **pánico**, un error mientras corre que lo termina ahí mismo.
+
+`get` hace la misma pregunta sin ese riesgo. Devuelve un `Option`, como en la unidad 3: `Some` con una referencia al elemento, o `None` si la posición no existe.
+
+```rust title="src/main.rs"
+fn main() {
+    let palabras = vec!["sol", "mar", "luz"];
+    println!("{:?}", palabras.get(1));
+    println!("{:?}", palabras.get(10));
+    println!("{}", palabras[10]);
+}
+```
+
+```cargo title="cargo run -q"
+Some("mar")
+None
+
+thread 'main' (8841273) panicked at src/main.rs:5:28:
+index out of bounds: the len is 3 but the index is 10
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+Usa `[i]` cuando la posición tiene que existir, y que no exista sería un error tuyo. Usa `get` cuando que no exista es una respuesta posible, y tu programa tiene algo que hacer con ella.
+
+Para recorrer la lista, `for p in &palabras` presta los elementos uno por uno: `p` es una referencia a cada uno, y la lista sigue siendo tuya después del `for`. La próxima clase explica qué hace ese `for` por dentro, y qué cambia si le quitas el `&`.
+
+</Paso>
+
+<Paso id="contar-con-una-lista" titulo="Contar con una lista obliga a buscar cada vez" parte="Una tabla que encuentra por clave">
+
+<Seccion id="hashmap" />
+
+Con lo que ya tienes se puede contar palabras: un `Vec` de structs, cada uno con una palabra y sus veces. Por cada palabra del texto, la buscas en la lista. Si está, le sumas uno. Si no, la agregas con 1.
+
+```rust title="src/main.rs"
+struct Conteo {
+    palabra: String,
+    veces: usize,
+}
+
+fn main() {
+    let texto = "el sol y el mar y el cielo";
+    let mut conteos: Vec<Conteo> = Vec::new();
+    for palabra in texto.split(' ') {
+        let mut estaba = false;
+        for c in &mut conteos {
+            if c.palabra == palabra {
+                c.veces += 1;
+                estaba = true;
+                break;
+            }
+        }
+        if !estaba {
+            conteos.push(Conteo {
+                palabra: palabra.to_string(),
+                veces: 1,
+            });
+        }
+    }
+    for c in &conteos {
+        println!("{} {}", c.palabra, c.veces);
+    }
+}
+```
+
+`texto.split(' ')` corta el texto en cada espacio y da los pedazos uno por uno. Cada pedazo es un `&str`, un trozo prestado del texto. `for c in &mut conteos` presta cada `Conteo` para escribir, y así `c.veces += 1` cambia el que está en la lista.
+
+```cargo title="cargo run -q"
+el 3
+sol 1
+y 2
+mar 1
+cielo 1
+```
+
+Funciona, y mientras el texto sea corto no hay de qué preocuparse. Pero mira cuánto trabaja. Cada palabra recorre la lista hasta encontrarse, y una palabra que aparece por primera vez la recorre entera sin encontrarse. Si el texto tiene _n_ palabras distintas, solo esas primeras apariciones ya suman 0 + 1 + 2 + … + (_n_ − 1) comparaciones:
+
+| Palabras distintas | Comparaciones solo en las primeras apariciones |
+| -----------------: | ---------------------------------------------: |
+|                100 |                                          4 950 |
+|              1 000 |                                        499 500 |
+|             10 000 |                                     49 995 000 |
+
+Diez veces más palabras distintas, cien veces más trabajo. Un libro tiene más de 10 000.
+
+</Paso>
+
+<Paso id="ir-directo" titulo="Ir directo a la palabra en vez de buscarla" parte="Una tabla que encuentra por clave">
+
+El trabajo viene de buscar. ¿Y si de la palabra misma se pudiera calcular dónde está guardada?
+
+Así funciona un `HashMap`. Por dentro tiene un arreglo de casillas. Una función, la **función hash**, convierte la palabra en un número, y ese número dice en qué casilla mirar. Para encontrar «sol» no recorre nada: calcula el número de «sol» y va a esa casilla.
+
+Dos palabras pueden caer en la misma casilla, y el `HashMap` lo resuelve; la ruta de estructuras de datos muestra cómo, en «Tablas hash». Lo que cambia para ti es el costo: buscar una palabra cuesta más o menos lo mismo con 10 palabras guardadas que con 10 000. Más o menos, porque es un promedio, y vale mientras la función hash reparta bien las palabras entre las casillas.
+
+```rust title="src/main.rs"
+use std::collections::HashMap;
+
+fn main() {
+    let mut veces = HashMap::new();
+    veces.insert(String::from("sol"), 2);
+    veces.insert(String::from("mar"), 1);
+    veces.insert(String::from("luz"), 4);
+
+    println!("{:?}", veces.get("mar"));
+    println!("{:?}", veces.get("pan"));
+
+    for (palabra, n) in &veces {
+        println!("{palabra}: {n}");
+    }
+}
+```
+
+`use std::collections::HashMap;` lo trae de la biblioteca estándar: a diferencia de `Vec`, hay que pedirlo. Cada entrada de un `HashMap` tiene una **clave**, la palabra, y un **valor**, sus veces. `insert` guarda el par. `get` busca por la clave y devuelve un `Option`: `Some` con una referencia al valor, o `None` si la clave no está.
+
+En cada vuelta, el `for` da la clave y el valor juntos. Dos valores juntos así forman una **tupla**, y el patrón `(palabra, n)` los separa, como un patrón de `match`.
+
+```cargo title="cargo run -q"
+Some(1)
+None
+sol: 2
+mar: 1
+luz: 4
+```
+
+Corre el mismo programa otra vez, sin cambiar nada:
+
+```cargo title="cargo run -q"
+Some(1)
+None
+luz: 4
+sol: 2
+mar: 1
+```
+
+El orden cambió. Un `HashMap` guarda cada clave en la casilla que dice su número, no en el orden en que llegó. Además, Rust elige al azar una parte de la función hash cada vez que arranca el programa, para que nadie pueda fabricar a propósito palabras que caigan todas en la misma casilla. Por eso el orden cambia de una ejecución a otra. Si necesitas un orden, lo pones tú, ordenando. Lo vas a hacer al final de la unidad.
+
+Dos cosas de la unidad 1 y la unidad 2 siguen valiendo aquí. `insert` se queda con la clave y el valor: si la palabra era un `String` tuyo, después del `insert` es del mapa. `get`, en cambio, recibe una referencia: para buscar «mar» basta prestar un `&str`, sin crear un `String`.
+
+</Paso>
+
+<Paso id="contar-con-entry" titulo="Leer y escribir la cuenta con una sola búsqueda" parte="Contar con una sola búsqueda">
+
+<Seccion id="entry" />
+
+Contar con un `HashMap` es: si la palabra está, sumarle uno a su cuenta; si no está, guardarla con 1. Escrito tal cual:
+
+```rust title="src/main.rs"
+use std::collections::HashMap;
+
+fn main() {
+    let texto = "el sol y el mar y el cielo";
+    let mut veces: HashMap<String, usize> = HashMap::new();
+    for palabra in texto.split(' ') {
+        match veces.get_mut(palabra) {
+            Some(n) => *n += 1,
+            None => {
+                veces.insert(palabra.to_string(), 1);
+            }
+        }
+    }
+    println!("{:?} {:?}", veces.get("el"), veces.get("cielo"));
+}
+```
+
+`get_mut` es como `get`, pero la referencia que da sirve para escribir: es un `&mut usize`. `*n += 1` suma uno al número al que apunta `n`. La `*` va de la referencia al valor, como en la unidad 2.
+
+```cargo title="cargo run -q"
+Some(3) Some(1)
+```
+
+Funciona, pero cuando la palabra es nueva la busca dos veces: `get_mut` calcula su casilla y no la encuentra, y después `insert` vuelve a calcular la misma casilla para guardarla. Y son seis líneas para decir «suma uno».
+
+`entry` busca una sola vez y te da el **lugar** de la clave, esté ocupado o no. Ese lugar es un enum con dos variantes: `Occupied`, si la clave ya tiene un valor, y `Vacant`, si no lo tiene pero ya se sabe en qué casilla iría. Sobre ese lugar, `or_insert(0)` decide por ti: si está vacío pone un 0. En los dos casos devuelve un `&mut usize`, una referencia a la cuenta que está dentro del mapa.
+
+```rust title="src/main.rs"
+use std::collections::HashMap;
+
+fn main() {
+    let texto = "el sol y el mar y el cielo";
+    let mut veces: HashMap<String, usize> = HashMap::new();
+    for palabra in texto.split(' ') {
+        *veces.entry(palabra.to_string()).or_insert(0) += 1;
+    }
+    println!("{:?} {:?}", veces.get("el"), veces.get("cielo"));
+}
+```
+
+```cargo title="cargo run -q"
+Some(3) Some(1)
+```
+
+La línea del medio se lee de adentro hacia afuera. `entry` encuentra el lugar de la palabra. `or_insert(0)` asegura que en ese lugar haya un número. `*` llega a ese número, y `+= 1` le suma uno. `entry` necesita una clave propia, porque si el lugar está vacío la va a guardar: por eso recibe `palabra.to_string()` y no el `&str` prestado.
+
+Antes de mirar: después de procesar solo «el sol y el», ¿qué tiene `veces`?
+
+<details>
+<summary>Ver la respuesta</summary>
+
+`el` en 2, `sol` en 1 e `y` en 1. La primera vez que llega «el», su lugar está vacío y `or_insert` pone un 0, que la suma deja en 1. La segunda vez el lugar ya está ocupado con 1: `or_insert` no toca nada, y la suma lo deja en 2.
+
+</details>
+
+Hay un atajo que vas a necesitar: `or_default()` pone el valor por defecto del tipo, que es 0 para un número y un `Vec` vacío para un `Vec`. Con él se agrupa en una línea: `grupos.entry(letra).or_default().push(palabra)` mete cada palabra en la lista de su letra, y crea la lista la primera vez.
+
+Ahora escribe tú la línea que cuenta. El editor revisa lo que escribes sin compilarlo.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Completa el hueco con la línea que suma uno a la cuenta de `palabra`, con una sola búsqueda en la tabla."
+  inicio={'use std::collections::HashMap;\n\nfn main() {\n    let texto = "el sol y el mar";\n    let mut veces: HashMap<String, usize> = HashMap::new();\n    for palabra in texto.split(\' \') {\n        ___\n    }\n    println!("{veces:?}");\n}'}
+  solucion={'use std::collections::HashMap;\n\nfn main() {\n    let texto = "el sol y el mar";\n    let mut veces: HashMap<String, usize> = HashMap::new();\n    for palabra in texto.split(\' \') {\n        *veces.entry(palabra.to_string()).or_insert(0) += 1;\n    }\n    println!("{veces:?}");\n}'}
+  reglas={[
+    { contiene: "___", ausente: true, mensaje: "Todavía queda el hueco `___`." },
+    {
+      contiene: "veces.insert(",
+      ausente: true,
+      mensaje: "`insert` reemplaza lo que había: cada palabra quedaría en 1. Hace falta llegar a la cuenta que ya está y sumarle uno.",
+    },
+    {
+      contiene: "veces.entry(",
+      mensaje: "Pide el lugar de la palabra con `veces.entry(...)`: una sola búsqueda, que sirve para leer y para escribir.",
+    },
+    {
+      contiene: ["entry(palabra.to_string())", "entry(String::from(palabra))", "entry(palabra.to_owned())"],
+      mensaje: "La tabla tiene claves `String`, y `palabra` es un `&str` prestado del texto. `entry` necesita una clave propia: `palabra.to_string()`.",
+    },
+    {
+      contiene: ".or_insert(0)",
+      mensaje: "Si la palabra es nueva, su cuenta empieza en 0 y la suma la deja en 1: `.or_insert(0)`. Con `or_insert(1)`, la primera vez contaría 2.",
+    },
+    {
+      contiene: "*veces.entry(",
+      mensaje: "`or_insert` devuelve una referencia al número, `&mut usize`, no el número. Para sumarle hace falta `*` delante de toda la expresión. rustc te lo dice con el error E0368 si lo olvidas.",
+    },
+    { contiene: "+= 1;", mensaje: "Termina con `+= 1;`: suma uno y cierra la instrucción." },
+  ]}
+  bien="Eso es. Una búsqueda por palabra: si no estaba, `or_insert` la crea en 0; en los dos casos te da su cuenta para sumarle uno. Si lo corrieras, `el` quedaría en 2."
+/>
+
+Ahora en un proyecto de verdad, con tests:
+
+<EnLaApp
+  practica="p-contar-con-entry"
+  abre="un proyecto con una función, contar_votos, que hoy devuelve una tabla vacía."
+  veras="los votos de una elección como una lista de nombres, y los tests que esperan cuántos tiene cada uno."
+  haces="recorres los votos y sumas cada uno con <code>entry</code> y <code>or_insert</code>. Guardas, la app compila y corre 4 tests. Cuando pasan, esta tarjeta queda en Logrado."
+/>
+
+</Paso>
+
+<Paso id="cual-usar" titulo="Una lista para el orden, una tabla para encontrar" parte="Dónde termina">
+
+Los dos guardan muchos valores, pero responden preguntas distintas:
+
+|                          | `Vec<T>`                       | `HashMap<K, V>`                                  |
+| ------------------------ | ------------------------------ | ------------------------------------------------ |
+| Encuentra un elemento    | por su posición, `v[2]`        | por su clave, `m.get("sol")`                     |
+| Buscar por contenido     | recorre hasta encontrarlo      | va directo a la casilla de la clave              |
+| Orden                    | el orden en que entraron       | ninguno; cambia entre ejecuciones                |
+| Repetidos                | se pueden repetir              | cada clave una sola vez                          |
+| Una referencia adentro   | impide `push` mientras viva    | impide `insert` mientras viva, por la misma regla |
+
+El programa del final de la unidad usa los dos. Cuenta las palabras en un `HashMap`, y para decir cuáles son las más repetidas las pasa a un `Vec` y las ordena. Para pasar del mapa a la lista hay que recorrer el mapa, y eso es la próxima clase: qué es exactamente lo que recorre un `for`.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "<code>push</code> e <code>insert</code> se quedan con lo que les das: el valor pasa a ser de la colección.",
+    },
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "Una referencia a un elemento impide <code>push</code>: muchas que leen o una que escribe.",
+    },
+    {
+      donde: "Unidad 3, Option y enums",
+      texto: "<code>get</code> devuelve <code>Option</code>, y <code>entry</code> es un enum con dos variantes.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Qué hace un <code>for</code> sobre un <code>Vec</code> por dentro, y cómo recorrer una sola vez para filtrar y transformar.",
+    },
+    {
+      donde: "Ruta de estructuras de datos",
+      texto: "«El vector que crece» calcula por qué un <code>push</code> cuesta poco en promedio, y «Tablas hash» abre las casillas y las colisiones.",
+    },
+    {
+      donde: "Ruta de algoritmos",
+      texto: "En «hash aplicado», contar con una tabla convierte un trabajo cuadrático en uno lineal, como el de esta clase.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "Un grafo cuyos nodos viven en colecciones y tienen más de un dueño, cuando un solo dueño no basta.",
+    },
+  ]}
+/>
+
+</Paso>

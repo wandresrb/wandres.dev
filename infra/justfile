@@ -1,0 +1,61 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list --unsorted
+
+
+# OpenTofu sin credenciales ni estado: formato, la versión de .opentofu-version y validate.
+validar:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    esperada=$(cat .opentofu-version)
+    instalada=$(tofu version | head -n1 | sed 's/^OpenTofu v//')
+    [ "$instalada" = "$esperada" ] \
+      || { echo "validar: tofu es $instalada y .opentofu-version pide $esperada"; exit 1; }
+    tofu fmt -check -recursive -diff
+    # El bloque encryption de versions.tf lee la passphrase; sin backend no se lee ni se escribe estado,
+    # así que basta un valor de relleno y el secreto real no llega a este paso.
+    export TF_VAR_state_passphrase=validate-only
+    tofu init -backend=false -lockfile=readonly -input=false
+    tofu validate -no-color
+
+# init con el estado y plan guardado en infra.tfplan (cifrado), con su salida legible en plan.txt.
+# Sin las variables lo dice y sale bien: en GitLab solo llegan a ramas protegidas.
+plan:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    rm -f infra.tfplan plan.txt plan.exitcode
+    faltan=()
+    for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TOFU_STATE_PASSPHRASE; do
+      [ -n "${!v:-}" ] || faltan+=("$v")
+    done
+    if [ "${#faltan[@]}" -gt 0 ]; then
+      echo "plan: no se corre, faltan ${faltan[*]}."
+      echo "plan: son variables protegidas del proyecto, así que solo llegan a pipelines de ramas protegidas (README.md, «CI»)."
+      exit 0
+    fi
+    source scripts/credenciales.sh
+    tofu init -lockfile=readonly -input=false -no-color
+    # Exit code 0: sin cambios. 2: hay cambios. 1: error.
+    set +e
+    tofu plan -no-color -input=false -lock-timeout=5m -detailed-exitcode -out=infra.tfplan
+    codigo=$?
+    set -e
+    [ "$codigo" -ne 1 ] || exit 1
+    echo "$codigo" > plan.exitcode
+    tofu show -no-color infra.tfplan > plan.txt
+    [ "$codigo" -eq 0 ] && echo "plan: sin cambios." || echo "plan: hay cambios; léelos en plan.txt antes de aplicar."
+
+# Aplica el plan guardado por `just plan`, nunca uno nuevo.
+aplicar:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -f infra.tfplan ] && [ -f plan.exitcode ] \
+      || { echo "aplicar: no hay plan guardado; el job plan no corrió con las variables"; exit 1; }
+    if [ "$(cat plan.exitcode)" = 0 ]; then
+      echo "aplicar: el plan no tiene cambios; no hay nada que aplicar."
+      exit 0
+    fi
+    source scripts/credenciales.sh
+    tofu init -lockfile=readonly -input=false -no-color
+    tofu apply -no-color -input=false -lock-timeout=5m infra.tfplan

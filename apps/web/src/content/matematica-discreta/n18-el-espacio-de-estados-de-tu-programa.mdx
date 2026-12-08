@@ -1,0 +1,153 @@
+---
+title: "Contar el espacio de estados de tu programa"
+description: "Las tres reglas del nivel se aplican tal cual a los tipos: una unión suma, un objeto multiplica, una función eleva y un campo opcional añade uno. La lección monta esa aritmética en una tabla, la usa para contar los 18 estados de un objeto con tres campos frente a los 6 de la unión discriminada equivalente, distingue los estados representables de los alcanzables y de los probados, y convierte el recuento en la comprobación de treinta segundos que se escribe al añadir un campo, con el número exacto de estados imposibles que se acaban de crear."
+level: 18
+order: 5
+position: "18.5"
+duration: "19 min"
+---
+
+<Lead>
+Las tres reglas del nivel se han aplicado hasta aquí a objetos matemáticos y a alguna traducción suelta a código. La aplicación que las justifica está mucho más cerca: los tipos de tu programa son conjuntos finitos, tienen cardinal, y ese cardinal se calcula sumando, multiplicando y emparejando. Cuando el número de estados que un tipo admite es tres veces mayor que el número de estados que tu programa quiere tener, la diferencia no desaparece por no mirarla: son configuraciones que el compilador acepta, que alguien puede construir y que alguna rama del código tendrá que interpretar, casi siempre improvisando. Contarlas es la manera más barata de descubrir cuántas hay, y suele ser la primera vez que alguien se entera.
+</Lead>
+
+<Goals>
+
+- Calcular el cardinal de un tipo aplicando la suma, el producto y la exponencial.
+- Comparar los estados que un tipo admite con los que el programa quiere admitir.
+- Separar los estados representables de los alcanzables y de los cubiertos por pruebas.
+- Estimar el tamaño de una batería exhaustiva a partir de las clases de cada parámetro.
+
+</Goals>
+
+## Un tipo tiene un cardinal, y se calcula con las dos reglas
+
+Un tipo es la descripción de un conjunto de valores, así que preguntar cuántos valores admite es una pregunta de conteo ordinaria. La respuesta se compone a partir de los tipos básicos con las reglas de las lecciones anteriores.
+
+| tipo | cardinal | de qué regla sale |
+| --- | --- | --- |
+| `never` | 0 | — |
+| `null`, `undefined` | 1 | — |
+| `boolean` | 2 | — |
+| `'a' \| 'b' \| 'c'` | 3 | suma de tres casos |
+| `{ a: A; b: B }` o `[A, B]` | producto de los cardinales | producto |
+| unión discriminada de $A$ y $B$ | suma de los cardinales | suma |
+| `A \| null` | cardinal de $A$ más uno | suma |
+| `(x: A) => B` | $\lvert B \rvert$ elevado a $\lvert A \rvert$ | producto repetido |
+| `string`, `number`, `A[]` | inmanejable a efectos de conteo | — |
+
+Las dos filas centrales dan nombre a los tipos suma y a los tipos producto, y la penúltima es la que menos se ve venir. Una función de $A$ en $B$ queda determinada eligiendo una imagen para cada elemento de $A$, con $\lvert B \rvert$ opciones en cada elección y sin que ninguna condicione a las demás: por la regla del producto salen $\lvert B \rvert^{\lvert A \rvert}$ funciones. De ahí que una función de tres casos en `boolean` admita ocho implementaciones distintas y no más, cota exacta y sorprendentemente pequeña para el número de comportamientos de un fragmento de código.
+
+La última fila es la honesta. En cuanto aparece un `string` o un array, el cardinal deja de ser un número con el que se pueda razonar y la técnica que queda es sustituirlo por sus clases de equivalencia, que es lo que hace la penúltima sección.
+
+<Callout type="info" title="never vale cero, y eso explica por qué comprueba la exhaustividad">
+El tipo `never` es el conjunto vacío: no hay ningún valor que lo habite. Que su cardinal sea cero encaja con las dos reglas, y de ahí salen dos comportamientos que suelen memorizarse en lugar de entenderse. Como el cero es el neutro de la suma, añadir `never` a una unión no cambia nada, y por eso `string | never` es `string`. Como el cero es absorbente en el producto, un objeto con un campo de tipo `never` no admite ningún valor, porque construirlo exigiría rellenar ese campo y no hay con qué. La comprobación de exhaustividad de un `switch` explota el primer hecho: si todas las variantes están cubiertas, lo que queda es la unión vacía y el compilador la representa como `never`; si falta una, lo que queda tiene al menos un valor. Una función que recibe un argumento de tipo `never` es una función a la que no se puede llamar.
+</Callout>
+
+## Los tres campos y la unión discriminada, contados
+
+El caso más común de estado mal contado tiene esta forma, y aparece en cualquier pantalla que cargue datos de la red.
+
+```ts
+type Peticion = {
+  cargando: boolean
+  error: 'red' | 'auth' | null
+  datos: 'vacio' | 'lleno' | null
+}
+// 2 * 3 * 3 = 18 valores distintos
+```
+
+Dieciocho estados representables. La pregunta que sigue es cuántos de ellos tienen sentido, y contestarla es una partición en casos disjuntos como las de la primera lección del nivel.
+
+| grupo de estados | cuántos | ¿tiene sentido? |
+| --- | --- | --- |
+| cargando, sin error y sin datos | 1 | sí, la petición está en vuelo |
+| en reposo, sin error y sin datos | 1 | sí, aún no ha empezado |
+| en reposo, con error y sin datos | 2 | sí, ha fallado |
+| en reposo, sin error y con datos | 2 | sí, ha terminado bien |
+| cargando y además con error o con datos | 8 | no |
+| en reposo, con error y con datos a la vez | 4 | no |
+
+Los seis grupos suman los 18, que es la comprobación de que la partición está bien hecha. Seis estados legítimos y doce imposibles: dos tercios del tipo son basura que el compilador acepta y que alguien tendrá que interpretar en alguna rama.
+
+```ts
+type Peticion =
+  | { fase: 'inactiva' }
+  | { fase: 'cargando' }
+  | { fase: 'error'; causa: 'red' | 'auth' }
+  | { fase: 'lista'; datos: 'vacio' | 'lleno' }
+// 1 + 1 + 2 + 2 = 6 valores distintos
+```
+
+Seis. El cardinal de la unión discriminada coincide con el número de estados legítimos que contó la tabla, y esa coincidencia es el argumento entero. Elegir la unión discriminada no es una preferencia estilística: es escoger el tipo cuyo cardinal es el que querías, en lugar de uno que lo multiplica por tres y deja la diferencia sin custodiar.
+
+## Representable, alcanzable, probado
+
+El cardinal de un tipo es solo el primero de tres números, y los tres se cuentan de maneras distintas.
+
+| número | qué cuenta | cómo se obtiene |
+| --- | --- | --- |
+| representable | los valores que el tipo admite | con la aritmética de la tabla anterior |
+| alcanzable | los que la lógica puede producir de verdad | recorriendo la máquina de estados |
+| probado | los que la batería de pruebas visita | instrumentando la ejecución |
+
+El primero se calcula sin ejecutar nada. El segundo exige recorrer las transiciones desde el estado inicial marcando lo visitado, que es un recorrido de grafo como los del nivel 30, Recorridos. El tercero se mide.
+
+| desde | evento | hasta |
+| --- | --- | --- |
+| inactiva | pedir | cargando |
+| cargando | respuesta correcta | lista |
+| cargando | respuesta con fallo | error |
+| error | reintentar | cargando |
+| lista | pedir | cargando |
+
+Con esta tabla, los seis estados de la unión son alcanzables: representable y alcanzable coinciden y no hay hueco. Con el tipo de tres campos, los doce estados sin sentido siguen siendo representables sin ser alcanzables, y ese hueco es la superficie donde viven los bugs de estado: nadie entra en uno a propósito y basta una asignación fuera de orden.
+
+<Callout type="warn" title="Los estados imposibles sí se alcanzan, y llegan por la puerta de atrás">
+El argumento de que doce estados sobran suele contestarse con un «pero eso no pasa nunca», y la respuesta es que pasa por caminos que nadie modeló. Dos peticiones seguidas, la primera lenta y la segunda rápida: la respuesta tardía llega después y deja `cargando` en cierto sobre unos datos que ya estaban. Un reintento que pone `cargando` a cierto y olvida limpiar `error`, de modo que la pantalla muestra el fallo y el indicador de carga a la vez. Un estado restaurado del almacenamiento local que se guardó a mitad de una transición. Ninguno se parece a los otros y los tres son el mismo hecho: el tipo permitía escribir un valor que el modelo no contemplaba. La diferencia con la unión discriminada no es de rigor sino de mecánica, porque allí el estado contradictorio no se puede escribir: para tener `causa` hay que estar en `fase: 'error'`, y entonces no hay campo `datos` que rellenar.
+</Callout>
+
+## Contar las entradas de un test es elegir la partición
+
+Con `string` y `number` en juego, el número de entradas deja de ser finito y la aritmética anterior no aplica. La salida es agrupar las entradas que el programa trata igual y contar los grupos, no los valores. El nivel 13, Equivalencia, da el nombre a esos grupos; aquí importa que el número resultante es un producto.
+
+| parámetro | clases | cuáles |
+| --- | --- | --- |
+| importe | 3 | negativo, cero, positivo |
+| moneda | 4 | las cuatro admitidas |
+| cliente | 2 | con crédito, sin crédito |
+| país de envío | 5 | los cinco regímenes fiscales distintos |
+
+Tres por cuatro por dos por cinco son 120 combinaciones, y ese número es la respuesta a «cuántos casos tendría una batería exhaustiva» una vez decidida la partición. Ciento veinte casos son asumibles. La cuestión es que dos parámetros más con cinco clases cada uno lo llevan a 3.000, y ahí ya no lo son.
+
+Lo que decide el tamaño no es el sistema sino la partición: elegir tres clases de importe en lugar de seis divide el total por dos, y es una decisión que conviene tomar mirando el número. Cuando el producto se desborda de todos modos, la salida habitual es cubrir todos los **pares** de valores en lugar de todas las combinaciones, técnica conocida como pruebas por pares y que la lección 5.5 desarrolla con sus cifras. Aquí basta la parte de conteo: el producto de las clases es el presupuesto exhaustivo, y saberlo antes evita descubrirlo a mitad de la implementación.
+
+## El número que cabe en una línea de la revisión
+
+Toda la lección se condensa en una costumbre de treinta segundos: al añadir un campo a un tipo de estado, escribir en la descripción del cambio en cuánto multiplica el cardinal.
+
+| cambio en el tipo | efecto sobre el cardinal |
+| --- | --- |
+| añadir un campo `boolean` | lo multiplica por 2 |
+| añadir un campo de $k$ valores | lo multiplica por $k$ |
+| hacer opcional un campo de $k$ valores | lo multiplica por $(k+1)/k$ |
+| sustituir dos booleanos excluyentes por tres casos | lo divide por $4/3$ |
+| mover un campo dentro de una sola variante | lo baja en la proporción de las demás |
+
+La última fila es la que más rendimiento da y la que menos se usa. Un campo que solo tiene sentido en un estado concreto multiplica el cardinal de todos los demás mientras viva en el objeto común, y deja de hacerlo en cuanto se mete dentro de la variante que lo necesita. Es la diferencia entre 18 y 6 de la segunda sección, escrita como operación sobre un tipo existente.
+
+<Callout type="tip" title="Escribe el cardinal en el mismo sitio donde escribes el campo">
+La cuenta solo sirve si se hace antes, y se hace antes si vive junto al código. Un comentario de una línea encima del tipo de estado con el cardinal actual y su descomposición —«6 estados: 1 + 1 + 2 + 2»— convierte cada modificación posterior en una comparación explícita, porque quien añade un campo tiene delante el número que va a cambiar. La segunda mitad de la costumbre es igual de barata: cuando el cardinal del tipo no coincide con el número de estados que la máquina produce, dejar escrita esa diferencia con su cifra. «El tipo admite 18 y solo 6 son válidos» provoca en una revisión una conversación de dos minutos, mientras que «este tipo permite estados inconsistentes» provoca un asentimiento y ningún cambio. La cifra es lo que convierte una preferencia en un argumento.
+</Callout>
+
+<Callout type="dios" title="Diseñar un tipo es decidir un cardinal, y el resto son consecuencias">
+El nivel ha ido construyendo tres reglas que parecen aritmética elemental, y su aplicación más útil resulta no ser resolver problemas de combinatoria sino leer el propio programa de otra manera. Un tipo deja de ser una etiqueta que documenta la intención y pasa a ser un número: la cantidad exacta de configuraciones que existen. A partir de ahí, decisiones que se discutían con adjetivos se discuten con cifras. Añadir un campo booleano no es «un pequeño cambio», es firmar una multiplicación por dos del espacio que alguien tendrá que entender, probar y mantener. Hacer opcional un campo no es «flexibilizar», es añadir un caso que a menudo nadie escribe. Y sustituir tres banderas por una unión discriminada no es una preferencia de estilo, es la operación que iguala el cardinal del tipo con el número de estados que el sistema quiere tener. La distancia entre lo representable y lo pretendido merece un nombre porque es la que más cuesta a largo plazo: es el conjunto de situaciones que el código admite y nadie ha pensado, y crece en silencio con cada campo añadido por conveniencia. Ningún proceso, ninguna revisión y ninguna batería de pruebas la reduce, porque las tres actúan sobre lo que ocurre y ella es una propiedad de lo que puede ocurrir. Solo se reduce cambiando el tipo. Contar es lo que la hace visible, y una vez visible casi siempre resulta ser mayor de lo que nadie habría dicho.
+</Callout>
+
+<Challenge title="El cardinal de tu estado">
+1. Coge un tipo de estado de tu aplicación, calcula su cardinal campo a campo en papel y escribe el resultado antes de seguir.
+2. Enumera qué combinaciones de ese tipo son imposibles, cuéntalas por casos disjuntos y comprueba que los grupos suman el cardinal total.
+3. Reescríbelo como unión discriminada y verifica que su cardinal coincide con el número de estados legítimos que contaste.
+4. Escribe la tabla de transiciones de ese estado y calcula con un recorrido cuántos estados son alcanzables desde el inicial.
+5. Escribe las ocho funciones distintas del tipo `(x: 'a' | 'b' | 'c') => boolean` y comprueba que no existe una novena.
+</Challenge>

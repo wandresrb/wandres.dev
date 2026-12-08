@@ -1,0 +1,148 @@
+---
+title: "Fibonacci y su coste real"
+description: "La versión recursiva de Fibonacci cabe en una línea, es evidentemente correcta y es la peor forma conocida de calcular ese número: para devolver 102 334 155 hace 331 160 281 llamadas y tarda medio segundo, mientras que la misma recurrencia con memoización lo resuelve en 79 llamadas. La lección cuenta esas llamadas de forma exacta, no aproximada, con un argumento sobre las hojas del árbol de recursión que revela lo que el algoritmo está haciendo en realidad: sumar unos de uno en uno. Después mide la memoización y señala los dos límites que no arregla, la profundidad de pila y el desbordamiento del entero."
+level: 24
+order: 2
+position: "24.2"
+duration: "18 min"
+---
+
+<Lead>
+Fibonacci es el ejemplo con el que se enseña la recursión en todas partes, y es una elección desafortunada por un motivo que rara vez se menciona en el mismo sitio: la función de dos líneas que aparece en el manual es una de las peores maneras de calcular un número que se hayan escrito nunca. No es lenta por un factor constante ni por una implementación descuidada. Es lenta porque hace un trabajo cuya magnitud es del orden del propio resultado, de modo que calcular un número de nueve cifras cuesta cientos de millones de llamadas. Lo interesante no es la anécdota sino que el número exacto de llamadas se puede calcular, y al calcularlo se ve con toda claridad qué está haciendo el ordenador ahí dentro, que no es lo que uno cree.
+</Lead>
+
+<Goals>
+
+- Escribir la recurrencia de Fibonacci con sus dos condiciones iniciales.
+- Contar de forma exacta las llamadas de la versión recursiva ingenua.
+- Explicar por qué la memoización convierte ese número en lineal.
+- Reconocer los dos límites que la memoización no elimina.
+
+</Goals>
+
+## La recurrencia, y una advertencia sobre los conejos
+
+$$
+F_0 = 0, \qquad F_1 = 1, \qquad F_n = F_{n-1} + F_{n-2} \quad (n \ge 2)
+$$
+
+Relación de orden dos, dos condiciones iniciales, todo en su sitio. La sucesión es 0, 1, 1, 2, 3, 5, 8, 13, 21, 34.
+
+Dos honestidades antes de seguir. La primera es histórica: Leonardo de Pisa la publicó en 1202 como el crecimiento de una población de conejos que nunca mueren, un modelo que él mismo presentó como ejercicio de aritmética y que no describe ninguna población real; la sucesión ya aparecía siglos antes en los tratados de métrica sánscrita de Pingala y sus comentaristas. La segunda es de convenio: hay libros que empiezan en $F_1 = 1$, $F_2 = 1$, y todas las fórmulas quedan desplazadas un puesto. Aquí se empieza en $F_0 = 0$.
+
+```ts
+const fib = (n: number): number => (n < 2 ? n : fib(n - 1) + fib(n - 2))
+```
+
+Es la traducción directa de la recurrencia y es correcta: se demuestra por inducción fuerte del nivel 9 en tres renglones, y termina porque los dos argumentos decrecen. Lo único que le pasa es lo que viene ahora.
+
+## El árbol de llamadas de fib(5)
+
+Cada llamada que no es un caso base engendra dos, y el dibujo de todas ellas es el **árbol de recursión**. Para $n = 5$ cabe entero:
+
+<Mermaid code={`flowchart TD
+  A["fib(5)"] --> B["fib(4)"]
+  A --> C["fib(3)"]
+  B --> D["fib(3)"]
+  B --> E["fib(2)"]
+  D --> F["fib(2)"]
+  D --> G["fib(1) = 1"]
+  F --> H["fib(1) = 1"]
+  F --> I["fib(0) = 0"]
+  E --> J["fib(1) = 1"]
+  E --> K["fib(0) = 0"]
+  C --> L["fib(2)"]
+  C --> M["fib(1) = 1"]
+  L --> N["fib(1) = 1"]
+  L --> O["fib(0) = 0"]`} />
+
+Quince nodos para devolver un 5. Y no hay ni un solo cálculo distinto en todo el dibujo: `fib(3)` aparece dos veces, `fib(2)` tres veces y `fib(1)` cinco veces, siempre con el mismo argumento y siempre devolviendo lo mismo. El trabajo repetido no es un detalle del ejemplo pequeño: al pasar a $n = 10$, `fib(1)` se evalúa 55 veces.
+
+## Cuántas llamadas exactamente
+
+Aquí no hace falta ninguna estimación, porque el número de llamadas cumple a su vez una recurrencia. Si $C(n)$ es el total de llamadas que provoca `fib(n)`, contando la propia, entonces $C(0) = C(1) = 1$ y, para $n \ge 2$, la llamada actual más las dos ramas:
+
+$$
+C(n) = 1 + C(n-1) + C(n-2)
+$$
+
+Conjeturando $C(n) = 2F_{n+1} - 1$ y verificando: la base da $2F_1 - 1 = 1$ y $2F_2 - 1 = 1$, correcto; y el paso, sustituyendo, da $1 + (2F_n - 1) + (2F_{n-1} - 1) = 2(F_n + F_{n-1}) - 1 = 2F_{n+1} - 1$. Es la inducción del nivel 8 aplicada tal cual.
+
+Hay una lectura de ese resultado que dice mucho más que la fórmula. Las hojas del árbol son las llamadas con $n$ menor que 2, y cada una devuelve un 0 o un 1. Como el resultado final es la suma de todas ellas y vale $F_n$, tiene que haber **exactamente $F_n$ hojas que devuelven 1**. Las que devuelven 0 son $F_{n-1}$, en total $F_{n+1}$ hojas; y como cada nodo interno tiene dos hijos, los internos son uno menos que las hojas. De ahí sale la fórmula sin álgebra.
+
+| $n$ | $F_n$ | llamadas | tiempo medido |
+| --- | --- | --- | --- |
+| 20 | 6 765 | 21 891 | 0,04 ms |
+| 25 | 75 025 | 242 785 | 0,4 ms |
+| 30 | 832 040 | 2 692 537 | 4,5 ms |
+| 35 | 9 227 465 | 29 860 703 | 49 ms |
+| 40 | 102 334 155 | 331 160 281 | 548 ms |
+
+<Callout type="info" title="El algoritmo no calcula la suma: la construye sumando unos">
+Esa cuenta de las hojas es el diagnóstico entero de la función. Todo lo que hay en el árbol son ceros y unos en las hojas y sumas en los nodos, así que la única manera que tiene el procedimiento de llegar a 102 334 155 es fabricar cien millones de unos y sumarlos de dos en dos. No hay atajo posible dentro de esa estrategia: el número de operaciones tiene que ser al menos tan grande como el resultado, porque el resultado se está construyendo unidad a unidad. Por eso ninguna microoptimización la salva. Cambiar el lenguaje o usar aritmética nativa mueve la constante y deja intacto el problema, que es haber elegido un método cuyo coste es el propio valor que se busca. Cuando el coste medido crece igual que el resultado no hay nada que afinar: hay que cambiar de método.
+</Callout>
+
+## La memoización: los mismos subproblemas, una vez cada uno
+
+El árbol tiene millones de nodos y solo $n + 1$ argumentos distintos. Basta con recordar lo ya calculado:
+
+```ts
+const memo = (n: number, m = new Map<number, number>()): number => {
+  if (n < 2) return n
+  if (m.has(n)) return m.get(n)!
+  const v = memo(n - 1, m) + memo(n - 2, m)
+  m.set(n, v)
+  return v
+}
+```
+
+La recurrencia no ha cambiado ni un símbolo. Lo que ha cambiado es que cada subproblema se resuelve una vez y las demás veces se lee. Medido con un contador, `memo(40)` hace 79 llamadas frente a las 331 160 281 de `fib(40)`, y el patrón es exacto: $2n - 1$ llamadas, de las cuales $n+1$ calculan y el resto aciertan en la tabla. El tiempo pasa de 548 ms a 0,0012 ms.
+
+| aspecto | recursión ingenua | con memoización |
+| --- | --- | --- |
+| llamadas para $n = 40$ | 331 160 281 | 79 |
+| llamadas en general | $2F_{n+1} - 1$ | $2n - 1$ |
+| memoria | la pila, de profundidad $n$ | la pila más $n$ entradas |
+| crece como | el propio $F_n$ | proporcional a $n$ |
+
+<Callout type="warn" title="Cada cinco unidades de n, once veces más trabajo">
+La forma habitual de subestimar esto es pensar en incrementos. «Si `fib(40)` tarda medio segundo, `fib(50)` tardará unos segundos.» No: la razón entre llamadas consecutivas tiende al número áureo, $1{,}618$, así que cada unidad que sube $n$ multiplica el trabajo por ese factor y cada cinco unidades lo multiplica por $1{,}618^5 = 11{,}09$. Los tiempos medidos de la tabla lo confirman con una fidelidad casi molesta: 0,4 ms, 4,5 ms, 49 ms, 548 ms, once veces más en cada escalón. Extrapolando desde ahí, `fib(50)` es algo más de un minuto y `fib(60)` pasa de las dos horas. El peligro real de este patrón no es Fibonacci, que nadie calcula así en producción, sino el mismo esquema escondido en una función que explora dos ramas y se prueba con entradas pequeñas, donde 15 llamadas y 21 891 se parecen bastante.
+</Callout>
+
+## Lo que la memoización no arregla
+
+Convertir el coste en lineal deja dos problemas en pie, y los dos aparecen antes de lo que parece.
+
+El primero es la **pila**. La versión memoizada sigue siendo recursiva y baja hasta el caso base antes de subir con ningún resultado, así que su profundidad es $n$. En el Node con el que se han medido estas cifras, `memo(n)` funciona hasta $n$ alrededor de 6 250 y a partir de ahí lanza un `RangeError` por desbordamiento de pila. La lección 24.5 le da la vuelta a la recursión y elimina el problema.
+
+El segundo es el **valor**. Fibonacci crece exponencialmente y los enteros exactos de un `number` se acaban: $F_{78} = 8\,944\,394\,323\,791\,464$ es el último que cabe en el entero seguro de JavaScript, y $F_{79}$ ya sale mal sin avisar de nada. Con `BigInt` el cálculo vuelve a ser exacto a cambio de que las sumas dejen de costar lo mismo, porque sumar dos números de veinte mil cifras no es una operación elemental.
+
+<Callout type="tip" title="Instrumenta antes de razonar: un contador y dos líneas">
+Contar llamadas de verdad es más rápido que discutir sobre cuántas hay, y cuesta menos de lo que parece.
+
+```ts
+let llamadas = 0
+const fib = (n: number): number => {
+  llamadas++
+  return n < 2 ? n : fib(n - 1) + fib(n - 2)
+}
+```
+
+Dos precauciones. La primera, poner el contador a cero justo antes de cada medición y no solo al declararlo, porque si no las ejecuciones se acumulan y la cuenta sale disparatada. La segunda, si en vez de esto se envuelve la función en un decorador, asegurarse de que la recursión pasa por el nombre envuelto: llamándose por el original, el contador registra solo la primera llamada y devuelve un tranquilizador 1. Con la cuenta medida delante, comparar con la fórmula conjeturada deja de ser un acto de fe: si no coinciden, o la fórmula está mal o la función hace algo que no habías visto.
+</Callout>
+
+## Dónde queda la fórmula cerrada
+
+Fibonacci tiene fórmula cerrada, y es de las más famosas de las matemáticas: aparece el número áureo, aparecen raíces de cinco, y el resultado es un entero pese a que la expresión está llena de irracionales. No se desarrolla aquí. Es la lección 25.5, y llega después de que el nivel 25 construya el método general que la produce; presentarla ahora sería sacar un conejo de una chistera. Conviene anticipar, eso sí, que tampoco resuelve el problema práctico: evaluada en punto flotante deja de dar el valor exacto a partir de cierto $n$.
+
+<Callout type="dios" title="Dos ramas que piden lo mismo es un patrón, y se reconoce sin contar nada">
+Lo que distingue a esta lección de una curiosidad sobre una sucesión concreta es que el diagnóstico se traslada entero a código que no tiene nada que ver con Fibonacci. La patología no está en la suma ni en los conejos: está en que la definición de un caso invoca dos veces subproblemas que se solapan, y que el procedimiento ingenuo no se entera de que se solapan porque cada rama trabaja en su propio mundo. Ese solapamiento es una propiedad estructural del problema, visible en el enunciado antes de escribir una línea, y hay una pregunta que lo detecta: si desde dos sitios distintos del árbol se puede llegar al mismo subproblema, hay repetición, y la repetición es exponencial en cuanto el árbol tiene profundidad. Vale para el triángulo de Pascal del nivel 20, para el número de formas de subir una escalera, para la distancia de edición entre dos cadenas y para cualquier exploración que llegue a un mismo estado por dos caminos. El reflejo que hay que llevarse no es «memoiza Fibonacci», que no le sirve a nadie, sino la costumbre de mirar una función recursiva y preguntarse cuántos argumentos distintos puede recibir en total. Si ese número es pequeño y el árbol es grande, la diferencia entre los dos es el trabajo que se está tirando a la basura, y recuperarlo cuesta una tabla. El nivel 26 hará la pregunta complementaria: la de los problemas cuyas ramas no se solapan nunca.
+</Callout>
+
+<Challenge title="Cuenta las llamadas tú mismo">
+1. Con papel: dibuja el árbol de llamadas de `fib(6)`, cuenta sus nodos y comprueba que salen $2F_7 - 1 = 25$.
+2. Cuenta en ese mismo árbol cuántas veces aparece cada `fib(k)` y compara la lista de multiplicidades con los propios números de Fibonacci.
+3. Con teclado: instrumenta `fib` con un contador, ejecútala para $n$ de 10 a 30 y comprueba en cada caso la fórmula $2F_{n+1} - 1$.
+4. Mide `fib(30)`, `fib(35)` y `fib(40)` en tu máquina y verifica que cada salto multiplica el tiempo por algo cercano a 11.
+5. Añade memoización a la función y busca, subiendo $n$ poco a poco, el valor a partir del cual tu entorno desborda la pila.
+</Challenge>

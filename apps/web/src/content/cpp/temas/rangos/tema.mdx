@@ -1,0 +1,272 @@
+<Paso id="problema" titulo="Un millón de registros, diez fallos" parte="Una vista describe el trabajo">
+
+<Seccion id="vistas" />
+
+Tienes un millón de registros de un servidor. Cada uno dice qué ruta se pidió, cuánto tardó y con qué estado respondió. Quieres los tiempos de los diez primeros fallos. Con lo que viste en algoritmos, encadenas pasos:
+
+```cpp
+std::vector<Registro> fallos;
+std::ranges::copy_if(registros, std::back_inserter(fallos),
+                     [](const Registro& r) { return r.estado >= 500; });
+
+std::vector<int> tiempos;
+std::ranges::transform(fallos, std::back_inserter(tiempos),
+                       [](const Registro& r) { return r.ms; });
+
+tiempos.resize(std::min<std::size_t>(tiempos.size(), 10));
+```
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="bucle" titulo="El bucle para a tiempo" parte="Una vista describe el trabajo">
+
+Ese código reserva dos vectores que nadie quiere: copia todos los fallos, luego todos sus tiempos, y tira casi todo. El bucle a mano no tiene ese problema:
+
+```cpp
+std::vector<int> tiempos;
+for (const Registro& r : registros) {
+    if (r.estado >= 500) {
+        tiempos.push_back(r.ms);
+        if (tiempos.size() == 10) break;
+    }
+}
+```
+
+No copia de más y se detiene a tiempo. A cambio, las tres ideas (quedarse con los fallos, sacar el tiempo, parar en diez) quedan mezcladas, y cada cambio toca el bucle entero.
+
+Quisiéramos escribir los pasos por separado y que corran como el bucle. Eso son los **rangos**:
+
+```cpp
+auto tiempos = registros
+    | std::views::filter([](const Registro& r) { return r.estado >= 500; })
+    | std::views::transform(&Registro::ms)
+    | std::views::take(10);
+
+for (int ms : tiempos) mostrar(ms);
+```
+
+</Paso>
+
+<Paso id="rango" titulo="Un rango es algo que se puede recorrer" parte="Una vista describe el trabajo">
+
+C++20 añadió `<ranges>` con una idea simple: un **rango** es cualquier cosa con un principio y un final que se pueden pedir con `std::ranges::begin` y `std::ranges::end`. Un `std::vector`, un array de C y un `std::span` lo son. Es un concepto, en el sentido del tema de conceptos: `std::ranges::range` sirve como restricción en una plantilla.
+
+La primera ganancia es que los algoritmos reciben el rango entero, y no un par de iteradores que podrían ser de contenedores distintos:
+
+```cpp
+std::ranges::sort(v);
+auto it = std::ranges::find(v, 42);
+```
+
+</Paso>
+
+<Paso id="centinela" titulo="El final no tiene que ser un iterador" parte="Una vista describe el trabajo">
+
+La segunda ganancia: el final no necesita ser del mismo tipo que el principio. Con los iteradores clásicos esto no se podía expresar.
+
+<EscenaAdaptador capitulo="centinela" />
+
+</Paso>
+
+<Paso id="proyeccion" titulo="Decir qué mirar" parte="Una vista describe el trabajo">
+
+La tercera es la **proyección**: un último argumento que evita escribir una lambda que compare dos personas, donde suele colarse el campo equivocado. Con `std::ranges::greater{}` ordenas de mayor a menor.
+
+<EscenaAdaptador capitulo="proyeccion" />
+
+`std::ranges::find(ps, "cata", &Persona::nombre)` hace lo mismo al buscar.
+
+</Paso>
+
+<Paso id="vista" titulo="Una vista describe el trabajo" parte="Una vista describe el trabajo">
+
+Una **vista** es un rango que no es dueño de sus datos, o que se copia o mueve barato: crearla no depende de cuántos elementos hay. `std::string_view` y `std::span`, del tema de propiedad, son vistas de un trozo de memoria. Las de `std::views` añaden otra cosa: describen un cálculo.
+
+Un **adaptador** crea una vista a partir de otro rango: `filter`, `transform` y `take` son adaptadores. La barra `|` los encadena como en una terminal, y `a | f` significa lo mismo que `f(a)`. A la cadena entera la llamaremos **tubería**.
+
+Crear la tubería no llama a tus funciones: solo construye un objeto que recuerda qué hay que hacer.
+
+</Paso>
+
+<Paso id="perezosa" titulo="Nada corre hasta que alguien pide" parte="Una vista describe el trabajo">
+
+`filtra` y `cuadra` imprimen al correr. Sigue quién hace qué.
+
+<EscenaTuberia capitulo="perezosa" />
+
+</Paso>
+
+<Paso id="tirar" titulo="Quién tira de quién" parte="Una vista describe el trabajo">
+
+El dato no empuja: el `for` **tira** desde arriba. Cada vista guarda el rango de abajo, y pedir un valor baja por la cadena. Por eso `take(10)` puede detener el trabajo: nadie adelantó nada.
+
+El orden de las etapas importa.
+
+<EscenaTuberia capitulo="orden" />
+
+Si `cuadra` es cara, pagas el doble por cada elemento que pasa. Si tiene un efecto, ocurre dos veces. Las funciones de una tubería deben ser puras, sin efectos, y los filtros van antes que las transformaciones caras.
+
+</Paso>
+
+<Paso id="take" titulo="take no para en seco" parte="Una vista describe el trabajo">
+
+`std::views::iota(1)` es la vista 1, 2, 3, 4... sin límite. `take(n)` entrega `n` elementos y termina, con un detalle que cambia cuentas.
+
+<EscenaTuberia capitulo="take" />
+
+</Paso>
+
+<Paso id="sin-fin" titulo="Cuando el siguiente no existe" parte="Una vista describe el trabajo">
+
+La mayoría de las veces eso da igual. Importa cuando no hay siguiente y la fuente no termina.
+
+<EscenaTuberia capitulo="infinito" />
+
+`std::views::take_while` dice la condición de parada: termina al primer valor que no la cumple.
+
+</Paso>
+
+<Paso id="banco-tuberia" titulo="Arma tu tubería" parte="Una vista describe el trabajo">
+
+Las etapas se aplican de izquierda a derecha, y `ninguno` deja el hueco vacío.
+
+<EscenaTuberia capitulo="libre" />
+
+</Paso>
+
+<Paso id="materializar" titulo="Recoger los valores" parte="Una vista describe el trabajo">
+
+Una vista es perezosa, así que en algún momento hay que recoger los valores. Hay tres formas: recorrerla con un `for`, pasarla a un algoritmo, como `std::ranges::max(r)`, o guardarla en un contenedor:
+
+```cpp
+auto tiempos = registros
+    | std::views::filter(es_fallo)
+    | std::views::transform(&Registro::ms)
+    | std::ranges::to<std::vector>();
+```
+
+<EscenaSostiene capitulo="materializar" />
+
+`std::println("{}", v)` escribe `[1, 2, 3]`.
+
+</Paso>
+
+<Paso id="catalogo" titulo="Los adaptadores que más se usan" parte="Una vista describe el trabajo">
+
+Pruébalos. `concat` e `indices` son de C++26 y aquí no se pueden correr.
+
+<EscenaAdaptador capitulo="catalogo" />
+
+</Paso>
+
+<Paso id="soporte" titulo="Antes de usar uno reciente" parte="Una vista describe el trabajo">
+
+El soporte varía. `views::zip` llegó a libc++ en la versión 22 y a libstdc++ en GCC 13; `views::enumerate`, en la 23 y en GCC 13. Apple clang 21, el compilador del Mac donde se escribió esto, trae `zip` y no trae `enumerate` ni `chunk`. Comprobamos esas macros al compilar.
+
+Antes de usar uno, mira su macro: `__cpp_lib_ranges_enumerate` existe solo si tu biblioteca lo tiene.
+
+</Paso>
+
+<Paso id="colgante" titulo="La trampa de no copiar" parte="Una vista no guarda los datos">
+
+<Seccion id="quien-sostiene" />
+
+Todo lo anterior funciona porque la vista no copia. Eso mismo es su trampa. Esta función compila sin un solo aviso.
+
+<EscenaSostiene capitulo="nombre" />
+
+Es comportamiento indefinido. Con `-O1` y AddressSanitizer no imprimió nada ni avisó; con `-O0` imprimió números sin sentido y luego AddressSanitizer lo detuvo. La misma falta, dos conductas.
+
+</Paso>
+
+<Paso id="temporal" titulo="Casi igual, y funciona" parte="Una vista no guarda los datos">
+
+Cambia una sola cosa: lo que recibe el adaptador. Es la regla de categorías de valor, aplicada otra vez.
+
+<EscenaSostiene capitulo="temporal" />
+
+</Paso>
+
+<Paso id="prestado" titulo="Otra vista se copia" parte="Una vista no guarda los datos">
+
+El tercer caso. `std::string_view` y `std::span` son vistas: sus iteradores dependen de la memoria que miran, no del objeto.
+
+<EscenaSostiene capitulo="vista" />
+
+</Paso>
+
+<Paso id="dangling" titulo="Los algoritmos te protegen" parte="Una vista no guarda los datos">
+
+Los algoritmos usan esa misma distinción. ¿Qué pasa si le das a `std::ranges::find` un vector temporal?
+
+<EscenaSostiene capitulo="dangling" />
+
+</Paso>
+
+<Paso id="banco-sostiene" titulo="¿Quién sostiene los datos?" parte="Una vista no guarda los datos">
+
+La regla viene del tema de propiedad: la vista es un observador, y el dato debe vivir más que ella.
+
+<EscenaSostiene capitulo="libre" />
+
+</Paso>
+
+<Paso id="invalida" titulo="Lo que cambia los datos invalida la vista" parte="Una vista no guarda los datos">
+
+Que el contenedor siga vivo tampoco basta. `push_back` puede mudar el vector de sitio, y una vista está hecha de iteradores.
+
+<EscenaSostiene capitulo="cache" />
+
+</Paso>
+
+<Paso id="filter-const" titulo="Lo que cuesta guardar begin" parte="Una vista no guarda los datos">
+
+Esa memoria guardada dentro de la vista tiene dos consecuencias más. La primera: una vista de `filter` **no se puede recorrer si es `const`**.
+
+<EscenaSostiene capitulo="filtro-const" />
+
+La segunda: **dos hilos no pueden empezar a recorrer la misma vista de `filter`** a la vez sin coordinarse: los dos escribirían en esa memoria. El tema de hilos explica por qué importa.
+
+Una regla más: si modificas un elemento a través de un `filter`, debe seguir cumpliendo el predicado. Si no, el comportamiento es indefinido.
+
+</Paso>
+
+<Paso id="cuando" titulo="Cuándo una tubería y cuándo un bucle" parte="Una vista no guarda los datos">
+
+Las tuberías son una forma de escribir, con sus costos:
+
+- **Legibilidad.** Tres pasos separados se leen mejor que un bucle mezclado; ocho pasos con lambdas largas, peor.
+- **Rendimiento.** Con optimización suelen compilar a algo cercano al bucle. En una compilación de depuración, cada paso es una llamada, y se nota. El tema de diagnóstico enseña a medir.
+- **Tiempo de compilación.** `<ranges>` es grande y cada tubería instancia muchas plantillas.
+- **Errores.** Los mensajes sobre tuberías pueden ser largos.
+- **Efectos.** Si cada paso hace algo además de calcular, un bucle dice mejor en qué orden pasa.
+
+Usa una tubería cuando el trabajo es transformar datos, y un bucle cuando el trabajo es hacer cosas.
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Una vista no guarda los datos">
+
+La biblioteca de rangos de C++20 sale de **range-v3**, de Eric Niebler, una opción cuando tu compilador no trae un adaptador reciente.
+
+La evaluación perezosa no es de C++. Los iteradores de **Rust** funcionan igual, y `collect` hace el papel de `ranges::to`. Los generadores de **Python** y **LINQ** de C# también retrasan el trabajo. C++ aporta que todo se resuelve en compilación, sin objetos en el montón por cada paso.
+
+Esta clase retoma **iteradores y algoritmos**, las **vistas no dueñas** de `string_view` y `span`, y las **categorías de valor**. Volverá en **corrutinas**, donde un generador produce valores uno a uno, y en **senders**, que describe primero el trabajo asíncrono y lo corre después.
+
+</Paso>
+
+<Paso id="p-trazar" titulo="Trazar la tubería" parte="Una vista describe el trabajo" modo="practicar">
+
+<Seccion id="ejercicios-vistas" />
+
+<Practica forma="trazar-tuberia" />
+
+</Paso>
+
+<Paso id="p-sostiene" titulo="¿Quién sostiene los datos?" parte="Una vista no guarda los datos" modo="practicar">
+
+<Practica forma="quien-sostiene-los-datos" />
+
+</Paso>

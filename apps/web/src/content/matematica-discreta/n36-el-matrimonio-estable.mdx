@@ -1,0 +1,138 @@
+---
+title: "El matrimonio estable"
+description: "Cuando cada lado ordena al otro por preferencia, un emparejamiento puede ser perfecto y aun así no aguantar: si dos participantes se prefieren mutuamente a lo que les tocó, se irán juntos por su cuenta y la asignación se deshace sola. La lección define par bloqueante y estabilidad, da el algoritmo de Gale y Shapley completo y ejecutable, demuestra que termina con la función de cota del nivel 10, que el resultado es perfecto y que no tiene ningún par bloqueante, y termina con el resultado que convierte un detalle de implementación en una decisión de política: quien propone obtiene la mejor pareja que puede tener en cualquier emparejamiento estable, y quien recibe la peor."
+level: 36
+order: 4
+position: "36.4"
+duration: "19 min"
+---
+
+<Lead>
+Hasta aquí una arista era un booleano: esta persona puede cubrir este turno o no puede. Con esa información, dos emparejamientos del mismo tamaño son igual de buenos y elegir entre ellos da lo mismo. Añade ahora que cada participante ordena a los del otro lado de mejor a peor, y aparece un modo de fracaso que ningún algoritmo anterior detecta, porque no es un fallo del emparejamiento sino de su supervivencia. Puedes producir una asignación perfecta, publicarla y descubrir que dos de los asignados se prefieren mutuamente a lo que les tocó y se han puesto de acuerdo por su cuenta. La asignación no era incorrecta: era inestable, y la diferencia entre las dos palabras es la que separa un reparto que se sostiene de uno que hay que vigilar.
+</Lead>
+
+<Goals>
+
+- Decidir si un emparejamiento es estable buscando pares bloqueantes.
+- Ejecutar Gale-Shapley a mano sobre una instancia pequeña con las dos direcciones.
+- Demostrar la terminación del algoritmo con la función de cota del nivel 10.
+- Decidir qué lado propone sabiendo a quién favorece esa elección.
+
+</Goals>
+
+## Perfecto y aun así insostenible
+
+El escenario tiene $n$ participantes en cada lado y cada uno ordena a los $n$ del otro lado en una lista completa y sin empates. Dado un emparejamiento perfecto $M$, un **par bloqueante** es un par de participantes de lados distintos que no están emparejados entre sí y que se prefieren mutuamente a sus parejas actuales. Un emparejamiento es **estable** cuando no tiene ningún par bloqueante.
+
+La instancia más pequeña que lo enseña tiene dos y dos. Ana y Luis solicitan plaza; los destinos son la sede de Madrid y la de Vigo:
+
+| participante | primera opción | segunda opción |
+| --- | --- | --- |
+| Ana | Madrid | Vigo |
+| Luis | Madrid | Vigo |
+| Madrid | Luis | Ana |
+| Vigo | Ana | Luis |
+
+Asigna Ana a Madrid y Luis a Vigo. Es perfecto y es un desastre: Luis prefiere Madrid a Vigo, y Madrid prefiere a Luis antes que a Ana. Los dos ganan cambiando, así que el par formado por Luis y Madrid bloquea. La otra asignación, Luis a Madrid y Ana a Vigo, no tiene ningún par bloqueante: Ana preferiría Madrid, pero Madrid no la prefiere a ella.
+
+Conviene decir enseguida qué no significa esto. La estabilidad no maximiza nada: Ana se queda con su segunda opción en la única asignación estable, y no hay ninguna manera de mejorarla que se sostenga. Un emparejamiento estable puede sumar más descontento que uno inestable. Lo que garantiza es otra cosa, y es la que importa cuando los asignados son personas con capacidad de actuar: que nadie tiene a la vez el motivo y la contraparte para saltarse el reparto.
+
+<Callout type="info" title="Estable no quiere decir óptimo, y no es un defecto del modelo">
+La objeción natural es que se está optimizando la propiedad equivocada, y que sería mejor minimizar la suma de las posiciones que a cada uno le tocan. Se puede hacer, es un emparejamiento con pesos y tiene algoritmo eficiente. Pero su resultado puede contener pares bloqueantes, y ahí está la diferencia: una asignación de peso óptimo hay que imponerla, y una estable no hace falta imponerla porque nadie tiene con quién romperla. Cuando los dos lados son personas, hospitales, colegios o empresas que pueden negociar fuera del sistema, un óptimo inestable no llega vivo al lunes: los pares bloqueantes se encuentran solos, se van por su cuenta y el reparto oficial se queda con los huecos. La estabilidad no es una medida de calidad, es una condición de que el resultado exista de verdad.
+</Callout>
+
+## Gale-Shapley
+
+El algoritmo, publicado por Gale y Shapley en 1962, es de una simplicidad que desconcierta. Un lado propone y el otro recibe. Mientras haya alguien del lado que propone sin pareja, propone al mejor de los que aún no ha probado. Quien recibe acepta si está libre, y si no lo está compara: se queda con el que prefiere y deja libre al otro. Nadie se compromete definitivamente hasta el final, y de ahí viene el otro nombre del método, aceptación diferida.
+
+```ts
+type Listas = Record<string, string[]>
+
+function galeShapley(proponen: Listas, reciben: Listas): Map<string, string> {
+  const rango = new Map(
+    Object.entries(reciben).map(([d, l]) => [d, new Map(l.map((p, i) => [p, i]))]),
+  )
+  const prefiere = (d: string, a: string, b: string) =>
+    rango.get(d)!.get(a)! < rango.get(d)!.get(b)!
+  const pareja = new Map<string, string>() // de quien recibe a quien propone
+  const siguiente = new Map(Object.keys(proponen).map((p) => [p, 0]))
+  const libres = Object.keys(proponen)
+  while (libres.length > 0) {
+    const p = libres.pop()!
+    const d = proponen[p][siguiente.get(p)!]
+    siguiente.set(p, siguiente.get(p)! + 1)
+    const actual = pareja.get(d)
+    if (actual !== undefined && !prefiere(d, p, actual)) libres.push(p)
+    else {
+      pareja.set(d, p)
+      if (actual !== undefined) libres.push(actual)
+    }
+  }
+  return pareja
+}
+```
+
+`rango` invierte cada lista de preferencias en un mapa de posiciones para que comparar dos candidatos sea una resta y no una búsqueda. `siguiente` recuerda por dónde va cada proponente y avanza siempre, tanto si le aceptan como si no. El rechazo devuelve al proponente a la lista de libres, y desplazar una pareja ya formada empuja al desplazado a esa misma lista. Sobre la instancia de arriba:
+
+```ts
+galeShapley(
+  { ana: ['madrid', 'vigo'], luis: ['madrid', 'vigo'] },
+  { madrid: ['luis', 'ana'], vigo: ['ana', 'luis'] },
+) // Map { "madrid" => "luis", "vigo" => "ana" }
+```
+
+## Termina, es perfecto y es estable
+
+Las tres propiedades se demuestran por separado y ninguna pasa de un párrafo.
+
+**Termina.** Es la función de cota del nivel 10 sin ningún disfraz. Cuenta los pares formados por un proponente y un receptor al que ese proponente todavía no ha propuesto. Cada vuelta del bucle consume exactamente uno, porque `siguiente` avanza siempre e incondicionalmente, y el valor nunca baja de cero porque nadie propone dos veces al mismo destino. Empieza valiendo $n^{2}$, así que el bucle da como mucho $n^{2}$ vueltas.
+
+**El resultado es perfecto.** Aquí hace falta un invariante, y es el que sostiene todo lo demás: **una vez que un receptor tiene pareja, ya no vuelve a estar libre, y solo cambia de pareja por otra que prefiere**. Se comprueba sobre el cuerpo del bucle, donde las únicas escrituras en `pareja` son la que llena un hueco vacío y la que sustituye por alguien estrictamente preferido. Con eso, supón que un proponente agota su lista sin pareja. Habría propuesto a los $n$ receptores, luego los $n$ estarían emparejados, luego habría $n$ proponentes con pareja, y él no sería ninguno de ellos: son $n+1$ proponentes en un problema que tiene $n$. Contradicción. Nadie agota su lista, y el bucle solo termina cuando no queda nadie libre.
+
+**No hay par bloqueante.** Por reducción al absurdo, la técnica del nivel 6. Supón que la pareja $p$ y $d$ bloquea el resultado. Como $p$ prefiere $d$ a la pareja que le tocó, y $p$ recorrió su lista en orden estricto de arriba abajo, $p$ propuso a $d$ en algún momento antes de acabar donde acabó. En ese instante $d$ pasó a tener en la mano a $p$ o a alguien que prefería. Por el invariante, desde entonces la pareja de $d$ solo ha mejorado, así que su pareja final es al menos tan buena como $p$, y como no es $p$, es estrictamente mejor. Eso contradice que $d$ prefiera $p$ a su pareja final.
+
+De paso queda demostrado un resultado que no era evidente: **siempre existe al menos un emparejamiento estable**, con listas completas y sin empates. No es un hecho general de los problemas de este tipo; la variante con un solo lado, en la que cualquiera puede emparejarse con cualquiera, tiene instancias sin ninguna solución estable.
+
+<Callout type="tip" title="Quien propone baja por su lista y quien recibe sube por la suya">
+Esa frase es el invariante entero y de ella salen las tres demostraciones sin memorizar ninguna. Un proponente empieza por su favorito y solo pasa al siguiente cuando le rechazan, así que su situación nunca mejora: la sucesión de destinos a los que aspira es monótona hacia abajo. Un receptor empieza sin nada y solo cambia por alguien mejor, así que la suya nunca empeora. La terminación sale de que la primera monotonía no puede durar para siempre; la estabilidad, de que la segunda impide revertir un rechazo; y el sesgo de la sección siguiente es la lectura directa de que las dos van en sentidos opuestos y solo una de las dos partes elige cuándo parar.
+</Callout>
+
+## El sesgo del que propone
+
+Una instancia puede tener varios emparejamientos estables, y el algoritmo elige uno. Cambia los papeles en el ejemplo de arriba y se ve:
+
+| quién propone | resultado | Ana obtiene | Luis obtiene |
+| --- | --- | --- | --- |
+| las personas | Luis a Madrid, Ana a Vigo | su segunda | su primera |
+| las sedes | Luis a Madrid, Ana a Vigo | su segunda | su primera |
+
+En este caso coinciden porque la instancia tiene un solo emparejamiento estable. Basta con que Luis prefiera Vigo a Madrid, dejando todo lo demás igual, para que aparezcan dos: proponiendo las personas sale Ana a Madrid y Luis a Vigo, y cada persona obtiene su primera opción mientras las dos sedes se quedan con la segunda; proponiendo las sedes sale Luis a Madrid y Ana a Vigo, y las preferencias satisfechas son exactamente las contrarias. Los dos resultados son estables, el algoritmo es el mismo y lo único que ha cambiado es quién llama a quién.
+
+Eso no es una casualidad de una instancia diminuta, es un teorema. Gale-Shapley devuelve, para **cada** participante del lado que propone, la mejor pareja que ese participante tiene en algún emparejamiento estable; y para cada participante del lado que recibe, la peor. La demostración es una inducción sobre la sucesión de rechazos que comprueba que nadie es rechazado nunca por una pareja que le fuera posible en algún emparejamiento estable; se enuncia aquí y no se desarrolla.
+
+La consecuencia práctica es que **qué lado propone no es un detalle de implementación**: es una decisión de reparto que favorece sistemáticamente a un colectivo y que en el código se ve como el orden de dos argumentos. El caso documentado más conocido es el emparejamiento de médicos residentes con hospitales en Estados Unidos, que funcionó durante décadas con los hospitales proponiendo y pasó a la variante con los aspirantes proponiendo en 1998, después de que el sesgo se hiciera público. Los sistemas de asignación de plaza escolar que usan aceptación diferida ponen a proponer a las familias por el mismo motivo.
+
+| | quien propone | quien recibe |
+| --- | --- | --- |
+| recorre su lista | de arriba abajo | de abajo arriba |
+| su pareja durante la ejecución | solo empeora | solo mejora |
+| entre todos los estables, obtiene | el mejor posible | el peor posible |
+| declarar sus preferencias con sinceridad | siempre le conviene | puede no convenirle |
+
+La última fila abre una puerta que este track no cruza. Que al lado que propone le convenga siempre decir la verdad y al que recibe no, es un resultado de 1982 y pertenece al diseño de mecanismos, que estudia cómo construir reglas cuyos participantes no ganan nada mintiendo. Se nombra para que se reconozca, como la lección 34.4 hizo con la complejidad, y no se desarrolla.
+
+<Callout type="warn" title="Los empates y las listas incompletas cambian las garantías, no solo los detalles">
+Todo lo demostrado aquí supone listas completas, estrictas y del mismo tamaño en los dos lados, y ninguna de las tres cosas se da en un problema real. Con listas incompletas —cada uno declara solo los destinos que aceptaría— el emparejamiento estable sigue existiendo y todos dejan fuera exactamente a las mismas personas, pero ya no es perfecto. Con empates, la propia definición de par bloqueante se desdobla en varias versiones no equivalentes y encontrar el emparejamiento estable de mayor tamaño pasa a ser un problema duro; una implementación que resuelva los empates al azar no está siendo neutral, está eligiendo una de esas versiones y ocultando la elección. Antes de reutilizar este algoritmo conviene comprobar cuál de las tres hipótesis se rompe en tu caso, porque cada una se lleva por delante una garantía distinta.
+</Callout>
+
+<Callout type="dios" title="Una asignación que nadie tiene motivos para romper es más fuerte que una óptima que todos quieren esquivar">
+Lo que cambia al llegar aquí no es la técnica, que es un bucle de veinte líneas, sino qué se considera una solución. En las tres lecciones anteriores el emparejamiento era un objeto que un algoritmo calculaba y alguien aplicaba, y la única pregunta era si era grande. Aquí los elementos emparejados dejan de ser vértices y pasan a ser partes con intereses, capaces de mirar el resultado y actuar en consecuencia, y eso cambia el criterio de corrección: una solución ya no es buena porque optimice una cifra, sino porque sobrevive al examen de quienes la sufren. El nombre técnico de esa idea es punto de equilibrio, y dice que un estado es estable cuando ninguna desviación unilateral beneficia a quien la hace. Interiorizarlo tiene un efecto concreto sobre cómo se diseñan sistemas. Cuando una regla reparte algo escaso entre personas —prioridades de despliegue, turnos de guardia, cuotas de revisión, orden de una cola— la pregunta de si el reparto es justo o eficiente es la segunda; la primera es si alguien puede mejorar saltándoselo, porque si puede, lo hará, y el sistema acabará describiendo un comportamiento que ya no ocurre. Los repartos que fracasan rara vez lo hacen porque el algoritmo calculara mal: fracasan porque optimizaban una función que ninguno de los implicados tenía motivo para respetar. Preguntar quién tiene incentivo para romper el resultado, antes de preguntar si es óptimo, es la transferencia más rentable de este nivel a cualquier cosa que se diseñe con personas dentro.
+</Callout>
+
+<Challenge title="Cambia quién propone">
+1. Ejecuta Gale-Shapley en papel sobre una instancia de tres y tres, anotando cada propuesta y cada rechazo; repítelo con los lados intercambiados y compara los dos resultados.
+2. Implementa el algoritmo y escribe aparte un comprobador de estabilidad que recorra todos los pares y devuelva el primero que bloquee; pásale los dos resultados del punto anterior.
+3. Añade al bucle una comprobación de que la cota de propuestas pendientes decrece en cada vuelta, y cuenta cuántas vueltas hace falta para diez y diez con listas aleatorias.
+4. Construye a mano una instancia de dos y dos con exactamente dos emparejamientos estables y verifica que el algoritmo devuelve uno u otro según quién proponga.
+5. Busca en tu equipo un reparto que se decida a mano —guardias, revisiones, turnos de despliegue— y comprueba si tiene algún par bloqueante entre quienes participan.
+</Challenge>

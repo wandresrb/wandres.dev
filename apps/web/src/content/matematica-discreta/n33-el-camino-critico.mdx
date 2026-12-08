@@ -1,0 +1,143 @@
+---
+title: "El camino crítico de tu build"
+description: "Dos números resumen cualquier grafo de tareas con duraciones: el trabajo total, que es lo que tarda un solo trabajador, y el camino más largo, que es lo que tarda un número infinito de ellos. La lección calcula el segundo con la programación dinámica sobre el orden topológico, en una pasada hacia delante y otra hacia atrás, y saca de ahí la holgura de cada tarea; sobre un build de ocho pasos muestra que la segunda tarea más lenta tiene treinta segundos de holgura y acelerarla no cambia nada, que el cuarto trabajador no sirve para nada, y que recortar el camino crítico solo paga hasta que otro camino toma el relevo. Cierra con lo que el modelo no dice y con la ley de Amdahl leída como un corolario."
+level: 33
+order: 5
+position: "33.5"
+duration: "20 min"
+---
+
+<Lead>
+Todo el mundo sabe cuál es el paso más lento de su build y casi nadie sabe cuál es el que conviene acelerar, porque no suelen ser el mismo. Un grafo de tareas con duraciones tiene una estructura que decide esa pregunta sin margen de opinión: hay tareas cuyo retraso empuja el final del build segundo a segundo, y hay tareas que pueden tardar cuatro veces más sin que nadie lo note. La diferencia no depende de lo que tarda cada una sino de dónde está colocada, y se calcula con dos pasadas sobre el orden topológico de la lección 33.2. Lo que sale es la explicación de por qué comprar una máquina con el doble de núcleos no reduce el tiempo a la mitad, y de dónde está exactamente el suelo que ninguna máquina cruza.
+</Lead>
+
+<Goals>
+
+- Calcular el camino más largo de un DAG con pesos mediante una pasada sobre el orden topológico.
+- Obtener la holgura de cada tarea con la pasada hacia atrás y leer cuáles son críticas.
+- Predecir cuánto se gana acelerando una tarea concreta y cuándo deja de ganarse.
+- Estimar el número de trabajadores a partir del cual añadir uno más no aporta nada.
+
+</Goals>
+
+## Dos números acotan cualquier ejecución
+
+Sea un DAG con una duración $d(u)$ por vértice. Hay dos magnitudes que se calculan solo con el grafo y que acotan todo lo demás.
+
+$$
+T_1 \;=\; \sum_{u \in V} d(u) \qquad\qquad T_{\infty} \;=\; \max_{P} \sum_{u \in P} d(u)
+$$
+
+El primero es el trabajo total, y es lo que tarda la ejecución con un único trabajador, salga en el orden que salga: es una de las magnitudes invariantes de la lección 33.3. El segundo es la suma de duraciones del **camino más largo** del grafo, tomando el máximo sobre todos los caminos dirigidos $P$, y es lo que tarda con trabajadores ilimitados, porque las tareas de ese camino no pueden solaparse entre sí ni con más recursos.
+
+Con $p$ trabajadores, el tiempo $T_p$ queda encajonado entre esos dos números. Por debajo, $T_p \ge \max(T_1 / p, T_{\infty})$: ni se puede hacer más trabajo del que cabe, ni se puede ir más rápido que la cadena obligatoria. Por arriba, cualquier planificador que nunca deje a un trabajador parado teniendo tarea disponible cumple $T_p \le T_1/p + T_{\infty}$, que es la cota de Brent y se nombra sin demostrar. El cociente $T_1 / T_{\infty}$ se llama **paralelismo** del grafo y acota la aceleración máxima: como $T_p$ nunca baja de $T_{\infty}$, ninguna cantidad de trabajadores consigue ir más de $T_1 / T_{\infty}$ veces más rápido que uno solo.
+
+## El camino más largo, en una pasada
+
+En un grafo cualquiera, encontrar el camino más largo es un problema difícil. En un DAG cuesta lo mismo que recorrerlo, y el motivo es exactamente el nivel entero: el orden topológico da una secuencia en la que cada vértice se visita después de todos sus predecesores, así que cuando le toca el turno su valor ya no puede cambiar.
+
+<Mermaid code={`flowchart LR
+  DEPS["deps 60"] --> CODEGEN["codegen 20"]
+  DEPS --> LINT["lint 30"]
+  CODEGEN --> COMP["compilar 90"]
+  COMP --> UNIT["test-unit 120"]
+  COMP --> E2E["test-e2e 150"]
+  COMP --> BUNDLE["bundle 45"]
+  UNIT --> IMG["imagen 40"]
+  E2E --> IMG
+  BUNDLE --> IMG
+  LINT --> IMG`} />
+
+```ts
+type Dag = Map<string, string[]> // la clave va antes que cada valor
+
+function masPronto(g: Dag, dur: Map<string, number>, orden: string[]) {
+  const pronto = new Map<string, number>(orden.map((u) => [u, 0]))
+  for (const u of orden) // al llegar a u, su valor ya es definitivo
+    for (const v of g.get(u) ?? [])
+      pronto.set(v, Math.max(pronto.get(v)!, pronto.get(u)! + dur.get(u)!))
+  return pronto
+}
+```
+
+`pronto.get(u)` es el instante más temprano en que $u$ puede empezar, y el final de todo el build es el mayor de los instantes de terminación. La segunda pasada recorre el mismo orden al revés y calcula lo más tarde que cada tarea puede empezar sin retrasar ese final.
+
+```ts
+function masTarde(g: Dag, dur: Map<string, number>, orden: string[], fin: number) {
+  const tarde = new Map<string, number>(orden.map((u) => [u, fin - dur.get(u)!]))
+  for (const u of [...orden].reverse())
+    for (const v of g.get(u) ?? [])
+      tarde.set(u, Math.min(tarde.get(u)!, tarde.get(v)! - dur.get(u)!))
+  return tarde
+}
+```
+
+```ts
+const fin = Math.max(...orden.map((u) => pronto.get(u)! + dur.get(u)!))
+const holgura = (u: string) => tarde.get(u)! - pronto.get(u)!
+```
+
+Las dos pasadas cuestan $\Theta(n + m)$ y son la misma recurrencia evaluada de abajo arriba que el nivel 24 llamó programación dinámica: el orden topológico es la tabla. Todo lo que va más allá —pesos en las aristas, duraciones que dependen del recurso asignado, caminos más largos en grafos con ciclos— es materia del track de algoritmos y aquí se nombra y no se desarrolla.
+
+<Callout type="info" title="Por qué el camino más largo es fácil aquí y difícil en cualquier otro sitio">
+El camino más corto con pesos no negativos se resuelve en un grafo cualquiera; el más largo, no, y el contraste merece una explicación. Con un ciclo de peso positivo, el camino más largo no existe: se puede dar la vuelta indefinidamente. Si se exige que el camino no repita vértices, el problema pasa a ser NP-completo, porque un camino más largo con $n-1$ aristas en un grafo sin pesos es exactamente un camino hamiltoniano, que es el asunto del nivel 34, Euler y Hamilton. En un DAG las dos dificultades desaparecen de golpe: no hay ciclos que recorrer y ningún camino puede repetir vértices, así que la restricción que hacía difícil el problema se cumple sola. El aciclismo no es aquí una hipótesis técnica que simplifica una demostración; es la diferencia entre lineal y NP-completo, sobre el mismo enunciado.
+</Callout>
+
+## La tabla que decide dónde trabajar
+
+Aplicado al grafo del dibujo, con las duraciones en segundos:
+
+| tarea | duración | empieza como pronto | empieza como tarde | holgura |
+| --- | --- | --- | --- | --- |
+| `deps` | 60 | 0 | 0 | **0** |
+| `codegen` | 20 | 60 | 60 | **0** |
+| `lint` | 30 | 60 | 290 | 230 |
+| `compilar` | 90 | 80 | 80 | **0** |
+| `bundle` | 45 | 170 | 275 | 105 |
+| `test-unit` | 120 | 170 | 200 | 30 |
+| `test-e2e` | 150 | 170 | 170 | **0** |
+| `imagen` | 40 | 320 | 320 | **0** |
+
+El trabajo total son 555 segundos y el camino crítico son 360: `deps`, `codegen`, `compilar`, `test-e2e` e `imagen`, las cinco tareas con holgura cero. El paralelismo es $555/360$, algo menos de uno coma seis, de modo que este build no puede ir ni el doble de rápido por muchos núcleos que se le den.
+
+Ese número no dice cuántos trabajadores hacen falta, y confundir las dos cosas es el error de lectura habitual. Los trabajadores necesarios los da la **anchura** del grafo, el mayor número de tareas simultáneamente disponibles, que aquí son tres: `test-unit`, `test-e2e` y `bundle` quedan libres a la vez en el segundo 170. Con tres trabajadores se alcanza el suelo de 360 y el cuarto no tiene nada que hacer nunca; con dos no se llega, aunque dos sea mayor que uno coma seis.
+
+La fila que justifica la lección es la de `test-unit`. Es la segunda tarea más lenta del build, la que aparece arriba en cualquier informe ordenado por duración, y tiene treinta segundos de holgura: hacerla instantánea no adelanta el final ni un segundo mientras `test-e2e` siga tardando 150. La ordenación por duración y la ordenación por holgura son dos listas distintas, y solo la segunda dice dónde trabajar.
+
+## Acelerar el camino crítico lo mueve de sitio
+
+La ganancia de recortar una tarea crítica no es proporcional: es escalonada. Si `test-e2e` baja de 150 a 120 segundos, el final pasa de 360 a 330 y se ganan los treinta enteros. Si baja de 150 a 90, el final sigue en 330, porque `test-unit`, con sus 120 segundos, ha tomado el relevo y ahora hay dos caminos críticos. Los treinta primeros segundos valen su peso; los treinta siguientes no valen nada.
+
+Ese umbral tiene nombre y ya está calculado en la tabla: es la holgura del competidor más cercano. Cada vez que se recorta una tarea crítica en más de la menor holgura de las demás, el camino crítico cambia y hay que recalcular. De ahí sale el ciclo de trabajo correcto: calcular las holguras, recortar la tarea crítica más prometedora hasta el umbral, volver a calcular. Optimizar más allá sin recalcular es trabajo que no se cobra.
+
+<Callout type="warn" title="Las duraciones medidas en una máquina saturada no son las duraciones">
+Toda la tabla depende de que $d(u)$ sea el tiempo que la tarea tarda cuando puede correr, y lo que suelen registrar las herramientas es el tiempo de reloj entre que la tarea entra en la cola y termina. Si hay ocho tareas disponibles y cuatro núcleos, ese número incluye la espera, y las tareas que casualmente se lanzaron cuando la máquina estaba llena salen infladas. El camino crítico calculado con esos datos señala tareas que no son críticas, y encima señala precisamente las que se ejecutan en el momento de máxima anchura, que son por definición las que más holgura suelen tener. Hay dos arreglos y los dos son baratos: medir cada tarea aislada, o registrar tiempo de procesador en lugar de tiempo de reloj. Y una precaución más, que no se arregla midiendo mejor: con la caché caliente algunas tareas tardan dos órdenes de magnitud menos, y esa diferencia reordena el camino crítico entero. Un grafo tiene dos caminos críticos, el de la primera ejecución y el de las siguientes, y conviene saber cuál se está optimizando.
+</Callout>
+
+## Lo que el modelo no dice
+
+La honestidad sobre los límites es parte del resultado, y aquí son cuatro.
+
+El primero es que los trabajadores no son ilimitados. Con $p$ fijo, repartir tareas de duraciones distintas entre $p$ trabajadores para terminar cuanto antes es un problema de planificación difícil, y el asunto pertenece al track de sistemas. La cota de Brent es lo que hace tolerable esa dificultad: cualquier planificador que no deje trabajadores ociosos se queda a menos del doble del óptimo.
+
+El segundo es que las duraciones varían: la tabla usa un número por tarea y la realidad da una distribución, y una tarea con treinta segundos de holgura y dos minutos de varianza es crítica la mitad de las veces.
+
+El tercero es que la caché cambia el grafo, no solo los pesos. Un acierto de caché no acelera un vértice: lo borra, junto con la parte del camino que llegaba hasta él. Por eso las mejoras grandes de tiempo de compilación casi nunca vienen de optimizar una tarea.
+
+Y el cuarto es el más útil. Recortar una tarea baja el camino crítico como mucho lo que dura la tarea; **quitar una arista puede bajarlo mucho más**, porque parte el camino en dos que corren a la vez. En el ejemplo, si `test-e2e` no necesitara `compilar` entero sino solo `codegen`, el camino crítico caería de 360 a 270 sin haber acelerado nada. La pregunta rentable casi nunca es cuánto tarda una tarea, sino por qué está esperando a la anterior.
+
+<Callout type="tip" title="Sacar la tabla de tu propio build cuesta una tarde">
+Los tres ingredientes ya existen en cualquier proyecto. El grafo está en el fichero de configuración del build o de la integración continua, que declara los pasos y sus dependencias. Las duraciones están en los registros, que casi siempre imprimen el tiempo de cada paso. Y el resto son las cuarenta líneas de este nivel: Kahn para el orden y las dos pasadas para las holguras. La lista ordenada por holgura que sale suele traer una sorpresa: la tarea de la que todo el mundo se queja está por la mitad, y arriba hay un paso de treinta segundos que nadie mira por corto y del que cuelga todo lo demás.
+</Callout>
+
+<Callout type="dios" title="El tiempo mínimo de tu build está escrito en el grafo, no en la máquina">
+El camino crítico es una propiedad de la estructura de las dependencias, no del hardware ni del lenguaje ni de lo bien escritas que estén las tareas, y conviene enunciarlo en el tono más fuerte que admite porque cambia dónde se busca el problema. Es un suelo, y ninguna cantidad de máquinas lo cruza: por muchos trabajadores que se añadan, las tareas de ese camino ocurren una después de otra porque cada una necesita el resultado de la anterior. El paralelismo máximo aprovechable de un sistema está decidido antes de comprar nada, y quien conoce ese número sabe de antemano cuánto le va a servir la máquina nueva. La ley de Amdahl, que suele contarse como un resultado sobre programas paralelos, es este mismo enunciado con otra ropa: la fracción secuencial de la que habla es el camino crítico, y el techo de aceleración que predice es el cociente entre el trabajo total y ese camino. Lo que añade la versión con grafo es que dice dónde está esa fracción, en vez de limitarse a afirmar que existe. Y el alcance va mucho más allá de un build. Un proceso de publicación con tres aprobaciones encadenadas o una migración que exige que la anterior termine son el mismo objeto con vértices más caros, y en ellos añadir gente es añadir trabajadores, que es exactamente lo que no cruza un camino crítico. El grafo dirigido acíclico empezó este nivel siendo un dibujo de dependencias y lo termina siendo una cota inferior sobre el tiempo, que es para lo que servía.
+</Callout>
+
+<Challenge title="Calcula tu camino crítico">
+1. Recalcula en papel las holguras del ejemplo suponiendo que `test-e2e` pasa a durar 100 segundos y anota qué tareas quedan críticas.
+2. Reparte a mano las ocho tareas entre dos trabajadores buscando el mejor tiempo posible y explica por qué no se alcanza el suelo de 360 segundos.
+3. Implementa `masPronto` y `masTarde`, ejecútalos sobre el grafo del ejemplo y verifica que reproducen la tabla entera.
+4. Saca del registro de tu sistema de integración continua la duración de cada paso, construye el grafo y ordena las tareas por holgura.
+5. Elige una arista de tu build y busca si es real: comprueba si la tarea de destino necesita de verdad toda la salida de la anterior o solo una parte.
+</Challenge>

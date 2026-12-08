@@ -1,0 +1,456 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import MemoriaDeTexto from "../../../../components/learn/tema/rust/MemoriaDeTexto.astro";
+import PrestamosVivos from "../../../../components/learn/tema/rust/PrestamosVivos";
+
+<Paso id="la-primera-palabra" titulo="La primera palabra, sin copiarla" parte="El problema">
+
+Queremos una función que reciba un texto y devuelva su primera palabra: de `"hola mundo"`, `"hola"`.
+
+Podría devolver un `String` nuevo con esa palabra. Funciona, pero cada llamada pide un bloque de memoria y copia bytes que ya estaban en el texto. Si cortas un libro en palabras, son cientos de miles de copias de algo que ya tenías.
+
+Con lo que vimos en la clase anterior podemos recibir el texto prestado. Lo que no tenemos es cómo devolver una parte de él. Lo único que se puede devolver sin copiar es un número: dónde termina la palabra.
+
+```rust title="src/main.rs"
+fn fin_primera_palabra(texto: &String) -> usize {
+    for (i, letra) in texto.char_indices() {
+        if letra == ' ' {
+            return i;
+        }
+    }
+    texto.len()
+}
+```
+
+`texto.char_indices()` recorre el texto letra por letra, y para cada una da dos cosas: en qué posición está, contada en bytes, y la letra. Por qué en bytes es parte de esta clase. La función devuelve la posición del primer espacio, o el largo entero si no hay ninguno.
+
+Para `"hola mundo"` devuelve 4. Ahora mira qué pasa si el texto cambia después:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut s = String::from("hola mundo");
+    let fin = fin_primera_palabra(&s);
+    s.clear();
+    println!("la primera palabra termina en {fin}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling trozos v0.1.0 (/Users/tu/trozos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running `target/debug/trozos`
+la primera palabra termina en 4
+```
+
+`s.clear()` dejó el texto vacío, y el programa sigue diciendo que la palabra termina en 4. Compila sin una queja, y el número miente.
+
+Es lo que viste al final de la clase anterior: un número no apunta a `s`, así que el préstamo terminó al volver de la función. Nada en un `usize` dice de qué texto salió. Si después usas ese 4 sobre otro texto, sacas una palabra equivocada o el programa se cae, y rustc no puede avisarte.
+
+Lo que queremos devolver es otra cosa: «estos bytes de ese texto», y que mientras lo tengamos, el texto siga prestado.
+
+</Paso>
+
+<Paso id="un-trozo" titulo="Un préstamo de una parte del texto" parte="Qué es un trozo">
+
+<Seccion id="trozos" />
+
+Rust tiene ese valor. Se escribe con `&`, como cualquier préstamo, y entre corchetes el rango de bytes que quieres:
+
+```rust title="src/main.rs"
+fn main() {
+    let s = String::from("hola mundo");
+    let palabra = &s[0..4];
+    let resto = &s[5..10];
+    println!("{palabra}|{resto}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling trozos v0.1.0 (/Users/tu/trozos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.78s
+     Running `target/debug/trozos`
+hola|mundo
+```
+
+`0..4` es un **rango**: desde el byte 0 hasta el 4, sin incluir el 4. Son los bytes 0, 1, 2 y 3: `h`, `o`, `l`, `a`. Y `&s[0..4]` presta esos bytes de `s`, sin copiarlos.
+
+En memoria se ve así:
+
+<MemoriaDeTexto
+  variables={[
+    {
+      nombre: "s",
+      tipo: "String",
+      campos: ["ptr", "len 10", "cap 10"],
+      apunta: { bloque: "a", desde: 0 },
+    },
+    {
+      nombre: "palabra",
+      tipo: "&str",
+      campos: ["ptr", "len 4"],
+      apunta: { bloque: "a", desde: 0, hasta: 4 },
+    },
+    {
+      nombre: "resto",
+      tipo: "&str",
+      campos: ["ptr", "len 5"],
+      apunta: { bloque: "a", desde: 5, hasta: 10 },
+    },
+  ]}
+  bloques={[{ id: "a", texto: "hola mundo", rotulo: "el bloque de s" }]}
+  pie="Un <code>&str</code> guarda dónde empieza su trozo y cuántos bytes mide. Los tres apuntan al mismo bloque: no hay ningún byte copiado. Los números de abajo son los bordes entre bytes, los que se usan en un rango."
+/>
+
+Su tipo es `&str`, y en la documentación de Rust se llama _string slice_. Aquí le vamos a decir **trozo**.
+
+Compáralo con el `&String` de la clase anterior. Un `&String` apunta a la variable `s`, que a su vez apunta al bloque. Un `&str` apunta directo a los bytes y lleva su propio largo, así que puede empezar y terminar donde quiera.
+
+Hay tres atajos para los rangos. Antes de mirar, decide qué imprime cada uno:
+
+```rust title="src/main.rs"
+fn main() {
+    let s = String::from("hola mundo");
+    println!("{}|{}|{}", &s[..4], &s[5..], &s[..]);
+}
+```
+
+<details>
+<summary>Ver lo que imprime</summary>
+
+```cargo title="cargo run"
+   Compiling trozos v0.1.0 (/Users/tu/trozos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running `target/debug/trozos`
+hola|mundo|hola mundo
+```
+
+Sin el primer número, el rango empieza en 0. Sin el segundo, llega hasta el final. Sin ninguno, es el texto entero.
+
+</details>
+
+</Paso>
+
+<Paso id="devolver-un-trozo" titulo="Una función que devuelve un trozo" parte="Qué es un trozo">
+
+Con trozos, la función puede devolver la palabra misma:
+
+```rust title="src/main.rs"
+fn primera_palabra(texto: &String) -> &str {
+    for (i, letra) in texto.char_indices() {
+        if letra == ' ' {
+            return &texto[..i];
+        }
+    }
+    &texto[..]
+}
+```
+
+La búsqueda es la misma. Lo que cambia es lo que devuelve: los bytes desde el principio hasta el espacio, o el texto entero si no hay espacio.
+
+Ahora prueba con un texto entre comillas:
+
+```rust title="src/main.rs"
+fn main() {
+    let s = String::from("hola mundo");
+    println!("{}", primera_palabra(&s));
+    println!("{}", primera_palabra("buenos días"));
+}
+```
+
+```cargo title="cargo run"
+error[E0308]: mismatched types
+  --> src/main.rs:13:36
+   |
+13 |     println!("{}", primera_palabra("buenos días"));
+   |                    --------------- ^^^^^^^^^^^^^ expected `&String`, found `&str`
+   |                    |
+   |                    arguments to this function are incorrect
+   |
+   = note: expected reference `&String`
+              found reference `&'static str`
+note: function defined here
+  --> src/main.rs:1:4
+   |
+ 1 | fn primera_palabra(texto: &String) -> &str {
+   |    ^^^^^^^^^^^^^^^ --------------
+```
+
+E0308 es «tipos que no coinciden»: la función pide un `&String` y le llegó un `&str`. Un texto entre comillas ya es un trozo. Sus bytes van dentro del propio programa, y `"buenos días"` es un `&str` que apunta ahí. El `'static` de la nota dice que esos bytes duran todo el programa; las vidas con nombre son la unidad 4.
+
+Por eso en la unidad 0 `despedida(nombre: &str)` aceptaba `"Ada"`: era un trozo desde el principio.
+
+La salida es pedir un `&str` también en el parámetro:
+
+```rust title="src/main.rs"
+fn primera_palabra(texto: &str) -> &str {
+    for (i, letra) in texto.char_indices() {
+        if letra == ' ' {
+            return &texto[..i];
+        }
+    }
+    texto
+}
+
+fn main() {
+    let s = String::from("año nuevo");
+    println!("{}", primera_palabra(&s));
+    println!("{}", primera_palabra("buenos días"));
+    println!("{}", primera_palabra(&s[5..]));
+}
+```
+
+```cargo title="cargo run"
+   Compiling trozos v0.1.0 (/Users/tu/trozos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running `target/debug/trozos`
+año
+buenos
+nuevo
+```
+
+Ahora acepta tres cosas. Un texto entre comillas, que ya es un trozo. Un trozo de otro trozo, como `&s[5..]`. Y `&s`, un `&String`: cuando una función pide `&str`, Rust convierte solo el `&String` en el trozo que abarca todo su texto.
+
+Así que un parámetro que solo lee texto se escribe `&str`, no `&String`: sirve para más cosas y no cuesta nada.
+
+Completa la función que hace lo contrario: devuelve lo que queda después de la primera palabra.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado={'Completa el hueco para que `sin_primera_palabra("hola mundo")` devuelva `mundo`, un trozo del mismo texto que empieza justo después del espacio.'}
+  inicio={'fn sin_primera_palabra(texto: &str) -> &str {\n    for (i, letra) in texto.char_indices() {\n        if letra == \' \' {\n            return ___;\n        }\n    }\n    ""\n}'}
+  solucion={'fn sin_primera_palabra(texto: &str) -> &str {\n    for (i, letra) in texto.char_indices() {\n        if letra == \' \' {\n            return &texto[i + 1..];\n        }\n    }\n    ""\n}'}
+  reglas={[
+    { contiene: "___", ausente: true, mensaje: "Todavía queda el hueco `___`." },
+    {
+      contiene: ["to_string()", "String::from", "to_owned()"],
+      ausente: true,
+      mensaje: "Eso arma un `String` nuevo, una copia, y la función promete devolver un `&str`: un trozo del texto que recibió.",
+    },
+    {
+      contiene: "&texto[",
+      mensaje: "Un trozo de `texto` se pide con `&` y un rango entre corchetes: `&texto[desde..hasta]`.",
+    },
+    {
+      contiene: "&texto[i..]",
+      ausente: true,
+      mensaje: "Con `i..`, el trozo empieza en el espacio mismo: devolvería ` mundo`, con el espacio adelante. El primer byte que quieres es el siguiente.",
+    },
+    {
+      contiene: ["&texto[i + 1..]", "&texto[i + 1..texto.len()]"],
+      mensaje: "El trozo empieza un byte después del espacio, `i + 1`, y llega hasta el final.",
+    },
+  ]}
+  bien="Eso es: `&texto[i + 1..]` empieza justo después del espacio y llega hasta el final, sin copiar nada. Y `i + 1` cae en el borde de una letra porque el espacio ocupa un solo byte; por qué eso importa es el próximo paso."
+/>
+
+Ahora la versión completa de `primera_palabra`, con el compilador de tu computador:
+
+<EnLaApp
+  practica="p-primera-palabra"
+  abre="un proyecto con la firma <code>primera_palabra(texto: &str) -> &str</code> y un hueco <code>todo!()</code>."
+  veras="9 tests. Además de los de la clase, el texto puede empezar con espacios, que hay que saltar: el trozo tiene dos bordes."
+  haces="escribes la función y guardas. Dos de los tests comprueban que tu palabra apunta dentro del texto que recibiste."
+/>
+
+</Paso>
+
+<Paso id="bytes" titulo="Los rangos cuentan bytes, no letras" parte="Dónde se rompe">
+
+<Seccion id="bordes-y-prestamo" />
+
+Hasta aquí casi todas las letras ocupaban un byte, y contar bytes o letras daba lo mismo. No siempre es así:
+
+```rust title="src/main.rs"
+fn main() {
+    let s = String::from("ñandú");
+    println!("{} bytes", s.len());
+    let primera = &s[0..1];
+    println!("{primera}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling trozos v0.1.0 (/Users/tu/trozos)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running `target/debug/trozos`
+7 bytes
+
+thread 'main' (8870186) panicked at src/main.rs:4:21:
+end byte index 1 is not a char boundary; it is inside 'ñ' (bytes 0..2 of string)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+`ñandú` tiene 5 letras y ocupa 7 bytes. Rust guarda el texto en **UTF-8**, una forma de escribir cualquier letra del mundo en bytes: las letras sin tilde del alfabeto inglés, los dígitos y los signos comunes ocupan uno, y las demás entre dos y cuatro. La `ñ` y la `ú` ocupan dos cada una:
+
+<MemoriaDeTexto
+  variables={[
+    {
+      nombre: "s",
+      tipo: "String",
+      campos: ["ptr", "len 7", "cap 7"],
+      apunta: { bloque: "a", desde: 0 },
+    },
+  ]}
+  bloques={[
+    {
+      id: "a",
+      texto: "ñandú",
+      bytes: true,
+      rotulo: "el bloque de s, byte por byte",
+      trozos: [{ desde: 0, hasta: 1, rotulo: "&s[0..1]", estado: "error" }],
+    },
+  ]}
+  pie="Cada casilla es un byte, escrito en hexadecimal. La <code>ñ</code> son los bytes <code>c3 b1</code>. El rango <code>0..1</code> se queda con el primero solo, que no es ninguna letra."
+/>
+
+Un rango tiene que empezar y terminar en el borde de una letra. `0..1` termina en mitad de la `ñ`, y un `&str` que no es texto válido no puede existir. Por eso el programa se detiene a propósito: eso quiere decir `panicked`, y lo vas a ver a fondo en la unidad 5. El mensaje dice exactamente qué pasó: el byte 1 no es un borde, está dentro de la `ñ`, que ocupa los bytes 0 a 2.
+
+Fíjate en cuándo pasó: al ejecutar, no al compilar. rustc no sabe qué texto va a haber en `s`, que podría venir de un archivo. Las reglas de préstamos se comprueban al compilar; los bordes de un rango, al ejecutar.
+
+¿Y por qué Rust no cuenta letras? Porque para llegar a la letra 1000 tendría que recorrer las 999 anteriores, midiendo cuántos bytes ocupa cada una. Con bytes, el trozo empieza en «inicio del bloque más 1000» sin recorrer nada.
+
+La forma segura es no inventar posiciones: tomarlas de algo que recorra el texto, como `char_indices()`. Las posiciones que da son bytes y siempre caen en un borde. Por eso `primera_palabra` funciona con `"año nuevo"`.
+
+La trampa común es contar con `chars().enumerate()`, que numera letras: 0, 1, 2… Con `"hola mundo"` da los mismos números que los bytes y todo parece bien. Con `"año nuevo"`, el espacio es la letra 3 pero el byte 4, y `&texto[..3]` devuelve `añ`.
+
+Aquí «letra» quiere decir lo que Rust llama `char`. Algunas cosas que en pantalla parecen una sola letra, como ciertos emoji, son varios `char` seguidos. Para cortar palabras por espacios no importa; para otras cosas sí, y se ve en otra ocasión.
+
+</Paso>
+
+<Paso id="el-trozo-sostiene" titulo="El trozo mantiene prestado el texto" parte="El préstamo vuelve">
+
+Vuelve al programa del principio, ahora con la `primera_palabra` que devuelve un trozo:
+
+```rust title="src/main.rs"
+fn primera_palabra(texto: &str) -> &str {
+    for (i, letra) in texto.char_indices() {
+        if letra == ' ' {
+            return &texto[..i];
+        }
+    }
+    texto
+}
+
+fn main() {
+    let mut s = String::from("hola mundo");
+    let p = primera_palabra(&s);
+    s.clear();
+    println!("{p}");
+}
+```
+
+```cargo title="cargo run"
+error[E0502]: cannot borrow `s` as mutable because it is also borrowed as immutable
+  --> src/main.rs:13:5
+   |
+12 |     let p = primera_palabra(&s);
+   |                             -- immutable borrow occurs here
+13 |     s.clear();
+   |     ^^^^^^^^^ mutable borrow occurs here
+14 |     println!("{p}");
+   |                - immutable borrow later used here
+```
+
+Con el número, el programa compilaba y mentía. Con el trozo, no compila. Es el E0502 de la clase anterior, con sus tres puntos: el préstamo nace en `&s`, choca con `s.clear()` y se usa por última vez en el `println!`.
+
+Lo nuevo es de quién es el préstamo. `&s` se creó para llamar a la función, pero no terminó al volver: siguió vivo en `p`, porque `p` apunta dentro de `s`. La barra de `p` es la del préstamo de `s`:
+
+<PrestamosVivos
+  client:visible
+  desde={11}
+  lineas={[
+    { codigo: 'let mut s = String::from("hola mundo");' },
+    { codigo: "let p = primera_palabra(&s);", presta: [{ ref: "p", modo: "lee", texto: "&s" }] },
+    { codigo: "s.clear();", dueno: { modo: "escribe", texto: "s.clear" } },
+    { codigo: 'println!("{p}");', usa: [{ ref: "p", texto: "{p}" }], movible: true },
+  ]}
+/>
+
+Sube el `println!` por encima de `s.clear()` y compila: la palabra se usa mientras el texto todavía la tiene.
+
+¿Cómo sabe rustc que `p` sale de `s`? Porque `primera_palabra` recibe una sola referencia, así que lo que devuelve solo puede venir de ahí. Cuando una función recibe dos, hay que decirle de cuál sale; eso es la unidad 4.
+
+Y la regla tiene su razón aquí más que en ningún lado. `p` apunta a los bytes de `s`. Si `s.clear()` pudiera correr, `p` diría «hola» de un texto vacío. Si fuera `s.push_str` y el bloque cambiara de lugar, `p` apuntaría a memoria liberada, como en la animación de la clase anterior.
+
+</Paso>
+
+<Paso id="tokenizador" titulo="Un tokenizador que no copia nada" parte="Aplicar">
+
+Antes de entender un programa, un compilador lo corta en **tokens**: las piezas mínimas con sentido. Un buscador hace lo mismo con cada documento antes de indexarlo. Por ejemplo:
+
+```text
+x = 3 + y2
+```
+
+son cinco tokens: `x`, `=`, `3`, `+` y `y2`. Con trozos, cortar no copia nada:
+
+<MemoriaDeTexto
+  bloques={[
+    {
+      id: "a",
+      texto: "x = 3 + y2",
+      rotulo: "el texto, una sola vez en memoria",
+      trozos: [
+        { desde: 0, hasta: 1, rotulo: "x" },
+        { desde: 2, hasta: 3, rotulo: "=" },
+        { desde: 4, hasta: 5, rotulo: "3" },
+        { desde: 6, hasta: 7, rotulo: "+" },
+        { desde: 8, hasta: 10, rotulo: "y2" },
+      ]
+    },
+  ]}
+  pie="Cinco tokens, cinco trozos del mismo bloque. Cada uno ocupa dos números, dónde empieza y cuánto mide, y ninguno copia bytes."
+/>
+
+La práctica de esta unidad es ese tokenizador, con dos funciones:
+
+```rust title="src/lib.rs"
+pub fn siguiente_token(texto: &str) -> (&str, &str)
+pub fn tokens(texto: &str) -> Vec<&str>
+```
+
+`siguiente_token` salta los espacios y devuelve dos trozos: el token y lo que queda después. `tokens` llama a la primera hasta que no queda nada y junta los trozos en una lista. Las dos devuelven trozos de `texto`, y por la misma razón que `primera_palabra`, rustc sabe que salen de ahí.
+
+Eso da una garantía que vale la pena decir en voz alta: mientras tengas la lista de tokens, nadie puede cambiar el texto. Ni por error.
+
+El enunciado de la app trae lo que todavía no viste, como `Vec` y las tuplas, y los casos que suelen fallar. Casi todos son los de esta clase: bordes de letras y rangos que incluyen o no un byte.
+
+<EnLaApp
+  practica="p-tokenizador"
+  abre="un proyecto con <code>siguiente_token</code> y <code>tokens</code> vacías."
+  veras="14 tests: palabras, operadores de dos símbolos como <code>&gt;=</code> y <code>-&gt;</code>, símbolos sueltos, letras de varios bytes como <code>¿</code> y <code>ñ</code>, y un texto de 26 000 bytes."
+  haces="escribes las dos funciones y guardas. Dos tests comprueban que cada token apunta dentro del texto original, en orden."
+/>
+
+<Espiral
+  viene={[
+    {
+      donde: "La clase anterior",
+      texto: "Un préstamo vive hasta su último uso. Muchos que leen, o uno que escribe.",
+    },
+    {
+      donde: "Unidad 0",
+      texto: "Los textos entre comillas y los parámetros <code>nombre: &str</code> ya eran trozos.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 4, vidas con nombre",
+      texto: "Una función que devuelve uno de dos trozos, y un struct que guarda un <code>&str</code> del texto que lee.",
+    },
+    {
+      donde: "Unidad 7, colecciones e iteradores",
+      texto: "<code>&[T]</code>, el mismo trozo para listas, y <code>split_whitespace</code>, que entrega trozos uno a uno.",
+    },
+    {
+      donde: "Proyecto de la ruta",
+      texto: "El buscador corta sus documentos en tokens sin copiar, como este tokenizador.",
+    },
+    {
+      donde: "Ruta de compiladores",
+      texto: "El análisis léxico: el tokenizador es la primera fase de un compilador.",
+    },
+  ]}
+/>
+
+</Paso>

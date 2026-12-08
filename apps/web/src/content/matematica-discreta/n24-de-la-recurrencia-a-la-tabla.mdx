@@ -1,0 +1,116 @@
+---
+title: "De la recurrencia a la tabla"
+description: "La memoización deja la recursión donde estaba y le añade memoria; la tabla le da la vuelta y evalúa la misma recurrencia de abajo arriba, empezando por los casos base. Las dos calculan lo mismo y ninguna es mejor en general: la tabla gana la pila, permite quedarse con dos variables en vez de con toda la sucesión y no paga ningún hash, y pierde en cuanto los subproblemas alcanzables son una minoría de las casillas, como en un problema de cambio de moneda donde la memoización resuelve 98 subproblemas y la tabla rellena 10 001. La lección compara las dos con cifras medidas y termina nombrando lo que se ha estado haciendo: programación dinámica."
+level: 24
+order: 5
+position: "24.5"
+duration: "18 min"
+---
+
+<Lead>
+La memoización de la lección 24.2 tenía algo de truco de magia: se añaden tres líneas a una función inservible y pasa a ser instantánea sin que la recurrencia cambie ni un símbolo. Lo que no se dijo entonces es que existe una segunda manera de conseguir exactamente lo mismo, y que consiste en darle la vuelta al procedimiento entero. En vez de pedir el término $n$ y dejar que la recursión baje hasta los casos base y vuelva, se empieza por los casos base y se sube rellenando cada término a partir de los que ya están calculados. El resultado es el mismo número, la recurrencia es la misma y el código no se parece en nada: no hay recursión, no hay pila, no hay diccionario. Elegir entre las dos no es cuestión de estilo, y las diferencias se miden.
+</Lead>
+
+<Goals>
+
+- Convertir una recurrencia memoizada en una tabla evaluada de abajo arriba.
+- Justificar en qué orden hay que rellenar esa tabla y por qué.
+- Reducir la tabla a las pocas variables que la recurrencia mira de verdad.
+- Decidir entre memoización y tabla según cuántos subproblemas sean alcanzables.
+
+</Goals>
+
+## La misma recurrencia, evaluada del revés
+
+Fibonacci sirve otra vez porque la recurrencia ya está analizada. La versión memoizada pregunta por $F_{40}$, baja pidiendo $F_{39}$, $F_{38}$ y así hasta el fondo, y solo entonces empieza a devolver valores. La versión de abajo arriba no pregunta nada:
+
+```ts
+function fibTabla(n: number): number {
+  const t = [0, 1]
+  for (let i = 2; i <= n; i++) t[i] = t[i - 1] + t[i - 2]
+  return t[n]
+}
+```
+
+La relación de recurrencia está literalmente en la línea del bucle, y los dos valores iniciales del array son las dos condiciones iniciales. Lo único que ha cambiado es la dirección: donde antes había una pregunta que se descomponía, ahora hay una respuesta que se construye.
+
+| | memoización | tabla |
+| --- | --- | --- |
+| dirección | del término pedido hacia los casos base | de los casos base hacia arriba |
+| qué se calcula | solo lo que hace falta | todas las casillas |
+| dónde se guarda | un diccionario | un array indexado |
+| profundidad de pila | proporcional a $n$ | ninguna |
+| quién decide el orden | la propia recursión | tú, al escribir el bucle |
+
+La última fila es la que tiene consecuencias, y merece una sección.
+
+## El orden lo eliges tú, y tiene que ser el correcto
+
+La memoización nunca se equivoca de orden porque no elige ninguno: cuando el cuerpo necesita $F_{i-1}$, lo pide, y si no está calculado se calcula en ese momento. La tabla no tiene esa red. Al escribir `for (let i = 2; i <= n; i++)` estás afirmando que cuando toque rellenar la casilla $i$, las casillas $i-1$ e $i-2$ ya tendrán su valor definitivo, y si esa afirmación es falsa el bucle no falla: lee un hueco vacío y produce números.
+
+Con Fibonacci el orden es evidente. Deja de serlo en cuanto la tabla tiene dos dimensiones o las dependencias apuntan hacia varios lados a la vez. Es el mismo problema que resolvía el bucle de derecha a izquierda del triángulo de Pascal en el nivel 20: allí ir en el otro sentido machacaba un valor antes de usarlo y la fila salía mal sin ningún aviso.
+
+<Callout type="info" title="Rellenar de abajo arriba es recorrer un orden topológico">
+Las dependencias de una recurrencia forman un grafo dirigido: de cada casilla salen flechas hacia las casillas que necesita. Como una recurrencia bien planteada siempre mira hacia atrás, ese grafo no tiene ciclos, y un orden de relleno válido es exactamente un orden en el que cada casilla aparece después de todas aquellas de las que depende. Eso tiene nombre y es un orden topológico de un grafo acíclico dirigido, que es el nivel 33. Ahí se demuestra que siempre existe uno y se dan los algoritmos para encontrarlo, cosa que en las tablas de este nivel no hace falta porque el orden salta a la vista. Lo que conviene retener desde ahora es que el bucle no es una decisión de implementación: es la parte del algoritmo donde se afirma que las dependencias están resueltas, y cuando esa afirmación es falsa el programa no protesta. La memoización, mirado así, es lo que ocurre cuando delegas el orden topológico en la pila de llamadas y dejas que lo descubra sobre la marcha.
+</Callout>
+
+## Lo que gana la tabla
+
+Tres cosas concretas, y las tres se notan antes de lo que uno espera.
+
+**La pila.** La versión memoizada sigue bajando $n$ niveles antes de devolver nada. En el Node con el que se han medido estas cifras, la memoización recursiva de Fibonacci revienta la pila un poco por encima de $n = 6\,250$; `fibTabla` calcula el término un millón en menos de tres milisegundos sin acercarse a ningún límite.
+
+**La ventana.** Y aquí está la ganancia que de verdad importa: la relación solo mira dos términos hacia atrás, así que guardar la sucesión entera es desperdicio. Dos variables bastan.
+
+```ts
+function fib(n: number): number {
+  let a = 0, b = 1
+  for (let i = 0; i < n; i++) { const t = a + b; a = b; b = t }
+  return a
+}
+```
+
+De memoria proporcional a $n$ a memoria constante, sin tocar la recurrencia. Ese recorte no existe en la versión memoizada, porque el diccionario tiene que sobrevivir por si alguna rama todavía pendiente pregunta por una entrada antigua. El criterio es directo: si la relación es de orden $k$, hacen falta $k$ variables.
+
+**El coste por acceso.** Un índice de array es una suma; una consulta a un `Map` es una función de hash, una comparación y un salto. La diferencia es una constante y no cambia ninguna fórmula, pero es la constante que separa un bucle de un cálculo con estructura de datos, y en tablas grandes se nota.
+
+<Callout type="warn" title="La ventana deslizante se lleva por delante la reconstrucción">
+Reducir la tabla a dos variables es la optimización más satisfactoria del nivel y también la que más veces hay que deshacer. El motivo es que muchas veces el número no es la respuesta: en un problema de cambio de moneda no quieres saber que hacen falta diez monedas, quieres saber cuáles; en una distancia de edición no quieres el número de cambios, quieres la lista. Y reconstruir esa respuesta consiste en recorrer la tabla hacia atrás desde la casilla final preguntando de dónde salió cada valor, cosa que exige que la tabla siga entera. El síntoma en el código es inconfundible: alguien optimizó la memoria a dos variables cuando el problema solo pedía el número, y al añadir después la funcionalidad de mostrar el camino hay que revertir la optimización. Conviene decidirlo antes: si la respuesta es un valor, ventana; si la respuesta es una construcción, tabla completa.
+</Callout>
+
+## Lo que pierde la tabla
+
+La tabla rellena todas las casillas, las necesite alguien o no, y hay problemas donde casi ninguna hace falta. El ejemplo mide bien: cuántas monedas como mínimo hacen falta para reunir una cantidad, con monedas de 200, 500 y 1000.
+
+La recurrencia es la de siempre, $M(r) = 1 + \min$ de $M(r - c)$ sobre las monedas $c$ que caben, con $M(0) = 0$. De abajo arriba se rellenan todas las casillas de 0 al objetivo. Con memoización solo se resuelven los restos a los que efectivamente se llega restando monedas, que son muchos menos porque las tres monedas son múltiplos de 100 y grandes respecto al recorrido.
+
+| objetivo | subproblemas de la memoización | casillas de la tabla | tiempo memo | tiempo tabla |
+| --- | --- | --- | --- | --- |
+| 10 000 | 98 | 10 001 | 0,01 ms | 0,06 ms |
+| 100 000 | 998 | 100 001 | 0,05 ms | 0,75 ms |
+
+Cien veces menos trabajo, y el resultado es idéntico: diez monedas y cien monedas. La tabla no es peor por estar mal escrita, es peor porque hace una pregunta distinta: la memoización resuelve el problema que le has planteado y la tabla resuelve todos los problemas más pequeños por si acaso. Cuando los subproblemas alcanzables son densos —el caso de Fibonacci, donde hacen falta todos— esa diferencia no existe y la tabla gana por lo demás. Cuando son dispersos, la tabla paga por casillas que nadie mira.
+
+## Esto ya es programación dinámica
+
+El nombre no ha aparecido hasta ahora y es el momento, porque lo que se ha estado haciendo en las dos últimas lecciones es exactamente eso. La **programación dinámica** es evaluar una recurrencia con subproblemas solapados guardando cada resultado para no recalcularlo, y tiene sus dos formas conocidas: de arriba abajo, que es la memoización, y de abajo arriba, que es la tabla.
+
+Puesto así se ve la frontera con lo que viene. Si los subproblemas **no** se solapan, guardar no sirve de nada y el análisis es otro: eso es divide y vencerás, y su herramienta es el teorema maestro del nivel 26. El solapamiento es lo que decide cuál de los dos mundos tienes delante, y es una propiedad del problema que se comprueba con la pregunta de la lección 24.2: ¿se llega al mismo subproblema por dos caminos distintos?
+
+Los algoritmos con nombre propio que se construyen así —mochila, distancia de edición, subsecuencia común más larga, caminos mínimos— pertenecen al track de algoritmos. Aquí quedan las dos piezas que ninguno de ellos explica porque las dan por sabidas: que todos son la misma recurrencia con otra forma, y que la elección entre las dos direcciones se decide con cifras.
+
+<Callout type="tip" title="Escríbela recursiva, memoízala, y solo entonces dale la vuelta">
+El orden de trabajo que menos errores produce tiene tres pasos y el primero es el que la gente se salta. Primero, escribir la función recursiva ingenua sin ninguna preocupación por el coste: es la que se parece al enunciado y por tanto la que se puede revisar leyéndola. Segundo, memoizarla, que son tres líneas mecánicas y no toca la lógica: aquí ya está resuelto el problema y el resultado es verificable contra la versión del primer paso. Tercero, y solo si hace falta por la pila, por la memoria o por la constante, convertirla en tabla, momento en el que hay que decidir el orden de relleno y aparece el riesgo de equivocarse. Quien empieza por el tercer paso está tomando a la vez la decisión de la recurrencia y la del orden, y cuando el resultado sale mal no sabe cuál de las dos falló. Con los tres pasos hechos quedan además dos implementaciones que se pueden comparar entre sí sobre mil entradas aleatorias, que es la mejor prueba de la tercera que vas a conseguir.
+</Callout>
+
+<Callout type="dios" title="Una recurrencia es un grafo de dependencias, y lo único que se elige es cómo recorrerlo">
+Vale la pena mirar de una vez lo que estas dos lecciones han hecho, porque el resumen es más limpio que cualquiera de sus partes. Una recurrencia describe un grafo: cada término es un nodo y cada aparición en la relación es una flecha hacia lo que necesita. Ese grafo es toda la información que hay; lo demás son decisiones sobre cómo recorrerlo. La recursión ingenua lo recorre como un árbol, redescubriendo la misma parte del grafo una y otra vez porque no reconoce que dos ramas llegan al mismo sitio. La memoización recorre el mismo grafo por el mismo camino y anota lo que ya visitó, con lo que el árbol se convierte en el grafo real. La tabla lo recorre en orden topológico, de las hojas hacia la raíz, sin necesidad de descubrir nada. Tres estrategias de recorrido sobre un único objeto matemático, y de ahí sale que el coste sea exponencial, lineal o lineal sin pila. Interiorizar eso cambia lo que uno hace al encontrarse una función recursiva lenta. La pregunta deja de ser cómo acelerar el código y pasa a ser qué forma tiene el grafo de dependencias que este código está recorriendo: cuántos nodos distintos hay, qué flechas los unen, cuántas veces se pasa por cada uno. Con esa descripción delante, la elección de estrategia es casi automática, y las optimizaciones que antes parecían trucos independientes se convierten en lo que son, tres maneras de visitar el mismo dibujo.
+</Callout>
+
+<Challenge title="Da la vuelta a tres recurrencias">
+1. Con papel: dibuja las dependencias de $F_6$ como un grafo, cuenta sus nodos y sus flechas, y escribe un orden de relleno válido.
+2. Con teclado: escribe las tres versiones de Fibonacci —ingenua, memoizada y de tabla— y comprueba que las tres coinciden para $n$ de 0 a 30.
+3. Reduce tu tabla de Fibonacci a dos variables y después intenta usarla para devolver la sucesión completa hasta $n$; explica qué te falta y por qué.
+4. Implementa el problema de las monedas en las dos direcciones, cuenta los subproblemas de cada una para un objetivo de 10 000 y comprueba si obtienes 98 y 10 001.
+5. Busca en tu código una función recursiva con subproblemas solapados, memoízala, mide, y decide con las cifras delante si convertirla en tabla aporta algo.
+</Challenge>

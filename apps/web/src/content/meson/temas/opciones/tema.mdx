@@ -1,0 +1,263 @@
+<Paso id="antes" titulo="Antes de empezar" parte="Qué se puede elegir">
+
+Responde lo que creas. Aún no hace falta saberlo.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="problema" titulo="El mismo código, cuatro builds" parte="Qué se puede elegir">
+
+<Seccion id="opciones-de-build" />
+
+Un proyecto, cuatro maneras de quererlo. Editar `meson.build` para cada caso es mala idea: quien compila no debería tocar la definición del proyecto, y cada uno acabaría con su copia.
+
+<EscenaConfigurar capitulo="cuatro" />
+
+Hay que separar **qué se puede elegir**, que lo declara el proyecto, de **qué se eligió**, que lo decide quien configura. Eso son las opciones de Meson.
+
+Falta la otra mitad: elegir no sirve si el C++ no se entera. `configure_file` lleva los valores al programa. Esta clase va del comando a la línea de C++.
+
+</Paso>
+
+<Paso id="integradas" titulo="Las opciones que trae Meson" parte="Qué se puede elegir">
+
+Las **opciones integradas** existen en todo proyecto. Ya usaste `cpp_std` y `default_library`. Se fijan con `-D` al configurar:
+
+```sh
+meson setup build -Dbuildtype=release -Dwarning_level=3
+```
+
+La más usada es `buildtype`, que dice cómo quieres compilar. Mira qué significa cada modo y qué le hace a un `assert`.
+
+<EscenaOpciones capitulo="ndebug" />
+
+</Paso>
+
+<Paso id="tabla-modos" titulo="Los cinco modos y b_ndebug" parte="Qué se puede elegir">
+
+Lo que viste, para volver a consultarlo:
+
+| `buildtype` | `debug` | `optimization` | Para qué |
+|---|---|---|---|
+| `plain` | no | `plain` | no añade banderas: las pones tú |
+| `debug` | sí | `0` | el valor por defecto; para desarrollar |
+| `debugoptimized` | sí | `2` | rápido y depurable |
+| `release` | no | `3` | para publicar |
+| `minsize` | sí | `s` | para que ocupe poco |
+
+| `b_ndebug` | Qué hace |
+|---|---|
+| `false`, el valor por defecto | no define `NDEBUG` |
+| `true` | define `NDEBUG` siempre |
+| `if-release` | define `NDEBUG` con `release` o `plain` |
+
+Muchos prefieren dejar los `assert` en producción, y quitar comprobaciones no debe pasar sin pedirlo. Lo habitual en un proyecto:
+
+```meson
+project('calculo', 'cpp',
+  default_options: ['cpp_std=c++23', 'buildtype=release', 'b_ndebug=if-release'])
+```
+
+Las opciones que empiezan por `b_` son **opciones base**. Verás `b_sanitize`, para los sanitizadores, y `b_lto`, la optimización al enlazar.
+
+</Paso>
+
+<Paso id="otras-integradas" titulo="Avisos y banderas sueltas" parte="Qué se puede elegir">
+
+`warning_level` va de 0 a 3, más `everything`. Dices un nivel, y Meson escribe las banderas de cada compilador. `werror` convierte los avisos en errores. `-Dcpp_args` añade una bandera a toda compilación de C++.
+
+<EscenaConfigurar capitulo="avisos" />
+
+</Paso>
+
+<Paso id="preguntar-modo" titulo="Pregunta por lo que importa" parte="Qué se puede elegir">
+
+Para decidir algo en `meson.build` según el modo, pregunta por lo que de verdad te importa, no por el nombre del modo.
+
+<EscenaConfigurar capitulo="preguntar" />
+
+</Paso>
+
+<Paso id="declarar" titulo="Tus propias opciones" parte="Tus opciones">
+
+Se declaran en la raíz, en un archivo llamado `meson.options`. Hasta Meson 1.1 se llamaba `meson_options.txt`, y lo verás así en muchos proyectos. Solo puede haber llamadas a `option`: dice qué existe y su valor por defecto.
+
+Hay seis tipos. Cada uno revisa lo que le dan. Un `array` va separado por comas en la línea de comandos.
+
+<EscenaConfigurar capitulo="declarar" />
+
+</Paso>
+
+<Paso id="leer-opcion" titulo="Leer con get_option" parte="Tus opciones">
+
+```meson
+if get_option('metricas')
+  fuentes += 'metricas.cpp'
+endif
+
+limite = get_option('maximo')
+```
+
+`get_option` devuelve un valor del tipo que corresponde, en cualquier `meson.build`. También lee las integradas, como `get_option('prefix')`. Y **no** sirve para escribir: desde `meson.build` no se cambian opciones. Esa es la separación que buscábamos.
+
+Una `feature` no devuelve un booleano sino un objeto, y lo usual es pasarlo a `required`. Mira qué hace cada estado.
+
+<EscenaConfigurar capitulo="feature" />
+
+</Paso>
+
+<Paso id="cambiar" titulo="Dos momentos para cambiar" parte="Tus opciones">
+
+Una opción se cambia al crear el directorio, con `meson setup build -D…`, o en uno que ya existe, con `meson configure`.
+
+<EscenaConfigurar capitulo="cambiar" />
+
+</Paso>
+
+<Paso id="quien-gana" titulo="Quién gana" parte="Tus opciones">
+
+Una opción puede tener valor en varios sitios, y muchas confusiones vienen de ahí.
+
+<EscenaOpciones capitulo="quien-gana" />
+
+</Paso>
+
+<Paso id="dos-caminos" titulo="Dos caminos hasta el código" parte="Del comando al código">
+
+<Seccion id="archivo-configurado" />
+
+El programa todavía no sabe nada de `idioma` ni de `maximo`.
+
+El camino directo es una bandera: `cpp_args: [f'-DMAXIMO=@n@']`. Sirve para uno o dos valores. Si cambia, cambia el comando de todo lo que la lleva, y se recompila todo. Además, el valor no se ve en ningún archivo.
+
+El mejor es **generar una cabecera**: Meson escribe un archivo con los valores y el programa lo incluye. Solo se recompila quien lo incluye, y puedes abrirlo para ver qué se decidió. Autotools lo hacía con `config.h`, y la idea es la misma.
+
+Antes de ver las piezas, sigue un valor de punta a punta.
+
+<EscenaOpciones capitulo="recorrido" />
+
+</Paso>
+
+<Paso id="conf" titulo="configuration_data guarda los valores" parte="Del comando al código">
+
+```meson
+conf = configuration_data()
+conf.set('MAXIMO', get_option('maximo'))
+conf.set_quoted('IDIOMA', get_option('idioma'))
+conf.set10('METRICAS', get_option('metricas'))
+
+configure_file(
+  input: 'config.hpp.in',
+  output: 'proyecto_config.hpp',
+  configuration: conf)
+```
+
+`configure_file` genera el archivo al **configurar**, no al compilar. La salida queda en `build/`, en la carpeta de ese `meson.build`; por eso no se añade a `executable`. La documentación aconseja un nombre propio del proyecto, y no `config.h`, para no incluir por error el de otro subproyecto.
+
+Si omites `input`, Meson escribe una línea por cada entrada de `conf`. Míralo.
+
+<EscenaConfigurar capitulo="conf" />
+
+</Paso>
+
+<Paso id="plantilla" titulo="Lo que escribe la plantilla" parte="Del comando al código">
+
+La plantilla es texto con dos marcas: `@NOMBRE@` y `#mesondefine NOMBRE`.
+
+<EscenaOpciones capitulo="plantilla" />
+
+| El valor es | Sale |
+|---|---|
+| verdadero | `#define NOMBRE` |
+| falso | `#undef NOMBRE` |
+| un entero o una cadena | `#define NOMBRE valor` |
+| no se le dio valor | `/* #undef NOMBRE */` |
+
+Elige uno y no los mezcles: **definido o no**, con `set` y `#ifdef`, o **1 o 0**, con `set10` y `#if`.
+
+</Paso>
+
+<Paso id="ejemplo" titulo="Un proyecto entero" parte="Del comando al código">
+
+```text
+// config.hpp.in
+#pragma once
+#mesondefine PROYECTO_VERSION
+#mesondefine IDIOMA
+#mesondefine MAXIMO
+```
+
+```meson
+# meson.build
+project('tienda', 'cpp',
+  version: '1.2.0',
+  meson_version: '>=1.3',
+  default_options: ['cpp_std=c++23'])
+
+conf = configuration_data()
+conf.set_quoted('PROYECTO_VERSION', meson.project_version())
+conf.set_quoted('IDIOMA', get_option('idioma'))
+conf.set('MAXIMO', get_option('maximo'))
+
+configure_file(
+  input: 'config.hpp.in',
+  output: 'proyecto_config.hpp',
+  configuration: conf)
+
+executable('tienda', 'main.cpp')
+```
+
+```cpp
+// main.cpp
+#include "proyecto_config.hpp"
+#include <cstdio>
+
+int main() {
+    std::printf("%s %s %d\n", PROYECTO_VERSION, IDIOMA, MAXIMO);
+}
+```
+
+`meson.options` declara `idioma` y `maximo` como antes. Con `meson setup build -Didioma=en`, el programa imprime `1.2.0 en 25`. Si luego corres `meson configure build -Dmaximo=50` y compilas, Meson vuelve a generar la cabecera y solo se recompila lo que la incluye.
+
+</Paso>
+
+<Paso id="taller" titulo="Ahora la plantilla es tuya" parte="Del comando al código">
+
+Cambia valores y métodos, y mira la cabecera al momento.
+
+<EscenaOpciones capitulo="libre" />
+
+**Dónde se usa:** **systemd** y **Mesa** tienen largos `meson.options` con decenas de interruptores. **GLib** genera sus cabeceras con `configure_file`, heredera del `config.h` de Autotools.
+
+Retoma de **Por qué existe Meson** qué hay que volver a correr, el grafo de **Ninja**, y `assert` y `NDEBUG` de **C23**. Volverá en **Dependencias**, **Compilación cruzada** y **C++ con Meson**.
+
+</Paso>
+
+<Paso id="p-quien-gana" titulo="Quién gana" parte="Opciones" modo="practicar">
+
+<Seccion id="ejercicios-opciones" />
+
+<Practica forma="quien-gana" />
+
+</Paso>
+
+<Paso id="p-buildtype" titulo="Qué hace cada modo" parte="Opciones" modo="practicar">
+
+<Practica forma="buildtype-y-ndebug" />
+
+</Paso>
+
+<Paso id="p-plantilla" titulo="Lee la plantilla" parte="De la plantilla a la cabecera" modo="practicar">
+
+<Seccion id="ejercicios-archivo-configurado" />
+
+<Practica forma="leer-la-plantilla" />
+
+</Paso>
+
+<Paso id="p-metodo" titulo="Elige el método" parte="De la plantilla a la cabecera" modo="practicar">
+
+<Practica forma="elegir-el-metodo" />
+
+</Paso>

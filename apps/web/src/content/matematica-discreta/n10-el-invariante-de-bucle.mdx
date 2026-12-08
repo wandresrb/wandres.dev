@@ -1,0 +1,136 @@
+---
+title: "El invariante de bucle"
+description: "Recorrer un bucle con el dedo sobre un array de tres elementos demuestra que funciona para ese array de tres elementos y nada más. El invariante es la afirmación sobre el estado que se mantiene cierta vuelta tras vuelta y que, combinada con la condición de salida, entrega la postcondición sin ejecutar nada. La lección define dónde vive exactamente el invariante dentro del bucle, da la receta para encontrarlo debilitando la postcondición sobre el prefijo ya procesado, y explica por qué invariantes ciertos como «cero menor o igual que i» no sirven para nada."
+level: 10
+order: 1
+position: "10.1"
+duration: "18 min"
+---
+
+<Lead>
+Recorrer un bucle con el dedo sobre un array de tres elementos y ver que sale lo esperado no demuestra que el bucle sea correcto: demuestra que funciona para ese array de tres elementos. Es exactamente el mismo agujero que la inducción del nivel 8 tapó para los naturales, y la salida vuelve a ser la misma, solo que aplicada a un programa que muta su estado en vez de a una fórmula que no se mueve. Para aplicarla hace falta una pieza que el bucle no trae escrita en ningún sitio: una afirmación sobre las variables que sea cierta en todas las vueltas, incluida la vuelta cero. Eso es el invariante. No es un comentario, no es un `assert` y no es la condición de parada, y encontrarlo no es cuestión de inspiración: hay receta.
+</Lead>
+
+<Goals>
+
+- Enunciar el invariante de un bucle a partir de lo que el bucle promete devolver.
+- Distinguir el invariante de la guarda, del cuerpo y de la postcondición.
+- Descartar un invariante trivial comprobando qué se deduce de él al salir.
+- Localizar el punto exacto del bucle en el que el invariante debe ser cierto.
+
+</Goals>
+
+## Ejecutar con el dedo no demuestra nada
+
+Este bucle es tan simple que nadie duda de él, y por eso sirve para ver el problema sin distracciones:
+
+```ts
+function suma(a: number[]): number {
+  let s = 0
+  for (let i = 0; i < a.length; i++) s += a[i]
+  return s
+}
+```
+
+La forma habitual de convencerse es simularlo. Con `a = [3, 1, 4]`:
+
+| vuelta | `i` al entrar | `s` al entrar | `s` al salir de la vuelta |
+| --- | --- | --- | --- |
+| 1.ª | 0 | 0 | 3 |
+| 2.ª | 1 | 3 | 4 |
+| 3.ª | 2 | 4 | 8 |
+
+Sale 8, que es lo correcto. ¿Qué se ha demostrado? Que `suma([3, 1, 4])` vale 8. La tabla no dice nada sobre arrays de longitud 4, ni sobre arrays con negativos, ni sobre el array vacío. Y no hay manera de arreglarla añadiendo filas, porque los casos son infinitos.
+
+Mirando la tabla con otros ojos aparece lo que sí se puede generalizar. En cada fila, el valor de `s` al entrar es la suma de los elementos que quedan a la izquierda de `i`: al entrar con `i = 0`, `s` es la suma de ningún elemento, que es 0; al entrar con `i = 2`, `s` vale 4, que es $3 + 1$. Esa coincidencia no es de este array. Es un hecho estructural del bucle, y escrito como afirmación queda así:
+
+$$
+s \;=\; a_0 + a_1 + \cdots + a_{i-1}
+$$
+
+Un **invariante de bucle** es una afirmación sobre el estado del programa que es cierta cada vez que la ejecución pasa por un punto fijado del bucle. La de arriba lo es, y de ella sale la corrección entera: cuando el bucle termina, `i` vale `a.length`, y la afirmación se lee como «`s` es la suma de todos los elementos», que es justo lo que la función promete.
+
+## Dónde vive exactamente
+
+El punto convenido es **justo antes de evaluar la guarda**, incluida la primera evaluación, la que ocurre antes de ejecutar el cuerpo ni una sola vez. Elegir ese punto y no otro no es un capricho: es el único por el que la ejecución pasa exactamente una vez por vuelta más una vez de más al final, y esa vez de más es la que entrega el resultado.
+
+| momento | ¿el invariante es cierto? |
+| --- | --- |
+| antes de la primera evaluación de la guarda | sí, y demostrarlo es la primera obligación |
+| a mitad del cuerpo | **no necesariamente**, y casi nunca lo es |
+| al terminar el cuerpo, antes de reevaluar la guarda | sí |
+| al salir del bucle, con la guarda ya falsa | sí, y además se sabe que la guarda es falsa |
+
+La segunda fila es la que más cuesta aceptar y la que más aclara. Dentro del cuerpo el invariante se rompe a propósito: en `s += a[i]` hay un instante en el que `s` ya ha incorporado `a[i]` pero `i` todavía no ha avanzado, y en ese instante la afirmación es falsa. No importa. El compromiso es que al llegar al punto convenido vuelva a ser cierta, igual que en una transacción lo que importa es el estado al confirmar, no los estados intermedios.
+
+<Callout type="info" title="Por qué el punto es la guarda y no el cuerpo">
+Se podría fijar el invariante al principio del cuerpo, pero entonces la afirmación no diría nada sobre la salida: cuando la guarda falla, el cuerpo no llega a ejecutarse y el invariante nunca se comprueba en ese momento final. Fijándolo antes de la guarda se consigue lo contrario, que es lo que hace falta: la última vez que la ejecución pasa por ahí, el invariante es cierto **y** la guarda es falsa. Toda la corrección de un bucle sale de conjugar esas dos cosas a la vez, y por eso el punto de anclaje se elige donde ambas conviven.
+</Callout>
+
+## La receta: debilitar la postcondición
+
+El invariante no se adivina. Se deriva de lo que el bucle promete, en tres movimientos mecánicos.
+
+1. **Escribir la postcondición**: qué es cierto cuando el bucle acaba. Para `suma`, que `s` es la suma de los `n` elementos.
+2. **Localizar la variable que avanza**, normalmente el índice. Aquí, `i`.
+3. **Sustituir el todo por el prefijo**: donde la postcondición dice «los `n` elementos», el invariante dice «los primeros `i`». Y añadir siempre el rango de la variable que avanza, $0 \le i \le n$, porque sin él la afirmación no se sostiene sola.
+
+El tercer paso es el interesante, y funciona porque al salir se cumple `i === n`: sustituyendo, el invariante se convierte literalmente en la postcondición. Un invariante es la postcondición **a medio hacer**, y el bucle es la máquina que la va terminando.
+
+| bucle | qué promete al acabar | invariante, antes de la guarda |
+| --- | --- | --- |
+| `for (i=0; i<n; i++) s += a[i]` | `s` es la suma de los `n` | `s` es la suma de `a[0..i)`, con $0 \le i \le n$ |
+| `for (i=1; i<n; i++) if (a[i]>m) m=a[i]` | `m` es el máximo de los `n` | `m` es el máximo de `a[0..i)`, con $1 \le i \le n$ |
+| `for (i=0; i<n; i++) if (a[i]===x) c++` | `c` es cuántas veces aparece `x` | `c` es cuántas veces aparece `x` en `a[0..i)` |
+| `while (b !== 0) [a,b] = [b, a%b]` | `a` es el mcd de los originales | el mcd de `a` y `b` es el mcd de los dos originales |
+
+La cuarta fila rompe el patrón del prefijo y merece atención, porque es el otro tipo de invariante que existe: el que afirma que **una cantidad no cambia** pese a que las variables sí cambian. El algoritmo de Euclides no va construyendo la respuesta poco a poco; va transformando el problema en otro más pequeño con la misma respuesta. Los dos tipos —el prefijo que crece y la magnitud que se conserva— cubren casi todo lo que uno se encuentra.
+
+<Callout type="tip" title="La frase que hay que saber completar">
+Delante de cualquier bucle, la pregunta es siempre la misma: «en este punto, lo que ya llevo hecho es...». Si la respuesta sale sin esfuerzo, ese es el invariante. Si no sale, el bucle probablemente hace dos cosas a la vez y conviene partirlo antes que demostrarlo. Un bucle cuyo invariante no cabe en una frase suele ser un bucle que tampoco cabe en una cabeza.
+</Callout>
+
+## Los invariantes que no sirven
+
+Ser cierto en todas las vueltas es fácil. Estas tres afirmaciones son invariantes perfectos del bucle de `suma`, y ninguno vale nada:
+
+- «verdadero». Cierto siempre, no dice nada.
+- $0 \le i \le n$. Cierto siempre, y necesario, pero no menciona `s`.
+- «`s` es un número». Cierto siempre, y sigue sin mencionar la suma.
+
+El criterio que separa el invariante útil del decorativo es una implicación, y conviene tenerla escrita. Llamando $I$ al invariante, $G$ a la guarda y $Q$ a la postcondición:
+
+$$
+I \;\land\; \lnot G \;\to\; Q
+$$
+
+Un invariante sirve exactamente cuando, unido a que la guarda ya es falsa, entrega lo que la función promete. «Verdadero» y la guarda falsa dan «verdadero», que no es la postcondición. El invariante bueno de `suma`, unido a `i === n`, la da entera. En el otro extremo está el error simétrico, el invariante demasiado fuerte: afirmar «`s` es la suma de todos los elementos» es una afirmación que implica la postcondición de sobra, pero es falsa en la primera vuelta y el bucle no la conserva. Hay que apretar hasta que sirva y aflojar hasta que sea cierto, y el punto donde ambas cosas se cumplen a la vez es el invariante.
+
+<Callout type="warn" title="El invariante que olvida la parte que todavía no se ha leído">
+Un descuido caro es enunciar solo lo que sabe la variable acumuladora y callar lo que le pasa al resto del estado. En el bucle de compactación de toda la vida, `for (let r = 0; r < n; r++) if (a[r] !== 0) a[w++] = a[r]`, el invariante evidente es «`a[0..w)` son los elementos no nulos de `a[0..r)`, en orden». Es cierto, y es insuficiente: el cuerpo **escribe** en el mismo array que todavía le queda por leer, así que hace falta una segunda cláusula que diga que `a[r..n)` sigue conteniendo los valores originales, y esa cláusula solo se sostiene porque `w <= r`. Sin ella el invariante no se conserva y nada avisa, porque con muchas entradas el resultado sale bien igual. Cuando un invariante «se demuestra fácil» y el código sigue estando mal, casi siempre afirma menos de lo que hace falta.
+</Callout>
+
+## Es la inducción del nivel 8, en otra ropa
+
+Nada de esto es nuevo. Es la inducción, aplicada a una variable que el programa no declara: el número de vueltas completadas.
+
+| inducción sobre $n$ | invariante de bucle |
+| --- | --- |
+| propiedad $P(n)$ | el invariante, evaluado sobre el estado |
+| caso base $P(0)$ | el invariante antes de la primera guarda |
+| paso $P(k) \to P(k+1)$ | el cuerpo del bucle, ejecutado una vez |
+| conclusión: $P(n)$ para todo $n$ | el invariante en la vuelta en la que se sale |
+
+La correspondencia es exacta, y explica de dónde viene la sensación de estar haciendo trampa al suponer el invariante para demostrarlo: es la misma sensación que produce la hipótesis de inducción y tiene la misma respuesta. No se supone lo que se quiere demostrar; se demuestra que una vuelta cualquiera lo transmite de su entrada a su salida. Esas tres obligaciones —que el invariante empiece siendo cierto, que cada vuelta lo conserve y que al salir entregue el resultado— tienen nombre propio y son el asunto de la lección siguiente. La cuarta pregunta, si el bucle acaba, es una demostración distinta y llega en la 10.3.
+
+<Callout type="dios" title="Un bucle correcto no es una secuencia de pasos que salen bien: es una afirmación que nadie consigue romper">
+Hay un cambio de mirada aquí que, una vez ocurre, no se deshace, y conviene nombrarlo porque es lo único que esta lección pretende dejar. La forma natural de leer un bucle es simularlo: primera vuelta, `i` vale cero, `s` se queda en tres; segunda vuelta, y así. Es una lectura temporal, y su coste es que obliga a mantener en la cabeza un estado que cambia, cosa que la cabeza hace fatal más allá de tres o cuatro variables. Nombrar el invariante sustituye esa lectura por otra estática: el bucle deja de ser una película y pasa a ser un contrato de una línea, y el cuerpo deja de ser algo que hay que seguir y pasa a ser algo que hay que verificar contra ese contrato, una sola vez, sin memoria. El ahorro es brutal y explica cosas que uno hace sin saber por qué las hace. Explica por qué se puede revisar un bucle ajeno sin reconstruir la intención de quien lo escribió, si el invariante está enunciado. Explica por qué un refactor es seguro o no lo es: lo es exactamente cuando conserva el invariante, independientemente de que reordene, fusione o parta las instrucciones. Y explica por qué el razonamiento sobre concurrencia se hace así y no de otra manera, porque simular el entrelazado de dos hilos es imposible y comprobar que cada uno conserva el invariante sí se puede. La afirmación que se mantiene es más pequeña que la ejecución que describe, y esa desproporción es toda la ventaja.
+</Callout>
+
+<Challenge title="Encuentra la afirmación">
+1. Escribe con papel el invariante del bucle que invierte un array in situ intercambiando `a[i]` con `a[n-1-i]`, y comprueba a mano que la implicación con la guarda falsa da la postcondición.
+2. Coge tres bucles de tu propio código, enuncia el invariante de cada uno en una frase y escríbelo como comentario encima del `for`.
+3. Uno de esos tres no te saldrá. Averigua si es porque el bucle hace dos cosas a la vez y pártelo en dos.
+4. Ejecuta el bucle de `suma` con el array vacío y comprueba que el invariante es cierto en la única vez que se evalúa la guarda; explica por qué eso ya demuestra que devuelve 0.
+5. Escribe un invariante cierto pero inútil para el algoritmo de Euclides y otro que sí implique la postcondición, y señala cuál es la diferencia entre los dos.
+</Challenge>

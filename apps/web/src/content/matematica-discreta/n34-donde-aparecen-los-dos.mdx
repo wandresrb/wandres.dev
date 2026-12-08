@@ -1,0 +1,122 @@
+---
+title: "Dónde aparecen los dos"
+description: "La misma pregunta modelada de dos maneras cae a lados opuestos del abismo, y la secuencia de de Bruijn es el caso donde eso se ve mejor: pedida sobre palabras es un ciclo hamiltoniano intratable, y pedida sobre prefijos es un circuito euleriano que sale en tiempo lineal. La lección construye esa traducción con el alfabeto binario, la aplica a la idea de los grafos de de Bruijn en el ensamblado de genomas, contrapone el barrido de calles con el reparto a domicilios y la cobertura de transiciones de una máquina de estados con la de sus estados, y cierra con el criterio para decidir, al modelar, si lo que hay que cubrir son los nodos o las conexiones."
+level: 34
+order: 5
+position: "34.5"
+duration: "18 min"
+---
+
+<Lead>
+Una empresa de recogida de basura y una de reparto de paquetes trabajan sobre el mismo mapa de la misma ciudad, con los mismos camiones y la misma plantilla. La primera tiene que pasar por todas las calles; la segunda, por todos los portales de una lista. Las dos frases suenan al mismo encargo y una de las dos empresas tiene un problema resuelto desde 1736 mientras la otra tiene el problema abierto más famoso de la optimización. Nada en el mapa distingue los dos casos: lo que los separa es si lo que hay que cubrir son las conexiones o los puntos, y esa distinción está en el enunciado, no en los datos. Este es el nivel donde esa elección deja de ser un matiz de vocabulario y se convierte en la decisión más cara del diseño.
+</Lead>
+
+<Goals>
+
+- Construir una secuencia de de Bruijn como circuito euleriano y comprobarla.
+- Explicar por qué el mismo problema es hamiltoniano con un modelo y euleriano con otro.
+- Clasificar un encargo real según si hay que cubrir vértices o aristas.
+- Reformular un problema de cobertura para moverlo al lado tratable cuando se puede.
+
+</Goals>
+
+## La cadena que contiene todas las ventanas
+
+Una **secuencia de de Bruijn** de orden $n$ sobre un alfabeto de $k$ símbolos es una cadena cíclica en la que cada una de las $k^n$ palabras posibles de longitud $n$ aparece exactamente una vez como ventana. Con $k=2$ y $n=3$, la cadena `00010111` lo cumple: leyendo ventanas de tres, y dando la vuelta al final, salen las ocho palabras binarias de tres bits sin repetir ninguna. Su longitud es $k^n$, lo mínimo posible, porque cada posición inicia exactamente una ventana.
+
+Aparecen en sitios muy concretos. Un codificador de posición angular imprime una de estas cadenas en un disco para que cualquier ventana de $n$ sensores identifique el ángulo sin ambigüedad. Un generador de casos de prueba las usa para cubrir todas las combinaciones consecutivas de $n$ estados con la traza más corta posible. Y el truco clásico para localizar el bit encendido más bajo de una palabra con una multiplicación y una tabla usa una secuencia de de Bruijn como constante mágica.
+
+La forma directa de plantearlo es la que sale sola y es la mala. Toma un grafo con un vértice por cada una de las $k^n$ palabras y une dos si la segunda puede seguir a la primera solapando $n-1$ símbolos; lo que buscas es un recorrido que pase por cada palabra una vez, es decir, un ciclo hamiltoniano. El planteamiento es impecable y, por la lección 34.4, inútil: el grafo tiene un número exponencial de vértices y encima el problema es del lado duro.
+
+## El mismo objeto, un vértice más abajo
+
+El cambio de modelo es de una línea y lo cambia todo. En vez de que las palabras de longitud $n$ sean los vértices, que sean las **aristas**.
+
+Toma como vértices las $k^{n-1}$ palabras de longitud $n-1$, y por cada palabra $w$ de longitud $n$ pon un arco que va de sus primeros $n-1$ símbolos a sus últimos $n-1$. Ahora recorrer todas las palabras de longitud $n$ una vez es recorrer todas las aristas una vez: un circuito euleriano.
+
+<Mermaid code={`flowchart LR
+  V00["00"] --> V00
+  V00 --> V01["01"]
+  V01 --> V10["10"]
+  V01 --> V11["11"]
+  V10 --> V00
+  V10 --> V01
+  V11 --> V10
+  V11 --> V11`} />
+
+Ese es el grafo de $k=2$, $n=3$: cuatro vértices, ocho arcos, dos de ellos bucles. Cada vértice tiene exactamente dos arcos de entrada y dos de salida, porque a cualquier palabra de dos bits se le puede añadir un 0 o un 1 por la derecha y quitarle el que sea por la izquierda. Ese balance no hay que comprobarlo: lo garantiza la construcción, y con la conexión evidente del grafo, el criterio dirigido de la lección 34.2 asegura que el circuito existe **siempre**, para cualquier $k$ y cualquier $n$.
+
+Hierholzer lo construye en tiempo lineal en el número de arcos, que es $k^n$, y como la respuesta tiene esa misma longitud, es óptimo. Concatenando el primer símbolo de cada arco recorrido sale la cadena.
+
+```ts
+const esDeBruijn = (s: string, k: number, n: number) => {
+  const vistas = new Set<string>()
+  for (let i = 0; i < s.length; i++) vistas.add((s + s).slice(i, i + n))
+  return s.length === k ** n && vistas.size === k ** n
+}
+
+esDeBruijn('00010111', 2, 3)   // true
+```
+
+| modelo | vértices | aristas | qué se busca | coste |
+| --- | --- | --- | --- | --- |
+| palabras como vértices | $k^n$ | solapes | ciclo hamiltoniano | intratable |
+| prefijos como vértices | $k^{n-1}$ | $k^n$ | circuito euleriano | lineal |
+
+<Callout type="info" title="El grafo está construido para que el criterio se cumpla">
+Merece la pena ver que aquí no ha habido suerte. El balance entre grados de entrada y de salida no es una propiedad que este grafo resulte tener: es una consecuencia mecánica de que los arcos sean todas las extensiones posibles de cada vértice. Cada palabra de longitud $n-1$ admite exactamente $k$ continuaciones por la derecha y exactamente $k$ antecesores por la izquierda, así que $d^{+}(v) = d^{-}(v) = k$ sin excepción. Esa es la forma más rentable de usar un teorema: no comprobar sus hipótesis sobre un objeto dado, sino diseñar el objeto para que las cumpla por construcción. La misma idea aparece en el nivel 15 con los CRDT, que se construyen para cumplir las tres propiedades del supremo y así heredar la convergencia gratis.
+</Callout>
+
+## Ensamblar un genoma es el mismo truco
+
+Un secuenciador no entrega el genoma: entrega millones de fragmentos cortos, solapados y en desorden, y hay que reconstruir la cadena original a partir de ellos. Los dos modelos posibles son literalmente los dos de la sección anterior.
+
+El primero pone un vértice por cada fragmento y una arista entre dos que solapen; reconstruir es entonces pasar por todos los fragmentos, un camino hamiltoniano. Es el planteamiento natural y es el intratable.
+
+El segundo trocea cada fragmento en subcadenas de longitud $k$ —los $k$-meros—, pone un vértice por cada $(k-1)$-mero y una arista por cada $k$-mero, exactamente como en de Bruijn. Reconstruir pasa a ser recorrer todas las aristas: un camino euleriano, y por tanto lineal. Ese cambio de modelo, hecho hacia el cambio de siglo, es el que volvió viable el ensamblado a escala de genoma y sigue siendo la base de los ensambladores actuales.
+
+Hay que decir con qué se queda uno de esto. El modelo limpio no resuelve el problema real: las lecturas traen errores que crean aristas falsas, las regiones repetidas hacen que existan muchos caminos eulerianos distintos y la reconstrucción deja de ser única, y la cobertura no es uniforme. Un ensamblador de verdad es sobre todo la maquinaria que trata esos tres problemas, y pertenece a otro terreno. Lo que este nivel aporta es la pieza que decide la viabilidad: sin el cambio de vértices a aristas, no habría nada que depurar porque no habría nada que calcular.
+
+## La ciudad, dos veces
+
+Vuelve al mapa del principio con el vocabulario puesto.
+
+**Barrer las calles.** Hay que recorrer todas las aristas. Si todos los cruces tienen grado par existe el circuito euleriano y el problema está resuelto. Si hay vértices impares, la ruta perfecta no existe y hay que repetir algunas calles lo menos posible; ese refinamiento se llama problema del cartero chino y se resuelve emparejando de forma óptima los vértices impares, que es un problema de emparejamiento del nivel 36. Sigue siendo eficiente. La recogida de basura, el barrido, el quitanieves y la inspección de una red de tuberías caen todos aquí.
+
+**Repartir en los portales.** Hay que pasar por un conjunto de vértices y volver, minimizando el recorrido. Eso es el **problema del viajante**: un ciclo hamiltoniano con pesos que además hay que minimizar, así que es al menos tan duro como decidir si el ciclo existe. El reparto de paquetes, la ruta de un comercial, el orden en que un cabezal taladra los agujeros de una placa y la secuencia de tareas con coste de cambio entre ellas caen todos aquí. Lo que se usa en la práctica son heurísticos y resolvedores especializados, que son de otro track.
+
+## Qué modela cada encargo
+
+Puesta la distinción, clasificar un encargo es rellenar una fila.
+
+| encargo | qué es un vértice | qué es una arista | hay que cubrir | lado |
+| --- | --- | --- | --- | --- |
+| barrer calles | cruces | calles | aristas | Euler |
+| repartir paquetes | portales | trayectos | vértices | Hamilton |
+| secuencia de de Bruijn | prefijos | palabras | aristas | Euler |
+| ensamblar por $k$-meros | $(k-1)$-meros | $k$-meros | aristas | Euler |
+| taladrar una placa | agujeros | desplazamientos | vértices | Hamilton |
+| probar transiciones | estados | transiciones | aristas | Euler |
+| visitar todas las pantallas | pantallas | navegaciones | vértices | Hamilton |
+
+Las dos últimas filas son las que aparecen en el trabajo diario. Una batería de pruebas que quiera ejercitar **todas las transiciones** de una máquina de estados está pidiendo un recorrido euleriano sobre el grafo de transiciones, y por tanto tiene solución barata y una traza mínima calculable. Una que quiera visitar todas las pantallas de una aplicación por el camino más corto está pidiendo un viajante, y no la tiene. La diferencia entre las dos suites no está en el esfuerzo de escribirlas: está en si el objetivo se enunció sobre las flechas o sobre las cajas.
+
+<Callout type="warn" title="El modelo bonito y el dato sucio no son el mismo problema">
+El grafo de de Bruijn de un genoma real no tiene un único camino euleriano: tiene una cantidad enorme, porque cada región repetida crea un vértice por el que el recorrido puede salir de varias maneras y todas son válidas para el grafo. Elegir la equivocada produce un ensamblado plausible y falso. El fallo que hay que evitar no es de programación, es de lectura: creer que porque el modelo tiene solución eficiente, la respuesta que devuelve es la respuesta al problema real. Vale para todo lo demás de esta lección. Las calles son de sentido único y con horarios, los portales tienen ventanas de entrega, y el grafo limpio ignora las dos cosas. La teoría dice qué se puede calcular deprisa; qué de lo calculado es cierto lo dice el modelo, y el modelo siempre miente un poco.
+</Callout>
+
+<Callout type="tip" title="Pregunta si lo que hay que cubrir son las cajas o las flechas">
+Al recibir un encargo con la palabra «todos» dentro, la primera pregunta no es qué algoritmo usar sino sobre qué recae ese «todos». Si recae sobre las conexiones —todas las calles, todas las transiciones, todos los solapes, todos los enlaces—, el problema es de Euler y hay solución eficiente aunque el grafo sea enorme. Si recae sobre los nodos —todos los clientes, todos los agujeros, todas las pantallas—, es de Hamilton y no la hay. La pregunta cuesta diez segundos y decide el resto del proyecto. Y cuando la respuesta es la mala, queda el segundo intento: mirar si los objetos que hay que cubrir se pueden convertir en aristas de otro grafo, que es exactamente lo que hicieron de Bruijn y los ensambladores.
+</Callout>
+
+<Callout type="dios" title="La complejidad no está solo en el problema: parte de ella la pones tú al modelar">
+Lo que este nivel deja, si deja una cosa, es que la frase «este problema es intratable» está mal construida, porque un problema no llega con su modelo puesto. Las secuencias de de Bruijn son NP-completas o lineales según qué se decida llamar vértice, y esa decisión la toma una persona en la primera media hora, normalmente sin darse cuenta de que la está tomando y casi siempre eligiendo la formulación que primero se le ocurre. La primera que se le ocurre a cualquiera es la de poner un vértice por cada objeto del que habla el enunciado, y es justo la que cae del lado duro, porque los enunciados nombran cosas y las cosas parecen vértices. El movimiento que salva es antinatural: preguntarse si los objetos del enunciado no serán en realidad las relaciones entre objetos más simples que nadie ha nombrado todavía. Los $k$-meros no son entidades, son solapes entre trozos más cortos; las palabras de la secuencia no son entidades, son transiciones entre prefijos. Verlo así requiere una operación mental concreta, bajar un nivel de abstracción justo cuando el instinto pide subir, y es la que separa un ensamblado de genoma viable de uno que nunca termina. La consecuencia práctica es que la fase de modelado merece un porcentaje del tiempo que casi nunca recibe. No es la parte previa al trabajo: es donde se decide cuánto va a costar el trabajo, y a veces si se puede hacer.
+</Callout>
+
+<Challenge title="Cambia de modelo">
+1. Escribe a mano el grafo de de Bruijn de $k=2$ y $n=4$, comprueba el balance de sus ocho vértices y construye un circuito euleriano con Hierholzer.
+2. Convierte ese circuito en la cadena de dieciséis bits y verifícala con `esDeBruijn`.
+3. Implementa Hierholzer para grafos dirigidos y genera la secuencia de $k=3$ y $n=3$, de longitud veintisiete.
+4. Dibuja el grafo de transiciones de una máquina de estados de tu sistema, cuenta sus vértices desequilibrados y di cuántas trazas hacen falta para cubrir todas las transiciones.
+5. Coge un encargo pendiente que contenga la palabra «todos» y decide, por escrito, si recae sobre nodos o sobre conexiones; si recae sobre nodos, busca una reformulación que lo mueva.
+</Challenge>

@@ -1,0 +1,583 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import MemoriaDeTexto from "../../../../components/learn/tema/rust/MemoriaDeTexto.astro";
+import PrestamosVivos from "../../../../components/learn/tema/rust/PrestamosVivos";
+
+<Paso id="regalar-para-mirar" titulo="Para que una función mire un texto, había que dárselo" parte="El problema">
+
+En la unidad anterior viste que pasar un `String` a una función lo mueve: la función pasa a ser su dueña, y quien la llamó ya no lo tiene. Eso trae un problema con funciones que solo quieren mirar.
+
+Esta función solo cuenta cuántos bytes ocupa un texto. No lo cambia ni lo guarda:
+
+```rust title="src/main.rs"
+fn largo(s: String) -> usize {
+    s.len()
+}
+
+fn main() {
+    let texto = String::from("biblioteca");
+    let n = largo(texto);
+    println!("{texto} ocupa {n} bytes");
+}
+```
+
+Y sin embargo, después de llamarla, `main` se quedó sin texto:
+
+```cargo title="cargo run"
+error[E0382]: borrow of moved value: `texto`
+ --> src/main.rs:8:16
+  |
+6 |     let texto = String::from("biblioteca");
+  |         ----- move occurs because `texto` has type `String`, which does not implement the `Copy` trait
+7 |     let n = largo(texto);
+  |                   ----- value moved here
+8 |     println!("{texto} ocupa {n} bytes");
+  |                ^^^^^ value borrowed here after move
+  |
+note: consider changing this parameter type in function `largo` to borrow instead if owning the value isn't necessary
+ --> src/main.rs:1:13
+  |
+1 | fn largo(s: String) -> usize {
+  |    -----    ^^^^^^ this parameter takes ownership of the value
+  |    |
+  |    in this function
+help: consider cloning the value if the performance cost is acceptable
+  |
+7 |     let n = largo(texto.clone());
+  |                        ++++++++
+
+For more information about this error, try `rustc --explain E0382`.
+```
+
+El error es el de la unidad anterior: `texto` se movió en la línea 7 y se usa en la 8. Con lo que sabes hasta ahora hay dos salidas, y ninguna es buena.
+
+La primera es la que sugiere el `help`: clonar. `largo` recibe una copia completa del texto, la mide y la libera. Para medir diez bytes da igual, pero copiar un archivo entero para contar sus líneas no.
+
+La segunda es que la función devuelva el texto junto con su respuesta. `(s, n)` junta los dos valores en uno, y `let (texto, n)` los vuelve a separar:
+
+```rust title="src/main.rs"
+fn largo(s: String) -> (String, usize) {
+    let n = s.len();
+    (s, n)
+}
+
+fn main() {
+    let texto = String::from("biblioteca");
+    let (texto, n) = largo(texto);
+    println!("{texto} ocupa {n} bytes");
+}
+```
+
+Compila, pero mira lo que costó: una función que solo mira tiene que recibir el texto, devolverlo y acordarse de hacerlo. Si tuviera tres parámetros, devolvería tres cosas.
+
+Lo que de verdad queremos se parece a prestar un libro. Tu amigo lo lee y te lo devuelve, y en ningún momento deja de ser tuyo. La nota que deja rustc dice exactamente eso: cambia el parámetro para que **preste** el valor en lugar de quedarse con él, si quedarse con él no es necesario.
+
+</Paso>
+
+<Paso id="prestar-para-leer" titulo="Prestar con &: la función mira y el dueño no cambia" parte="Prestar">
+
+<Seccion id="prestar" />
+
+Para prestar se escribe `&` en dos lugares: en el tipo del parámetro y en la llamada.
+
+```rust title="src/main.rs"
+fn largo(s: &String) -> usize {
+    s.len()
+}
+
+fn main() {
+    let texto = String::from("biblioteca");
+    let n = largo(&texto);
+    println!("{texto} ocupa {n} bytes");
+}
+```
+
+```cargo title="cargo run"
+   Compiling prestamo v0.1.0 (/Users/tu/prestamo)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running `target/debug/prestamo`
+biblioteca ocupa 10 bytes
+```
+
+`&texto` crea una **referencia**: un valor que dice dónde está `texto`, sin ser su dueño. El tipo `&String` se lee «una referencia a un `String`». Dentro de la función, `s.len()` funciona igual que antes, porque Rust sigue la referencia hasta el `String` sin que se lo pidas.
+
+En memoria se ve así:
+
+<MemoriaDeTexto
+  variables={[
+    {
+      nombre: "texto",
+      tipo: "String",
+      campos: ["ptr", "len 10", "cap 10"],
+      apunta: { bloque: "a", desde: 0 },
+    },
+    { nombre: "s", tipo: "&String", apunta: { variable: "texto" } },
+  ]}
+  bloques={[{ id: "a", texto: "biblioteca", rotulo: "el bloque del texto" }]}
+  pie="Un <code>String</code> guarda dónde empieza su bloque (<code>ptr</code>), cuántos bytes usa (<code>len</code>) y cuántos caben (<code>cap</code>). <code>s</code> no tiene nada de eso: solo sabe dónde está <code>texto</code>."
+/>
+
+Cuando `largo` termina, `s` desaparece. Como `s` no era dueña de nada, no se libera nada: el bloque sigue siendo de `texto`, y `texto` lo libera al final de `main`, como siempre. La regla de un solo dueño no cambió.
+
+A esto se le llama un **préstamo**: durante la llamada, `s` tiene prestado a `texto`.
+
+Fíjate en que el `&` también aparece en la llamada. Leyendo solo `largo(&texto)` ya sabes que `main` no regala su texto. Leyendo `largo(texto)`, sabes que sí.
+
+</Paso>
+
+<Paso id="prestar-para-cambiar" titulo="Prestar para cambiar: &mut" parte="Prestar">
+
+Ahora una función que no solo mira: agrega una firma al final de una carta. Si la escribimos con `&`, como `largo`, rustc la rechaza:
+
+```rust title="src/main.rs"
+fn firmar(carta: &String) {
+    carta.push_str("\n— Ada");
+}
+
+fn main() {
+    let carta = String::from("Nos vemos el lunes.");
+    firmar(&carta);
+    println!("{carta}");
+}
+```
+
+```cargo title="cargo run"
+error[E0596]: cannot borrow `*carta` as mutable, as it is behind a `&` reference
+ --> src/main.rs:2:5
+  |
+2 |     carta.push_str("\n— Ada");
+  |     ^^^^^ `carta` is a `&` reference, so it cannot be borrowed as mutable
+  |
+help: consider changing this to be a mutable reference
+  |
+1 | fn firmar(carta: &mut String) {
+  |                   +++
+```
+
+Un préstamo con `&` solo deja leer. `push_str` cambia el texto, así que necesita otro tipo de préstamo, el que propone el `help`: `&mut`.
+
+```rust title="src/main.rs"
+fn firmar(carta: &mut String) {
+    carta.push_str("\n— Ada");
+}
+
+fn main() {
+    let mut carta = String::from("Nos vemos el lunes.");
+    firmar(&mut carta);
+    println!("{carta}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling prestamo v0.1.0 (/Users/tu/prestamo)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running `target/debug/prestamo`
+Nos vemos el lunes.
+— Ada
+```
+
+Hacen falta tres `mut`, y cada uno dice algo distinto:
+
+- `let mut carta`: el dueño acepta que su valor cambie. Sin esto, nadie puede cambiarlo, ni prestándolo.
+- `&mut carta`, en la llamada: `main` lo presta para cambiarlo.
+- `carta: &mut String`, en la firma: la función avisa que lo va a cambiar.
+
+`firmar` no recibe una copia. `carta.push_str` escribe en el mismo bloque de la `carta` de `main`, y por eso `main` imprime la carta firmada.
+
+Con esto, una función puede recibir un valor de tres maneras:
+
+| Firma | Quién es dueño después | Qué puede hacer la función |
+| --- | --- | --- |
+| `fn f(s: String)` | la función; quien llama ya no lo tiene | cualquier cosa, y lo libera al terminar si no lo devuelve |
+| `fn f(s: &String)` | sigue siendo quien llama | leerlo |
+| `fn f(s: &mut String)` | sigue siendo quien llama | leerlo y cambiarlo |
+
+Para elegir, pregúntate qué hace la función con el valor. Si solo lo mira, `&`. Si lo cambia, `&mut`. Si se lo queda, por ejemplo para guardarlo en otro lado, recibirlo entero tiene sentido.
+
+En la unidad 0 viste parámetros como `nombre: &str`. También son préstamos, de un texto; qué prestan exactamente es la próxima clase.
+
+Completa los dos huecos de este programa:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Completa los huecos para que `gritar` agregue un `!` al aviso de `main`, sin quedarse con él. `main` lo imprime después."
+  inicio={'fn gritar(aviso: ___) {\n    aviso.push_str("!");\n}\n\nfn main() {\n    let mut aviso = String::from("cuidado");\n    gritar(___);\n    println!("{aviso}");\n}'}
+  solucion={'fn gritar(aviso: &mut String) {\n    aviso.push_str("!");\n}\n\nfn main() {\n    let mut aviso = String::from("cuidado");\n    gritar(&mut aviso);\n    println!("{aviso}");\n}'}
+  reglas={[
+    { contiene: "___", ausente: true, mensaje: "Todavía queda un hueco `___`." },
+    {
+      contiene: "aviso: String",
+      ausente: true,
+      mensaje: "Con `aviso: String`, `gritar` se queda con el texto y `main` ya no lo podría imprimir. Aquí se presta.",
+    },
+    {
+      contiene: "aviso: &String",
+      ausente: true,
+      mensaje: "Con `&String`, `gritar` solo puede leer, y `push_str` cambia el texto: rustc respondería con E0596.",
+    },
+    {
+      contiene: "aviso: &mut String",
+      mensaje: "La firma tiene que decir que `gritar` recibe el texto prestado para cambiarlo.",
+    },
+    {
+      contiene: "gritar(&mut aviso)",
+      mensaje: "La llamada también lo dice: `main` presta `aviso` para que lo cambien, con `&mut aviso`.",
+    },
+  ]}
+  bien="Eso es. `main` sigue siendo dueño de `aviso`, y `gritar` lo cambió a través del préstamo: el programa imprime `cuidado!`."
+/>
+
+Ahora con el compilador de tu computador, en dos funciones que todavía se quedan con lo que reciben:
+
+<EnLaApp
+  practica="p-cambiar-la-firma"
+  abre="un proyecto con dos funciones escritas como en la unidad anterior: reciben el <code>String</code> y se quedan con él."
+  veras="que no compila. Los tests ya llaman prestando con <code>&</code> y <code>&mut</code>, y rustc responde con E0308: la función esperaba un <code>String</code> y recibió una referencia."
+  haces="cambias cada firma según lo que la función hace con el texto, y guardas. Pasan 4 tests."
+/>
+
+</Paso>
+
+<Paso id="leer-mientras-escriben" titulo="Lo que se rompería si alguien lee mientras otro escribe" parte="La regla">
+
+<Seccion id="la-regla" />
+
+Hasta aquí parece que `&mut` es un `&` que además escribe. Si fuera así, nada impediría prestar el mismo texto de las dos formas a la vez.
+
+`repetir_en` copia el texto de `origen` al final de `destino`. Con dos textos distintos funciona. Pero si le pasamos el mismo texto dos veces, para que `"hola"` se vuelva `"holahola"`, `destino` y `origen` apuntan al mismo `String`:
+
+```rust title="src/main.rs"
+fn repetir_en(destino: &mut String, origen: &String) {
+    destino.push_str(origen);
+}
+
+fn main() {
+    let mut eco = String::from("hola");
+    repetir_en(&mut eco, &eco);
+    println!("{eco}");
+}
+```
+
+Para ver qué pasaría hace falta saber cómo crece un `String`. `String::from("hola")` pide un bloque justo de 4 bytes. Cuando `push_str` necesita más sitio del que cabe, no puede estirar el bloque: pide uno más grande, copia el texto ahí y libera el viejo.
+
+Sigue a `push_str` como si rustc lo dejara pasar. Avanza con «Siguiente» o tocando los números.
+
+<MemoriaDeTexto
+  estados={[
+    {
+      texto: "<code>eco</code> es dueño de un bloque de 4 bytes con «hola». <code>destino</code> y <code>origen</code> apuntan los dos a <code>eco</code>.",
+      variables: [
+        { nombre: "eco", tipo: "String", campos: ["ptr", "len 4", "cap 4"], apunta: { bloque: "viejo", desde: 0 } },
+      ],
+      bloques: [{ id: "viejo", texto: "hola", rotulo: "bloque de 4" }],
+    },
+    {
+      texto: "Para llamar a <code>push_str</code>, Rust convierte <code>origen</code> en su parámetro <code>string</code>: dónde empiezan los bytes de «hola» y cuántos son. Es un <code>&str</code>, el tema de la próxima clase.",
+      variables: [
+        { nombre: "eco", tipo: "String", campos: ["ptr", "len 4", "cap 4"], apunta: { bloque: "viejo", desde: 0 } },
+        { nombre: "string", tipo: "&str", campos: ["ptr", "len 4"], apunta: { bloque: "viejo", desde: 0, hasta: 4 } },
+      ],
+      bloques: [{ id: "viejo", texto: "hola", rotulo: "bloque de 4" }],
+    },
+    {
+      texto: "Hacen falta 8 bytes y el bloque tiene 4. <code>push_str</code> pide uno de 8, copia «hola» y libera el viejo. <code>eco</code> apunta al bloque nuevo, pero <code>string</code> sigue apuntando al viejo.",
+      variables: [
+        { nombre: "eco", tipo: "String", campos: ["ptr", "len 4", "cap 8"], apunta: { bloque: "nuevo", desde: 0 } },
+        { nombre: "string", tipo: "&str", campos: ["ptr", "len 4"], apunta: { bloque: "viejo", desde: 0, hasta: 4 }, estado: "error" },
+      ],
+      bloques: [
+        { id: "viejo", texto: "hola", rotulo: "bloque de 4", liberado: true },
+        { id: "nuevo", texto: "hola", libres: 4, rotulo: "bloque de 8" },
+      ],
+    },
+    {
+      texto: "Ahora copia los 4 bytes que anotó, desde un bloque que ya no es de nadie. Ahí puede seguir diciendo «hola», puede haber basura o el programa puede caerse. No hay forma de saberlo de antemano.",
+      variables: [
+        { nombre: "eco", tipo: "String", campos: ["ptr", "len 8", "cap 8"], apunta: { bloque: "nuevo", desde: 0 } },
+        { nombre: "string", tipo: "&str", campos: ["ptr", "len 4"], apunta: { bloque: "viejo", desde: 0, hasta: 4 }, estado: "error" },
+      ],
+      bloques: [
+        { id: "viejo", texto: "hola", rotulo: "bloque de 4", liberado: true },
+        { id: "nuevo", texto: "hola????", rotulo: "bloque de 8" },
+      ],
+    },
+  ]}
+/>
+
+A veces el sistema logra agrandar el bloque en su sitio, y el programa funciona por suerte. Eso lo hace peor: el fallo aparece solo a veces.
+
+Este fallo tiene nombre: usar memoria después de liberarla, y es de los fallos de seguridad más comunes que existen. En Rust, el programa no compila:
+
+```cargo title="cargo run"
+error[E0502]: cannot borrow `eco` as immutable because it is also borrowed as mutable
+ --> src/main.rs:7:26
+  |
+7 |     repetir_en(&mut eco, &eco);
+  |     ---------- --------  ^^^^ immutable borrow occurs here
+  |     |          |
+  |     |          mutable borrow occurs here
+  |     mutable borrow later used by call
+```
+
+rustc no necesita saber qué hace `push_str` por dentro. Le basta la firma: `destino: &mut String` permite cualquier cambio, incluido pedir otro bloque. Así que mientras alguien tenga el texto prestado para cambiarlo, nadie más puede tenerlo, ni siquiera para leer.
+
+Por eso la regla de los préstamos es esta:
+
+| Mientras vive... | ¿otro `&`? | ¿otro `&mut`? | ¿el dueño lo lee? | ¿el dueño lo cambia? |
+| --- | --- | --- | --- | --- |
+| un `&` | sí, todos los que quieras | no | sí | no |
+| un `&mut` | no | no | no | no |
+
+Muchos que leen, o uno que escribe. Nunca las dos cosas a la vez.
+
+Así que `&mut` no es un `&` que además escribe. Lo que lo define es que es el único. Por eso la documentación de Rust llama a `&` una **referencia compartida**, y a `&mut` una **referencia exclusiva**: escribir es lo que permite la exclusividad, no lo que la define.
+
+Hay un detalle que vas a ver en todos los errores de préstamos: el dueño también presta sin que escribas `&`. `eco.push_str("!")` presta `eco` con `&mut` a `push_str`, y `println!("{eco}")` lo presta con `&`. Por eso rustc dice «cannot borrow» aunque en la línea no haya ningún `&`.
+
+</Paso>
+
+<Paso id="hasta-cuando" titulo="Un préstamo dura hasta la última vez que se usa" parte="La regla">
+
+La regla dice «mientras vive». ¿Hasta dónde vive un préstamo?
+
+Podría parecer que hasta la llave `}` que cierra el bloque donde se creó. No es así: un préstamo vive desde la línea que lo crea hasta la última línea que lo usa. Después, aunque la variable siga existiendo, el préstamo terminó.
+
+En este programa, `r` presta `s` para leer. Cada línea es un momento, y la barra azul marca las líneas en que el préstamo está vivo:
+
+<PrestamosVivos
+  client:visible
+  desde={2}
+  lineas={[
+    { codigo: 'let mut s = String::from("hola");' },
+    { codigo: "let r = &s;", presta: [{ ref: "r", modo: "lee", texto: "&s" }] },
+    { codigo: 'println!("{r}");', usa: [{ ref: "r", texto: "{r}" }], movible: true },
+    { codigo: 's.push_str(" mundo");', dueno: { modo: "escribe", texto: "s.push_str" } },
+    { codigo: 'println!("{s}");', dueno: { modo: "lee", texto: "{s}" } },
+  ]}
+/>
+
+Tal como está, compila: `r` se usa por última vez en la línea 4, y cuando `s.push_str` escribe en la 5, ya nadie lee. Baja la línea de `println!("{r}")` una posición y mira la barra.
+
+Al bajarla, la barra de `r` se estira hasta la línea 5 y cruza la escritura de la línea 4. rustc da el error que acabas de ver en la figura:
+
+```cargo title="cargo run"
+error[E0502]: cannot borrow `s` as mutable because it is also borrowed as immutable
+ --> src/main.rs:4:5
+  |
+3 |     let r = &s;
+  |             -- immutable borrow occurs here
+4 |     s.push_str(" mundo");
+  |     ^^^^^^^^^^^^^^^^^^^^ mutable borrow occurs here
+5 |     println!("{r}");
+  |                - immutable borrow later used here
+```
+
+Es la misma barra, contada con etiquetas. El primer `-` marca dónde empieza el préstamo, en la línea 3. El `^` marca lo que choca con él, en la 4. El último `-` marca dónde se usa por última vez, en la 5.
+
+Leer un error de préstamos es buscar esos tres puntos. Y casi siempre hay dos arreglos: usar el préstamo antes de lo que choca, o llevar lo que choca después del último uso.
+
+Hasta 2018, rustc sí contaba hasta la llave. Si lees código viejo, vas a encontrar bloques `{ }` agregados solo para que un préstamo terminara antes. Hoy sobran.
+
+</Paso>
+
+<Paso id="esto-compila" titulo="¿Esto compila? ¿Qué préstamo sigue vivo?" parte="Practicar la regla">
+
+Para cada programa, decide si compila. Si no, di qué préstamo sigue vivo y qué choca con él. Después abre la respuesta.
+
+**1.** Dos préstamos para leer:
+
+```rust title="src/main.rs"
+fn main() {
+    let s = String::from("hola");
+    let a = &s;
+    let b = &s;
+    println!("{a} y {b}");
+}
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+Compila e imprime `hola y hola`. `a` y `b` leen a la vez, y eso está permitido: nadie escribe.
+
+<PrestamosVivos
+  client:visible
+  desde={2}
+  lineas={[
+    { codigo: 'let s = String::from("hola");' },
+    { codigo: "let a = &s;", presta: [{ ref: "a", modo: "lee", texto: "&s" }] },
+    { codigo: "let b = &s;", presta: [{ ref: "b", modo: "lee", texto: "&s" }] },
+    { codigo: 'println!("{a} y {b}");', usa: [{ ref: "a", texto: "{a}" }, { ref: "b", texto: "{b}" }] },
+  ]}
+/>
+
+</details>
+
+**2.** Dos préstamos para escribir:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut s = String::from("hola");
+    let a = &mut s;
+    let b = &mut s;
+    a.push_str("!");
+    b.push_str("?");
+    println!("{s}");
+}
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+No compila. `a` sigue vivo hasta la línea 5, y en la 4 `b` pide un segundo préstamo para escribir. Dos `&mut` del mismo valor a la vez es su propio error, E0499: «cannot borrow `s` as mutable more than once at a time».
+
+<PrestamosVivos
+  client:visible
+  desde={2}
+  lineas={[
+    { codigo: 'let mut s = String::from("hola");' },
+    { codigo: "let a = &mut s;", presta: [{ ref: "a", modo: "escribe", texto: "&mut s" }] },
+    { codigo: "let b = &mut s;", presta: [{ ref: "b", modo: "escribe", texto: "&mut s" }] },
+    { codigo: 'a.push_str("!");', usa: [{ ref: "a", texto: "a" }] },
+    { codigo: 'b.push_str("?");', usa: [{ ref: "b", texto: "b" }] },
+    { codigo: 'println!("{s}");', dueno: { modo: "lee", texto: "{s}" } },
+  ]}
+/>
+
+</details>
+
+**3.** Lo mismo, en otro orden:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut s = String::from("hola");
+    let a = &mut s;
+    a.push_str("!");
+    let b = &mut s;
+    b.push_str("?");
+    println!("{s}");
+}
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+Compila e imprime `hola!?`. Las mismas líneas que en el 2, pero `a` se usa por última vez antes de que nazca `b`. Los dos préstamos son exclusivos, y nunca están vivos a la vez.
+
+<PrestamosVivos
+  client:visible
+  desde={2}
+  lineas={[
+    { codigo: 'let mut s = String::from("hola");' },
+    { codigo: "let a = &mut s;", presta: [{ ref: "a", modo: "escribe", texto: "&mut s" }] },
+    { codigo: 'a.push_str("!");', usa: [{ ref: "a", texto: "a" }] },
+    { codigo: "let b = &mut s;", presta: [{ ref: "b", modo: "escribe", texto: "&mut s" }] },
+    { codigo: 'b.push_str("?");', usa: [{ ref: "b", texto: "b" }] },
+    { codigo: 'println!("{s}");', dueno: { modo: "lee", texto: "{s}" } },
+  ]}
+/>
+
+</details>
+
+**4.** El dueño quiere mirar su propio texto:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut s = String::from("hola");
+    let r = &mut s;
+    println!("{s}");
+    r.push_str("!");
+}
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+No compila, aunque `s` es la dueña y solo quiere leer. `r` tiene a `s` prestada para escribir hasta la línea 5, y un préstamo exclusivo no deja leer a nadie más, tampoco al dueño. Es el E0502 otra vez. Si cambias de lugar las líneas 4 y 5, compila.
+
+<PrestamosVivos
+  client:visible
+  desde={2}
+  lineas={[
+    { codigo: 'let mut s = String::from("hola");' },
+    { codigo: "let r = &mut s;", presta: [{ ref: "r", modo: "escribe", texto: "&mut s" }] },
+    { codigo: 'println!("{s}");', dueno: { modo: "lee", texto: "{s}" }, movible: true },
+    { codigo: 'r.push_str("!");', usa: [{ ref: "r", texto: "r" }] },
+  ]}
+/>
+
+</details>
+
+**5.** Una función que devuelve un número:
+
+```rust title="src/main.rs"
+fn largo(s: &String) -> usize {
+    s.len()
+}
+
+fn main() {
+    let mut s = String::from("hola");
+    let n = largo(&s);
+    s.push_str(" mundo");
+    println!("{n}");
+}
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+Compila e imprime `4`. El préstamo `&s` vive solo mientras dura la llamada a `largo`. Lo que queda en `n` es un número, que no apunta a `s`, así que en la línea 8 nadie tiene `s` prestada.
+
+<PrestamosVivos
+  client:visible
+  desde={6}
+  lineas={[
+    { codigo: 'let mut s = String::from("hola");' },
+    { codigo: "let n = largo(&s);", presta: [{ ref: "&s", modo: "lee", texto: "&s" }] },
+    { codigo: 's.push_str(" mundo");', dueno: { modo: "escribe", texto: "s.push_str" } },
+    { codigo: 'println!("{n}");' },
+  ]}
+/>
+
+¿Y si `largo` devolviera algo que apunta dentro de `s`, en lugar de un número? Entonces el préstamo seguiría vivo mientras viviera lo que devolvió. Esa es la próxima clase.
+
+</details>
+
+Al principio, para que una función mirara un texto había que dárselo y pedírselo de vuelta. Ahora la firma dice qué hace con él: lo mira con `&`, lo cambia con `&mut` o se lo queda. Y rustc comprueba, línea por línea, que nadie escriba mientras otro usa el mismo valor.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "Pasar un <code>String</code> a una función lo mueve. Para seguir usándolo había que devolverlo o clonarlo.",
+    },
+    {
+      donde: "Ruta de programación",
+      texto: "Valor o referencia: pasar una copia del dato o pasar dónde está.",
+    },
+    {
+      donde: "Ruta de C23, memoria",
+      texto: "Usar memoria después de liberarla, el fallo que viste en la animación de <code>push_str</code>.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Un préstamo de un trozo del texto, <code>&str</code>, que sigue vivo mientras se use el trozo.",
+    },
+    {
+      donde: "Unidad 4, vidas con nombre",
+      texto: "Cuando una función devuelve una referencia, cómo se escribe de qué entrada sale y cuánto dura.",
+    },
+    {
+      donde: "Unidad 8, compartir y mutar",
+      texto: "<code>RefCell</code>: la misma regla, comprobada mientras el programa corre en lugar de al compilar.",
+    },
+    {
+      donde: "Unidad 9, hilos, y ruta de concurrencia",
+      texto: "Una carrera de datos son dos accesos a la vez y uno que escribe. Es esta regla, y por ella Rust las rechaza al compilar.",
+    },
+  ]}
+/>
+
+</Paso>

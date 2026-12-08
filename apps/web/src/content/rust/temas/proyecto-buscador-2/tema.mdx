@@ -1,0 +1,145 @@
+import HitosDelBuscador from "../../../../components/learn/tema/rust/HitosDelBuscador.astro";
+
+<Paso id="un-corpus" titulo="Muchos documentos, cargados una sola vez" parte="Hito 2" modo="practicar">
+
+<Seccion id="leer-el-corpus" />
+
+El buscador del hito 1 contaba en un texto. Ahora busca en un **corpus**: un archivo con varios documentos, cada uno con su título.
+
+```text title="corpus.txt"
+# Rust
+Rust revisa los préstamos al compilar.
+Un &str es un trozo prestado de un texto.
+
+# Python
+Python corre el programa línea por línea.
+Rust y Python se llaman entre sí con PyO3.
+```
+
+Una línea que empieza con `#` abre un documento, y su cuerpo llega hasta el título siguiente. El buscador carga el archivo entero en un `String` y desde ahí responde: qué documentos hay, y en qué líneas de cuáles aparece una palabra.
+
+Cada respuesta podría ser una copia: un `String` por título, otro por línea encontrada. En un corpus de cien megas, una búsqueda que encuentra medio millón de líneas copiaría buena parte del archivo para decir dónde está algo que ya estaba en memoria.
+
+Por eso este hito no copia nada. Todo lo que devuelve son trozos `&str` del corpus, y los tipos te llegan escritos así:
+
+```rust title="src/lib.rs"
+pub struct Documento<'a> {
+    pub titulo: &'a str,
+    pub cuerpo: &'a str,
+}
+
+pub struct Linea<'a> {
+    pub documento: &'a str,
+    pub numero: usize,
+    pub texto: &'a str,
+}
+```
+
+Dos unidades te dieron lo que hace falta. La unidad 2 te dio los [trozos de un texto](/rust/slices/), con sus rangos de bytes que caen en el borde de una letra. La unidad 4 te dio [structs que prestan](/rust/structs-que-prestan/), como el lector de registros, y las [vidas con nombre](/rust/vidas-con-nombre/) que dicen de dónde sale cada referencia.
+
+<HitosDelBuscador actual={2} />
+
+</Paso>
+
+<Paso id="dos-firmas" titulo="El código empieza sin compilar" parte="Hito 2" modo="practicar">
+
+<Seccion id="de-donde-sale" />
+
+El hito empieza sin compilar, a propósito. La firma de `buscar` no dice de dónde sale lo que devuelve:
+
+```rust title="src/lib.rs"
+pub fn buscar(corpus: &str, palabra: &str) -> Vec<Linea> {
+    todo!()
+}
+```
+
+```cargo title="cargo test"
+error[E0106]: missing lifetime specifier
+  --> src/lib.rs:28:51
+   |
+28 | pub fn buscar(corpus: &str, palabra: &str) -> Vec<Linea> {
+   |                       ----           ----         ^^^^^ expected named lifetime parameter
+   |
+   = help: this function's return type contains a borrowed value, but the signature does not say whether it is borrowed from `corpus` or `palabra`
+help: consider introducing a named lifetime parameter
+   |
+28 | pub fn buscar<'a>(corpus: &'a str, palabra: &'a str) -> Vec<Linea<'a>> {
+   |              ++++          ++                ++                  ++++
+```
+
+La sugerencia ata la vida de las líneas a las dos entradas. Compila, y aun así es una promesa de más. Antes de aceptarla, decide de cuál de las dos entradas pueden salir las líneas.
+
+<details>
+<summary>Ver de dónde salen</summary>
+
+Solo de `corpus`. Una `Linea` guarda el título y el texto de una línea, y los dos son trozos del corpus. `palabra` se usa para comparar y no queda dentro de ningún resultado.
+
+Si atas también `palabra`, quien llama no puede soltar la palabra mientras use las líneas, aunque no la necesite. Uno de los tests hace eso: busca con una palabra que vive en un bloque y usa las líneas fuera de él. Con la firma de la sugerencia, ese test no compila.
+
+</details>
+
+La firma de `lineas_con` sí compila, y ese es su problema: promete algo que vas a notar cuando `buscar` la llame. La clase de [structs que prestan](/rust/structs-que-prestan/) tiene el caso: a quién ata el compilador el resultado de un método que recibe `&self`.
+
+<details>
+<summary>Una pista si aparece el E0515</summary>
+
+Si `buscar` recorre los documentos y junta lo que le da `lineas_con`, el compilador dice que devuelves algo que apunta a una variable local. Esa variable es el documento, no el corpus. El resultado de `lineas_con` está atado a `&self` porque su firma no dice otra cosa, y las líneas no salen del documento: salen del texto al que el documento apunta.
+
+</details>
+
+</Paso>
+
+<Paso id="criterio" titulo="Cuándo está terminado" parte="Hito 2" modo="practicar">
+
+Hay que escribir cuatro funciones. El enunciado de la app tiene el detalle y los ejemplos:
+
+- `palabras(texto)`: las palabras de un texto como trozos de él. Desde este hito, una palabra es un tramo de letras o dígitos, así que `"rust,"` ya es `"rust"`.
+- `documentos(corpus)`: los documentos en orden, con su título y su cuerpo.
+- `Documento::lineas_con(palabra)`: las líneas del cuerpo que tienen la palabra, con su número desde 1.
+- `buscar(corpus, palabra)`: lo mismo en todos los documentos.
+
+Está terminado cuando pasan los 20 tests. Además de comparar lo que devuelves, varios miran la dirección de cada trozo y comprueban que cae dentro del corpus. Una copia con las mismas letras no pasa.
+
+<EnLaApp
+  practica="p-buscador-2"
+  abre="el hito 2 del buscador. No compila: falta decir de dónde salen las líneas de <code>buscar</code>."
+  veras="el E0106 primero. Cuando compile, 20 tests en cuatro grupos, uno por cada clase que el hito usa."
+  haces="arreglas las dos firmas y escribes los cuatro cuerpos. Si falla un grupo, el enunciado dice a qué clase volver."
+/>
+
+</Paso>
+
+<Paso id="lo-que-sigue" titulo="Un buscador que todavía no sabe decir que no" parte="Lo que sigue" modo="practicar">
+
+Ahora el buscador entiende documentos y no copia nada. Le falta algo que cualquier programa de terminal necesita: decir qué está mal cuando lo usan mal.
+
+Si el corpus tiene un título vacío o dos documentos con el mismo nombre, este hito los acepta sin quejarse. Si alguien lo llama sin palabra, el `main` del hito 1 se cae. En el hito 3 cada uno de esos casos se vuelve un error con nombre, y aparecen las opciones de la terminal: contar, listar documentos y no distinguir mayúsculas.
+
+<Espiral
+  viene={[
+    {
+      donde: "Hito 1",
+      texto: "Las mismas preguntas a un texto, con palabras entre espacios y números en lugar de líneas.",
+    },
+    {
+      donde: "Unidades 2 y 4",
+      texto: "Trozos de un texto, structs que guardan referencias y vidas que dicen de qué entrada sale cada una.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Hito 3, unidad 5",
+      texto: "Un corpus mal escrito y unos argumentos equivocados se vuelven errores con nombre.",
+    },
+    {
+      donde: "Hito 4, unidad 7",
+      texto: "El índice decide otra vez si prestar del corpus o tener sus propias palabras, y ahora lo decides tú.",
+    },
+    {
+      donde: "Ruta de compiladores",
+      texto: "Cortar un texto en palabras sin copiarlo es lo primero que hace un analizador léxico.",
+    },
+  ]}
+/>
+
+</Paso>

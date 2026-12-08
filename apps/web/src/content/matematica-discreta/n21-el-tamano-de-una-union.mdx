@@ -1,0 +1,116 @@
+---
+title: "El tamaño de una unión en la práctica"
+description: "Cuarenta mil usuarios en la web más veinticinco mil en la aplicación no son sesenta y cinco mil usuarios, y el error no se arregla midiendo mejor cada fuente, porque el dato que falta no está en ninguna de las dos. La lección pone números a esa inflación, establece las únicas dos cotas que se pueden dar sin conocer la intersección, explica por qué un planificador de consultas se equivoca con predicados correlacionados, y compara las formas reales de calcular el cardinal de una unión: materializar, fusionar, aplicar la criba o estimar con un esbozo probabilístico como HyperLogLog."
+level: 21
+order: 5
+position: "21.5"
+duration: "18 min"
+---
+
+<Lead>
+Un panel dice cuarenta mil usuarios activos en la web y veinticinco mil en la aplicación móvil, y alguien escribe sesenta y cinco mil en la diapositiva. La cifra real es cincuenta y dos mil, porque trece mil personas usan las dos cosas, y el error no es del veinte por ciento sino del veinticinco. Lo incómodo del caso es que no se arregla midiendo mejor: los dos recuentos pueden ser exactos y la suma seguir siendo falsa, porque el número que falta —cuánta gente hay en los dos sitios— no está en ninguna de las dos fuentes. Es un dato nuevo que hay que ir a buscar, y buscarlo exige poder comparar identidades entre plataformas, que es justo lo que muchas arquitecturas no permiten. La fórmula de todo este nivel dice qué falta y cuánto se puede afirmar mientras tanto.
+</Lead>
+
+<Goals>
+
+- Cuantificar la inflación de sumar cardinales de conjuntos que se solapan.
+- Acotar el tamaño de una unión por arriba y por abajo cuando la intersección es desconocida.
+- Explicar por qué la estimación de un `OR` falla con predicados correlacionados.
+- Elegir entre materializar, fusionar o estimar según el número de fuentes y la memoria disponible.
+
+</Goals>
+
+## Cuánto infla exactamente la suma
+
+La inflación de sumar en lugar de unir es, por definición, la intersección. Con $\lvert A \rvert = 40\,000$ y $\lvert B \rvert = 25\,000$, la diferencia entre la suma y la verdad es el solapamiento, y crece hasta hacerse absurda sin que el número presentado cambie nunca.
+
+| en las dos plataformas | suma presentada | unión real | error relativo |
+| --- | --- | --- | --- |
+| 0 | 65 000 | 65 000 | 0% |
+| 5 000 | 65 000 | 60 000 | 8,3% |
+| 13 000 | 65 000 | 52 000 | 25% |
+| 25 000 | 65 000 | 40 000 | 62,5% |
+
+La última fila es el caso en el que todos los usuarios de la aplicación usan también la web. La suma sigue diciendo sesenta y cinco mil y el producto tiene cuarenta mil usuarios. Nada en los datos de origen delata el problema, y de hecho el escenario con más solapamiento es el que más éxito parece indicar en las dos fuentes por separado.
+
+Lo mismo ocurre restando. La bajada de usuarios de una plataforma no es la resta de dos cardinales, y $\lvert A \setminus B \rvert = \lvert A \rvert - \lvert A \cap B \rvert$ vuelve a exigir el mismo dato ausente. Cada vez que una métrica agregada combina conjuntos, la intersección aparece en la fórmula, y si no está medida, está supuesta.
+
+## Sin la intersección solo hay un intervalo
+
+Cuando el dato no se puede conseguir, la respuesta honesta no es un número sino dos. Todo elemento de la unión está en alguno de los dos conjuntos, así que la unión es al menos tan grande como el mayor de ellos; y por la fórmula de la lección 21.1, con la intersección nunca negativa, la suma es un techo:
+
+$$
+\max(\lvert A \rvert, \lvert B \rvert) \;\le\; \lvert A \cup B \rvert \;\le\; \lvert A \rvert + \lvert B \rvert
+$$
+
+Los dos extremos se alcanzan —uno cuando un conjunto contiene al otro, el otro cuando son disjuntos— así que el intervalo no se puede estrechar sin información adicional. Con los números del ejemplo, la unión está entre cuarenta mil y sesenta y cinco mil, y eso es todo lo que se sabe. Un factor de $1{,}6$ entre las dos cotas es mucho, y precisamente por eso conviene decirlo: un intervalo ancho comunica que el dato es insuficiente, mientras que un valor puntual comunica lo contrario.
+
+Con $n$ fuentes las cotas siguen valiendo, y las de Bonferroni de la lección 21.2 las mejoran en cuanto se conocen los solapamientos por pares. Es habitual poder medir los pares aunque no los triples, y en ese caso hay un suelo y un techo separados por una cantidad que suele ser pequeña.
+
+<Callout type="warn" title="Sumar activos diarios para obtener activos mensuales">
+El caso más extendido de este error tiene treinta conjuntos. Sumar los usuarios activos de cada día del mes no da los usuarios activos del mes: da el primer bloque de la criba, con todos los términos correctores ausentes. Y el factor de inflación tiene una lectura exacta que sale de un doble conteo del nivel 18.4: al sumar los treinta cardinales estás contando pares de usuario y día, es decir, cada usuario tantas veces como días apareció. Por tanto, la suma de los activos diarios dividida entre los activos mensuales es exactamente el número medio de días activos por usuario. Si la gente entra ocho días al mes, la suma multiplica por ocho, y ningún grado de cuidado en la instrumentación diaria lo corrige. La versión buena de esa métrica es un recuento de identificadores distintos sobre la ventana entera, y cuesta más precisamente porque hay que recordar quién apareció antes.
+</Callout>
+
+## Lo que estima un planificador de consultas
+
+Un motor de base de datos tiene que decidir el plan de una consulta antes de ejecutarla, y para eso estima cuántas filas devuelve cada condición a partir de estadísticas por columna. Con un `OR` necesita el tamaño de una unión, y la fórmula que aplica es la de dos conjuntos. El problema es el término que le falta.
+
+Sea una tabla de un millón de filas donde `pais = 'ES'` selecciona cien mil filas y `idioma = 'es'` selecciona ciento veinte mil. Como no guarda estadísticas conjuntas de las dos columnas, el planificador supone que las condiciones no se relacionan y estima la intersección como el producto de las proporciones:
+
+$$
+\lvert A \cap B \rvert \approx \frac{\lvert A \rvert \cdot \lvert B \rvert}{\lvert U \rvert} = \frac{100\,000 \cdot 120\,000}{1\,000\,000} = 12\,000
+$$
+
+De ahí saca $100\,000 + 120\,000 - 12\,000 = 208\,000$ filas para el `OR`. En los datos reales casi todas las filas de España tienen el idioma español, de modo que la intersección ronda las noventa y ocho mil, el `OR` devuelve unas ciento veintidós mil filas y el `AND` unas noventa y ocho mil en lugar de doce mil.
+
+| magnitud | estimación con independencia | valor real |
+| --- | --- | --- |
+| filas del `AND` | 12 000 | 98 000 |
+| filas del `OR` | 208 000 | 122 000 |
+
+El error del `OR` es incómodo; el del `AND`, ocho veces por debajo, es el que rompe cosas, porque un plan elegido para doce mil filas —un bucle anidado con búsquedas por índice— se convierte en ocho veces más trabajo del previsto cuando llegan noventa y ocho mil. Este es el diagnóstico de una familia entera de consultas que van bien en desarrollo y se caen en producción, y tiene nombre en la documentación de cualquier motor: predicados correlacionados. La corrección, cuando el motor la ofrece, consiste en darle estadísticas del par de columnas, es decir, en medir el término de la criba que estaba inventando.
+
+<Callout type="info" title="La independencia no es una aproximación de la fórmula: es un dato inventado">
+Conviene ser preciso con lo que ocurre aquí, porque se confunde con un redondeo. La inclusión-exclusión es exacta y no aproxima nada; lo que el planificador hace es sustituir un término desconocido por una suposición sobre el mundo. Esa suposición puede fallar por cualquier margen: en el ejemplo la intersección real es ocho veces la estimada, y con dos columnas donde una determina a la otra —código postal y provincia, o versión y fecha de lanzamiento— el factor puede ser mucho mayor. Que el error de una fórmula exacta con un dato inventado no esté acotado por nada es la razón de que estos fallos aparezcan de golpe y no de forma gradual: mientras las columnas son razonablemente independientes el plan es bueno, y en cuanto alguien añade una columna derivada de otra, el mismo código empieza a tardar cien veces más sin que haya cambiado ni la consulta ni el volumen.
+</Callout>
+
+## Deduplicar entre fuentes que se solapan
+
+Cuando lo que hay son listas de identificadores y no solo cardinales, el cálculo cambia de naturaleza. Contar los distintos de varias fuentes es un problema de memoria, no de fórmulas:
+
+```ts
+const distintos = (fuentes: Iterable<string>[]) => {
+  const vistos = new Set<string>()
+  for (const fuente of fuentes) for (const id of fuente) vistos.add(id)
+  return vistos.size
+}
+```
+
+Exacto, de una pasada, y con memoria proporcional al número de elementos distintos, que es lo que impide usarlo cuando hay cientos de millones. Las alternativas se ordenan por lo que cada una sacrifica.
+
+| método | exacto | memoria | fusionable entre máquinas |
+| --- | --- | --- | --- |
+| conjunto en memoria | sí | proporcional a los distintos | sí, uniendo conjuntos |
+| ordenar y fusionar | sí | proporcional a la entrada, en disco | sí |
+| criba con los cardinales | sí | ninguna, si ya los tienes | no |
+| esbozo probabilístico | no | prácticamente constante | sí |
+
+La tercera fila merece una lectura honesta, porque es la de este nivel. Aplicar la criba a $n$ fuentes exige conocer los $2^n - 1$ cardinales de todas las intersecciones, y para conocerlos hay que haber deduplicado ya, que era el problema de partida. Con dos o tres fuentes cuyos solapamientos alguien mide una vez al mes, la fórmula es útil; con veinte fuentes es un círculo. En este terreno, la inclusión-exclusión no suele ser el método de cálculo: es el diagnóstico que dice qué información falta y por qué la suma no vale.
+
+La cuarta fila es la que usa la industria a gran escala, con esbozos como HyperLogLog, que estiman el número de elementos distintos con memoria fija y se fusionan sin volver a leer los datos. Este track no los desarrolla —su análisis pertenece a otro sitio—, pero sí hay una advertencia que es exactamente de esta lección: estimar el tamaño de una intersección restando dos cardinales estimados es una mala idea. Si $\lvert A \rvert$ y $\lvert B \rvert$ llegan con un error relativo de un uno por ciento, sus errores absolutos son grandes comparados con una intersección pequeña, y la resta los conserva enteros mientras el resultado encoge. Un esbozo es fiable para lo que mide directamente, la unión, y poco fiable para lo que se deduce de él restando.
+
+<Callout type="tip" title="Antes de sumar dos recuentos, pregunta por la intersección en voz alta">
+La disciplina que evita la mayoría de estos errores cabe en una frase que se dice antes de escribir el `+`: cuántos elementos están en los dos. Si alguien puede contestarlo, la fórmula da el valor exacto. Si nadie puede, ya sabes tres cosas: que el número que ibas a dar es una cota superior y no un valor, que la cota inferior es el mayor de los dos sumandos, y que hay una pregunta de instrumentación pendiente, casi siempre la de si existe un identificador común entre las dos fuentes. Etiquetar el resultado como «entre cuarenta mil y sesenta y cinco mil» incomoda en una diapositiva y es la respuesta correcta, y en la práctica es también la que consigue que alguien financie la medición que falta, cosa que un número puntual no consigue nunca.
+</Callout>
+
+<Callout type="dios" title="El solapamiento es lo normal; la disyunción es la hipótesis que hay que ganarse">
+Este nivel entero se puede resumir en un cambio de expectativa. La regla de la suma del nivel 18 se aprende con casos disjuntos y se instala en la cabeza como el comportamiento por defecto de los recuentos, de modo que el solapamiento parece la complicación ocasional que aparece en los ejercicios difíciles. En el trabajo real la relación está invertida. Los conjuntos que uno cuenta —usuarios de dos plataformas, filas que cumplen dos filtros, eventos de dos fuentes, ficheros afectados por dos reglas— se solapan casi siempre, porque describen aspectos de las mismas entidades; los conjuntos disjuntos son los que alguien construyó a propósito para que lo fueran. Lo que este nivel aporta no es tanto una fórmula como el hábito de no aplicar la suma sin haber comprobado antes que la hipótesis se cumple, y de saber exactamente qué se está afirmando cuando no se ha comprobado. Esa comprobación tiene además una consecuencia de diseño que va más allá del número: preguntarse por la intersección de dos conjuntos obliga a preguntarse si las dos fuentes comparten una identidad, y muy a menudo la respuesta es que no. Ese hallazgo vale más que la métrica que lo provocó, porque un sistema donde dos conjuntos de datos sobre las mismas personas no se pueden cruzar no tiene un problema de informes: tiene un problema de modelo que va a reaparecer en cada pregunta que alguien haga a partir de ahora.
+</Callout>
+
+<Challenge title="Mide el solapamiento">
+1. Con papel, calcula el intervalo de la unión de tres conjuntos de 40 000, 25 000 y 10 000 elementos sin ningún dato de solapamiento, y luego con los tres solapamientos por pares conocidos.
+2. Coge una métrica de tu panel que sume conjuntos y averigua si alguien ha medido alguna vez la intersección; si no, calcula sus dos cotas.
+3. Divide la suma de activos diarios de un mes entre los activos mensuales de ese mes y comprueba que el cociente es el número medio de días activos por usuario.
+4. Escribe una consulta con dos condiciones sobre columnas correlacionadas, pide el plan estimado y compáralo con las filas realmente devueltas.
+5. Implementa `distintos` sobre tres ficheros de identificadores con solapamiento conocido y comprueba a mano que el resultado coincide con la fórmula de tres conjuntos.
+</Challenge>

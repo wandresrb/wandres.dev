@@ -1,0 +1,67 @@
+---
+title: "Recibir props y tiparlas con interface Props"
+description: "Cómo un componente .astro recibe datos de su padre mediante Astro.props, la sintaxis de atributos frente a expresiones, el tipado del contrato con interface Props, y por qué el flujo de datos en Astro va siempre de padre a hijo."
+level: 5
+order: 1
+position: "5.1"
+duration: "13 min"
+---
+
+## Pasar props: atributos y expresiones
+
+Cuando un componente usa a otro, le pasa datos con una sintaxis que imita los atributos de HTML. Cada atributo es una prop, y su nombre es la llave con la que el hijo la recibirá después.
+
+```astro
+---
+// src/pages/index.astro
+import Saludo from '../components/Saludo.astro';
+---
+<Saludo nombre="Ada" veces={3} />
+```
+
+Hay dos maneras de dar valor a una prop, y la distinción es la misma que gobierna todo el templating de Astro. Un valor **literal de texto** se escribe entre comillas, como `nombre="Ada"`. Cualquier otro tipo —número, booleano, array, objeto o variable— se envuelve en llaves, porque dentro de ellas Astro evalúa una expresión de JavaScript: `veces={3}`, `activo={true}`, `datos={usuario}`.
+
+Olvidar esa regla es el error más común al empezar. Escribir `veces="3"` no pasa el número tres, sino la cadena de texto tres, y el hijo recibirá un tipo distinto del que espera. Las comillas son para texto; las llaves, para todo lo demás.
+
+## Recibir props: Astro.props
+
+Del otro lado del contrato, el hijo lee todo lo que le llega a través de un único objeto: `Astro.props`. Cada atributo que puso el padre aparece como una propiedad de ese objeto, con el mismo nombre. Lo idiomático es desestructurarlo en la primera línea del frontmatter.
+
+```astro
+---
+// src/components/Saludo.astro
+const { nombre, veces } = Astro.props;
+---
+{Array.from({ length: veces }).map(() => <p>Hola, {nombre}</p>)}
+```
+
+La desestructuración no es obligatoria —podrías leer `Astro.props.nombre` cada vez— pero declarar las props al principio documenta de un vistazo qué espera el componente. Es la cabecera de su contrato, escrita en la primera línea que cualquiera leerá.
+
+Conviene fijar un límite conceptual: `Astro.props` existe solo en componentes, no en páginas. Una página es la raíz del árbol de render y nadie la instancia con atributos, así que no recibe props de un padre; lo que consume son parámetros de ruta y datos que ella misma carga. Las props son el lenguaje entre componentes, no la puerta de entrada del sitio.
+
+## Tipar el contrato: interface Props
+
+Astro reserva un nombre especial dentro del frontmatter: si declaras una interfaz llamada `Props`, el framework la usa para tipar `Astro.props` automáticamente. No hay que importarla ni registrarla; la convención del nombre basta.
+
+```astro
+---
+// src/components/Saludo.astro
+interface Props {
+  nombre: string;
+  veces: number;
+}
+const { nombre, veces } = Astro.props;
+---
+```
+
+A partir de esa declaración, el contrato deja de ser una promesa verbal y pasa a estar vigilado por el compilador. Si una página usa `<Saludo />` sin `nombre`, o le pasa `veces="tres"` en vez de un número, el editor lo subraya y `astro check` lo reporta antes de ejecutar nada. El tipado convierte un acuerdo tácito en un contrato ejecutable.
+
+El reparto de responsabilidades es nítido: el hijo define la **forma** del contrato con su interfaz; el padre aporta los **valores** en cada instancia. Uno dice qué tipos admite; el otro, con qué datos concretos lo llena. Por eso un mismo componente rinde distinto en cada página sin cambiar una línea de su código.
+
+## El flujo de datos: de padre a hijo
+
+Las props viajan en una sola dirección: descendente. El padre configura al hijo, nunca al revés. Dentro del hijo, `Astro.props` es de solo lectura conceptualmente: reasignar esas variables no envía nada de vuelta al padre ni altera otras instancias del componente.
+
+Esa unidireccionalidad no es una limitación, sino la fuente de una propiedad valiosa: el render es predecible. Como los datos solo bajan, para saber qué muestra un componente basta con mirar quién lo instancia y con qué valores. No hay canales ocultos por los que un hijo modifique a su padre a distancia. El árbol de componentes se lee de arriba abajo, igual que fluyen los datos.
+
+Hay una segunda diferencia frente a los frameworks de cliente. Las props de Astro se evalúan en el servidor, en tiempo de build o de petición, no de forma reactiva en el navegador. Cambiar un valor no vuelve a renderizar nada en vivo: el HTML se produce una vez, con los datos que había en ese momento, y se envía ya resuelto. Las props configuran la generación del HTML, no una interfaz que reacciona sola.

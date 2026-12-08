@@ -1,0 +1,123 @@
+---
+import "./CaminoDelPrograma.css";
+interface Etapa {
+  titulo: string;
+  detalle: string;
+  estado?: "ok" | "error" | "nunca";
+}
+interface Fila {
+  nombre?: string;
+  etapas: readonly Etapa[];
+}
+interface Props {
+  filas: readonly Fila[];
+  pie: string;
+}
+const { filas, pie } = Astro.props;
+const rotulo = { ok: "", error: "aquí aparece el error", nunca: "no ocurre" };
+---
+
+<figure class="camino not-prose" data-camino>
+  {filas.map((fila) => (
+    <div class="camino-fila">
+      {fila.nombre && <p class="camino-nombre">{fila.nombre}</p>}
+      <ol class="camino-etapas">
+        {fila.etapas.map((e) => (
+          <li class="camino-etapa" data-estado={e.estado ?? "ok"}>
+            <span class="camino-titulo">{e.titulo}</span>
+            <span class="camino-detalle">{e.detalle}</span>
+            {e.estado && e.estado !== "ok" && (
+              <span class="sr-only">{rotulo[e.estado]}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  ))}
+  <figcaption class="camino-pie">
+    <span>{pie}</span>
+    <button type="button" class="camino-repetir enlace" data-repetir hidden>
+      Ver otra vez
+    </button>
+  </figcaption>
+</figure>
+
+<script>
+  import { gsap } from "gsap";
+
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  for (const figura of document.querySelectorAll<HTMLElement>(
+    "[data-camino]",
+  )) {
+    const repetir = figura.querySelector<HTMLButtonElement>("[data-repetir]")!;
+    const etapas = [...figura.querySelectorAll<HTMLElement>(".camino-etapa")];
+    const escenario = figura.closest<HTMLElement>("[data-escenario]");
+    if (escenario) {
+      const filas = [...figura.querySelectorAll<HTMLElement>(".camino-fila")];
+      const encender = () => {
+        const estado: { etapas?: [number, number][] } = JSON.parse(
+          escenario.dataset.estado ?? "{}",
+        );
+        const lista = estado.etapas ?? [];
+        filas.forEach((fila, f) =>
+          fila
+            .querySelectorAll<HTMLElement>(".camino-etapa")
+            .forEach((e, i) => {
+              const encendida = lista.some(
+                ([a, b]) => a === f + 1 && b === i + 1,
+              );
+              e.toggleAttribute("data-encendida", encendida);
+              e.toggleAttribute("data-apagada", lista.length > 0 && !encendida);
+            }),
+        );
+      };
+      escenario.addEventListener("escena:estado", encender);
+      encender();
+      continue;
+    }
+    if (reducido || !etapas.length) continue;
+    repetir.hidden = false;
+
+    const animar = () => {
+      gsap.killTweensOf(etapas);
+      const tl = gsap.timeline();
+      tl.set(etapas, { opacity: 0.2, y: 6 });
+      for (const fila of figura.querySelectorAll(".camino-fila")) {
+        for (const e of fila.querySelectorAll<HTMLElement>(".camino-etapa")) {
+          const estado = e.dataset.estado;
+          if (estado === "nunca") {
+            tl.to(e, { opacity: 0.5, y: 0, duration: 0.25 });
+            continue;
+          }
+          tl.to(e, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" });
+          if (estado === "error")
+            tl.fromTo(
+              e,
+              { x: -4 },
+              { x: 0, duration: 0.4, ease: "elastic.out(1, 0.3)" },
+            );
+        }
+        tl.to({}, { duration: 0.35 });
+      }
+    };
+
+    repetir.addEventListener("click", animar);
+    const paso = figura.closest<HTMLElement>("[data-paso]");
+    let visto = false;
+    const alActivar = () => {
+      const activo = !paso || paso.hasAttribute("data-activo");
+      if (activo && !visto) {
+        visto = true;
+        animar();
+      }
+      if (!activo) visto = false;
+    };
+    if (paso)
+      new MutationObserver(alActivar).observe(paso, {
+        attributes: true,
+        attributeFilter: ["data-activo"],
+      });
+    alActivar();
+  }
+</script>

@@ -1,0 +1,279 @@
+<Paso id="problema" titulo="Compila en tu máquina, y qué" parte="Cada defensa, una opción">
+
+<Seccion id="calidad-en-cpp" />
+
+Un proyecto de C++ que compila dice muy poco. Puede tener una variable sin inicializar, un acceso fuera de un `vector`, dos definiciones distintas de la misma función, un puntero que sobrevive a su objeto. Un programa así compila, a veces funciona, y falla en producción un domingo.
+
+Las defensas existen. Lo que suele faltar es que estén **activadas para todo el equipo, siempre igual**. El escenario habitual es un Makefile con tres banderas que alguien copió hace años, un compañero que usa otras, y un CI que compila en un modo que nadie usa al programar.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="defensas" titulo="Seis fallos y dos líneas" parte="Cada defensa, una opción">
+
+Una bandera que le importa al proyecto debe ser una **opción de Meson**. Una opción tiene nombre, se traduce a cada compilador, se ve con `meson configure` y cambia por carpeta de build. Un texto en `cpp_args` solo funciona con el compilador con el que lo probaste.
+
+<EscenaDefensas capitulo="defensas" />
+
+</Paso>
+
+<Paso id="estandar" titulo="c++23 en cuatro compiladores" parte="Cada defensa, una opción">
+
+C++ cambia cada tres años, y tu código debe decir para cuál está escrito. `cpp_std` lo dice una vez, y Meson lo traduce para cada compilador, o detiene la configuración si ese compilador no conoce el valor.
+
+<EscenaCompilador capitulo="estandar" />
+
+Lo normal es pedir `c++23` y no `gnu++23`, salvo que necesites esas extensiones.
+
+</Paso>
+
+<Paso id="respaldo" titulo="Un usuario con un compilador viejo" parte="Cada defensa, una opción">
+
+Tu proyecto usa C++23 donde puede, y un usuario solo tiene un compilador que llega a C++20. Desde Meson 1.3, `cpp_std` admite una **lista de respaldo**.
+
+<EscenaCompilador capitulo="respaldo" />
+
+Con `meson_version: '>=1.3'` en `project()`, quien tenga un Meson anterior recibe un error que explica el motivo.
+
+</Paso>
+
+<Paso id="por-objetivo" titulo="Un archivo heredado en C++20" parte="Cada defensa, una opción">
+
+No quieres dejar todo el proyecto en C++20 por un archivo. Lo pones en su propia biblioteca, y `override_options` cambia la opción solo para ese objetivo.
+
+<EscenaCompilador capitulo="objetivos" />
+
+Si una cabecera pública cambia con `__cplusplus`, los dos estándares verían definiciones distintas: es el problema que verás al final de esta ruta.
+
+</Paso>
+
+<Paso id="avisos" titulo="Del 0 al everything" parte="Cada defensa, una opción">
+
+Un aviso del compilador es una sospecha fundada. El nivel se elige con `warning_level`, y cada nivel suma banderas al anterior.
+
+<EscenaCompilador capitulo="avisos" />
+
+En MSVC, Meson traduce los niveles 1, 2 y 3 a `/W2`, `/W3` y `/W4`, y `everything` a `/Wall`.
+
+</Paso>
+
+<Paso id="werror" titulo="werror, y a quién castiga" parte="Cada defensa, una opción">
+
+`werror=true` convierte cada aviso en error. Sigue el build de un programa con un aviso propio y otro de una cabecera ajena.
+
+<EscenaCompilador capitulo="werror" />
+
+En `default_options`, `werror` es razonable en un producto interno con compilador fijado, y dañina en una biblioteca que otros compilan.
+
+</Paso>
+
+<Paso id="sanitizadores" titulo="Por qué falla este enlace" parte="Cada defensa, una opción">
+
+Un sanitizador necesita su biblioteca en tiempo de ejecución, y la bandera debe llegar **también al enlazador**. Mira el error más común.
+
+<EscenaDefensas capitulo="enlace" />
+
+</Paso>
+
+<Paso id="razones" titulo="Alcance y meson test" parte="Cada defensa, una opción">
+
+El enlace no es la única razón para usar la opción. Mira qué objetos quedan vigilados, y qué hace `meson test` con un fallo.
+
+<EscenaCompilador capitulo="sanitizar" />
+
+Con Clang, quizá necesites `-Db_lundef=false`: `b_lundef` prohíbe símbolos sin definir al enlazar, y eso choca con ASan en bibliotecas compartidas. Meson avisa al configurar.
+
+</Paso>
+
+<Paso id="carpetas" titulo="Tres carpetas de build" parte="Cada defensa, una opción">
+
+ASan y TSan no caben juntos. Eso es lo que da sentido a poder tener varias carpetas de build.
+
+<EscenaDefensas capitulo="carpetas" />
+
+</Paso>
+
+<Paso id="optimizar" titulo="release no apaga assert" parte="Cada defensa, una opción">
+
+Ya viste en el tema de opciones que `buildtype` resume dos ajustes, `debug` y `optimization`. Falta una pieza que sorprende: qué pasa con `assert`, que solo se apaga si alguien define `NDEBUG`.
+
+<EscenaCompilador capitulo="optimizar" />
+
+La opción es `b_ndebug`, con tres valores: `false`, `true` e `if-release`.
+
+</Paso>
+
+<Paso id="lto" titulo="a.cpp no sabe qué hay en b.cpp" parte="Cada defensa, una opción">
+
+**LTO**, optimización en tiempo de enlace, ataca el límite de compilar cada archivo por separado.
+
+<EscenaCompilador capitulo="lto" />
+
+LTO además es un detector involuntario: el compilador puede avisar cuando dos unidades discrepan.
+
+</Paso>
+
+<Paso id="cache" titulo="La misma entrada, de la caché" parte="Cada defensa, una opción">
+
+C++ es lento de compilar sobre todo porque cada archivo vuelve a procesar las mismas cabeceras: un `#include <vector>` arrastra decenas de miles de líneas, en cada `.cpp`. Meson ofrece tres ayudas. La primera es una **caché de compilación**.
+
+<EscenaCompilador capitulo="cache" />
+
+</Paso>
+
+<Paso id="pch" titulo="Una cabecera, compilada una vez" parte="Cada defensa, una opción">
+
+La segunda son las **cabeceras precompiladas**.
+
+<EscenaCompilador capitulo="pch" />
+
+Dos condiciones: la cabecera va en una carpeta que solo la contiene a ella, y tus archivos no deben incluirla.
+
+</Paso>
+
+<Paso id="unity" titulo="Varios .cpp en una unidad" parte="Cada defensa, una opción">
+
+La tercera es la **compilación unificada**. La documentación habla de ahorros de más del 50 % en un build completo. Mira qué cuesta.
+
+<EscenaCompilador capitulo="unity" />
+
+</Paso>
+
+<Paso id="clangd" titulo="compile_commands.json, clang-format y clang-tidy" parte="Cada defensa, una opción">
+
+Con el backend de Ninja, Meson deja en la carpeta de build un archivo con la línea de compilación de cada fuente, sin que pidas nada. Las herramientas del editor lo leen.
+
+<EscenaCompilador capitulo="editor" />
+
+</Paso>
+
+<Paso id="gtest" titulo="GoogleTest y doctest" parte="Cada defensa, una opción">
+
+El tema de pruebas ya explicó `test()`. Lo específico de C++ es de dónde sale la biblioteca de pruebas.
+
+**GoogleTest** se compila con tu proyecto, y Meson lo sabe. Con `main: true` obtienes un `main` hecho. Con `protocol: 'gtest'`, Meson muestra cada caso, no solo si el ejecutable terminó bien. Si el sistema no lo trae, `meson wrap install gtest` deja su wrap en `subprojects/`.
+
+```meson
+gtest_dep = dependency('gtest', main: true)
+unidades = executable('unidades', 'pruebas/unidades.cpp',
+  dependencies: [texto_dep, gtest_dep])
+test('unidades', unidades, protocol: 'gtest')
+```
+
+**doctest** es una sola cabecera, y es la que usa el perfil de C++ de esta plataforma. Puedes guardarla en tu repositorio. Antes, busca si hay wrap con `meson wrap search doctest`.
+
+```meson
+doctest_dep = declare_dependency(
+  include_directories: include_directories('third_party', is_system: true),
+)
+```
+
+</Paso>
+
+<Paso id="modulos" titulo="import std, a octubre de 2026" parte="Cada defensa, una opción">
+
+Un módulo cambia cómo se compila: hay que compilar la interfaz antes que quien la importa. Ese orden sale del propio código, y por eso el build debe escanear las fuentes.
+
+- Desde Meson 1.10 existe `cpp_importstd`, falsa por defecto. Sus notas de versión la marcan como **experimental**, y avisan de que podría cambiar o desaparecer.
+- Solo funciona con el backend de Ninja. Usa el mismo módulo compilado para todos los objetivos, así que no permite mezclar estándares.
+- Con Clang en macOS no funciona: la issue 15722 de Meson, abierta en 2026, reporta `module 'std' not found`, y el creador de Meson explica que el módulo no se compila ahí.
+- La documentación de opciones no presenta un soporte general de módulos propios de C++20. No encontré una página oficial que lo describa, así que aquí no se enseña.
+
+Conclusión conservadora: hoy se usan cabeceras. Comprueba la documentación de tu versión antes de apostar por módulos.
+
+</Paso>
+
+<Paso id="completo" titulo="cola-tareas, todo junto" parte="Cada defensa, una opción">
+
+Una biblioteca que se publica, con su programa y sus pruebas:
+
+```meson
+project('cola-tareas', 'cpp',
+  version: '1.3.0',
+  meson_version: '>=1.3',
+  default_options: [
+    'cpp_std=c++23,c++20',
+    'warning_level=3',
+    'b_ndebug=if-release',
+  ],
+)
+
+incluye = include_directories('include')
+
+compat = static_library('compat', 'src/compat.cpp',
+  include_directories: incluye,
+  override_options: ['cpp_std=c++20'],
+)
+
+cola = static_library('cola', 'src/cola.cpp', 'src/planificador.cpp',
+  include_directories: incluye,
+)
+
+cola_dep = declare_dependency(
+  include_directories: incluye,
+  link_with: [cola, compat],
+)
+
+executable('cola-cli', 'src/main.cpp', dependencies: cola_dep)
+
+gtest_dep = dependency('gtest', main: true)
+unidades = executable('unidades', 'pruebas/unidades.cpp',
+  dependencies: [cola_dep, gtest_dep],
+)
+test('unidades', unidades, protocol: 'gtest')
+```
+
+El estándar es global con respaldo, y una sola biblioteca lo cambia porque lo necesita. Las cabeceras y los enlaces viajan juntos en `cola_dep`.
+
+Como otros la compilan, `werror` y los sanitizadores no van en `default_options`. Viven en las carpetas del equipo:
+
+```sh
+meson setup build                                        # para programar
+meson setup build-ci -Dwerror=true -Db_sanitize=address,undefined
+meson setup build-rel --buildtype=release -Db_lto=true
+```
+
+Un proyecto interno, con compilador fijado, puede subir esas dos opciones a `default_options`, y así lo harás en el ejercicio de la app.
+
+</Paso>
+
+<Paso id="taller" titulo="Enciende las defensas tú" parte="Cada defensa, una opción">
+
+Mismo programa, mismos seis fallos. Ahora las opciones son tuyas.
+
+<EscenaDefensas capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="Mesa, GTK y PostgreSQL" parte="Cada defensa, una opción">
+
+**Mesa** recomienda `buildtype=release` para rendimiento y `debug` para depurar, y advierte que las aserciones se controlan con `b_ndebug`, sin relación con el tipo de build. También pide pasar banderas con `-Dcpp_args` y no con `CXXFLAGS`, porque así persisten entre reconfiguraciones.
+
+**GTK 4** tiene `debugoptimized` como tipo de build por defecto, y expone sus funciones como opciones. **PostgreSQL** documenta la compilación con Meson en su manual, y su wiki cita los problemas de dependencias del make recursivo.
+
+Esta clase retoma **opciones**, **pruebas**, **compilación cruzada** (`-march` no va en el proyecto) y, de C++, **diagnóstico y rendimiento**, **compilación y ODR** y **módulos**. Vuelve en **proyectos reales**, donde un fallo que no da error resulta ser una macro que solo vio la biblioteca, y en la ruta **build**, con la caché y la reproducibilidad como problema general.
+
+</Paso>
+
+<Paso id="p-opcion" titulo="Elige la opción" parte="Qué opción, y para quién" modo="practicar">
+
+<Seccion id="ejercicios-calidad" />
+
+En cada uno pregúntate primero quién debe enterarse de la opción: un objetivo, todo el proyecto o una carpeta de build.
+
+<Practica forma="elegir-la-opcion" />
+
+</Paso>
+
+<Paso id="p-alcance" titulo="Por objetivo o global" parte="Qué opción, y para quién" modo="practicar">
+
+<Practica forma="por-objetivo-o-global" />
+
+</Paso>
+
+<Paso id="p-herramientas" titulo="Herramientas y módulos" parte="Qué opción, y para quién" modo="practicar">
+
+<Practica forma="herramientas-y-modulos" />
+
+</Paso>

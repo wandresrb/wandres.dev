@@ -1,0 +1,152 @@
+---
+title: "Invariantes que ya escribes sin nombrarlas"
+description: "El `assert` que comprueba que el dinero no se crea, la precondición del JSDoc, el campo privado con su getter y la unión discriminada que sustituye a tres banderas booleanas son todos el mismo objeto: un invariante, escrito con distinto grado de honestidad. La lección recorre esas cuatro formas, muestra el getter que filtra el array interno y rompe la invariante de clase por la espalda, y termina con la tabla que ordena las maneras de enunciar un invariante según puedan mentir o no."
+level: 10
+order: 4
+position: "10.4"
+duration: "18 min"
+---
+
+<Lead>
+Un programador con años encima ha escrito miles de invariantes y no ha llamado a ninguno por su nombre. Están en el `assert` que puso en un punto delicado y nunca volvió a mirar, en la frase de la documentación que empieza por «se supone que», en el campo privado que solo se toca desde dos métodos y en la unión discriminada que un día sustituyó a tres banderas booleanas que se contradecían entre sí. Todos esos son el mismo objeto matemático de las tres lecciones anteriores, sacado del bucle y colocado en otro sitio del programa. Lo que cambia entre unos y otros no es la afirmación: es quién se encarga de que sea cierta y qué ocurre el día que deja de serlo, y ese eje ordena de peor a mejor todas las técnicas que uno ya usa.
+</Lead>
+
+<Goals>
+
+- Reconocer el invariante implícito en un `assert`, en una precondición y en un campo privado.
+- Enunciar la invariante de una clase y localizar los métodos que pueden romperla.
+- Convertir un invariante comprobado en ejecución en uno garantizado por el tipo.
+- Ordenar las formas de escribir un invariante según su capacidad de mentir.
+
+</Goals>
+
+## El `assert` es un invariante puesto en un punto
+
+```ts
+function transferir(saldos: number[], de: number, a: number, x: number): void {
+  const antes = saldos.reduce((s, c) => s + c, 0)
+  saldos[de] -= x
+  saldos[a] += x
+  console.assert(saldos.reduce((s, c) => s + c, 0) === antes, 'el dinero no se crea')
+}
+```
+
+Esa última línea es literalmente un invariante del segundo tipo de la lección 10.1, el de la magnitud que se conserva mientras las variables cambian. La suma de todos los saldos no la altera ninguna transferencia, y llamar a `transferir` en bucle un millón de veces la deja igual. Escrito así, el invariante ya no es una intención en la cabeza de quien programó: es una afirmación en el fichero, que se comprueba sola y que se queja.
+
+Lo que un `assert` no hace es demostrar. Comprueba la afirmación en las ejecuciones que efectivamente ocurren y en el punto donde está escrito; la demostración cubre además las que no han ocurrido todavía. Por eso un `assert` dentro de un bucle no sustituye a los argumentos de la lección 10.2: los complementa, avisando cuando la realidad se desvía de lo demostrado porque alguna hipótesis era falsa.
+
+<Callout type="info" title="Dónde va el assert de un invariante de bucle">
+Justo antes de la guarda o al final del cuerpo, nunca a media faena. Un invariante se rompe a propósito dentro del cuerpo, y un `assert` colocado en medio salta con toda la razón sobre código correcto; el destino de esos falsos positivos es siempre el mismo, que alguien los desactive y con ellos desactive los verdaderos. La otra mitad del asunto es que en muchos entornos los `assert` desaparecen en producción, así que sirven para depurar y no para proteger: lo que tiene que aguantar de cara al usuario se valida con una comprobación normal que lanza una excepción.
+</Callout>
+
+## Quién le debe qué a quién
+
+Los cuatro contratos que ya se usan a diario tienen la misma forma lógica y se distinguen solo por a quién obligan.
+
+<Cards>
+  <Card icon="🤝" title="Precondición">
+    Lo que tiene que ser cierto al entrar. La debe **quien llama**. Si la incumple, la función no promete nada y no tiene por qué comprobarla: el `maximo` de la lección 10.2 exigía un array no vacío.
+  </Card>
+  <Card icon="📤" title="Postcondición">
+    Lo que la función garantiza al salir, suponiendo que la precondición se cumplió. La debe **la función**, y es la que el invariante de su bucle acaba entregando.
+  </Card>
+  <Card icon="🔁" title="Invariante de bucle">
+    Lo que se mantiene entre vueltas. Lo debe **el cuerpo**, una sola vez, y de ahí sale la postcondición al combinarlo con la guarda falsa.
+  </Card>
+  <Card icon="🧱" title="Invariante de clase">
+    Lo que es cierto de un objeto entre operación y operación. Lo debe **cada método público por separado**, cosa que lo hace el más caro de mantener de los cuatro.
+  </Card>
+</Cards>
+
+Esta división del trabajo tiene nombre propio desde los ochenta —diseño por contrato, con Eiffel como lenguaje que lo llevó al compilador— y su valor no depende de adoptar ninguna herramienta. Basta con decidir, ante cada comprobación defensiva que uno escribe, si valida una precondición ajena, en cuyo caso el error es de quien llama, o tapa un agujero propio, en cuyo caso el error es de uno.
+
+## La invariante de clase y por qué existe lo privado
+
+```ts
+class Carrito {
+  #lineas: { sku: string; precio: number; uds: number }[] = []
+  #total = 0
+
+  anadir(sku: string, precio: number, uds: number): void {
+    this.#lineas.push({ sku, precio, uds })
+    this.#total += precio * uds
+  }
+
+  get total(): number { return this.#total }
+  get lineas(): readonly { sku: string; precio: number; uds: number }[] {
+    return [...this.#lineas]
+  }
+}
+```
+
+La invariante es una sola frase: **`#total` es siempre la suma de `precio * uds` sobre `#lineas`**. Con ella el getter puede devolver un número guardado en vez de recorrer el array, que es la razón de que el campo exista. Y se comporta exactamente como el invariante de un bucle, incluido el detalle que más cuesta aceptar: dentro de `anadir` hay un instante, entre el `push` y el `+=`, en el que la afirmación es falsa. Da igual, porque nadie puede observar ese instante; el compromiso es que sea cierta entre operación y operación, igual que allí lo era entre vuelta y vuelta.
+
+La lección 9.5 demostró la invariante de un árbol de búsqueda y catalogó qué operaciones la rompen; lo que queda por decir es de dónde sale el poder para catalogarlas, y ahí aparece una lectura de la encapsulación mucho más útil que la que se enseña. Lo privado no está para «ocultar detalles»: está para que el conjunto de operaciones capaces de tocar el estado sea finito y conocido, que es la única forma de demostrar algo sobre todas ellas. Un campo privado que no protege ninguna invariante no aporta más que ceremonia, y una clase con quince métodos públicos que escriben en el estado tiene quince obligaciones de conservación que demostrar, lo cual explica por qué las clases grandes se pudren. Dicho en el lenguaje del nivel 2, una invariante de clase es un «para todo» sobre los estados alcanzables, y lo privado es lo que hace que ese conjunto se pueda enumerar.
+
+<Callout type="warn" title="El getter que entrega el array por referencia">
+Si `get lineas()` devolviera `this.#lineas` en vez de una copia, cualquiera podría hacer `carrito.lineas.push(...)` y la invariante quedaría rota desde fuera, sin pasar por ningún método de la clase y sin que nada se queje. El conjunto de operaciones capaces de tocar el estado habría dejado de ser finito y conocido, y con él se va la demostración entera. La copia superficial del ejemplo tapa ese agujero pero no el siguiente: los objetos de dentro siguen siendo mutables, así que `carrito.lineas[0].uds = 99` deja el total desfasado. La versión honesta congela también las líneas, o devuelve solo lo que el llamante necesita. Toda fuga de una referencia interna es una fuga de la capacidad de demostrar.
+</Callout>
+
+## El estado ilegal que no se puede ni escribir
+
+Este tipo, o alguno idéntico a él, está en casi todas las bases de código:
+
+```ts
+type Peticion = { cargando: boolean; error?: string; datos?: Usuario[] }
+```
+
+Representa ocho combinaciones y solo cuatro corresponden a un estado real. «Cargando y con error a la vez» no significa nada, y «con datos y con error» tampoco. La cuarta legítima, la de los tres campos apagados, además es ambigua: no distingue «todavía no he pedido nada» de «he terminado y no había nada». La invariante que falta la mantienen a pulso todos los sitios que escriben en ese objeto: cada uno es una obligación de conservación, y basta que falle uno para que la interfaz muestre un error encima de unos datos.
+
+```ts
+type Peticion =
+  | { estado: 'inicial' }
+  | { estado: 'cargando' }
+  | { estado: 'error'; error: string }
+  | { estado: 'listo'; datos: Usuario[] }
+```
+
+La invariante no ha desaparecido: se ha mudado al tipo. Ahora no hay ningún valor de `Peticion` que la viole, porque escribirlo no compila, y por tanto no queda ninguna obligación de conservación que demostrar ni que recordar. Es el grado máximo al que se puede llevar un invariante, y tiene nombre en la práctica: hacer irrepresentable el estado ilegal.
+
+| forma | valores representables | de ellos, legales | quién conserva la invariante |
+| --- | --- | --- | --- |
+| tres banderas | 8 | 4 | cada punto del código que escribe |
+| unión discriminada | 4 | 4 | nadie: no queda nada que conservar |
+| `number` para un índice | todos los números | los del rango | cada acceso, a mano |
+| `[T, ...T[]]` para lista no vacía | solo las no vacías | todos | el compilador |
+
+La tercera y la cuarta fila se leen juntas. El `maximo` de la lección 10.2 necesitaba la precondición «`a` no está vacío» para que la inicialización funcionara; declarando el parámetro como `[number, ...number[]]` esa precondición deja de ser una frase que alguien debe cumplir y pasa a ser algo que quien llama no puede incumplir. Mover un invariante de la ejecución al tipo es cambiar una obligación por una imposibilidad.
+
+<Callout type="tip" title="La pregunta que destapa el invariante que falta">
+Ante cualquier tipo o clase, plantear en voz alta: «¿qué combinación de valores de estos campos no debería existir nunca?». La respuesta, escrita en una frase, es la invariante. Después viene la única decisión que importa, que es dónde ponerla a vivir: en un comentario, donde envejecerá; en un `assert`, donde avisará tarde; en el constructor, donde bloqueará las entradas malas; o en el tipo, donde dejará de existir el problema. Y si la respuesta es «ninguna, todas las combinaciones valen», el tipo está bien y no hay nada que hacer, cosa que también es información.
+</Callout>
+
+## Documentación que no puede mentir
+
+Un comentario y un tipo dicen lo mismo y valen cosas distintas, y la diferencia se puede ordenar en una escala. Estas son las maneras de enunciar la misma afirmación, de la más barata a la más fiable:
+
+| forma del invariante | cuándo se comprueba | si se rompe | ¿puede mentir? |
+| --- | --- | --- | --- |
+| comentario | nunca | nada | sí, y con el tiempo lo hace |
+| nombre de la variable | nunca | nada | sí |
+| validación en el constructor | al crear el objeto | excepción | solo si hay otra vía de entrada |
+| `assert` en ejecución | en las ejecuciones reales | aviso o excepción | no, pero llega tarde |
+| test de ejemplo | en integración, casos escritos | falla ese caso | por omisión |
+| test de propiedad | en integración, entradas generadas | falla con contraejemplo | por omisión |
+| tipo | al compilar, todos los casos | no compila | no |
+| demostración | una vez, todos los casos | no llega a existir | no |
+
+Una `lista` que se llama `listaOrdenada` afirma un invariante y no lo sostiene; el nombre es la forma más barata y más mentirosa de documentar. Un comentario que dice «este array siempre viene ordenado» era cierto el día que se escribió, y su probabilidad de seguir siéndolo baja con cada persona que toca el fichero, sin que nada lo señale. Un tipo no puede caer en eso porque no es una afirmación sobre el código, sino una restricción del código.
+
+El paso siguiente —modelar el objeto entero como una máquina de estados y demostrar que cada transición conserva la invariante— es donde esto se convierte en una disciplina con herramientas propias, y pertenece a otro track. Lo que este nivel deja es lo anterior a eso: la costumbre de enunciar la afirmación, y el criterio para decidir dónde colocarla.
+
+<Callout type="dios" title="Casi todo lo que te enseñaron como buena práctica es un mecanismo para conservar un invariante">
+Merece la pena releer el catálogo de recomendaciones que uno ha ido acumulando con la pregunta «¿qué afirmación está protegiendo esto?», porque casi todas se vuelven de golpe la misma idea con distintos disfraces y dejan de ser reglas que memorizar. La inmutabilidad es la conservación trivial: si el estado no cambia, cualquier afirmación cierta al construirlo sigue siéndolo para siempre, y de ahí viene que el código inmutable sea más fácil de razonar, no de una virtud vaga sino de que elimina la obligación de demostrar la conservación. Una transacción es el cuerpo de un bucle elevado a la base de datos: dentro se permite que las restricciones estén violadas y solo se exige que valgan en el punto de confirmación, que es el mismo compromiso que el invariante hace con la guarda. La idempotencia es un invariante sobre el efecto de repetir, y es lo que permite reintentar sin miedo. El tipo suma hace irrepresentable el estado que viola la afirmación, y la encapsulación acota quién puede tocarlo para que las obligaciones de conservación sean enumerables. Incluso la regla de que una función haga una sola cosa se lee así: cada responsabilidad extra es un invariante extra que ese trozo de código debe mantener a la vez que los demás. Vista desde aquí, la ingeniería de software deja de ser una lista de consejos con excepciones y pasa a tener una pregunta central, que es qué afirmación quieres que sea cierta y quién va a encargarse de que lo sea.
+</Callout>
+
+<Challenge title="Nombra lo que ya proteges">
+1. Elige una clase de tu código con dos o más campos y escribe con papel la frase «estos campos nunca deben cumplir a la vez que...»; si no sale ninguna, comprueba si los campos deberían estar juntos.
+2. Busca un tipo con dos o más banderas booleanas, cuenta cuántas combinaciones representa y cuántas son legales, y reescríbelo como unión discriminada.
+3. Añade un `assert` del invariante al bucle más largo que tengas, colócalo justo antes de la guarda y ejecútalo con la entrada más rara que se te ocurra.
+4. Busca un getter que devuelva un array o un mapa interno por referencia y comprueba desde fuera si puedes romper alguna afirmación de la clase.
+5. Coge una precondición documentada en un comentario y llévala al tipo, aunque sea con un tipo envoltorio de una sola propiedad; anota qué comprobaciones puedes borrar después.
+</Challenge>

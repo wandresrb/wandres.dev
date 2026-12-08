@@ -1,0 +1,315 @@
+<Paso id="problema" titulo="Tres recursos, cuatro salidas" parte="Atar el recurso a un objeto">
+
+<Seccion id="recurso-y-vida" />
+
+Una función de un servidor abre un archivo, reserva un búfer, toma un cerrojo para que otro hilo no lo toque y escribe. En C aprendiste a escribirla así:
+
+```c
+int guardar(const char *ruta, const char *datos) {
+    FILE *f = fopen(ruta, "w");
+    if (!f) return -1;
+    char *buf = malloc(4096);
+    if (!buf) { fclose(f); return -1; }
+    pthread_mutex_lock(&cerrojo);
+    if (preparar(buf, datos) < 0) {
+        pthread_mutex_unlock(&cerrojo);
+        free(buf);
+        fclose(f);
+        return -1;
+    }
+    int r = fputs(buf, f);
+    pthread_mutex_unlock(&cerrojo);
+    free(buf);
+    fclose(f);
+    return r;
+}
+```
+
+En cada salida hay que liberar lo tomado hasta ese punto, en orden inverso.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="un-olvido" titulo="El olvido que no falla hoy" parte="Atar el recurso a un objeto">
+
+Esta versión olvida un `fclose` en una salida. Síguela y luego prueba cada camino.
+
+<EscenaDestruccion capitulo="camino-c" />
+
+Lo que sale mal no es la falta de cuidado: la liberación está escrita lejos de lo que la pide y repetida por cada salida. Añadir un cuarto recurso obliga a tocarlas todas.
+
+</Paso>
+
+<Paso id="excepcion" titulo="Una salida que no se ve" parte="Atar el recurso a un objeto">
+
+C++ añade otra salida. `throw` lanza una **excepción**: la función termina ahí, sin `return`, y el programa busca hacia arriba un `catch` que la reciba. `try { ... } catch (...) { ... }` marca qué bloque se vigila y qué corre si algo se lanza.
+
+<EscenaSalidas capitulo="excepcion" />
+
+Casi cualquier llamada puede lanzar, y el código no lo muestra. Con tres llamadas así hay tres salidas invisibles: un `fclose` en la última línea no basta. Con liberación a mano, no hay forma de escribir esto bien. El tema de errores y excepciones lo estudia a fondo.
+
+</Paso>
+
+<Paso id="idea" titulo="El destructor corre por cualquier camino" parte="Atar el recurso a un objeto">
+
+Un objeto local se destruye al salir de su bloque: por la llave de cierre, por `return`, por `break` o porque una excepción atraviesa la función. Lo garantiza el compilador. Mira las tres salidas.
+
+<EscenaSalidas capitulo="salidas" />
+
+Nada distingue a los tres caminos. Cada objeto construido se destruye una vez, y los que no llegaron a construirse no se tocan.
+
+</Paso>
+
+<Paso id="archivo" titulo="Atar el recurso a la vida" parte="Atar el recurso a un objeto">
+
+Si el constructor toma el recurso y el destructor lo libera, el recurso queda atado a la vida del objeto:
+
+```cpp
+class Archivo {
+public:
+    explicit Archivo(const char* ruta)
+        : f_(std::fopen(ruta, "w")) {
+        if (!f_) throw std::runtime_error("no se pudo abrir");
+    }
+    ~Archivo() { std::fclose(f_); }
+
+    Archivo(const Archivo&) = delete;
+    Archivo& operator=(const Archivo&) = delete;
+
+    std::FILE* get() const { return f_; }
+
+private:
+    std::FILE* f_;
+};
+```
+
+Esta técnica se llama **RAII**, _Resource Acquisition Is Initialization_: adquirir un recurso es inicializar un objeto. Lo interesante es la otra mitad: **liberar es destruir**. Un **recurso** es cualquier cosa que se toma y hay que devolver: memoria, un archivo, un cerrojo, una conexión, una transacción abierta.
+
+Las dos líneas con `= delete` prohíben copiar: pronto verás por qué.
+
+</Paso>
+
+<Paso id="guardar" titulo="La misma función, sin salidas que cuidar" parte="Atar el recurso a un objeto">
+
+`std::string` reserva al construirse y libera al destruirse. `std::scoped_lock` toma un cerrojo y lo suelta. Compara con la versión en C, en el mismo camino.
+
+<EscenaDestruccion capitulo="camino-cpp" />
+
+No hay ningún `fclose`, `free` ni `unlock`. El código que queda es solo lo que la función hace.
+
+</Paso>
+
+<Paso id="desenrollar" titulo="Desenrollar la pila" parte="Atar el recurso a un objeto">
+
+Cuando se lanza, el programa sale de cada función, destruye sus objetos locales y sigue subiendo. Ese recorrido se llama **desenrollar la pila** (_stack unwinding_).
+
+<EscenaSalidas capitulo="desenrollar" />
+
+RAII funciona con excepciones por esto: la única salida que no escribe nadie es también la que llama a tus destructores. No hace falta un `catch` para liberar.
+
+</Paso>
+
+<Paso id="un-dueno" titulo="Un recurso, un dueño" parte="Atar el recurso a un objeto">
+
+Sin las dos líneas con `= delete`, el compilador regala una copia que duplica cada campo. Mira qué pasa con el `FILE*`.
+
+<EscenaSalidas capitulo="copia" />
+
+La regla: **un recurso tiene un dueño**. Con `= delete`, ese código ni compila: `call to deleted constructor of 'Archivo'`. RAII pide las dos cosas, liberar en el destructor y prohibir el segundo dueño. En semántica de movimiento aprenderás a **transferir** la propiedad, que es lo que casi siempre quieres.
+
+</Paso>
+
+<Paso id="alcance" titulo="El alcance es tu herramienta" parte="Atar el recurso a un objeto">
+
+Como el recurso dura lo que dura el objeto, escoges cuánto dura abriendo un bloque. Unas llaves sueltas dicen «el cerrojo termina aquí». `Traza` imprime cuándo abre y cuándo cierra.
+
+<EscenaSalidas capitulo="alcance" />
+
+Enviar el correo con el cerrojo tomado dejaría a los demás hilos esperando a la red. Y una guardia debe tener nombre: `std::scoped_lock(c.cerrojo);` crea un temporal que suelta el cerrojo en ese punto y coma.
+
+</Paso>
+
+<Paso id="biblioteca" titulo="RAII para lo que no es memoria" parte="Atar el recurso a un objeto">
+
+La biblioteca estándar ya trae RAII para casi todo:
+
+| Recurso                  | Tipo                                   | Al destruirse       |
+| ------------------------ | -------------------------------------- | ------------------- |
+| Memoria de un objeto     | `std::unique_ptr`                      | llama a `delete`    |
+| Memoria de una secuencia | `std::vector`, `std::string`           | libera el array     |
+| Archivo                  | `std::ifstream`, `std::ofstream`       | cierra              |
+| Cerrojo                  | `std::scoped_lock`, `std::unique_lock` | suelta              |
+| Hilo                     | `std::jthread`                         | pide parar y espera |
+
+Para envolver una API de C no hace falta escribir una clase: `std::unique_ptr` acepta un **borrador**, una función que corre en lugar de `delete`.
+
+```cpp
+struct CierraArchivo {
+    void operator()(std::FILE* f) const { std::fclose(f); }
+};
+using ArchivoC = std::unique_ptr<std::FILE, CierraArchivo>;
+
+ArchivoC f(std::fopen("x.txt", "r"));
+```
+
+</Paso>
+
+<Paso id="guardia" titulo="Cuando no es un recurso, sino una acción" parte="Atar el recurso a un objeto">
+
+A veces quieres garantizar una acción: deshacer un cambio si algo falla. Eso se escribe con una **guardia de alcance**, un objeto que ejecuta algo al destruirse, salvo que se le diga lo contrario. La escribirás tú en el ejercicio de la app.
+
+La especificación técnica de la biblioteca de fundamentos trae una llamada `scope_exit`, pero no está en C++23 ni en C++26. Hoy cada proyecto usa la suya, o una biblioteca como `absl::Cleanup`.
+
+</Paso>
+
+<Paso id="recolector" titulo="RAII no es un recolector" parte="Atar el recurso a un objeto">
+
+Un recolector de basura, como el de Java o Go, libera memoria cuando le conviene: no sabes cuándo. Sirve para memoria, que se puede devolver tarde. No sirve para un cerrojo, que debe soltarse **ahora**.
+
+Por eso esos lenguajes añaden construcciones aparte: `try-with-resources` en Java, `defer` en Go. En C++ una sola regla cubre los dos casos, y es determinista: sabes en qué línea se libera. C++ no tiene recolector: el destructor corre en un punto exacto.
+
+</Paso>
+
+<Paso id="tu-funcion" titulo="Escribe la salida" parte="Atar el recurso a un objeto">
+
+La función es tuya. Agrega objetos, bloques y salidas, ejecútala y di antes qué va a imprimir.
+
+<EscenaSalidas capitulo="libre" />
+
+</Paso>
+
+<Paso id="partes" titulo="Las partes de un objeto" parte="Quién se destruye y cuándo">
+
+<Seccion id="orden-de-destruccion" />
+
+Saber que algo se destruye no basta: muchos errores vienen de **cuándo**. Los locales salen al revés de como se crearon. `Conexion : Base` significa que `Conexion` hereda de `Base` y la lleva dentro. Lo verás en polimorfismo.
+
+<EscenaDestruccion capitulo="miembros" />
+
+</Paso>
+
+<Paso id="declaracion" titulo="Manda la declaración" parte="Quién se destruye y cuándo">
+
+Lo que manda es el orden en la declaración de la clase, no el de la lista de inicialización del constructor. Si difieren, el compilador avisa con `-Wreorder`.
+
+```cpp
+struct Direccion {};
+struct Socket { explicit Socket(Direccion) {} };
+struct Sesion { explicit Sesion(Socket&) {} };
+
+class Conexion {
+    Socket socket_;       // se construye primero, se destruye al final
+    Sesion sesion_;       // usa socket_ al cerrarse
+public:
+    explicit Conexion(Direccion d) : socket_(d), sesion_(socket_) {}
+};
+```
+
+`sesion_` necesita a `socket_` vivo para despedirse del servidor. Invierte las declaraciones y mira qué pasa, aunque la lista parezca correcta.
+
+<EscenaDestruccion capitulo="invertida" />
+
+Usar el `socket_` que aún no existe sería comportamiento indefinido, y al destruir, `socket_` muere antes que `sesion_`. El orden de declaración es parte del diseño.
+
+</Paso>
+
+<Paso id="otros-ordenes" titulo="Arrays, temporales y globales" parte="Quién se destruye y cuándo">
+
+**Elementos.** Los locales salen al revés de como se crearon. ¿Y los elementos de un array?
+
+<EscenaSalidas capitulo="elementos" />
+
+`std::vector` no promete un orden: si dependes de él, escríbelo explícito.
+
+**Temporales.** Un temporal vive hasta el final de la expresión completa:
+
+```cpp
+const char* p = std::string("hola").c_str();
+std::puts(p);   // p apunta a una cadena que ya murió
+```
+
+Volverá en categorías de valor, con la regla que alarga la vida de un temporal atado a una referencia.
+
+**Globales y estáticas.** Mueren al terminar el programa, al revés de como se construyeron. Entre archivos distintos el orden de construcción no está definido: un global puede encontrar a otro sin construir. Ese fallo se llama _static initialization order fiasco_, y es otra razón para evitar globales con constructores no triviales.
+
+</Paso>
+
+<Paso id="falla-a-medias" titulo="Un constructor que falla a medias" parte="Quién se destruye y cuándo">
+
+Un constructor puede lanzar con parte del trabajo hecho. Mira qué se deshace y qué no corre.
+
+<EscenaDestruccion capitulo="constructor" />
+
+No tienes que escribir nada: lo ya construido se destruye en orden inverso. Y el objeto **nunca llegó a existir**, así que su destructor no corre.
+
+</Paso>
+
+<Paso id="par-mal" titulo="Cada recurso, su objeto" parte="Quién se destruye y cuándo">
+
+`ParMal` guarda dos `FILE*` y los abre en el cuerpo del constructor. Tiene destructor, pero no le va a servir.
+
+<EscenaDestruccion capitulo="par" />
+
+Destruir un puntero crudo no cierra nada. Con dos campos `Archivo`, abrir el segundo lanzaría y el primero se cerraría solo. La regla práctica: una clase gestiona un solo recurso, y las demás componen esas clases.
+
+</Paso>
+
+<Paso id="destructor" titulo="Un destructor no debe lanzar" parte="Quién se destruye y cuándo">
+
+Desde C++11 los destructores son `noexcept` por defecto: prometen no lanzar. Si una excepción intenta salir de uno, pasa lo mismo que aquí, con una función marcada `noexcept`.
+
+<EscenaLanzar capitulo="noexcept" />
+
+Si un destructor lanzara durante un desenrollado, habría dos excepciones en vuelo, y no hay manera razonable de elegir una.
+
+Pero `fclose` puede fallar, por ejemplo con el disco lleno. La convención es dar las dos cosas: un método `cerrar()` que informa del error a quien quiere saberlo, y un destructor que cierra si nadie lo hizo y se traga el error, o lo registra.
+
+</Paso>
+
+<Paso id="tu-clase" titulo="Rompe el orden" parte="Quién se destruye y cuándo">
+
+Elige una clase y qué parte falla. Antes de mirar la consola, di qué se imprimirá.
+
+<EscenaDestruccion capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Quién se destruye y cuándo">
+
+- **Chromium** y **LLVM** gestionan su memoria con punteros inteligentes y contenedores, que son RAII.
+- Las **C++ Core Guidelines**, de Stroustrup y Sutter, piden gestionar los recursos con RAII y evitar `new` y `delete` explícitos.
+- **Rust** tomó la idea entera: su `Drop` es un destructor, y el compilador comprueba además el dueño.
+- Una **transacción** de base de datos se escribe a menudo como guardia: si se destruye sin `commit`, hace `rollback`.
+
+Esta clase retoma **memoria** de C23, donde quien pide debe saber quién devuelve, y el **tiempo de vida** del tema anterior. Volverá en **semántica de movimiento**, donde el dueño transfiere el recurso; en **hilos y cerrojos**, con `scoped_lock` y `jthread`; y en las **garantías de excepción**.
+
+</Paso>
+
+<Paso id="p-liberacion" titulo="¿Dónde se libera?" parte="Atar el recurso a un objeto" modo="practicar">
+
+<Seccion id="ejercicios-raii" />
+
+<Practica forma="localizar-la-liberacion" />
+
+</Paso>
+
+<Paso id="p-dueno" titulo="Elige al dueño" parte="Atar el recurso a un objeto" modo="practicar">
+
+<Practica forma="elegir-el-dueno" />
+
+</Paso>
+
+<Paso id="p-trazar" titulo="Traza la destrucción" parte="Quién se destruye y cuándo" modo="practicar">
+
+<Seccion id="ejercicios-orden-de-destruccion" />
+
+<Practica forma="trazar-destruccion" />
+
+</Paso>
+
+<Paso id="p-constructor" titulo="Si el constructor falla" parte="Quién se destruye y cuándo" modo="practicar">
+
+<Practica forma="fallo-en-el-constructor" />
+
+</Paso>

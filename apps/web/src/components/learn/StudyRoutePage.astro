@@ -1,0 +1,55 @@
+---
+import { studySearchIndex } from "../../lib/study/search";
+import AppLayout from "../../layouts/AppLayout.astro";
+import RouteAccount from "../account/RouteAccount.astro";
+import RouteContent from "./RouteContent.astro";
+import type { RouteHeroData } from "./RouteHero.astro";
+import { AREAS, type AreaId } from "./routes";
+import Ruido from "@ui/astro/Ruido.astro";
+import { catalogRoute, studyCatalog } from "@lib/study/catalog";
+import { areasDeLineas } from "@lib/study/metro";
+import { proyectoDe } from "@lib/study/proyectos";
+import { subrutasDe } from "@lib/study/subrutas";
+import { studyTrack } from "@lib/study/graph";
+import { progressMetaFile } from "@lib/study/progress-meta";
+import type { ProgressMetaFile } from "@lib/study/progress-meta-client";
+import { routeUnits } from "@lib/study/study-view";
+import type { StudyCourse } from "@lib/study/courses";
+interface Props {
+  course: StudyCourse;
+}
+const { course } = Astro.props;
+const [{ track }, route, { url: searchIndexUrl }, metaFile] = await Promise.all(
+  [
+    studyTrack(course.trackId),
+    catalogRoute(course.trackId),
+    studySearchIndex(),
+    progressMetaFile(),
+  ],
+);
+const meta = JSON.parse(metaFile.json) as ProgressMetaFile;
+const units = routeUnits(meta, course.trackId);
+const subrutas = subrutasDe(course.trackId);
+const proyecto = proyectoDe(course.trackId);
+const lineas = areasDeLineas(
+  subrutas,
+  route.area,
+  new Map((await studyCatalog()).map((r) => [r.id, r.area] as const)),
+  Object.keys(AREAS) as AreaId[],
+);
+const ruta = { proyecto, subrutas, lineas };
+const hero: RouteHeroData = {
+  title: track.entry.data.title,
+  mark: track.entry.data.mark,
+  areaName: AREAS[route.area],
+};
+---
+
+<AppLayout searchIndexUrl={searchIndexUrl} title={hero.title} width="bleed">
+  <Ruido id="rc-ruido" />
+  <div data-area={route.area} class="contents">
+    <RouteAccount server:defer trackId={course.trackId} hero={hero} {...ruta}>
+      <RouteContent slot="fallback" hero={hero} units={units} {...ruta} />
+    </RouteAccount>
+  </div>
+</AppLayout>

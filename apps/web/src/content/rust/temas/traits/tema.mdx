@@ -1,0 +1,444 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+
+<Paso id="dos-figuras" titulo="Dos figuras con el mismo método" parte="El problema">
+
+En la unidad 3 le diste métodos a tus structs. Aquí hay dos figuras, cada una con su método `area`:
+
+```rust title="src/main.rs"
+use std::f64::consts::PI;
+
+struct Rectangulo {
+    ancho: f64,
+    alto: f64,
+}
+
+struct Circulo {
+    radio: f64,
+}
+
+impl Rectangulo {
+    fn area(&self) -> f64 {
+        self.ancho * self.alto
+    }
+}
+
+impl Circulo {
+    fn area(&self) -> f64 {
+        PI * self.radio * self.radio
+    }
+}
+```
+
+`PI` es la constante π, que trae la biblioteca estándar en `std::f64::consts`.
+
+Ahora quieres una función `informe` que reciba cualquiera de las dos figuras y devuelva un texto como `área: 12.00`. El cuerpo es fácil: llamar a `area` y darle formato. `{:.2}` escribe el número con dos decimales.
+
+```rust
+fn informe(f: ???) -> String {
+    format!("área: {:.2}", f.area())
+}
+```
+
+El problema es la firma. En Rust cada parámetro lleva su tipo, y aquí hay dos tipos.
+
+Con lo que ya sabes hay una salida: un enum con una variante por figura, y un `match` que llama al método de cada una.
+
+```rust
+enum Figura {
+    Rect(Rectangulo),
+    Circ(Circulo),
+}
+
+fn informe(f: &Figura) -> String {
+    let area = match f {
+        Figura::Rect(r) => r.area(),
+        Figura::Circ(c) => c.area(),
+    };
+    format!("área: {:.2}", area)
+}
+```
+
+Compila y funciona. Para un conjunto cerrado de casos es la herramienta correcta, como los estados de un semáforo.
+
+Pero mira qué pasa cuando el conjunto crece. Si mañana agregas un `Triangulo`, tienes que tocar el enum y cada `match` que lo recorre. Y si quien agrega la figura es otra persona, en otro archivo o en otra biblioteca, no puede hacerlo: el enum es tuyo.
+
+Hay un caso que ya viviste sin notarlo. `println!` imprime un `i32`, un `f64` o un `&str`. La escribieron hace años, sin saber que tu `Rectangulo` iba a existir. No puede tener un `match` con una rama por tipo, porque esa lista nunca estaría completa.
+
+Lo que `informe` necesita no es saber qué tipo recibe. Necesita saber que lo que recibe **sabe calcular su área**. Esa es la idea de esta clase: describir lo que un tipo sabe hacer, en vez de listar qué tipos hay.
+
+</Paso>
+
+<Paso id="declarar" titulo="Un trait declara lo que se sabe hacer" parte="Un trait">
+
+<Seccion id="un-trait" />
+
+Rust escribe esa descripción con un **trait**:
+
+```rust
+trait Area {
+    fn area(&self) -> f64;
+}
+```
+
+Se parece a un `impl`, pero el método no tiene cuerpo: termina en `;`. Es una promesa. Dice que un tipo que sea `Area` tiene un método `area`, que recibe `&self` y devuelve un `f64`. No dice cómo se calcula, porque eso depende de cada figura.
+
+Cada tipo cumple la promesa en su propio bloque, `impl Area for <tipo>`:
+
+```rust
+impl Area for Rectangulo {
+    fn area(&self) -> f64 {
+        self.ancho * self.alto
+    }
+}
+
+impl Area for Circulo {
+    fn area(&self) -> f64 {
+        PI * self.radio * self.radio
+    }
+}
+```
+
+Es el mismo método de antes, mudado de `impl Rectangulo` a `impl Area for Rectangulo`. Ahora el tipo no solo tiene un `area`: declara que ese `area` es el que promete el trait.
+
+El compilador lo revisa. Si un `impl Area for` olvida el método, o lo escribe con otra firma, rechaza el programa y dice qué falta. Y `r.area()` se sigue llamando como siempre.
+
+Conviene pensarlo como una tabla. Cada fila es un tipo, cada columna un trait, y cada `impl` llena una celda:
+
+| | `Area` | `Clone` | `Display` |
+|---|---|---|---|
+| `Rectangulo` | tú | derivado | paso 4 |
+| `Circulo` | tú | derivado | vacía |
+| `i32` | vacía | Rust | Rust |
+| `String` | vacía | Rust | Rust |
+
+Cada celda dice quién la llenó: tú con un `impl`, el compilador si derivas el trait, Rust en su biblioteca estándar, o nadie todavía. La de `Display` para `Rectangulo` la llenas en el paso 4.
+
+`Clone`, el de `.clone()` en la unidad 1, también es un trait. Derivarlo, con `#[derive(Clone)]` sobre el struct, le pide al compilador que escriba ese `impl` por ti.
+
+La tabla deja ver por qué esto crece mejor que el enum. Una figura nueva es una fila nueva, y no toca las otras. Un trait nuevo es una columna nueva, y no toca los tipos. Con el enum, cada variante nueva obliga a abrir todos los `match`.
+
+La tabla tiene un borde. Solo puedes llenar una celda si el trait o el tipo es tuyo. Puedes escribir `impl Area for i32`, porque `Area` es tuyo, o `impl Display for Rectangulo`, porque `Rectangulo` es tuyo. No puedes escribir `impl Display for i32`: ni el trait ni el tipo son tuyos. Si dos bibliotecas lo hicieran, el compilador no sabría cuál de las dos usar.
+
+</Paso>
+
+<Paso id="aceptar-a-cualquiera" titulo="Una función que acepta a quien sepa" parte="Un trait">
+
+Con el trait, la firma de `informe` ya tiene qué decir:
+
+```rust
+fn informe(f: &impl Area) -> String {
+    format!("área: {:.2}", f.area())
+}
+```
+
+`&impl Area` se lee: una referencia a algún tipo que implementa `Area`. Cuál, no importa. Cualquiera que cumpla la promesa sirve:
+
+```rust title="src/main.rs"
+fn main() {
+    let r = Rectangulo { ancho: 3.0, alto: 4.0 };
+    let c = Circulo { radio: 1.0 };
+    println!("{}", informe(&r));
+    println!("{}", informe(&c));
+}
+```
+
+```cargo title="cargo run"
+   Compiling figuras v0.1.0 (/Users/tu/figuras)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `target/debug/figuras`
+área: 12.00
+área: 3.14
+```
+
+Ahora una pregunta. `Rectangulo` tiene un campo `ancho`. ¿Puede `informe` leer `f.ancho`? Decide antes de mirar.
+
+<details>
+<summary>Ver lo que responde `cargo run` si cambias el cuerpo por `format!("ancho: {}", f.ancho)`</summary>
+
+```cargo title="cargo run"
+error[E0609]: no field `ancho` on type `&impl Area`
+  --> src/main.rs:29:28
+   |
+29 |     format!("ancho: {}", f.ancho)
+   |                            ^^^^^ unknown field
+
+For more information about this error, try `rustc --explain E0609`.
+```
+
+No puede. Dentro de `informe`, `f` es «algo que implementa `Area`», y lo único que eso promete es `area()`. Un `Circulo` no tiene `ancho`, y la función tiene que servir para él también. El compilador revisa el cuerpo de `informe` una sola vez, contra la promesa, y no contra cada figura.
+
+</details>
+
+Esta es la regla que vas a usar todo el tiempo: una función que recibe un trait solo ve lo que el trait promete. Justo por eso acepta tipos que todavía no existen. Si mañana agregas un `Triangulo` y escribes su `impl Area`, `informe` lo acepta sin cambiar una letra.
+
+Qué hace el compilador con `impl Area` para que esto funcione, y cuánto cuesta, es la próxima clase.
+
+</Paso>
+
+<Paso id="display" titulo="println! también pregunta qué sabe hacer el tipo" parte="Display">
+
+<Seccion id="display" />
+
+Vuelve a `println!`, que imprime tipos que no conocía cuando la escribieron. Ya puedes adivinar cómo lo hace: pide un trait. Pruébalo con tu rectángulo:
+
+```rust title="src/main.rs"
+struct Rectangulo {
+    ancho: f64,
+    alto: f64,
+}
+
+fn main() {
+    let r = Rectangulo { ancho: 3.0, alto: 4.0 };
+    println!("{}", r);
+}
+```
+
+```cargo title="cargo run"
+error[E0277]: `Rectangulo` doesn't implement `std::fmt::Display`
+ --> src/main.rs:8:20
+  |
+8 |     println!("{}", r);
+  |               --   ^ `Rectangulo` cannot be formatted with the default formatter
+  |               |
+  |               required by this formatting parameter
+  |
+help: the trait `std::fmt::Display` is not implemented for `Rectangulo`
+ --> src/main.rs:1:1
+  |
+1 | struct Rectangulo {
+  | ^^^^^^^^^^^^^^^^^
+  = note: in format strings you may be able to use `{:?}` (or `{:#?}` for pretty-print) instead
+
+For more information about this error, try `rustc --explain E0277`.
+```
+
+Léelo por partes, como en la unidad 0. La regla: `Rectangulo` no implementa `std::fmt::Display`. El lugar: `^` señala `r`, y la marca `--` señala el `{}` que lo pide. El `help` apunta a tu struct, que es la fila donde falta esa celda.
+
+La nota final propone otra salida, `{:?}`, y tiene sentido. Las llaves de `println!` piden un trait distinto según lo que lleven:
+
+- `{}` pide `Display`: cómo se muestra el valor a una persona.
+- `{:?}` pide `Debug`: cómo se muestra a quien programa, para depurar.
+
+`Debug` se puede derivar con `#[derive(Debug)]`, porque su forma es mecánica: el nombre del tipo y sus campos. `Display` no se deriva. Solo tú sabes si un rectángulo se escribe `3 × 4`, `3x4` o `rectángulo de 3 por 4`. Así que se implementa a mano:
+
+```rust title="src/main.rs"
+use std::fmt;
+
+struct Rectangulo {
+    ancho: f64,
+    alto: f64,
+}
+
+impl fmt::Display for Rectangulo {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{} × {}", self.ancho, self.alto)
+    }
+}
+```
+
+Línea por línea:
+
+- `use std::fmt;` trae el módulo `fmt` de la biblioteca estándar, donde vive `Display`. Así escribes `fmt::Display` en vez de `std::fmt::Display`.
+- `fmt` es el único método que pide `Display`. Recibe `&self` y un `f`, que es el destino del texto. `println!` le pasa uno que escribe en la terminal, y `format!` uno que va armando un `String`. Tu código no necesita saber cuál.
+- `write!` funciona como `format!`, pero escribe en `f`.
+- `fmt::Result` es un `Result`, como los de la unidad 5: escribir puede fallar, por ejemplo si la terminal se cerró. `write!` ya devuelve ese `Result`, y como es la última expresión, sin `;`, `fmt` lo devuelve.
+
+Con esa celda llena, tu tipo sirve en todos los lugares que piden `Display`:
+
+```rust title="src/main.rs"
+fn main() {
+    let r = Rectangulo { ancho: 3.0, alto: 4.5 };
+    println!("{}", r);
+    let etiqueta = format!("mesa de {r}");
+    println!("{etiqueta}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling mostrar v0.1.0 (/Users/tu/mostrar)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running `target/debug/mostrar`
+3 × 4.5
+mesa de 3 × 4.5
+```
+
+El ancho `3.0` sale como `3`: así escribe un `f64` su propio `Display`.
+
+Ahora complétalo tú. El editor no compila: revisa tu código con reglas y te dice qué falta.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Completa `fmt` para que `Punto { x: 3, y: -1 }` se escriba `(3, -1)`."
+  inicio={'use std::fmt;\n\nstruct Punto {\n    x: i32,\n    y: i32,\n}\n\nimpl fmt::Display for Punto {\n    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {\n        ___\n    }\n}'}
+  solucion={'use std::fmt;\n\nstruct Punto {\n    x: i32,\n    y: i32,\n}\n\nimpl fmt::Display for Punto {\n    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {\n        write!(f, "({}, {})", self.x, self.y)\n    }\n}'}
+  reglas={[
+    {
+      contiene: "___",
+      ausente: true,
+      mensaje: "Todavía queda el hueco `___`.",
+    },
+    {
+      contiene: "println!",
+      ausente: true,
+      mensaje:
+        "`println!` escribe en la terminal, no en `f`: quien llamó a `format!` no recibiría nada. El texto va a `f` con `write!`.",
+    },
+    {
+      contiene: "write!(f,",
+      mensaje: "El texto va a `f`: empieza con `write!(f, ...)`.",
+    },
+    {
+      contiene: '"({}, {})"',
+      mensaje:
+        'El formato es paréntesis, x, coma y espacio, y, y paréntesis: `"({}, {})"`.',
+    },
+    {
+      contiene: "self.x, self.y",
+      mensaje:
+        "Los valores salen de los campos del punto, en orden: `self.x, self.y`.",
+    },
+    {
+      contiene: "self.y);",
+      ausente: true,
+      mensaje:
+        "Quita el `;` del final. `write!` devuelve el `fmt::Result` que `fmt` tiene que devolver, y con `;` la función no devolvería nada.",
+    },
+  ]}
+  bien={'Eso es. `format!("{}", Punto { x: 3, y: -1 })` da `(3, -1)`, y lo mismo `println!` y cualquier otro que pida `Display`.'}
+/>
+
+El último paso es con el compilador de verdad, y sin el `impl` escrito:
+
+<EnLaApp
+  practica="p-implementar-display"
+  abre="un proyecto que no compila, con un tipo <code>Fraccion</code> y sus tests."
+  veras="el error E0277 de arriba, esta vez porque los tests escriben una <code>Fraccion</code> con <code>{}</code>."
+  haces="escribes el <code>impl fmt::Display for Fraccion</code> completo: <code>3/4</code> para tres cuartos y solo el numerador si el denominador es 1. Guardas y pasan 4 tests."
+/>
+
+</Paso>
+
+<Paso id="no-es-herencia" titulo="Un trait no es una clase madre" parte="Dónde termina">
+
+Una forma de pensarlo que parece natural es una jerarquía: un tipo `Figura` madre con lo que tienen todas, y `Rectangulo` y `Circulo` como hijos que heredan sus datos y su comportamiento. Es tentador escribir eso con un trait. No funciona, y conviene ver por qué.
+
+Supón que todas las figuras tienen un color. En una clase madre, el color sería un campo. Un trait no puede tener campos: si escribes `color: String` dentro de un trait, rustc ni siquiera lo reconoce como algo que se pueda escribir ahí. Un trait dice lo que un tipo hace, no lo que tiene.
+
+La versión que sí compila es peor. Pones en el trait un método `color(&self) -> &str`, y en cada figura repites el campo y el método que lo devuelve. El trait se vuelve una lista de datos disfrazados de métodos, y cada figura nueva copia lo mismo.
+
+Lo que comparten los datos va en un struct que cada figura contiene:
+
+```rust title="src/main.rs"
+struct Estilo {
+    color: String,
+}
+
+struct Rectangulo {
+    estilo: Estilo,
+    ancho: f64,
+    alto: f64,
+}
+```
+
+El rectángulo no _es_ un estilo: _tiene_ uno. A eso se le llama **composición**.
+
+Lo que sí puede traer un trait son métodos con cuerpo, que se llaman **métodos por defecto**:
+
+```rust title="src/main.rs"
+trait Area {
+    fn area(&self) -> f64;
+
+    fn informe(&self) -> String {
+        format!("área: {:.2}", self.area())
+    }
+}
+
+impl Area for Rectangulo {
+    fn area(&self) -> f64 {
+        self.ancho * self.alto
+    }
+}
+
+fn main() {
+    let r = Rectangulo {
+        estilo: Estilo { color: String::from("rojo") },
+        ancho: 3.0,
+        alto: 4.0,
+    };
+    println!("{} ({})", r.informe(), r.estilo.color);
+}
+```
+
+```cargo title="cargo run"
+   Compiling pordefecto v0.1.0 (/Users/tu/pordefecto)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running `target/debug/pordefecto`
+área: 12.00 (rojo)
+```
+
+Cada tipo que implementa `Area` recibe `informe` sin escribirlo, y puede reemplazarlo con su propia versión. Parece herencia, pero mira el cuerpo: solo llama a `self.area()`, otro método del trait. Un método por defecto no puede tocar `self.ancho` ni `self.estilo`, por la misma razón que la función `informe` del paso 3 no podía: el trait no sabe qué campos tiene el tipo.
+
+Queda un reparto simple entre tres herramientas. Decide cuál usarías en cada caso antes de abrirlo.
+
+<details>
+<summary>Todas las figuras tienen un color.</summary>
+
+Un struct `Estilo` que cada figura contiene. Es un dato, y los datos van en structs.
+
+</details>
+
+<details>
+<summary>Cualquiera puede agregar una figura, y `informe` tiene que aceptarla.</summary>
+
+Un trait. El conjunto de tipos está abierto: cada tipo nuevo llena su celda.
+
+</details>
+
+<details>
+<summary>Un semáforo está en rojo, en amarillo o en verde, y nunca en otra cosa.</summary>
+
+Un enum. El conjunto está cerrado, y el `match` te obliga a cubrir los tres.
+
+</details>
+
+Vuelve al problema del principio. `informe` acepta un rectángulo, un círculo y cualquier figura que alguien agregue después, sin cambiar. Pero hay algo que todavía no puedes hacer: poner un rectángulo y un círculo en la misma lista y sumar sus áreas. Con lo de esta clase, el compilador lo rechaza. La próxima clase explica por qué, y las dos maneras que tiene Rust de resolverlo.
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 3, structs y métodos",
+      texto:
+        "Los métodos de <code>impl Rectangulo</code>. Un trait los junta bajo un nombre que varios tipos comparten.",
+    },
+    {
+      donde: "Unidad 3, enums",
+      texto:
+        "La otra manera de tratar varios casos: cerrada, con un <code>match</code> que los cubre todos.",
+    },
+    {
+      donde: "Ruta de programación, tipos",
+      texto:
+        "Un tipo dice qué operaciones tienen sentido. Un trait le pone nombre a una de esas operaciones.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto:
+        "Qué genera el compilador con <code>impl Area</code>, y <code>dyn Area</code> para mezclar figuras en una lista.",
+    },
+    {
+      donde: "Unidad 7, iteradores y closures",
+      texto:
+        "<code>Iterator</code> es un trait con un método obligatorio, <code>next</code>, y cada <code>for</code> lo usa.",
+    },
+    {
+      donde: "Unidad 9, hilos",
+      texto:
+        "<code>Send</code> y <code>Sync</code> son traits sin métodos: marcan qué tipos pueden pasar a otro hilo.",
+    },
+  ]}
+/>
+
+</Paso>

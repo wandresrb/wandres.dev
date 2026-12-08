@@ -1,0 +1,537 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import CifrasFijas from "../../../../components/learn/tema/rust/CifrasFijas.astro";
+
+<Paso id="cuanto-vale" titulo="Para saber cuánto vale una variable, ¿qué líneas lees?" parte="Lo que promete un let">
+
+<Seccion id="lo-que-promete-un-let" />
+
+En la clase pasada, rustc rechazó `total = total + 1` porque `total` no tenía `mut`. En casi cualquier otro lenguaje esa línea es normal. Esta clase explica por qué Rust la prohíbe salvo que lo pidas, y qué ganas con eso.
+
+Empieza por una pregunta de lector, no de compilador. Este programa calcula lo que pagas por boletas de 12000 cada una: si compras 3 o más te descuentan 2000, y el envío cuesta 5000.
+
+```rust title="src/main.rs" {4-6,8}
+fn main() {
+    let precio = 12000;
+    let cantidad = 3;
+    let mut total = precio * cantidad;
+    if cantidad >= 3 {
+        total = total - 2000;
+    }
+    total = total + 5000;
+    println!("{cantidad} a {precio}: pagas {total}");
+}
+```
+
+`if` funciona como en otros lenguajes: si la condición se cumple, corre lo que hay entre las llaves. En Rust la condición va sin paréntesis.
+
+¿Cuánto vale `precio` en la línea 9? Basta con leer la línea 2. `precio` nació con `let` y sin `mut`, así que vale 12000 desde ahí hasta que se cierra la llave de `main`. Ninguna otra línea la puede cambiar: si una lo intentara, el programa no compilaría.
+
+¿Y `total`? Ahí una línea no alcanza. `total` nació con `let mut`, y eso avisa que puede cambiar. Para saber cuánto vale en la línea 9 tienes que leer las líneas marcadas: la 4, la condición de la 5, la 6 y la 8.
+
+<details>
+<summary>Decide cuánto imprime y después mira</summary>
+
+```cargo title="cargo run"
+     Running `target/debug/hola`
+3 a 12000: pagas 39000
+```
+
+Tres boletas son 36000. Como `cantidad` es 3, la condición se cumple y quedan 34000. Con el envío, 39000.
+
+</details>
+
+En diez líneas, leerlo todo no cuesta nada. En un programa de quinientas, con la variable usada lejos de donde nació, la pregunta «¿cuánto vale aquí?» se vuelve cara si cualquier línea la puede cambiar.
+
+Rust la abarata con una costumbre al revés de la habitual: lo normal es que una variable no cambie, y la que va a cambiar lo anuncia con `mut` en el mismo lugar donde nace. Una variable que no puede cambiar se llama **inmutable**; una con `mut`, **mutable**.
+
+El compilador hace cumplir lo que dice cada `let`. Eso era el E0384 de la clase pasada: `total = total + 1` cambiaba una variable que había prometido no cambiar. Su sugerencia, agregar `mut`, es la manera de decir «esta sí cambia».
+
+</Paso>
+
+<Paso id="cuando-mut" titulo="mut va donde el valor cambia a propósito" parte="Lo que promete un let">
+
+Hay valores que existen para cambiar: un total que acumula, un contador, el mayor visto hasta ahora. Para esos está `mut`, como en el `total` de las boletas.
+
+El compilador también vigila el caso contrario. Si marcas con `mut` una variable que nunca cambia, el programa compila, pero rustc te escribe un aviso:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut precio = 12000;
+    let cantidad = 3;
+    let total = precio * cantidad;
+    println!("{cantidad} a {precio}: pagas {total}");
+}
+```
+
+```cargo title="cargo run"
+warning: variable does not need to be mutable
+ --> src/main.rs:2:9
+  |
+2 |     let mut precio = 12000;
+  |         ----^^^^^^
+  |         |
+  |         help: remove this `mut`
+  |
+  = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+```
+
+Un **aviso** (`warning`) no es un error: no detiene la compilación, y después de él el programa corre igual. Se lee con las mismas partes que un error. La primera línea dice qué pasa: la variable no necesita ser mutable. Los `^` marcan `precio`, y los `-` marcan el `mut` que sobra, con la sugerencia de quitarlo.
+
+Con las dos revisiones juntas, `mut` siempre significa algo. Si está, la variable cambia en alguna línea. Si no está, no cambia en ninguna. Quien lee un `let` sabe si le falta leer más.
+
+</Paso>
+
+<Paso id="otra-variable" titulo="Otra variable con el mismo nombre" parte="Lo que promete un let">
+
+A veces un valor se transforma en pasos: tienes un texto y después quieres su número de palabras. Rust deja hacerlo así, sin `mut`:
+
+```rust title="src/main.rs"
+fn main() {
+    let texto = "uno dos tres";
+    let texto = texto.split_whitespace().count();
+    println!("{texto}");
+}
+```
+
+`texto.split_whitespace().count()` parte el texto por los espacios y cuenta los trozos. Ese `valor.algo()` es la forma de llamar a una función que pertenece a un valor, y se ve a fondo en la unidad 3. El programa imprime `3`.
+
+La línea 3 no contradice lo anterior, porque no cambia la variable de la línea 2. Crea otra, que también se llama `texto`, y desde ahí el nombre se refiere a la nueva. Se dice que la nueva **sombrea** a la vieja (en inglés, _shadowing_).
+
+Con `mut` esto no compilaría. Una variable mutable puede cambiar de valor, pero no de tipo, y aquí el texto se vuelve un número:
+
+```cargo title="cargo run"
+error[E0308]: mismatched types
+ --> src/main.rs:3:13
+  |
+2 |     let mut texto = "uno dos tres";
+  |                     -------------- expected due to this value
+3 |     texto = texto.split_whitespace().count();
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `&str`, found `usize`
+```
+
+`&str` es el tipo de un texto como `"uno dos tres"`, y `usize` el de una cuenta. Los tipos de los números son la parte siguiente de esta clase.
+
+Una variable sombreada vive hasta que se cierra la llave del bloque donde nació. Un **bloque** es todo lo que va entre un `{` y su `}`. Antes de mirar la salida, decide qué imprime este programa:
+
+```rust title="src/main.rs"
+fn main() {
+    let x = 5;
+    {
+        let x = x * 2;
+        println!("adentro: {x}");
+    }
+    println!("afuera: {x}");
+}
+```
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+     Running `target/debug/hola`
+adentro: 10
+afuera: 5
+```
+
+La `x` de la línea 4 nace dentro del bloque y muere en la línea 6. La de la línea 2 nunca cambió, así que afuera sigue valiendo 5.
+
+</details>
+
+Ahí está el borde de esta herramienta. Un `let` dentro de las llaves de un `if` crea una variable que desaparece al cerrarlas, y la de afuera queda igual. Si lo que quieres es que una variable cambie, lo que buscas es `mut`, no otro `let`.
+
+Ahora decide tú. Este programa busca la temperatura más alta de dos días y cuenta cuántos pasaron de 30 grados. Como está, no compila.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Agrega `mut` solo a las variables que cambian. No borres ninguna asignación."
+  inicio={`fn main() {
+    let limite = 30;
+    let lunes = 28;
+    let martes = 33;
+    let mas_alta = lunes;
+    if martes > mas_alta {
+        mas_alta = martes;
+    }
+    let calurosos = 0;
+    if lunes > limite {
+        calurosos = calurosos + 1;
+    }
+    if martes > limite {
+        calurosos = calurosos + 1;
+    }
+    println!("{calurosos} días calurosos; la más alta fue {mas_alta}");
+}`}
+  solucion={`fn main() {
+    let limite = 30;
+    let lunes = 28;
+    let martes = 33;
+    let mut mas_alta = lunes;
+    if martes > mas_alta {
+        mas_alta = martes;
+    }
+    let mut calurosos = 0;
+    if lunes > limite {
+        calurosos = calurosos + 1;
+    }
+    if martes > limite {
+        calurosos = calurosos + 1;
+    }
+    println!("{calurosos} días calurosos; la más alta fue {mas_alta}");
+}`}
+  reglas={[
+    {
+      contiene: ["let mas_alta = martes", "let calurosos = calurosos"],
+      ausente: true,
+      mensaje:
+        "Un `let` dentro de las llaves del `if` crea otra variable, que desaparece al cerrarlas: la de afuera no cambia. Deja la asignación sin `let` y marca con `mut` la variable de afuera.",
+    },
+    {
+      contiene: "mas_alta = martes;",
+      mensaje:
+        "Falta la asignación `mas_alta = martes;`. El ejercicio es marcar las variables, no quitar los cambios.",
+    },
+    {
+      contiene: "calurosos = calurosos + 1;",
+      mensaje:
+        "Falta la asignación `calurosos = calurosos + 1;`. El ejercicio es marcar las variables, no quitar los cambios.",
+    },
+    {
+      contiene: "let mut mas_alta",
+      mensaje:
+        "`mas_alta` cambia en la línea 7 cuando martes es más alto. Una variable que cambia lo anuncia en su `let`: `let mut mas_alta`.",
+    },
+    {
+      contiene: "let mut calurosos",
+      mensaje:
+        "`calurosos` cambia en las líneas 11 y 14. Le falta `mut` en su `let`.",
+    },
+    {
+      contiene: ["let mut limite", "let mut lunes", "let mut martes"],
+      ausente: true,
+      mensaje:
+        "`limite`, `lunes` y `martes` no cambian en ninguna línea. Con `mut`, rustc avisaría «variable does not need to be mutable», y quien lea buscaría un cambio que no existe.",
+    },
+  ]}
+  bien="Dos `mut`, en las dos variables que cambian. Quien lea `limite`, `lunes` o `martes` sabe su valor con una sola línea; en `mas_alta` y `calurosos`, el `mut` le avisa que siga leyendo."
+/>
+
+</Paso>
+
+<Paso id="cifras-fijas" titulo="Un número ocupa un número fijo de cifras" parte="Números con tamaño fijo">
+
+<Seccion id="numeros-con-tamano" />
+
+Piensa en el contador mecánico de un torniquete, con tres ruedas de cifras. Cuenta de 000 a 999: mil valores. No puede mostrar 1000, porque no tiene dónde poner la cuarta cifra.
+
+Un computador guarda los números igual: en un número fijo de cifras. La diferencia es que cada cifra es un **bit**, que solo puede valer 0 o 1. Con 8 bits hay 2 × 2 × 2 × 2 × 2 × 2 × 2 × 2 = 256 combinaciones, así que caben 256 números distintos: del 0 al 255.
+
+Por eso en Rust un entero no es solo «un número». Su **tipo** dice cuántos bits ocupa y si admite negativos. `u8` es un entero de 8 bits sin signo (la `u` es de _unsigned_): va de 0 a 255. `i8` usa los mismos 8 bits, pero dedica la mitad de las combinaciones a los negativos: va de −128 a 127.
+
+| Tipo    | Bits                                | Desde                  | Hasta                 |
+| ------- | ----------------------------------- | ---------------------- | --------------------- |
+| `u8`    | 8                                   | 0                      | 255                   |
+| `i8`    | 8                                   | −128                   | 127                   |
+| `u16`   | 16                                  | 0                      | 65 535                |
+| `i32`   | 32                                  | −2 147 483 648         | 2 147 483 647         |
+| `u32`   | 32                                  | 0                      | 4 294 967 295         |
+| `i64`   | 64                                  | unos −9,2 × 10¹⁸       | unos 9,2 × 10¹⁸       |
+| `u64`   | 64                                  | 0                      | unos 1,8 × 10¹⁹       |
+| `usize` | los de tu máquina: 64 en un Mac actual | 0                   | como `u64`            |
+
+Cada fila sale de la misma cuenta: con n bits hay 2ⁿ combinaciones. Sin signo, van de 0 a 2ⁿ − 1. Con signo, la mitad queda para los negativos.
+
+<details>
+<summary>Sin mirar ninguna tabla: ¿de dónde a dónde va un `i16`?</summary>
+
+Con 16 bits hay 2¹⁶ = 65 536 combinaciones. La mitad, 32 768, son negativos: de −32 768 a −1. El resto va del 0 al 32 767.
+
+</details>
+
+`usize` merece una línea aparte. Es el tipo que Rust usa para contar cosas y para posiciones: cuántos caracteres tiene un texto, en qué lugar está algo. Por eso el `count()` del paso anterior devolvía un `usize`.
+
+Además de los enteros hay otros tres tipos que guardan un solo valor:
+
+| Tipo   | Guarda                                                              | Ejemplo        |
+| ------ | ------------------------------------------------------------------- | -------------- |
+| `f64`  | un número con decimales                                             | `1.75`         |
+| `bool` | `true` o `false`; se combinan con `&&` (y), `\|\|` (o) y `!` (no)   | `edad >= 18`   |
+| `char` | un carácter, de cualquier idioma, entre comillas simples            | `'Ñ'`          |
+
+A los enteros y a estos tres se les llama **tipos escalares**: cada uno guarda un solo valor, no una colección.
+
+```rust title="src/main.rs"
+fn main() {
+    let edad = 30;
+    let altura = 1.75;
+    let mayor = edad >= 18;
+    let inicial = 'Ñ';
+    println!("{edad} {altura} {mayor} {inicial}");
+}
+```
+
+```cargo title="cargo run"
+     Running `target/debug/hola`
+30 1.75 true Ñ
+```
+
+En ese programa no escribiste ningún tipo. El compilador los deduce de los valores: un entero sin más pistas es `i32`, un número con punto es `f64`. Cuando quieres otro, lo escribes después del nombre, con dos puntos: `let nivel: u8 = 200;`.
+
+Para elegir, una guía corta: si no tienes una razón, `i32`; para contar o para posiciones, `usize`; uno más pequeño o más grande cuando el rango de los valores lo pide.
+
+</Paso>
+
+<Paso id="sin-conversiones" titulo="Rust no cambia el tipo de un número por su cuenta" parte="Números con tamaño fijo">
+
+Con números de varios tamaños aparece una pregunta: ¿qué pasa si mezclas dos?
+
+Imagina un sensor de luz que entrega lecturas de 0 a 255 en un `u8`. Quieres una función que le sume 100 a una lectura, y como el resultado puede pasar de 255, la haces devolver un `u16`:
+
+```rust title="src/main.rs"
+fn total(lectura: u8) -> u16 {
+    lectura + 100
+}
+
+fn main() {
+    println!("{}", total(200));
+}
+```
+
+La primera línea es la **firma** de la función. `fn total(lectura: u8) -> u16` dice que `total` recibe un `u8` llamado `lectura` y devuelve un `u16`. Dentro de una función Rust deduce los tipos, pero en la firma los escribes siempre: es el acuerdo con quien la llama.
+
+La línea 2, sin punto y coma, es el valor que devuelve la función. Por qué va sin punto y coma es la próxima clase. En `main`, `{}` dentro de `println!` es un hueco que se llena con el valor que va después de la coma.
+
+Este programa no compila:
+
+```cargo title="cargo run"
+error[E0308]: mismatched types
+ --> src/main.rs:2:5
+  |
+1 | fn total(lectura: u8) -> u16 {
+  |                          --- expected `u16` because of return type
+2 |     lectura + 100
+  |     ^^^^^^^^^^^^^ expected `u16`, found `u8`
+  |
+help: you can convert a `u8` to a `u16`
+  |
+2 |     (lectura + 100).into()
+  |     +             ++++++++
+```
+
+Los tipos no coinciden. Los `-` de la línea 1 dicen qué se esperaba y por qué: la firma promete un `u16`. Los `^` de la línea 2 dicen qué hay: `lectura + 100` es un `u8`, porque `lectura` es `u8`.
+
+Rust no convierte un tipo numérico en otro sin que se lo pidas, ni siquiera de `u8` a `u16`, donde no se pierde nada. Hay conversiones que sí pierden: un `u16` puede valer 300, y 300 no cabe en un `u8`. Si unas conversiones fueran automáticas y otras no, tendrías que recordar cuáles. Así, cada conversión está escrita en la línea donde ocurre.
+
+Hay dos formas de pedirla:
+
+- `u16::from(lectura)` convierte `lectura` en un `u16`. Solo existe cuando no se puede perder nada: de `u8` a `u16` sí, de `u16` a `u8` no, y rustc rechaza `u8::from` con un `u16`. `lectura.into()` es la misma conversión escrita desde el valor, y es lo que propone la sugerencia.
+- `as` convierte entre cualquier par de tipos numéricos, pero si el valor no cabe, lo corta: `300` como `u16`, convertido con `as u8`, da 44. Se usa sobre todo para pasar de entero a decimal.
+
+Un ejemplo de `as`: con enteros, `/` descarta los decimales, así que `10 / 4` da `2`. Para obtener `2.5`, los conviertes a `f64` antes de dividir.
+
+```rust title="src/main.rs"
+fn main() {
+    let suma = 10;
+    let veces = 4;
+    println!("{}", suma / veces);
+    println!("{}", suma as f64 / veces as f64);
+}
+```
+
+```cargo title="cargo run"
+     Running `target/debug/hola`
+2
+2.5
+```
+
+Vuelve a la sugerencia de rustc: `(lectura + 100).into()`. Con ese cambio el programa compila.
+
+<details>
+<summary>Antes de seguir: con ese arreglo, ¿en qué tipo se hace la suma?</summary>
+
+En `u8`. Los paréntesis se calculan primero, y ahí `lectura` es `u8` y `100` también, así que la suma es de `u8`. Recién después, `.into()` convierte el resultado en `u16`. Con `lectura` en 200, la suma da 300, que no cabe en un `u8`. Qué hace Rust entonces es el paso siguiente.
+
+</details>
+
+</Paso>
+
+<Paso id="no-cabe" titulo="Cuando el resultado no cabe" parte="Números con tamaño fijo">
+
+Vuelve al contador del torniquete. En 999, una vuelta más lo deja en 000: el 1 de 1000 no tiene rueda. Con bits pasa lo mismo.
+
+<CifrasFijas
+  filas={[
+    {
+      nombre: "Contador de 3 cifras decimales",
+      cuenta: "999 + 1 = 1000",
+      sobra: "1",
+      cifras: "000",
+      queda: "0",
+    },
+    {
+      nombre: "u8, 8 bits",
+      cuenta: "255 + 1 = 256",
+      sobra: "1",
+      cifras: "00000000",
+      queda: "0",
+    },
+    {
+      nombre: "u8, 8 bits",
+      cuenta: "200 + 100 = 300",
+      sobra: "1",
+      cifras: "00101100",
+      queda: "44",
+    },
+  ]}
+  pie="El resultado necesita una cifra más de las que tiene el tipo. La que sobra no cabe, y si se pierde, queda el resultado menos 256 en un u8, o menos 1000 en el contador."
+/>
+
+Cuando un resultado necesita más bits de los que tiene su tipo, se dice que se **desborda** (en inglés, _overflow_). Qué hace Rust depende de cuándo puede saberlo.
+
+**Si el número está escrito en el código,** lo sabe al compilar y no deja pasar el programa:
+
+```cargo title="cargo run"
+error: literal out of range for `u8`
+ --> src/main.rs:2:21
+  |
+2 |     let nivel: u8 = 256;
+  |                     ^^^
+  |
+  = note: the literal `256` does not fit into the type `u8` whose range is `0..=255`
+  = note: `#[deny(overflowing_literals)]` on by default
+```
+
+La nota dice el rango del tipo, el mismo de la tabla: `0..=255`, de 0 a 255 con los dos incluidos.
+
+Cuando los dos números de una suma están escritos en el mismo `main`, rustc a veces también la calcula al compilar y la rechaza con `this arithmetic operation will overflow`. A veces, no siempre: es una revisión que hace cuando puede, y al final de la clase vas a ver un caso que se le escapa.
+
+**Si los valores llegan cuando el programa ya corre,** como `lectura` en la función `total`, rustc no puede saber cuánto valdrán. Con el arreglo que proponía la sugerencia, `cargo run` compila, ejecuta y se detiene en la suma:
+
+```rust title="src/main.rs"
+fn total(lectura: u8) -> u16 {
+    (lectura + 100).into()
+}
+
+fn main() {
+    println!("{}", total(200));
+}
+```
+
+```cargo title="cargo run"
+     Running `target/debug/hola`
+
+thread 'main' (8768790) panicked at src/main.rs:2:5:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+Esto no es un error de compilación: el programa compiló y corrió hasta la línea 2. Ahí entró en **pánico**, que es como Rust detiene un programa en el instante en que algo sale mal. El mensaje dice qué pasó, «intentó sumar y se desbordó», y dónde: `src/main.rs:2:5`.
+
+Hay una sorpresa. `cargo run --release` compila la versión optimizada del programa, la que se entrega a quien lo usa: tarda más en compilar y corre más rápido. Con el mismo código:
+
+```cargo title="cargo run --release"
+     Running `target/release/hola`
+44
+```
+
+En release, Rust no revisa cada suma, porque revisar cuesta tiempo. El resultado da la vuelta como el contador: la tercera fila de la figura. 300 en binario necesita 9 bits; el noveno, que vale 256, se pierde, y queda 300 − 256 = 44.
+
+Por eso, que un programa no entre en pánico en tus pruebas no demuestra que no se desborde. En release, el mismo error da un número equivocado sin avisar. Lo que lo evita es elegir el tipo antes de operar:
+
+```rust title="src/main.rs"
+fn total(lectura: u8) -> u16 {
+    u16::from(lectura) + 100
+}
+```
+
+Ahora `u16::from(lectura)` es un `u16`, así que la suma se hace en `u16`, donde 300 cabe. El programa imprime `300` en los dos modos.
+
+<details>
+<summary>Con la figura: en release, ¿cuánto da 250 + 10 en un `u8`?</summary>
+
+250 + 10 = 260, que no cabe. Se pierde el bit que vale 256 y queda 260 − 256 = 4. Con `cargo run`, en cambio, el programa entra en pánico con `attempt to add with overflow`.
+
+</details>
+
+Ahora escríbelo tú, con el compilador de tu computador:
+
+<EnLaApp
+  practica="p-una-funcion-que-suma"
+  abre="un proyecto con la función <code>suma</code>, que recibe dos lecturas <code>u8</code> y devuelve un <code>u16</code>."
+  veras="que devuelve siempre 0, y un aviso de rustc: <code>a</code> y <code>b</code> todavía no se usan."
+  haces="escribes el cuerpo para que la suma sea exacta, también con 200 y 100, y guardas. La app compila y corre 4 tests, que funcionan como <code>cargo run</code>: un desborde los detiene con un pánico."
+/>
+
+</Paso>
+
+<Paso id="leer-un-let" titulo="Lo que dice cada let antes de correr el programa" parte="Dónde termina">
+
+Vuelve al programa de las boletas. Ahora cada `let` te dice tres cosas antes de ejecutar nada:
+
+| Variable   | Tipo                   | ¿Cambia?                    |
+| ---------- | ---------------------- | --------------------------- |
+| `precio`   | `i32`, deducido        | no                          |
+| `cantidad` | `i32`, deducido        | no                          |
+| `total`    | `i32`, deducido        | sí, en las líneas 6 y 8     |
+
+Con eso puedes contestar algo que la clase no te dijo. Si cambias la línea 3 por `let cantidad = 1_000_000;`, ¿qué pasa? Los `_` dentro de un número solo separan las cifras para leerlas; Rust los ignora.
+
+<details>
+<summary>Decide antes de mirar</summary>
+
+12000 × 1 000 000 = 12 000 000 000, y un `i32` llega hasta 2 147 483 647. No cabe:
+
+```cargo title="cargo run"
+     Running `target/debug/hola`
+
+thread 'main' (8844007) panicked at src/main.rs:4:21:
+attempt to multiply with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+Todos los números están escritos en el código, y aun así rustc no lo vio al compilar: el pánico llega al ejecutar, en la línea 4, columna 21, la multiplicación. Para arreglarlo basta con decir el tipo en un solo lugar, `let precio: u64 = 12000;`. Como `precio * cantidad` necesita dos números del mismo tipo, rustc deduce que `cantidad` y `total` también son `u64`, e imprime `pagas 12000003000`.
+
+</details>
+
+Hasta aquí llega esta clase. `mut` dice qué cambia y el tipo dice cuánto cabe, y las dos cosas se leen en el `let`, sin ejecutar nada. Lo que el tipo no te dice es si los valores que llegan cabrán: eso lo decides tú al elegirlo, y lo comprueban las pruebas.
+
+<Espiral
+  viene={[
+    {
+      donde: "Programación, estado y flujo",
+      texto: "Un programa es una historia de cambios de estado. Rust te pide decir, en cada <code>let</code>, si esa variable forma parte de la historia.",
+    },
+    {
+      donde: "Programación, tipos",
+      texto: "Un tipo dice qué operaciones tienen sentido. En Rust, el tipo de un número también dice cuántos bits ocupa y qué rango cabe.",
+    },
+    {
+      donde: "La clase anterior",
+      texto: "El E0384, que aquí resultó ser la promesa de un <code>let</code> sin <code>mut</code>.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "<code>if</code> y los bloques devuelven valores, y eso ahorra muchos <code>mut</code>. Los contadores con <code>mut</code> vuelven en los bucles, y el rango de un <code>u8</code> vuelve en <code>match</code>.",
+    },
+    {
+      donde: "Unidad 2, préstamos",
+      texto: "<code>&</code> y <code>&mut</code>: el mismo <code>mut</code>, ahora para decir quién puede cambiar un dato que se presta.",
+    },
+    {
+      donde: "Unidad 3, modelar con tipos",
+      texto: "<code>Option</code>, el tipo que devuelve <code>checked_add</code>: la suma si cupo, o nada si se desbordó, en vez de un pánico.",
+    },
+    {
+      donde: "Lógica digital, aritmética binaria",
+      texto: "Cómo se guardan los negativos en bits, y por qué en release 127 + 1 da −128 en un <code>i8</code>.",
+    },
+    {
+      donde: "Ruta de C23",
+      texto: "En C, desbordar un entero con signo no da la vuelta ni entra en pánico: es comportamiento indefinido, y el compilador puede suponer que nunca pasa.",
+    },
+  ]}
+/>
+
+</Paso>

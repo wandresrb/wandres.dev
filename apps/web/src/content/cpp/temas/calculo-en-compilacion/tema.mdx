@@ -1,0 +1,261 @@
+<Paso id="problema" titulo="Una tabla que no cambia nunca" parte="Calcular al compilar">
+
+<Seccion id="calcular-al-compilar" />
+
+Un programa de red comprueba cada paquete con CRC-32, un número de 32 bits calculado a partir de los bytes que sirve para detectar si llegaron dañados. La forma rápida usa una tabla de 256 números que sale de una cuenta fija. En C, el primer camino es calcularla al arrancar:
+
+```c
+static uint32_t tabla[256];
+
+void iniciar_tabla(void) {
+    for (uint32_t i = 0; i < 256; ++i) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; ++k)
+            c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        tabla[i] = c;
+    }
+}
+```
+
+Cada arranque repite una cuenta conocida. Y si un módulo usa la tabla antes de iniciarla, está llena de ceros: checksums equivocados sin ningún error visible.
+
+El segundo camino es pegar los 256 números en el código. Un guion los generó una vez. Nadie sabe de dónde salieron, y si el polinomio cambia nadie los regenera.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="interprete" titulo="El compilador sabe correr código" parte="Calcular al compilar">
+
+Lo que quisieras decir es: «el resultado de esta función, dentro del binario». Eso hace **`constexpr`**. Empieza con algo pequeño, una suma.
+
+<EscenaEvaluador capitulo="evaluador" />
+
+`constexpr` delante de una función (C++11, y sin apenas restricciones desde C++14) dice que el compilador **puede** ejecutarla mientras compila. `static_assert` es una comprobación que hace el compilador: si la condición es falsa, la compilación se detiene.
+
+</Paso>
+
+<Paso id="tabla" titulo="La tabla, dentro del binario" parte="Calcular al compilar">
+
+La misma tabla en C++ es código normal, con bucles y un `std::array`, que es un array de tamaño fijo con la interfaz de un contenedor.
+
+<EscenaEvaluador capitulo="tabla" />
+
+`constexpr` delante de una variable dice algo más fuerte: su valor **debe** salir de una evaluación en compilación. Si no se puede, no compila. `inline` permite que la definición viva en un encabezado sin romper la regla de una sola definición, que verás en otra unidad.
+
+El valor `0xCBF43926` es el resultado estándar de CRC-32 para el texto `123456789`.
+
+</Paso>
+
+<Paso id="frontera" titulo="Decide el lugar donde se usa" parte="Calcular al compilar">
+
+Una función `constexpr` no corre siempre en compilación. Mira quién exige el valor en cada línea.
+
+<EscenaEvaluador capitulo="frontera" />
+
+Hay lugares que exigen una **expresión constante**, un valor conocido al compilar: el inicializador de una variable `constexpr`, el tamaño de un array, un argumento de plantilla que sea un valor, un `static_assert`.
+
+Por eso `constexpr` en una función no es una promesa de velocidad. Es un permiso. Si quieres la garantía, la pones en la **variable** que recibe el resultado.
+
+</Paso>
+
+<Paso id="palabras" titulo="Tres palabras más" parte="Calcular al compilar">
+
+**`const`** dice que **no vas a cambiar** ese valor, y no habla de compilación. **`constinit`** (C++20) se aplica a una variable global o estática: exige que empiece resuelta al compilar, y deja modificarla.
+
+<EscenaEvaluador capitulo="palabras" />
+
+`constinit` resuelve un problema del tema de RAII: el orden indefinido entre globales de distintos archivos. Una variable `constinit` ya tiene su valor antes de que corra cualquier constructor dinámico, así que nadie la encuentra sin construir.
+
+</Paso>
+
+<Paso id="consteval" titulo="consteval: solo al compilar" parte="Calcular al compilar">
+
+Con `constexpr`, una función **puede** correr al compilar. A veces quieres que no haya otra opción.
+
+<EscenaEvaluador capitulo="consteval" />
+
+Las palabras de este tema, juntas:
+
+| Palabra     | Se aplica a     | Qué garantiza                                    |
+| ----------- | --------------- | ------------------------------------------------ |
+| `const`     | variable        | no la cambias; el valor puede venir de ejecución |
+| `constexpr` | variable        | valor calculado al compilar, y constante         |
+| `constexpr` | función         | **puede** correr al compilar                     |
+| `consteval` | función         | **solo** corre al compilar                       |
+| `constinit` | variable global | sin código de arranque; se puede modificar       |
+
+</Paso>
+
+<Paso id="libre-palabras" titulo="Elige la palabra" parte="Calcular al compilar">
+
+Di si va a compilar antes de declarar.
+
+<EscenaEvaluador capitulo="libre" />
+
+</Paso>
+
+<Paso id="sin-indefinido" titulo="No deja pasar comportamiento indefinido" parte="Calcular al compilar">
+
+Esta propiedad vale casi tanto como el ahorro de tiempo. Si tu función se sale de un array, divide por cero o desborda un entero con signo, no hay un resultado raro.
+
+<EscenaEvaluador capitulo="ub" />
+
+Volverá en el tema de comportamiento indefinido.
+
+</Paso>
+
+<Paso id="memoria" titulo="Memoria dinámica en compilación" parte="Calcular al compilar">
+
+Una evaluación en compilación puede pedir memoria con una condición: **todo lo que reserva debe liberarse antes de que termine**.
+
+<EscenaEvaluador capitulo="memoria" />
+
+</Paso>
+
+<Paso id="if-constexpr" titulo="Quitar código según el tipo" parte="Calcular al compilar">
+
+Una plantilla se instancia por tipo, y el cuerpo entero debe compilar para ese tipo. `if constexpr` (C++17) elige **al compilar**. La condición debe ser una expresión constante, y el descarte solo ocurre dentro de una plantilla.
+
+<EscenaEvaluador capitulo="if" />
+
+En C++23 se añadió **`if consteval`**, que pregunta otra cosa: si la función se está evaluando en compilación en ese momento. Permite dar dos implementaciones de lo mismo, una para el compilador y otra que use, por ejemplo, instrucciones especiales que el intérprete no sabe ejecutar.
+
+</Paso>
+
+<Paso id="cuanto-cuesta" titulo="Cuánto cuesta" parte="Calcular al compilar">
+
+Una tabla de 256 entradas se calcula una vez y se usa siempre. ¿Y si fuera mucho más grande? Mídelo.
+
+<EscenaPrecio capitulo="compilar" />
+
+La pregunta práctica es: ¿cuántas veces se va a usar este resultado, y cuánto cuesta calcularlo una vez?
+
+</Paso>
+
+<Paso id="paquete" titulo="Cualquier número de argumentos" parte="Paquetes de argumentos">
+
+<Seccion id="paquetes-variadicos" />
+
+Quieres `suma(1, 2)` y `suma(1, 2, 3, 4)`. En C la respuesta es `printf` y `<stdarg.h>`: los argumentos llegan sin tipo, y si `%d` recibe un `double`, nadie avisa. En C++ cada uno conserva su tipo.
+
+<EscenaPaquete capitulo="deducir" />
+
+`typename... Ts` declara un **paquete de parámetros de plantilla**: cero o más tipos, juntos bajo el nombre `Ts`. `Ts... xs` declara un **paquete de parámetros de función**: cero o más valores. Existe desde C++11.
+
+</Paso>
+
+<Paso id="expandir" titulo="Lo único que se hace con él" parte="Paquetes de argumentos">
+
+Un paquete no se indexa con corchetes en ejecución. Solo se puede **expandir**: escribir un patrón seguido de `...`, y el compilador lo repite una vez por elemento, separando con comas.
+
+<EscenaPaquete capitulo="expandir" />
+
+La posición de los puntos decide qué se repite: el patrón es todo lo que queda a su izquierda dentro de esa expresión. Esta diferencia es la mayor parte de los errores de quien empieza. Con tipos funciona igual: `std::tuple<Ts...>` da `std::tuple<int, char>`. Y `sizeof...(xs)` cuenta los elementos, al compilar.
+
+</Paso>
+
+<Paso id="plegar" titulo="Combinar con un operador" parte="Paquetes de argumentos">
+
+Antes de C++17, sumar un paquete pedía recursión con plantillas. Las **expresiones de plegado** combinan todos los elementos con un operador, y el paréntesis es obligatorio.
+
+<EscenaPaquete capitulo="plegar" />
+
+Hay cuatro formas. Con los elementos `a, b, c` y el valor inicial `I`:
+
+```text
+(... - xs)      por la izquierda:         ((a - b) - c)
+(xs - ...)      por la derecha:           (a - (b - c))
+(I - ... - xs)  por la izquierda con I:   (((I - a) - b) - c)
+(xs - ... - I)  por la derecha con I:     (a - (b - (c - I)))
+```
+
+La regla: si los puntos están a la izquierda del paquete, se agrupa por la izquierda.
+
+</Paso>
+
+<Paso id="vacio" titulo="El paquete vacío" parte="Paquetes de argumentos">
+
+¿Para qué sirve el valor inicial? `suma()` no tiene elementos. Mira qué pasa con tres plegados sin nada que plegar.
+
+<EscenaPaquete capitulo="vacio" />
+
+Por eso escribimos `(0 + ... + xs)`, y `suma()` da 0. Solo tres operadores admiten el paquete vacío sin valor inicial, porque tienen un neutro obvio: `&&` da `true`, `||` da `false` y la coma da `void()`.
+
+</Paso>
+
+<Paso id="imprime" titulo="Imprimir con separador" parte="Paquetes de argumentos">
+
+Queremos `imprime(1, "dos", 3.5)` que escriba `1, dos, 3.5`, sin coma al final. El truco es separar el primero del resto.
+
+<EscenaPaquete capitulo="imprime" />
+
+Se expande a `(std::print(", {}", "dos")), (std::print(", {}", 3.5));`. El operador coma evalúa de izquierda a derecha y descarta los valores, así que es una secuencia de llamadas en orden. `imprime(1)` escribe `1`. Sin argumentos no compilaría: separar `T` del paquete es la forma de exigir al menos uno.
+
+</Paso>
+
+<Paso id="reenviar" titulo="Paquetes y reenvío" parte="Paquetes de argumentos">
+
+Un paquete también puede ir en un `std::forward`. Se recorren dos paquetes a la vez.
+
+<EscenaPaquete capitulo="reenviar" />
+
+</Paso>
+
+<Paso id="cpp26" titulo="Lo que añade C++26" parte="Paquetes de argumentos">
+
+C++26 trae el **indexado de paquetes**: `Ts...[0]` es el primer tipo y `xs...[1]` el segundo valor. Antes había que usar recursión o `std::tuple_element`.
+
+<EscenaNuevo26 capitulo="indice" />
+
+Está en GCC 15 y en Clang 19, y el Apple clang 21 de esta máquina lo aceptó con `-std=c++2c`. C++26 no está publicado, así que esto no entra en los ejercicios. El índice se fija al compilar: sigue sin haber un paquete que recorrer en ejecución.
+
+</Paso>
+
+<Paso id="libre-paquetes" titulo="Expande y pliega" parte="Paquetes de argumentos">
+
+Elige una expresión y un paquete. Escribe el resultado en un papel antes de mirar.
+
+<EscenaPaquete capitulo="libre" />
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Paquetes de argumentos">
+
+- `std::format` (C++20) comprueba su cadena al compilar y recibe sus argumentos en un paquete.
+- `std::tuple`, `std::variant` y `std::make_unique` no se pueden escribir sin paquetes.
+- Las tablas precalculadas son un uso clásico: CRC, hash, conversión de caracteres.
+- Las bibliotecas de registro comprueban el formato al compilar: un mensaje mal escrito no llega a producción.
+- `static_assert` sobre funciones `constexpr` es una prueba barata de lógica pura, en cada compilación y cada máquina.
+
+Esta clase retoma **plantillas**, el orden de construcción de globales de **RAII** y la idea de precalcular de Estructuras de datos. Volverá en **comportamiento indefinido**, en **lo nuevo de C++23**, con `if consteval`, y en **reflexión**, de C++26, que ocurre entera en compilación.
+
+</Paso>
+
+<Paso id="p-cuando" titulo="¿Cuándo se evalúa?" parte="Calcular al compilar" modo="practicar">
+
+<Seccion id="ejercicios-constexpr" />
+
+<Practica forma="cuando-se-evalua" />
+
+</Paso>
+
+<Paso id="p-palabra" titulo="Elige la palabra" parte="Calcular al compilar" modo="practicar">
+
+<Practica forma="elegir-la-palabra" />
+
+</Paso>
+
+<Paso id="p-expandir" titulo="Expande el paquete" parte="Paquetes de argumentos" modo="practicar">
+
+<Seccion id="ejercicios-paquetes" />
+
+<Practica forma="expandir-un-paquete" />
+
+</Paso>
+
+<Paso id="p-plegar" titulo="Pliega en orden" parte="Paquetes de argumentos" modo="practicar">
+
+<Practica forma="plegar-con-orden" />
+
+</Paso>

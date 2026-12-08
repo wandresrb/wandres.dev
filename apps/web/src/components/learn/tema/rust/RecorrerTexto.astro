@@ -1,0 +1,263 @@
+---
+import "./RecorrerTexto.css";
+import { pillVariants } from "@ui/variants/pill";
+
+interface Props {
+  texto: string;
+  cuenta: "digitos" | "palabras";
+  etiqueta: string;
+}
+const { texto, cuenta, etiqueta } = Astro.props;
+
+interface PasoTraza {
+  ver: number[];
+  hechas: number;
+  vars: Record<string, string>;
+  cambia: string[];
+  texto: string;
+}
+
+const letras = [...texto];
+const esDigito = (c: string) => c >= "0" && c <= "9";
+const esLetra = (c: string) => /\p{Alphabetic}/u.test(c);
+const escapar = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const car = (c: string) => `<code>'${escapar(c)}'</code>`;
+const cod = (s: string) => `<code>${escapar(s)}</code>`;
+const lista = (cs: string[]) =>
+  cs.length === 1
+    ? car(cs[0]!)
+    : `${cs.slice(0, -1).map(car).join(", ")} y ${car(cs.at(-1)!)}`;
+
+function trazaDigitos(): { pasos: PasoTraza[]; nombres: string[] } {
+  let digitos = 0;
+  const pasos: PasoTraza[] = [
+    {
+      ver: [],
+      hechas: 0,
+      vars: { c: "—", digitos: "0" },
+      cambia: [],
+      texto: `Antes del bucle, ${cod("digitos")} vale 0 y todavía no hay ningún ${cod("c")}.`,
+    },
+  ];
+  letras.forEach((c, i) => {
+    const antes = digitos;
+    if (esDigito(c)) digitos++;
+    pasos.push({
+      ver: [i],
+      hechas: i + 1,
+      vars: { c: `'${c}'`, digitos: String(digitos) },
+      cambia: esDigito(c) ? ["c", "digitos"] : ["c"],
+      texto: esDigito(c)
+        ? `${cod("c")} vale ${car(c)}: cae en la rama ${cod("'0'..='9'")}, y ${cod("digitos")} pasa de ${antes} a ${digitos}.`
+        : `${cod("c")} vale ${car(c)}: no es un dígito, cae en ${cod("_")} y no pasa nada.`,
+    });
+  });
+  pasos.push({
+    ver: [],
+    hechas: letras.length,
+    vars: { c: "—", digitos: String(digitos) },
+    cambia: [],
+    texto: `No quedan caracteres: el ${cod("for")} termina y la función devuelve ${cod("digitos")}, que vale ${digitos}.`,
+  });
+  return { pasos, nombres: ["c", "digitos"] };
+}
+
+function trazaPalabras(): { pasos: PasoTraza[]; nombres: string[] } {
+  let palabras = 0;
+  let dentro = false;
+  const pasos: PasoTraza[] = [
+    {
+      ver: [],
+      hechas: 0,
+      vars: { c: "—", dentro: "false", palabras: "0" },
+      cambia: [],
+      texto: `Antes del bucle, ${cod("palabras")} vale 0 y ${cod("dentro")} vale ${cod("false")}: todavía no estás dentro de ninguna palabra.`,
+    },
+  ];
+  let i = 0;
+  while (i < letras.length) {
+    const letra = esLetra(letras[i]!);
+    let j = i;
+    while (j < letras.length && esLetra(letras[j]!) === letra) j++;
+    const tramo = letras.slice(i, j);
+    const ver = tramo.map((_, k) => i + k);
+    const ultimo = `'${tramo.at(-1)!}'`;
+    if (letra) {
+      palabras++;
+      dentro = true;
+      const resto = tramo.slice(1);
+      pasos.push({
+        ver,
+        hechas: j,
+        vars: { c: ultimo, dentro: "true", palabras: String(palabras) },
+        cambia: ["c", "dentro", "palabras"],
+        texto:
+          `${car(tramo[0]!)} es letra y ${cod("dentro")} era ${cod("false")}: aquí empieza una palabra. ${cod("palabras")} pasa a ${palabras} y ${cod("dentro")} a ${cod("true")}.` +
+          (resto.length
+            ? ` Después, ${lista(resto)} también son letras, pero ${cod("dentro")} ya es ${cod("true")}: no cuentan.`
+            : ""),
+      });
+    } else {
+      const estaba = dentro;
+      dentro = false;
+      const sujeto =
+        tramo.length === 1
+          ? `${car(tramo[0]!)} no es letra`
+          : `${lista(tramo)} no son letras`;
+      pasos.push({
+        ver,
+        hechas: j,
+        vars: { c: ultimo, dentro: "false", palabras: String(palabras) },
+        cambia: estaba ? ["c", "dentro"] : ["c"],
+        texto: estaba
+          ? `${sujeto}: la palabra terminó, y ${cod("dentro")} vuelve a ${cod("false")}.`
+          : `${sujeto}, y ya estabas fuera de una palabra: no cambia nada.`,
+      });
+    }
+    i = j;
+  }
+  pasos.push({
+    ver: [],
+    hechas: letras.length,
+    vars: { c: "—", dentro: String(dentro), palabras: String(palabras) },
+    cambia: [],
+    texto: `Se acabó el texto: el ${cod("for")} termina y la función devuelve ${cod("palabras")}, que vale ${palabras}.`,
+  });
+  return { pasos, nombres: ["c", "dentro", "palabras"] };
+}
+
+const { pasos, nombres } =
+  cuenta === "digitos" ? trazaDigitos() : trazaPalabras();
+const marca = (c: string) => (cuenta === "digitos" ? esDigito(c) : esLetra(c));
+const inicios = new Map<number, number>();
+if (cuenta === "palabras") {
+  let n = 0;
+  letras.forEach((c, k) => {
+    if (esLetra(c) && (k === 0 || !esLetra(letras[k - 1]!)))
+      inicios.set(k, ++n);
+  });
+}
+const boton = pillVariants({ tone: "glass-secondary", size: "sm" });
+---
+
+<figure
+  class="recorrer not-prose"
+  data-recorrer={JSON.stringify(pasos)}
+  aria-label={etiqueta}
+>
+  <ol class="recorrer-tira" aria-label={`Los caracteres de «${texto}»`}>
+    {letras.map((c, k) => (
+      <li
+        class="recorrer-celda"
+        data-celda={k}
+        data-marca={marca(c) ? "" : undefined}
+      >
+        {inicios.has(k) && (
+          <span class="recorrer-inicio" aria-hidden="true">
+            {inicios.get(k)}
+          </span>
+        )}
+        <span aria-hidden={c === " " ? "true" : undefined}>
+          {c === " " ? "␣" : c}
+        </span>
+        {c === " " && <span class="sr-only">espacio</span>}
+      </li>
+    ))}
+  </ol>
+  <dl class="recorrer-vars">
+    {nombres.map((n) => (
+      <div class="recorrer-var" data-var={n}>
+        <dt>
+          <code>{n}</code>
+        </dt>
+        <dd data-valor>{pasos[0]!.vars[n]}</dd>
+      </div>
+    ))}
+  </dl>
+  <p
+    class="recorrer-texto"
+    aria-live="polite"
+    data-texto
+    set:html={pasos[0]!.texto}
+  />
+  <div class="recorrer-controles">
+    <button type="button" class={boton} data-atras disabled>
+      Anterior
+    </button>
+    <span class="recorrer-cuenta" data-cuenta>
+      1 de {pasos.length}
+    </span>
+    <button type="button" class={boton} data-avanza>
+      Siguiente
+    </button>
+  </div>
+</figure>
+
+<script>
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  type PasoTraza = {
+    ver: number[];
+    hechas: number;
+    vars: Record<string, string>;
+    cambia: string[];
+    texto: string;
+  };
+
+  for (const raiz of document.querySelectorAll<HTMLElement>(
+    "[data-recorrer]",
+  )) {
+    const pasos: PasoTraza[] = JSON.parse(raiz.dataset.recorrer!);
+    const celdas = [...raiz.querySelectorAll<HTMLElement>("[data-celda]")];
+    const vars = [...raiz.querySelectorAll<HTMLElement>("[data-var]")];
+    const texto = raiz.querySelector<HTMLElement>("[data-texto]")!;
+    const cuenta = raiz.querySelector<HTMLElement>("[data-cuenta]")!;
+    const atras = raiz.querySelector<HTMLButtonElement>("[data-atras]")!;
+    const avanza = raiz.querySelector<HTMLButtonElement>("[data-avanza]")!;
+    let i = 0;
+
+    const mostrar = (k: number) => {
+      i = Math.max(0, Math.min(pasos.length - 1, k));
+      const p = pasos[i]!;
+      celdas.forEach((c, n) => {
+        c.toggleAttribute("data-hecha", n < p.hechas);
+        c.toggleAttribute("data-actual", p.ver.includes(n));
+      });
+      vars.forEach((v) => {
+        const nombre = v.dataset.var!;
+        v.querySelector("[data-valor]")!.textContent = p.vars[nombre] ?? "";
+        v.toggleAttribute("data-cambia", p.cambia.includes(nombre));
+      });
+      texto.innerHTML = p.texto;
+      cuenta.textContent = `${i + 1} de ${pasos.length}`;
+      atras.disabled = i === 0;
+      avanza.disabled = i === pasos.length - 1;
+      avisar();
+    };
+
+    atras.addEventListener("click", () => mostrar(i - 1));
+    avanza.addEventListener("click", () => mostrar(i + 1));
+    const paso = raiz.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= pasos.length - 1) return false;
+          mostrar(i + 1);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          mostrar(i - 1);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: pasos.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+    mostrar(0);
+  }
+</script>

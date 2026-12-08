@@ -1,0 +1,103 @@
+---
+title: "Matriz de decisión de arquitectura: nativo, web o híbrido"
+description: "Marco formal de evaluación de ingeniería para seleccionar la plataforma de ejecución: requerimientos de hardware y kernel, vectores de distribución, y patrones de arquitectura híbrida con degradación elegante."
+level: 1
+order: 10
+position: "1.10"
+duration: "17 min"
+---
+
+## El árbol de decisión basado en restricciones de sistemas
+
+Para determinar objetivamente si un proyecto requiere una arquitectura de escritorio con Tauri, debe evaluarse la presencia de restricciones duras del sistema operativo:
+
+```text
+                                [¿Requiere el sistema?]
+                                           │
+         ┌─────────────────────────────────┴─────────────────────────────────┐
+         ▼                                                                   ▼
+[Capacidades de Host]                                              [Solo Vista y Red]
+• Syscalls POSIX / Win32 directas                                  • APIs HTTP estándar
+• Sockets TCP/UDP sin CORS                                         • Persistencia en backend
+• Descriptores de archivos arbitrarios                             • Sin procesos locales
+• Subprocesos (fork/exec)                                                    │
+         │                                                                   ▼
+         ▼                                                             [¿Suficiente?]
+    ┌──────────┐                                                             │
+    │ ESCRITORIO│                                                     ┌───────┴───────┐
+    │  TAURI   │                                                     ▼               ▼
+    └──────────┘                                                   [ SÍ ]          [ NO ]
+                                                                     │               │
+                                                                     ▼               ▼
+                                                                ┌─────────┐    ┌───────────┐
+                                                                │   WEB   │    │  HÍBRIDO  │
+                                                                │ESTÁNDAR │    │(Web+Tauri)│
+                                                                └─────────┘    └───────────┘
+```
+
+1. **Restricción de llamadas al sistema (Infranqueable)**: Si el sistema debe interactuar con demonios locales (`systemd`, `launchd`), leer el registro de Windows, inspeccionar procesos vecinos o vigilar inodos mediante `inotify`, el navegador queda formalmente descartado.
+2. **Restricción de latencia y cálculo nativo**: Si el procesamiento de datos en el cliente (como indexación de embeddings, transcodificación de audio/vídeo o criptografía pesada) excede las capacidades de WebAssembly debido a limitaciones de memoria lineal o soporte SIMD heterogéneo, el proceso Core en Rust proporciona ejecución nativa con multihilo sin contención.
+3. **Restricción de entorno de red**: En despliegues aislados (*air-gapped*) o redes industriales donde no existe conexión hacia un servidor central, un binario de escritorio autónomo con persistencia en SQLite es mandatorio.
+
+## Los cuatro falsos argumentos técnicos
+
+Es frecuente justificar la migración al escritorio basándose en premisas que carecen de sustento técnico al ser analizadas en profundidad:
+
+1. **«Para mejorar el rendimiento de la interfaz gráfica»**:
+   Una Webview (WebKit o WebView2) ejecuta el mismo pipeline de renderizado (HTML/DOM/CSS/V8 o JavaScriptCore) que el navegador correspondiente. Empaquetar una interfaz web lenta dentro de una ventana de Tauri no altera su rendimiento; la única optimización real consiste en transferir los algoritmos intensivos hacia el proceso de Rust.
+2. **«Para obtener una interfaz idéntica al sistema operativo»**:
+   Tauri renderiza píxeles mediante un motor web, no mediante componentes nativos del toolkit del SO (AppKit en macOS, WinUI en Windows o GTK en Linux). Si bien es posible sincronizar colores del sistema y eliminar las barras de título estándar, la emulación perfecta de comportamientos de plataforma requiere un esfuerzo continuo de diseño frontend.
+3. **«Para habilitar el soporte sin conexión (Offline)»**:
+   Las especificaciones web modernas (Service Workers, CacheStorage, IndexedDB) permiten construir aplicaciones web con soporte offline de primer nivel. Adoptar el coste operativo de empaquetar binarios nativos únicamente por soporte offline representa una sobreingeniería evitable.
+4. **«Porque simplifica el despliegue empresarial»**:
+   En entornos corporativos regulados, la instalación de software ejecutable exige permisos de administrador, homologación de certificados y despliegue gestionado mediante MDM/Active Directory. Una URL servida bajo HTTPS suele presentar una barrera de adopción drásticamente menor.
+
+## El patrón de arquitectura híbrida (Dual Target)
+
+Cuando un producto requiere operar tanto en la web (para captación y acceso rápido) como en el escritorio (para usuarios que exigen integración profunda con el sistema), el enfoque arquitectónico óptimo es desacoplar el frontend mediante el **patrón Adapter**.
+
+El código de la interfaz no debe asumir la existencia global del objeto `window.__TAURI_INTERNALS__`:
+
+```typescript
+// src/lib/platform.ts: Detección segura del entorno de ejecución
+export function esEntornoTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+// Contrato de abstracción para el almacenamiento
+export interface AlmacenDocumentos {
+  guardar(id: string, contenido: string): Promise<void>;
+  leer(id: string): Promise<string>;
+}
+```
+
+```typescript
+// Implementación adaptativa según el runtime
+import { invoke } from '@tauri-apps/api/core';
+import { esEntornoTauri } from './platform';
+
+export class AlmacenDocumentosAdapter implements AlmacenDocumentos {
+  async guardar(id: string, contenido: string): Promise<void> {
+    if (esEntornoTauri()) {
+      // Entorno de escritorio: Persistencia transaccional en SQLite nativo vía Rust
+      await invoke('guardar_documento_db', { id, contenido });
+    } else {
+      // Entorno web: Almacenamiento local mediante IndexedDB / OPFS
+      await guardarEnIndexedDB(id, contenido);
+    }
+  }
+
+  async leer(id: string): Promise<string> {
+    if (esEntornoTauri()) {
+      return await invoke<string>('leer_documento_db', { id });
+    } else {
+      return await leerDeIndexedDB(id);
+    }
+  }
+}
+```
+
+Con este patrón:
+- La base de código de frontend (componentes, estado, estilos) se mantiene única al 100%.
+- Las capacidades de bajo nivel se degradan elegantemente cuando la aplicación se sirve a través de un navegador web estándar.
+- La suite de pruebas unitarias de la interfaz puede ejecutarse en Node.js o navegadores sin requerir la compilación de la capa nativa de Rust.

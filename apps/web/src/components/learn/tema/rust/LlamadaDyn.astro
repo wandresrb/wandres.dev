@@ -1,0 +1,374 @@
+---
+import "./LlamadaDyn.css";
+interface Figura {
+  tipo: string;
+  campos: readonly string[];
+  area: string;
+  tamano: number;
+}
+interface Parada {
+  texto: string;
+  foco: "todo" | "tabla" | "llamada" | "tablas";
+  i?: number;
+  total: string;
+}
+interface Props {
+  lista: string;
+  rasgo: string;
+  metodo: string;
+  figuras: readonly Figura[];
+  paradas: readonly Parada[];
+}
+const { lista, rasgo, metodo, figuras, paradas } = Astro.props;
+
+const ANCHO = 400;
+const MARGEN = 10;
+const HUECO = 14;
+const util = ANCHO - 2 * MARGEN;
+const bw = (util - HUECO * (figuras.length - 1)) / figuras.length;
+const bx = (i: number) => MARGEN + i * (bw + HUECO);
+
+const tipos = [...new Set(figuras.map((f) => f.tipo))];
+const tw = (util - HUECO * (tipos.length - 1)) / tipos.length;
+const tx = (j: number) => MARGEN + j * (tw + HUECO);
+
+const DATOS_Y = 26;
+const DATOS_H = 64;
+const RANURA_Y = 166;
+const RANURA_H = 40;
+const TABLA_Y = 270;
+const CABEZA_H = 24;
+const FILA_H = 22;
+
+const tablas = tipos.map((tipo, j) => {
+  const tamano = figuras.find((f) => f.tipo === tipo)!.tamano;
+  return {
+    tipo,
+    j,
+    x: tx(j),
+    filas: [
+      { id: "drop", texto: "drop" },
+      { id: "tamano", texto: `tamaño: ${tamano}` },
+      { id: "alineacion", texto: "alineación: 8" },
+      { id: "metodo", texto: `${metodo} → ${tipo}::${metodo}` },
+    ],
+  };
+});
+const TABLA_FIN = TABLA_Y + CABEZA_H + FILA_H * (tablas[0]?.filas.length ?? 0);
+const ALTO = TABLA_FIN + 30;
+
+const punta = (x1: number, y1: number, x2: number, y2: number) => {
+  const largo = Math.hypot(x2 - x1, y2 - y1);
+  const ux = (x2 - x1) / largo;
+  const uy = (y2 - y1) / largo;
+  const bx2 = x2 - ux * 7;
+  const by2 = y2 - uy * 7;
+  return [
+    [x2, y2],
+    [bx2 - uy * 4, by2 + ux * 4],
+    [bx2 + uy * 4, by2 - ux * 4],
+  ]
+    .map((p) => p.map((n) => n.toFixed(1)).join(","))
+    .join(" ");
+};
+
+const flechas = figuras.flatMap((f, i) => {
+  const x0 = bx(i);
+  const xd = x0 + bw / 4;
+  const xt = x0 + (3 * bw) / 4;
+  const t = tablas.find((tb) => tb.tipo === f.tipo)!;
+  const destino = Math.min(Math.max(xt, t.x + 14), t.x + tw - 14);
+  return [
+    {
+      id: `datos-${i}`,
+      x1: xd,
+      y1: RANURA_Y,
+      x2: xd,
+      y2: DATOS_Y + DATOS_H + 2,
+    },
+    {
+      id: `tabla-${i}`,
+      x1: xt,
+      y1: RANURA_Y + RANURA_H,
+      x2: destino,
+      y2: TABLA_Y - 2,
+    },
+  ];
+});
+
+const indiceTabla = Object.fromEntries(
+  figuras.map((f, i) => [i, tipos.indexOf(f.tipo)]),
+);
+const datosParadas = paradas.map((p) => ({
+  foco: p.foco,
+  i: p.i ?? -1,
+  j: p.i === undefined ? -1 : indiceTabla[p.i],
+  total: p.total,
+}));
+const descripcion = `Cada elemento de ${lista} guarda dos punteros: uno a los datos de su figura y otro a la tabla de su tipo. Hay ${tipos.length} tablas para ${figuras.length} figuras.`;
+---
+
+<div class="ldyn not-prose" data-ldyn={JSON.stringify(datosParadas)}>
+  <div class="ldyn-guia">
+    <div class="ldyn-cabeza">
+      <div class="ldyn-puntos" data-puntos hidden>
+        {paradas.map((_, i) => (
+          <button
+            type="button"
+            class="ldyn-punto focus-ring"
+            data-ir={i}
+            aria-label={`Parte ${i + 1} de ${paradas.length}`}
+          >
+            {i + 1}
+          </button>
+        ))}
+      </div>
+      <p class="ldyn-total" data-total hidden>
+        <code>total</code> = <span data-total-valor>0.00</span>
+      </p>
+    </div>
+    <ol class="ldyn-paradas" aria-live="polite">
+      {paradas.map((p, i) => (
+        <li class="ldyn-parada" data-parada={i}>
+          <p set:html={p.texto} />
+        </li>
+      ))}
+    </ol>
+  </div>
+  <figure class="ldyn-figura" data-foco="todo">
+    <svg
+      viewBox={`0 0 ${ANCHO} ${ALTO}`}
+      role="img"
+      aria-label={descripcion}
+      class="ldyn-svg"
+    >
+      {flechas.map((a) => (
+        <g class="ldyn-parte ldyn-flecha" data-p={`flecha-${a.id}`}>
+          <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} />
+          <polygon points={punta(a.x1, a.y1, a.x2, a.y2)} />
+        </g>
+      ))}
+      <text x={MARGEN} y={DATOS_Y - 10} class="ldyn-rotulo">
+        los datos de cada figura
+      </text>
+      {figuras.map((f, i) => (
+        <g class="ldyn-parte" data-p={`caja-${i}`}>
+          <rect
+            x={bx(i)}
+            y={DATOS_Y}
+            width={bw}
+            height={DATOS_H}
+            rx="8"
+            class="ldyn-caja"
+          />
+          <text
+            x={bx(i) + bw / 2}
+            y={DATOS_Y + 20}
+            class="ldyn-tipo"
+            text-anchor="middle"
+          >
+            {f.tipo}
+          </text>
+          {f.campos.map((c, k) => (
+            <text
+              x={bx(i) + bw / 2}
+              y={DATOS_Y + 38 + k * 16}
+              class="ldyn-campo"
+              text-anchor="middle"
+            >
+              {c}
+            </text>
+          ))}
+        </g>
+      ))}
+
+      <text x={MARGEN} y={RANURA_Y - 12} class="ldyn-rotulo">
+        <tspan class="ldyn-codigo">{lista}</tspan>: cada uno, un &amp;dyn{" "}
+        {rasgo}
+      </text>
+      {figuras.map((_, i) => (
+        <g>
+          <g class="ldyn-parte" data-p={`ranura-datos-${i}`}>
+            <rect
+              x={bx(i)}
+              y={RANURA_Y}
+              width={bw / 2}
+              height={RANURA_H}
+              class="ldyn-celda"
+            />
+            <text
+              x={bx(i) + bw / 4}
+              y={RANURA_Y + 25}
+              class="ldyn-campo"
+              text-anchor="middle"
+            >
+              datos
+            </text>
+          </g>
+          <g class="ldyn-parte" data-p={`ranura-tabla-${i}`}>
+            <rect
+              x={bx(i) + bw / 2}
+              y={RANURA_Y}
+              width={bw / 2}
+              height={RANURA_H}
+              class="ldyn-celda"
+            />
+            <text
+              x={bx(i) + (3 * bw) / 4}
+              y={RANURA_Y + 25}
+              class="ldyn-campo"
+              text-anchor="middle"
+            >
+              tabla
+            </text>
+          </g>
+          <text
+            x={bx(i) + bw / 4}
+            y={RANURA_Y + RANURA_H + 18}
+            class="ldyn-indice"
+            text-anchor="middle"
+          >
+            [{i}]
+          </text>
+        </g>
+      ))}
+
+      {tablas.map((t) => (
+        <g>
+          <g class="ldyn-parte" data-p={`tabla-${t.j}`}>
+            <rect
+              x={t.x}
+              y={TABLA_Y}
+              width={tw}
+              height={CABEZA_H + FILA_H * t.filas.length}
+              rx="8"
+              class="ldyn-caja"
+            />
+            <text x={t.x + 10} y={TABLA_Y + 16} class="ldyn-tipo">
+              {t.tipo} como {rasgo}
+            </text>
+          </g>
+          {t.filas.map((fila, k) => (
+            <g
+              class="ldyn-parte"
+              data-p={fila.id === "metodo" ? `fila-${t.j}` : undefined}
+            >
+              <rect
+                x={t.x + 4}
+                y={TABLA_Y + CABEZA_H + k * FILA_H}
+                width={tw - 8}
+                height={FILA_H - 3}
+                rx="4"
+                class="ldyn-fila"
+              />
+              <text
+                x={t.x + 9}
+                y={TABLA_Y + CABEZA_H + k * FILA_H + 14}
+                class="ldyn-campo"
+              >
+                {fila.texto}
+              </text>
+            </g>
+          ))}
+        </g>
+      ))}
+      <text x={MARGEN} y={TABLA_FIN + 22} class="ldyn-rotulo">
+        una tabla por tipo, para {rasgo}
+      </text>
+    </svg>
+  </figure>
+</div>
+
+<script>
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  type Parada = {
+    foco: "todo" | "tabla" | "llamada" | "tablas";
+    i: number;
+    j: number;
+    total: string;
+  };
+
+  const partesDe = (p: Parada, n: number, tablas: number) => {
+    const todas = Array.from({ length: n }, (_, k) => k);
+    if (p.foco === "todo")
+      return todas.flatMap((k) => [`ranura-datos-${k}`, `ranura-tabla-${k}`]);
+    if (p.foco === "tablas")
+      return Array.from({ length: tablas }, (_, k) => [
+        `tabla-${k}`,
+        `fila-${k}`,
+      ]).flat();
+    const base = [
+      `ranura-tabla-${p.i}`,
+      `flecha-tabla-${p.i}`,
+      `tabla-${p.j}`,
+      `fila-${p.j}`,
+    ];
+    if (p.foco === "tabla") return base;
+    return [
+      ...base,
+      `ranura-datos-${p.i}`,
+      `flecha-datos-${p.i}`,
+      `caja-${p.i}`,
+    ];
+  };
+
+  for (const raiz of document.querySelectorAll<HTMLElement>("[data-ldyn]")) {
+    const paradas: Parada[] = JSON.parse(raiz.dataset.ldyn!);
+    const figura = raiz.querySelector<HTMLElement>(".ldyn-figura")!;
+    const partes = [...raiz.querySelectorAll<SVGElement>("[data-p]")];
+    const n = raiz.querySelectorAll('[data-p^="caja-"]').length;
+    const tablas = raiz.querySelectorAll('[data-p^="tabla-"]').length;
+    const items = [...raiz.querySelectorAll<HTMLElement>("[data-parada]")];
+    const botones = [...raiz.querySelectorAll<HTMLButtonElement>("[data-ir]")];
+    const totalValor = raiz.querySelector<HTMLElement>("[data-total-valor]")!;
+    const vistas = new Set<number>();
+    let i = 0;
+
+    const mostrar = (k: number) => {
+      i = Math.max(0, Math.min(paradas.length - 1, k));
+      vistas.add(i);
+      const p = paradas[i]!;
+      const encendidas = new Set(partesDe(p, n, tablas));
+      partes.forEach((el) =>
+        el.toggleAttribute("data-on", encendidas.has(el.dataset.p!)),
+      );
+      figura.dataset.foco = p.foco;
+      totalValor.textContent = p.total;
+      items.forEach((it, j) => it.toggleAttribute("data-activa", j === i));
+      botones.forEach((b, j) => {
+        if (j === i) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+        b.toggleAttribute("data-visto", vistas.has(j));
+      });
+      avisar();
+    };
+
+    raiz.setAttribute("data-listo", "");
+    raiz.querySelector<HTMLElement>("[data-puntos]")!.hidden = false;
+    raiz.querySelector<HTMLElement>("[data-total]")!.hidden = false;
+    botones.forEach((b, j) => b.addEventListener("click", () => mostrar(j)));
+
+    const paso = raiz.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= paradas.length - 1) return false;
+          mostrar(i + 1);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          mostrar(i - 1);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: paradas.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+    mostrar(0);
+  }
+</script>

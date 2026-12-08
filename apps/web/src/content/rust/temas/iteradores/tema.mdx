@@ -1,0 +1,452 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import CadenaPerezosa from "../../../../components/learn/tema/rust/CadenaPerezosa.astro";
+
+<Paso id="de-uno-en-uno" titulo="Un valor que te da el siguiente cuando se lo pides" parte="Un valor que da el siguiente">
+
+<Seccion id="next" />
+
+En la clase anterior contaste palabras con `for palabra in texto.split(' ')`. El `for` recibió las palabras una por una. Pero `split` nunca armó una lista de palabras: no hay ningún `Vec` en ese código. ¿De dónde las sacó el `for`?
+
+Piensa qué tendría que saber hacer algo que entrega palabras una por una. Tres cosas:
+
+- dar la siguiente cuando se la piden;
+- decir que ya no quedan, y para eso está `Option`: `Some(palabra)` o `None`;
+- recordar por dónde va, así que pedirle una cambia su estado.
+
+En Rust, eso es un trait de la biblioteca estándar, `Iterator`. Lo esencial de su definición es esto:
+
+```rust
+trait Iterator {
+    type Item;
+    fn next(&mut self) -> Option<Self::Item>;
+}
+```
+
+`type Item;` deja que cada tipo que implementa el trait diga qué da: palabras, números, lo que sea. `next` recibe `&mut self` porque avanzar cambia al iterador por dentro. La definición real tiene además decenas de métodos ya escritos, todos construidos sobre `next`. Varios los usas en esta clase.
+
+Como cualquier trait de la unidad anterior, lo puedes implementar tú. Este iterador cuenta de 1 hasta un tope:
+
+```rust title="src/main.rs"
+struct Cuenta {
+    actual: u32,
+    hasta: u32,
+}
+
+impl Iterator for Cuenta {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<u32> {
+        if self.actual < self.hasta {
+            self.actual += 1;
+            Some(self.actual)
+        } else {
+            None
+        }
+    }
+}
+
+fn main() {
+    let mut c = Cuenta { actual: 0, hasta: 3 };
+    println!("{:?}", c.next());
+    println!("{:?}", c.next());
+    println!("{:?}", c.next());
+    println!("{:?}", c.next());
+}
+```
+
+```cargo title="cargo run -q"
+Some(1)
+Some(2)
+Some(3)
+None
+```
+
+Fíjate en lo que `Cuenta` no tiene: los números. No guarda 1, 2 y 3 en ningún lado. Guarda por dónde va, y calcula el siguiente cuando se lo piden. Eso es un **iterador**: un valor con estado y un método `next`. `split` es lo mismo con palabras: guarda por dónde va dentro del texto, y cada `next` busca el siguiente espacio.
+
+</Paso>
+
+<Paso id="for-por-dentro" titulo="Lo que hace for con un iterador" parte="Un valor que da el siguiente">
+
+A un `for` le puedes dar un iterador. Con el `Cuenta` de antes, las dos mitades de este `main` hacen lo mismo:
+
+```rust title="src/main.rs"
+fn main() {
+    let c = Cuenta { actual: 0, hasta: 3 };
+    for n in c {
+        println!("vuelta {n}");
+    }
+
+    let mut c = Cuenta { actual: 0, hasta: 3 };
+    loop {
+        match c.next() {
+            Some(n) => println!("vuelta {n}"),
+            None => break,
+        }
+    }
+}
+```
+
+```cargo title="cargo run -q"
+vuelta 1
+vuelta 2
+vuelta 3
+vuelta 1
+vuelta 2
+vuelta 3
+```
+
+La segunda mitad es lo que hace `for` por dentro: pedir `next` una y otra vez, y parar cuando responde `None`. No hay más. Todo lo que recorre un `for` en Rust, una lista, un texto o un rango como `1..=5`, lo recorre así.
+
+</Paso>
+
+<Paso id="prestar-o-entregar" titulo="Recorrer un Vec prestando o quedándose con todo" parte="Prestar o entregar los elementos">
+
+<Seccion id="que-da" />
+
+Un `Vec` no es un iterador. No tiene `next` y no sabe por dónde va. Pero sabe fabricar iteradores que lo recorren, y hay tres, según qué recibes en cada vuelta:
+
+| Método        | En cada vuelta da                  | El `Vec` después                            | Lo mismo con `for` |
+| ------------- | ---------------------------------- | ------------------------------------------- | ------------------ |
+| `iter()`      | `&T`, una referencia que lee       | sigue siendo tuyo                           | `for p in &v`      |
+| `iter_mut()`  | `&mut T`, una referencia que escribe | sigue siendo tuyo, con lo que cambiaste   | `for p in &mut v`  |
+| `into_iter()` | `T`, el elemento mismo             | ya no existe: se lo llevó el iterador       | `for p in v`       |
+
+Ya usaste dos en la clase anterior: `for c in &mut conteos` para sumar y `for c in &conteos` para imprimir. Cuando le das a `for` algo que no es un iterador, primero llama a `into_iter()` sobre eso para fabricar uno. Sobre `&conteos`, fabrica uno que presta. Sobre `conteos` a secas, uno que se queda con los elementos.
+
+Por eso este programa no compila:
+
+```rust title="src/main.rs"
+fn main() {
+    let palabras = vec![String::from("sol"), String::from("cielo")];
+    for p in palabras {
+        println!("{p}");
+    }
+    println!("{}", palabras.len());
+}
+```
+
+El `for` movió `palabras` adentro del iterador, como una asignación mueve un `String` en la unidad 1. Después del `for`, `palabras` ya no tiene nada. rustc lo rechaza con el E0382 de siempre, y una nota del error dice lo mismo que esta página: el `for` se convierte en una llamada a `into_iter`, que se queda con `palabras`.
+
+<details>
+<summary>Ver el error completo</summary>
+
+```cargo title="cargo run -q"
+error[E0382]: borrow of moved value: `palabras`
+ --> src/main.rs:6:20
+  |
+2 |     let palabras = vec![String::from("sol"), String::from("cielo")];
+  |         -------- move occurs because `palabras` has type `Vec<String>`, which does not implement the `Copy` trait
+3 |     for p in palabras {
+  |              -------- `palabras` moved due to this implicit call to `.into_iter()`
+...
+6 |     println!("{}", palabras.len());
+  |                    ^^^^^^^^ value borrowed here after move
+  |
+note: the `for` loop is desugared into a call to `std::iter::IntoIterator::into_iter`, which takes ownership of the receiver `self`, which moves `palabras`
+ --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/traits/collect.rs:312:17
+help: consider iterating over a slice of the `Vec<String>`'s content to avoid moving into the `for` loop
+  |
+3 |     for p in &palabras {
+  |              +
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `palabras` (bin "palabras") due to 1 previous error
+```
+
+</details>
+
+Quedarse con todo no es un error en sí. `into_iter()` es justo lo que quieres cuando ya no necesitas la lista y quieres sus valores sin copiarlos: por ejemplo, para pasar los `String` a otra colección sin clonar ninguno. La pregunta es la de la unidad 1: después de esta línea, ¿quién es el dueño?
+
+</Paso>
+
+<Paso id="una-cadena" titulo="Filtrar y transformar sin escribir el bucle" parte="Una cadena que nadie consume no hace nada">
+
+<Seccion id="cadenas" />
+
+Un problema de todos los días: de una lista de palabras, quedarse con las largas, de más de 3 bytes, y pasarlas a mayúsculas. Con lo que ya sabes:
+
+```rust title="src/main.rs"
+fn main() {
+    let palabras = vec![
+        String::from("sol"),
+        String::from("cielo"),
+        String::from("mar"),
+        String::from("montaña"),
+        String::from("luz"),
+    ];
+    let mut largas = Vec::new();
+    for p in &palabras {
+        if p.len() > 3 {
+            largas.push(p.to_uppercase());
+        }
+    }
+    println!("{largas:?}");
+}
+```
+
+```cargo title="cargo run -q"
+["CIELO", "MONTAÑA"]
+```
+
+Ese bucle mezcla tres cosas: recorrer, elegir y transformar. Los métodos de `Iterator` las separan, una por línea:
+
+```rust title="src/main.rs"
+let largas: Vec<String> = palabras
+    .iter()
+    .filter(|p| p.len() > 3)
+    .map(|p| p.to_uppercase())
+    .collect();
+```
+
+El resultado es el mismo, `["CIELO", "MONTAÑA"]`. Antes de leerlo línea por línea hace falta una pieza nueva: `|p| p.len() > 3` es una función sin nombre, escrita justo donde se usa. Entre las barras van sus parámetros, aquí uno, `p`. Después va lo que devuelve. Se llama **closure**, y la próxima clase muestra lo que puede hacer además de esto.
+
+- `iter()` fabrica el iterador que presta cada palabra.
+- `filter` recibe un closure que dice `true` o `false`, y deja pasar solo las palabras para las que dice `true`.
+- `map` recibe un closure que convierte cada palabra en otra cosa, aquí en un `String` en mayúsculas.
+- `collect` arma una colección con lo que sale. Puede armar varias, así que hay que decirle cuál: eso hace la anotación `Vec<String>`. Sin ella, rustc no sabe qué construir y lo pide con el error E0283. `Vec<_>` también sirve: dice «un `Vec`, y el tipo de adentro dedúcelo tú».
+
+Un detalle de referencias. `filter` solo mira, así que le pasa al closure una referencia a cada elemento. Como `iter()` ya daba referencias, `p` es una referencia a una referencia, `&&String`. Con métodos como `len()` no lo notas, porque un método atraviesa las referencias solo. Con números y operadores sí: si `x` es un `&&i32`, `x % 2` no compila, y rustc te sugiere `*x % 2`.
+
+</Paso>
+
+<Paso id="nada-hasta-consumir" titulo="Una cadena que nadie consume no hace nada" parte="Una cadena que nadie consume no hace nada">
+
+¿En qué momento corre el closure de `map`? Este programa arma una cadena y no hace nada con ella. El closure imprime algo cada vez que corre:
+
+```rust title="src/main.rs"
+fn main() {
+    let palabras = vec![String::from("sol"), String::from("cielo")];
+    palabras.iter().map(|p| {
+        println!("map recibe {p}");
+        p.to_uppercase()
+    });
+    println!("fin");
+}
+```
+
+```cargo title="cargo run -q"
+warning: unused `Map` that must be used
+ --> src/main.rs:3:5
+  |
+3 | /     palabras.iter().map(|p| {
+4 | |         println!("map recibe {p}");
+5 | |         p.to_uppercase()
+6 | |     });
+  | |______^
+  |
+  = note: iterators are lazy and do nothing unless consumed
+  = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+  |
+3 |     let _ = palabras.iter().map(|p| {
+  |     +++++++
+
+fin
+```
+
+Compila, con una advertencia, y el programa imprime solo `fin`. Ningún «map recibe». La nota de la advertencia lo dice entero: los iteradores son perezosos y no hacen nada a menos que alguien los consuma.
+
+Así funciona. `map` no recorre nada. Devuelve un iterador nuevo, de tipo `Map`, que guarda dos cosas: el iterador de antes y el closure. Su `next` hace esto: le pide `next` al iterador de antes, le aplica el closure a lo que recibe y lo entrega. `filter` es igual: devuelve un `Filter`, y su `next` pide elementos al de antes hasta que uno pasa la condición.
+
+Armar una cadena, entonces, es meter un iterador dentro de otro. Nada se mueve hasta que algo le pide `next` al último. A eso que pide se le llama **consumidor**: `for`, `collect`, `count`, `sum` y otros.
+
+Cuando por fin alguien consume, ¿en qué orden pasan las cosas? Con un `println!` en cada closure se ve:
+
+```rust title="src/main.rs"
+let largas: Vec<String> = palabras
+    .iter()
+    .filter(|p| {
+        println!("filter mira {p}");
+        p.len() > 3
+    })
+    .map(|p| {
+        println!("map recibe {p}");
+        p.to_uppercase()
+    })
+    .collect();
+println!("{largas:?}");
+```
+
+```cargo title="cargo run -q"
+filter mira sol
+filter mira cielo
+map recibe cielo
+filter mira mar
+filter mira montaña
+map recibe montaña
+filter mira luz
+["CIELO", "MONTAÑA"]
+```
+
+`filter` y `map` se alternan. «cielo» pasa por `filter` y enseguida por `map`, antes de que `filter` mire «mar». Cada palabra recorre la cadena entera antes de que se lea la siguiente. Recórrelo paso a paso:
+
+<CadenaPerezosa
+  fuente={{ nombre: "palabras", valores: ["sol", "cielo", "mar", "montaña", "luz"] }}
+  etapas={[
+    { tipo: "filter", codigo: "|p| p.len() > 3", f: (p) => p.length > 3, guarda: "largas", tipoGuarda: "Vec<&String>" },
+    { tipo: "map", codigo: "|p| p.to_uppercase()", f: (p) => p.toUpperCase(), guarda: "gritos", tipoGuarda: "Vec<String>" },
+  ]}
+  resultado={{ collect: "largas", next: "primera" }}
+  tipoResultado="Vec<String>"
+  modos={["cadena"]}
+  consumidores={["collect"]}
+  pie="La misma cadena de arriba. collect pide, la petición sube hasta palabras, y cada palabra baja de vuelta por la cadena entera."
+/>
+
+</Paso>
+
+<Paso id="cuantas-veces" titulo="¿Cuántas veces se recorre la lista?" parte="Una cadena que nadie consume no hace nada">
+
+Un error muy común es escribir cada paso por separado, con su propio `collect`:
+
+```rust title="src/main.rs"
+let largas: Vec<&String> = palabras
+    .iter()
+    .filter(|p| p.len() > 3)
+    .collect();
+let gritos: Vec<String> = largas
+    .iter()
+    .map(|p| p.to_uppercase())
+    .collect();
+```
+
+Da el mismo resultado. Antes de mirar: ¿cuántas veces se recorre una lista aquí, y cuántos `Vec` se crean?
+
+<details>
+<summary>Ver la respuesta</summary>
+
+Dos recorridos y dos `Vec`. El primer `collect` hace que `filter` recorra `palabras` entera y guarde las largas en `largas`, un `Vec` que nadie necesitaba: solo existe para pasarle las palabras a `map`. Después, `map` recorre `largas` entera. Con una sola cadena hay un recorrido y un solo `Vec`, el resultado.
+
+</details>
+
+Compara las dos formas en la escena. Cambia entre «Una cadena» y «collect en cada paso», y mira los contadores:
+
+<CadenaPerezosa
+  fuente={{ nombre: "palabras", valores: ["sol", "cielo", "mar", "montaña", "luz"] }}
+  etapas={[
+    { tipo: "filter", codigo: "|p| p.len() > 3", f: (p) => p.length > 3, guarda: "largas", tipoGuarda: "Vec<&String>" },
+    { tipo: "map", codigo: "|p| p.to_uppercase()", f: (p) => p.toUpperCase(), guarda: "gritos", tipoGuarda: "Vec<String>" },
+  ]}
+  resultado={{ collect: "largas", next: "primera" }}
+  tipoResultado="Vec<String>"
+  consumidores={["collect", "next"]}
+  pie="Prueba las cuatro combinaciones. Con next(), mira cuántas palabras se leen en cada forma."
+/>
+
+Con `collect` al final, la diferencia es un recorrido y un `Vec` de más. Con `next()` la diferencia es mayor. `next()` pide un solo elemento: la primera palabra larga, en mayúsculas. La cadena se detiene en cuanto la tiene:
+
+```cargo title="cargo run -q"
+filter mira sol
+filter mira cielo
+map recibe cielo
+Some("CIELO")
+```
+
+«mar», «montaña» y «luz» nunca se leyeron, porque nadie pidió más. La forma con `collect` en cada paso no puede detenerse así: el primer `collect` ya filtró las cinco antes de que nadie preguntara cuántas hacían falta. Esa es la otra cara de la pereza: si nadie pide, no se hace.
+
+Un `collect` en medio no siempre sobra. Hace falta cuando vas a usar el resultado intermedio dos veces, o cuando el paso siguiente necesita todos los elementos a la vez. Ordenar es el caso típico: no puedes saber cuál va primero sin haberlos visto todos. Lo vas a hacer al final de la unidad.
+
+</Paso>
+
+<Paso id="consumidores" titulo="Los consumidores que más vas a usar" parte="Una cadena que nadie consume no hace nada">
+
+`collect` arma una colección, pero muchas veces no necesitas una colección, sino una respuesta. Estos consumidores la dan sin crear ningún `Vec`:
+
+| Consumidor   | Pregunta que responde                       | Da                       | ¿Para antes del final? |
+| ------------ | ------------------------------------------- | ------------------------ | ---------------------- |
+| `count()`    | ¿cuántos quedan?                            | `usize`                  | no                     |
+| `sum()`      | ¿cuánto suman?                              | un número                | no                     |
+| `any(f)`     | ¿alguno cumple `f`?                         | `bool`                   | sí, en el primero que cumple |
+| `find(f)`    | ¿cuál es el primero que cumple `f`?         | `Option` con el elemento | sí, en el primero que cumple |
+| `next()`     | ¿cuál sigue?                                | `Option` con el elemento | sí, siempre            |
+| `collect()`  | dámelos todos                               | una colección            | no                     |
+
+```rust title="src/main.rs"
+let cortas = palabras.iter().filter(|p| p.len() == 3).count();
+let hay_con_m = palabras.iter().any(|p| p.starts_with('m'));
+let primera_con_m = palabras.iter().find(|p| p.starts_with('m'));
+println!("{cortas} {hay_con_m} {primera_con_m:?}");
+```
+
+```cargo title="cargo run -q"
+3 true Some("mar")
+```
+
+`any` y `find` hacen lo que hizo `next()` en la escena: en cuanto «mar» cumple, dejan de pedir.
+
+Ahora arma tú una cadena. El editor revisa lo que escribes sin compilarlo.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Completa la cadena para que `con_m` tenga, en mayúsculas, las palabras que empiezan con `m`. Una sola cadena, con un solo `collect` al final."
+  inicio={'fn main() {\n    let palabras = vec![\n        String::from("sol"),\n        String::from("mar"),\n        String::from("montaña"),\n    ];\n    let con_m: Vec<String> = palabras\n        .iter()\n        ___\n        .collect();\n    println!("{con_m:?}");\n}'}
+  solucion={'fn main() {\n    let palabras = vec![\n        String::from("sol"),\n        String::from("mar"),\n        String::from("montaña"),\n    ];\n    let con_m: Vec<String> = palabras\n        .iter()\n        .filter(|p| p.starts_with(\'m\'))\n        .map(|p| p.to_uppercase())\n        .collect();\n    println!("{con_m:?}");\n}'}
+  reglas={[
+    { contiene: "___", ausente: true, mensaje: "Todavía queda el hueco `___`." },
+    {
+      contiene: ["collect().", "collect::<"],
+      ausente: true,
+      mensaje: "Hay un `collect` en medio de la cadena. Arma un `Vec` que nadie necesita y obliga a recorrer dos veces. Deja solo el del final.",
+    },
+    {
+      contiene: ".filter(|",
+      mensaje: "Falta `filter`, el que deja pasar solo algunas palabras. Recibe un closure que dice `true` para las que se quedan: `.filter(|p| ...)`.",
+    },
+    {
+      contiene: ["starts_with('m')", 'starts_with("m")'],
+      mensaje: "La condición es que la palabra empiece con m: `p.starts_with('m')`.",
+    },
+    {
+      contiene: ".map(|",
+      mensaje: "Falta `map`, que convierte cada palabra que pasó en otra cosa: `.map(|p| ...)`.",
+    },
+    {
+      contiene: "to_uppercase()",
+      mensaje: "Para pasar una palabra a mayúsculas, `p.to_uppercase()` devuelve un `String` nuevo.",
+    },
+  ]}
+  bien={'Eso es. `filter` y `map` no recorren nada por su cuenta: `collect` pide palabra por palabra, y la lista se recorre una vez. Daría `["MAR", "MONTAÑA"]`.'}
+/>
+
+Y ahora con tests, en tu computador:
+
+<EnLaApp
+  practica="p-filter-y-map"
+  abre="un proyecto con dos funciones que reciben las líneas de un registro: errores y cuantos_avisos."
+  veras="un registro donde cada línea empieza con su tipo, <code>INFO: </code>, <code>ERROR: </code> o <code>AVISO: </code>, y los tests que esperan los mensajes de error y cuántos avisos hay."
+  haces="escribes cada función como una sola cadena: <code>filter</code> y <code>map</code> con <code>collect</code> al final para los errores, y <code>filter</code> con <code>count</code> para los avisos. Guardas y corren 5 tests."
+/>
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 6, traits",
+      texto: "<code>Iterator</code> es un trait como los tuyos, con un tipo asociado, <code>Item</code>, y un método que implementas.",
+    },
+    {
+      donde: "Unidad 1, propiedad",
+      texto: "<code>into_iter()</code> mueve la colección dentro del iterador, como una asignación mueve un <code>String</code>.",
+    },
+    {
+      donde: "La clase anterior",
+      texto: "El <code>for</code> sobre <code>split</code>, <code>&conteos</code> y <code>&mut conteos</code>, ahora con lo que hace por dentro.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "La próxima clase",
+      texto: "Qué es un closure por dentro, y qué pasa cuando usa una variable que no es su parámetro.",
+    },
+    {
+      donde: "Unidad 10, async",
+      texto: "Un <code>Future</code> también es perezoso: no hace nada hasta que alguien le pregunta si ya terminó.",
+    },
+    {
+      donde: "Ruta de algoritmos",
+      texto: "En «Resumir un flujo enorme», datos que pasan de uno en uno y no caben en memoria: no se pueden juntar en un <code>Vec</code>.",
+    },
+  ]}
+/>
+
+</Paso>

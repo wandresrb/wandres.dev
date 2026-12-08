@@ -1,0 +1,462 @@
+---
+import "./MemoriaDeTexto.css";
+type Apunta =
+  { variable: string } | { bloque: string; desde: number; hasta?: number };
+interface Variable {
+  nombre: string;
+  tipo: string;
+  campos?: readonly string[];
+  apunta?: Apunta;
+  estado?: "error";
+}
+interface Trozo {
+  desde: number;
+  hasta: number;
+  rotulo: string;
+  estado?: "error";
+}
+interface Bloque {
+  id: string;
+  texto: string;
+  libres?: number;
+  liberado?: boolean;
+  bytes?: boolean;
+  rotulo?: string;
+  trozos?: readonly Trozo[];
+}
+interface Estado {
+  texto: string;
+  variables: readonly Variable[];
+  bloques: readonly Bloque[];
+}
+interface Props {
+  variables?: readonly Variable[];
+  bloques?: readonly Bloque[];
+  estados?: readonly Estado[];
+  pie?: string;
+}
+
+const props = Astro.props;
+const estados: readonly Estado[] = props.estados ?? [
+  {
+    texto: props.pie ?? "",
+    variables: props.variables ?? [],
+    bloques: props.bloques ?? [],
+  },
+];
+const conPasos = estados.length > 1;
+
+const CW = 26;
+const CH = 32;
+const FW = 44;
+const RW = 64;
+const GV = 12;
+const GB = 28;
+const ROT = 30;
+const LETRAS = 18;
+const BAJO = 30;
+const FLECHAS = 58;
+
+const codificar = new TextEncoder();
+const letrasDe = (texto: string) => {
+  const out: { letra: string; desde: number; bytes: number[] }[] = [];
+  let i = 0;
+  for (const letra of texto) {
+    const bytes = [...codificar.encode(letra)];
+    out.push({ letra, desde: i, bytes });
+    i += bytes.length;
+  }
+  return out;
+};
+const anchoVar = (v: Variable) =>
+  Math.max(
+    v.campos ? v.campos.length * FW : RW,
+    v.nombre.length * 7.6,
+    v.tipo.length * 6.4,
+  );
+const tieneLetrasArriba = (b: Bloque) => b.bytes;
+
+const conRotulo = estados.some((e) => e.bloques.some((b) => b.rotulo));
+const conLetras = estados.some((e) => e.bloques.some(tieneLetrasArriba));
+const conTrozos = estados.some(
+  (e) =>
+    e.bloques.some((b) => b.trozos?.length) ||
+    e.variables.some((v) => v.apunta && "hasta" in v.apunta),
+);
+const yVar = ROT;
+const hayVars = estados.some((e) => e.variables.length > 0);
+const yBloque =
+  (hayVars ? yVar + CH + FLECHAS : 4) +
+  (conRotulo ? 16 : 0) +
+  (conLetras ? LETRAS : 0);
+
+const celdasDe = (b: Bloque) =>
+  codificar.encode(b.texto).length + (b.libres ?? 0);
+
+const ordenBloques: string[] = [];
+const celdasMax = new Map<string, number>();
+for (const e of estados)
+  for (const b of e.bloques) {
+    if (!ordenBloques.includes(b.id)) ordenBloques.push(b.id);
+    celdasMax.set(b.id, Math.max(celdasMax.get(b.id) ?? 0, celdasDe(b)));
+  }
+const xBloque = new Map<string, number>();
+let x = 4;
+for (const id of ordenBloques) {
+  xBloque.set(id, x);
+  x += celdasMax.get(id)! * CW + GB;
+}
+const anchoBloques = x - GB + 4;
+
+const ordenVars: string[] = [];
+const anchoMax = new Map<string, number>();
+for (const e of estados)
+  for (const v of e.variables) {
+    if (!ordenVars.includes(v.nombre)) ordenVars.push(v.nombre);
+    anchoMax.set(v.nombre, Math.max(anchoMax.get(v.nombre) ?? 0, anchoVar(v)));
+  }
+const xVar = new Map<string, number>();
+x = 4;
+for (const n of ordenVars) {
+  xVar.set(n, x);
+  x += anchoMax.get(n)! + GV;
+}
+const anchoVars = x - GV + 4;
+
+const W = Math.max(anchoBloques, anchoVars);
+const H = yBloque + CH + 16 + (conTrozos ? BAJO : 0);
+
+const dibujos = estados.map((e) => {
+  const bloques = new Map(e.bloques.map((b) => [b.id, b]));
+  const trozosDe = new Map<string, Trozo[]>();
+  for (const b of e.bloques) trozosDe.set(b.id, [...(b.trozos ?? [])]);
+  const flechas = e.variables.flatMap((v) => {
+    const a = v.apunta;
+    if (!a || !("bloque" in a) || !v.campos) return [];
+    const b = bloques.get(a.bloque);
+    if (!b) return [];
+    if (a.hasta !== undefined)
+      trozosDe.get(a.bloque)!.push({
+        desde: a.desde,
+        hasta: a.hasta,
+        rotulo: v.nombre,
+        ...(v.estado ? { estado: v.estado } : {}),
+      });
+    const x1 = xVar.get(v.nombre)! + FW / 2;
+    const y1 = yVar + CH;
+    const x2 = xBloque.get(a.bloque)! + a.desde * CW + CW / 2;
+    const y2 = yBloque - (b.bytes ? LETRAS : 0) - 2;
+    return [
+      {
+        d: `M${x1},${y1} C${x1},${y1 + 34} ${x2},${y2 - 34} ${x2},${y2 - 7}`,
+        punta: `${x2 - 4.5},${y2 - 8} ${x2 + 4.5},${y2 - 8} ${x2},${y2}`,
+        error: v.estado === "error",
+      },
+    ];
+  });
+  return { e, flechas, trozosDe };
+});
+
+const etiqueta = (e: Estado) =>
+  [
+    ...e.variables.map((v) => {
+      const a = v.apunta;
+      const destino = !a
+        ? ""
+        : "variable" in a
+          ? `, apunta a ${a.variable}`
+          : `, apunta al byte ${a.desde} del bloque${a.hasta !== undefined ? ` y abarca hasta el ${a.hasta}` : ""}`;
+      return `${v.nombre}: ${v.tipo}${destino}`;
+    }),
+    ...e.bloques.map(
+      (b) =>
+        `bloque${b.rotulo ? ` ${b.rotulo}` : ""} con «${b.texto}»${b.libres ? ` y ${b.libres} bytes libres` : ""}${b.liberado ? ", liberado" : ""}`,
+    ),
+  ].join(". ");
+---
+
+<figure
+  class="memoria-texto not-prose"
+  data-memoria-texto={conPasos ? "" : undefined}
+>
+  <div class="memoria-marcos">
+    {dibujos.map(({ e, flechas, trozosDe }, k) => (
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width={Math.round(W * 1.25)}
+        role="img"
+        aria-label={etiqueta(e)}
+        class="memoria-svg"
+        data-marco={k}
+        data-activo={k === 0 ? "" : undefined}
+      >
+        {e.bloques.map((b) => {
+          const bx = xBloque.get(b.id)!;
+          const letras = letrasDe(b.texto);
+          const total = celdasDe(b);
+          const trozos = trozosDe.get(b.id) ?? [];
+          return (
+            <g
+              class="memoria-bloque"
+              data-liberado={b.liberado ? "" : undefined}
+            >
+              {(b.rotulo || b.liberado) && (
+                <text
+                  x={bx + total * CW}
+                  y={yBloque - (b.bytes ? LETRAS : 0) - 8}
+                  text-anchor="end"
+                  class={b.liberado ? "memoria-sello" : "memoria-rotulo"}
+                >
+                  {b.liberado ? "liberado" : b.rotulo}
+                </text>
+              )}
+              {trozos.map((t) => (
+                <rect
+                  x={bx + t.desde * CW}
+                  y={yBloque}
+                  width={(t.hasta - t.desde) * CW}
+                  height={CH}
+                  class="memoria-tinte"
+                  data-error={t.estado ? "" : undefined}
+                />
+              ))}
+              {Array.from({ length: total }, (_, i) => (
+                <rect
+                  x={bx + i * CW}
+                  y={yBloque}
+                  width={CW}
+                  height={CH}
+                  class="memoria-celda"
+                  data-libre={i >= total - (b.libres ?? 0) ? "" : undefined}
+                />
+              ))}
+              {letras.map((l) =>
+                b.bytes ? (
+                  <g>
+                    <text
+                      x={bx + (l.desde + l.bytes.length / 2) * CW}
+                      y={yBloque - 6}
+                      class="memoria-letra-arriba"
+                      text-anchor="middle"
+                    >
+                      {l.letra}
+                    </text>
+                    {l.bytes.length > 1 && (
+                      <path
+                        d={`M${bx + l.desde * CW + 3},${yBloque - 3} v-3 h${l.bytes.length * CW - 6} v3`}
+                        class="memoria-llave"
+                      />
+                    )}
+                    {l.bytes.map((byte, j) => (
+                      <text
+                        x={bx + (l.desde + j + 0.5) * CW}
+                        y={yBloque + CH / 2}
+                        class="memoria-byte"
+                        text-anchor="middle"
+                        dominant-baseline="central"
+                      >
+                        {byte.toString(16).padStart(2, "0")}
+                      </text>
+                    ))}
+                  </g>
+                ) : (
+                  <text
+                    x={bx + (l.desde + l.bytes.length / 2) * CW}
+                    y={yBloque + CH / 2}
+                    class="memoria-letra"
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                  >
+                    {l.letra === " " ? "␣" : l.letra}
+                  </text>
+                ),
+              )}
+              {Array.from({ length: total + 1 }, (_, i) => (
+                <text
+                  x={bx + i * CW}
+                  y={yBloque + CH + 13}
+                  class="memoria-indice"
+                  text-anchor="middle"
+                >
+                  {i}
+                </text>
+              ))}
+              {trozos.map((t) => {
+                const x1 = bx + t.desde * CW + 2;
+                const x2 = bx + t.hasta * CW - 2;
+                const y = yBloque + CH + 19;
+                return (
+                  <g
+                    class="memoria-trozo"
+                    data-error={t.estado ? "" : undefined}
+                  >
+                    <path d={`M${x1},${y} v5 H${x2} v-5`} />
+                    <text x={(x1 + x2) / 2} y={y + 17} text-anchor="middle">
+                      {t.rotulo}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+        {flechas.map((f) => (
+          <g class="memoria-flecha" data-error={f.error ? "" : undefined}>
+            <path d={f.d} />
+            <polygon points={f.punta} />
+          </g>
+        ))}
+        {e.variables.map((v) => {
+          const vx = xVar.get(v.nombre)!;
+          const a = v.apunta;
+          return (
+            <g class="memoria-var" data-error={v.estado ? "" : undefined}>
+              <text x={vx} y={yVar - 18} class="memoria-nombre-id">
+                {v.nombre}
+              </text>
+              <text x={vx} y={yVar - 5} class="memoria-nombre-tipo">
+                {v.tipo}
+              </text>
+              {v.campos ? (
+                v.campos.map((c, j) => (
+                  <g>
+                    <rect
+                      x={vx + j * FW}
+                      y={yVar}
+                      width={FW}
+                      height={CH}
+                      class="memoria-campo"
+                    />
+                    <text
+                      x={vx + j * FW + FW / 2}
+                      y={yVar + CH / 2}
+                      class="memoria-campo-texto"
+                      text-anchor="middle"
+                      dominant-baseline="central"
+                    >
+                      {c}
+                    </text>
+                  </g>
+                ))
+              ) : (
+                <g>
+                  <rect
+                    x={vx}
+                    y={yVar}
+                    width={RW}
+                    height={CH}
+                    class="memoria-campo"
+                  />
+                  <text
+                    x={vx + RW / 2}
+                    y={yVar + CH / 2}
+                    class="memoria-campo-texto"
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                  >
+                    {a && "variable" in a ? `→ ${a.variable}` : "→"}
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    ))}
+  </div>
+  <figcaption class="memoria-pie">
+    {conPasos && (
+      <div class="memoria-puntos" data-puntos hidden>
+        {estados.map((_, k) => (
+          <button
+            type="button"
+            class="memoria-punto focus-ring"
+            data-ir={k}
+            aria-label={`Momento ${k + 1} de ${estados.length}`}
+          >
+            {k + 1}
+          </button>
+        ))}
+      </div>
+    )}
+    <ol class="memoria-textos" aria-live="polite">
+      {estados.map((e, k) => (
+        <li
+          data-texto={k}
+          data-activo={k === 0 ? "" : undefined}
+          set:html={e.texto}
+        />
+      ))}
+    </ol>
+  </figcaption>
+</figure>
+
+<script>
+  import { gsap } from "gsap";
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  for (const figura of document.querySelectorAll<HTMLElement>(
+    "[data-memoria-texto]",
+  )) {
+    const marcos = [...figura.querySelectorAll<SVGElement>("[data-marco]")];
+    const textos = [...figura.querySelectorAll<HTMLElement>("[data-texto]")];
+    const puntos = figura.querySelector<HTMLElement>("[data-puntos]")!;
+    const botones = [
+      ...figura.querySelectorAll<HTMLButtonElement>("[data-ir]"),
+    ];
+    const vistos = new Set<number>();
+    let i = 0;
+
+    const mostrar = (k: number) => {
+      const antes = i;
+      i = Math.max(0, Math.min(marcos.length - 1, k));
+      vistos.add(i);
+      marcos.forEach((m, j) => m.toggleAttribute("data-activo", j === i));
+      textos.forEach((t, j) => t.toggleAttribute("data-activo", j === i));
+      botones.forEach((b, j) => {
+        if (j === i) b.setAttribute("aria-current", "step");
+        else b.removeAttribute("aria-current");
+        b.toggleAttribute("data-visto", vistos.has(j));
+      });
+      if (!reducido && antes !== i) {
+        gsap.fromTo(
+          marcos[i]!,
+          { opacity: 0.25 },
+          { opacity: 1, duration: 0.45, ease: "power2.out" },
+        );
+        gsap.fromTo(
+          textos[i]!,
+          { opacity: 0, y: 4 },
+          { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+        );
+      }
+      avisar();
+    };
+
+    puntos.hidden = false;
+    botones.forEach((b, j) => b.addEventListener("click", () => mostrar(j)));
+    const paso = figura.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          if (i >= marcos.length - 1) return false;
+          mostrar(i + 1);
+          return true;
+        },
+        anterior: () => {
+          if (i <= 0) return false;
+          mostrar(i - 1);
+          return true;
+        },
+        estado: () => ({
+          i,
+          total: marcos.length,
+          sonando: false,
+          bloqueada: false,
+        }),
+      });
+    mostrar(0);
+  }
+</script>

@@ -1,0 +1,130 @@
+---
+title: "Qué se rompe si cae un nodo"
+description: "Un diagrama de arquitectura es un grafo, y casi nadie lo lee como tal pese a que la pregunta que más se hace sobre él tiene respuesta calculable. La lección cierra el nivel poniendo a trabajar las cuatro piezas anteriores sobre un diagrama real: traducirlo sin mentir, distinguir el punto único de fallo del punto de articulación —que no son lo mismo, porque lo que importa es separar a un cliente de su dato y no partir el grafo en abstracto—, medir el radio de daño de cada vértice, y leer la k-conectividad como el número de golpes que la red aguanta. Termina con lo que cuesta pasar de uno a dos, que se calcula contando hojas del árbol de puentes, y con la limitación honesta del modelo: el grafo supone que los nodos caen de uno en uno y ningún incidente real funciona así."
+level: 31
+order: 5
+position: "31.5"
+duration: "19 min"
+---
+
+<Lead>
+En la pared de casi cualquier equipo hay un diagrama con cajas y flechas, y sobre ese diagrama se toman decisiones de disponibilidad que se discuten como si fueran cuestión de criterio. No lo son. Un diagrama de cajas y flechas es un grafo, la pregunta «¿qué se rompe si se cae esto?» está definida con precisión sobre un grafo, y las cuatro lecciones anteriores contienen el algoritmo que la responde. Lo que separa la discusión de la cuenta no es una herramienta que falte, es la traducción: decidir qué es vértice, qué es arista, y qué del diagrama no es ni una cosa ni la otra. Hecha esa traducción con honestidad, la lista de fallos de una sola pieza sale en una pasada, ordenada por lo que cada uno deja aislado, y deja de haber nada que opinar.
+</Lead>
+
+<Goals>
+
+- Traducir un diagrama de arquitectura a un grafo decidiendo qué es vértice y qué es arista.
+- Distinguir el punto de articulación del vértice que separa a un cliente concreto de su dato.
+- Leer la conectividad por vértices y por aristas de una red y saber qué garantiza cada número.
+- Calcular el radio de daño de cada vértice y ordenar por él la lista de arreglos.
+
+</Goals>
+
+## Traducir el diagrama sin mentir
+
+La primera decisión del nivel 28 vuelve aquí con consecuencias: qué se convierte en vértice y qué en arista. La regla que funciona es sencilla de enunciar y desagradable de aplicar, porque obliga a admitir cosas que el diagrama oculta.
+
+| en el diagrama | en el grafo | el cuidado que hay que tener |
+| --- | --- | --- |
+| un servicio, un proceso, una base de datos | un vértice | tres réplicas son tres vértices; dibujar una caja para las tres miente |
+| una llamada, una conexión, un cable | una arista | dos cables entre las mismas cajas son dos aristas, no una |
+| un balanceador | un vértice | y casi siempre punto de articulación: es literalmente su función |
+| una cola de mensajes | un vértice | desacopla en el tiempo, no en el grafo: si cae, corta igual |
+| una zona de disponibilidad | ni vértice ni arista | es una etiqueta que hace caer varios vértices a la vez |
+
+Las dos filas del final son las que más resultados cambian. La cola de mensajes se dibuja con la idea de que aísla a las dos partes que conecta, y es cierto en el eje del tiempo: el productor puede seguir trabajando aunque el consumidor esté parado. En el grafo eso no cuenta para nada, porque el mensaje sigue teniendo que pasar por ahí, y una cola caída separa exactamente igual que un servicio caído. Y la zona de disponibilidad no es un elemento del grafo sino una manera de agrupar vértices que comparten destino, cosa que el modelo no sabe representar y que hay que llevar aparte.
+
+Queda la decisión de las flechas. Para preguntar «¿se separa la red?» suele usarse el grafo no dirigido de debajo, porque un enlace roto lo está en los dos sentidos. Para preguntar «¿este servicio puede seguir respondiendo?» hacen falta las direcciones y las componentes fuertemente conexas de la lección 31.2. Las dos preguntas son legítimas y responden a cosas distintas.
+
+<Callout type="info" title="El grafo supone que las cosas caen de una en una">
+Toda esta maquinaria calcula qué pasa al quitar un vértice, o dos, o $k$, y trata esas caídas como independientes. Casi ningún incidente real lo es. Una versión defectuosa se despliega en las tres réplicas a la vez, un certificado caduca en todo lo que lo usa el mismo minuto, una zona entera se apaga, una biblioteca compartida tiene un fallo que aparece en los quince servicios que la incluyen. En todos esos casos caen a la vez vértices que el grafo considera separados, y el análisis de conectividad no tiene forma de verlo, porque la correlación no está en las aristas sino en atributos de los vértices que el modelo no guarda. Esto no invalida el método, lo acota: la lista de puntos de articulación es una cota inferior de la fragilidad, nunca una superior. Un sistema con $\kappa = 3$ aguanta tres caídas independientes y puede caerse entero con una sola actualización mal hecha, y las dos afirmaciones son compatibles porque hablan de cosas distintas.
+</Callout>
+
+## El punto único de fallo no es exactamente un punto de articulación
+
+Los dos conceptos se identifican con demasiada alegría y no coinciden. Un punto de articulación es un vértice cuya caída separa a **algún** par de vértices; el fallo que preocupa en un sistema es el que separa a **un par concreto**, el cliente de su dato, el trabajador de su cola, el servicio de la base de datos que necesita. La diferencia se nota en las dos direcciones.
+
+Puede haber un punto de articulación cuya caída no importe: el vértice que sostiene la conexión con un panel de métricas es punto de corte y su caída no impide servir ni una petición. Y puede no haber ninguno y existir aun así un fallo grave, cuando el par que importa está unido por un solo camino aunque el grafo entero siga conexo.
+
+La formulación correcta es la de la separación. Un vértice $v$ **separa** $s$ de $t$ cuando todo camino de $s$ a $t$ pasa por $v$. Con esa definición, el punto de articulación es el caso en que existe algún par separado, y la pregunta de ingeniería fija $s$ y $t$ de antemano y es más barata de contestar: basta comprobar si $t$ sigue siendo alcanzable desde $s$ en $G - v$, que es un recorrido.
+
+La versión general de esta pregunta la contesta el teorema de Menger, que aquí solo se nombra: el número mínimo de vértices que hay que quitar para separar dos vértices no adyacentes es igual al número máximo de caminos entre ellos que no comparten ningún vértice intermedio. Es el mismo enunciado que en aristas relaciona el corte mínimo con el número de caminos disjuntos, y de ahí sale la conexión con los flujos, que pertenece a otro track. La lectura que sirve aquí no necesita la demostración: **contar rutas independientes y contar piezas que hay que romper son el mismo número**.
+
+## Cuántos golpes aguanta
+
+La medida que resume todo lo anterior en un número es la conectividad. Se llama $\kappa(G)$ al menor número de vértices que hay que quitar para desconectar $G$, y $\lambda(G)$ al menor número de aristas. Con $\delta(G)$ el grado mínimo del grafo, hay una desigualdad clásica de Whitney que se enuncia sin demostrar:
+
+$$
+\kappa(G) \;\le\; \lambda(G) \;\le\; \delta(G)
+$$
+
+La segunda parte es casi evidente: quitando todas las aristas del vértice de menor grado ya se ha desconectado algo. Y su lectura práctica es la frase más rentable de la lección: **ningún sistema es más resistente que su elemento peor conectado**. Da igual cuánta redundancia haya en el resto; si hay un servicio con una sola conexión, $\lambda$ vale uno y el sistema entero aguanta una caída de enlace, la suya.
+
+| valor | qué significa | cómo se ve en el diagrama |
+| --- | --- | --- |
+| $\kappa = 0$ | ya está partido | hay dos zonas que no se hablan |
+| $\kappa = 1$ | un nodo lo parte | hay algún punto de articulación |
+| $\lambda = 1$ | un enlace lo parte | hay algún puente |
+| $\kappa \ge 2$ | aguanta la caída de cualquier nodo | dos caminos sin vértices comunes entre cualquier par |
+| $\delta = 1$ | algo cuelga de un hilo | un vértice con una sola arista |
+
+Las equivalencias de la izquierda con las lecciones anteriores son exactas y merece la pena enunciarlas: $\lambda(G) \ge 2$ si y solo si $G$ es conexo y no tiene puentes, y $\kappa(G) \ge 2$ si y solo si $G$ es conexo, tiene al menos tres vértices y no tiene puntos de articulación. Es decir, los dos algoritmos de las lecciones 31.3 y 31.4 no calculan curiosidades: calculan si la red pasa o no pasa de uno.
+
+<Callout type="warn" title="El diagrama miente por omisión, y siempre en la misma dirección">
+Hay un conjunto de dependencias que no aparece en ningún diagrama de arquitectura y que está en todos los caminos: el DNS, el sistema de identidad, el registro de imágenes, el almacén de secretos, el plano de control del orquestador, la red misma. No se dibujan porque se dan por supuestas, exactamente igual que no se dibuja la electricidad. El efecto sobre el análisis es sistemático y va siempre en el mismo sentido: el grafo que se estudia tiene menos vértices críticos que el sistema real, nunca más. Si se añadieran esos vértices, casi cualquier arquitectura pasaría a tener $\kappa = 1$, porque todo depende de la resolución de nombres y la resolución de nombres es un vértice. El ejercicio de añadirlos y volver a contar es incómodo y es el que produce las conclusiones que sirven, entre otras cosas porque explica por qué tantas caídas totales tienen como causa raíz un componente que no estaba en ningún diagrama.
+</Callout>
+
+## El radio de daño
+
+Saber que un vértice corta no dice cuánto corta, y esa segunda cifra es la que ordena la lista de arreglos. Si al caer un nodo se queda aislada una máquina de pruebas, es un dato; si se queda aislada la mitad del sistema, es el trabajo de la semana. Con `componentes` de la lección 31.1 la medida sale directa.
+
+```ts
+// Si cae v, cuantos vertices quedan fuera del mayor trozo que sobrevive.
+function danio(ady: number[][], v: number): number {
+  const sin = ady.map((l, u) => (u === v ? [] : l.filter((w) => w !== v)))
+  const tam = new Map<number, number>()
+  componentes(sin).forEach((c, u) => { if (u !== v) tam.set(c, (tam.get(c) ?? 0) + 1) })
+  const trozos = [...tam.values()].sort((a, b) => b - a)
+  return trozos.slice(1).reduce((s, t) => s + t, 0)
+}
+```
+
+Devuelve cero para todo vértice que no sea punto de articulación, y para los que lo son devuelve el tamaño de lo que se descuelga del bloque principal. Ejecutarlo para los $n$ vértices cuesta $\Theta(n(n+m))$, que es el método de fuerza bruta que la lección 31.3 desechó, y aquí es exactamente lo que hay que usar: un diagrama de arquitectura tiene cuarenta cajas, y cuarenta recorridos sobre cuarenta vértices son unos pocos microsegundos. El algoritmo de Tarjan existe para grafos de millones de nodos y no tiene ninguna ventaja sobre este; es la advertencia del nivel 27 sobre lo que la asintótica no dice, en un caso donde se aplica entera.
+
+La lista que sale de aquí, ordenada de mayor a menor, es el resultado del análisis. No hay que interpretarla: el primero de la lista es el nodo cuyo arreglo compra más disponibilidad por euro.
+
+<Callout type="tip" title="La auditoría que cabe en una tarde">
+No hace falta ninguna herramienta para empezar. Se imprime el diagrama, se tapa una caja con el dedo y se mira si lo que queda sigue estando unido; se apunta lo que se descuelga y se pasa a la siguiente caja. Con veinte cajas son veinte comprobaciones de treinta segundos, y lo que sale al final es la misma lista que produciría el código, incluida la ordenación por radio de daño. El valor de hacerlo a mano la primera vez no es el resultado, es que obliga a discutir en voz alta cada arista dudosa: si esta flecha existe de verdad, si ese respaldo se ha probado alguna vez, si esas tres réplicas están en sitios distintos. Esa conversación es la mitad del beneficio, y no ocurre cuando el análisis lo hace un programa.
+</Callout>
+
+## Lo que cuesta pasar de uno a dos
+
+Con la lista en la mano queda decidir qué se añade, y para las aristas hay una respuesta exacta. Constrúyase el árbol de puentes de la lección 31.4 y cuéntense sus hojas: si tiene $h$ hojas y más de un vértice, hacen falta $\lceil h/2 \rceil$ aristas nuevas para que no quede ningún puente, y con esas bastan. La demostración se omite —es de Eswaran y Tarjan, de 1976— pero la idea del emparejamiento se ve sola: cada arista nueva se pone entre dos hojas distintas, y con eso desaparecen dos hojas a la vez.
+
+Es una cifra útil porque es pequeña y porque no depende del tamaño del sistema sino de su forma. Un árbol de puentes con seis hojas se arregla con tres enlaces, tenga el grafo cuarenta vértices o cuatro mil. Y sirve como argumento en una conversación de presupuesto mucho mejor que una impresión, porque dice cuántos y también entre qué y qué.
+
+Las tres preguntas que este nivel sabe contestar sobre un diagrama son estas, y conviene hacerlas en este orden.
+
+<Cards>
+  <Card icon="🧱" title="¿Qué queda aislado?">
+    Para cada vértice, el tamaño de lo que se descuelga si cae. Da la lista de puntos de articulación ordenada por consecuencias, que es la lista de trabajo.
+  </Card>
+  <Card icon="🔌" title="¿Qué enlace no tiene rodeo?">
+    Los puentes. Cada uno es un tramo por el que solo se puede ir de una manera, y el árbol de puentes dice cuántas aristas nuevas hacen falta para que no quede ninguno.
+  </Card>
+  <Card icon="🛡️" title="¿Aguanta dos caídas?">
+    La conectividad $\kappa$. Pasar de uno a dos es el salto que se nota; de dos a tres casi nunca compensa, y ninguna cifra protege de las caídas correlacionadas.
+  </Card>
+</Cards>
+
+<Callout type="dios" title="La resiliencia no es algo que se añade: es la ausencia de una estructura que hay que buscar">
+La conversación habitual sobre disponibilidad se organiza alrededor de cosas que se añaden: una réplica más, otro balanceador, una copia en otra región. Las cuatro lecciones de este nivel proponen el movimiento contrario y bastante más productivo, que es buscar lo que ya está. Un punto único de fallo no se introduce en un sistema en un momento identificable, ni figura en ninguna decisión de diseño; aparece por acumulación, cuando una caja que existía por otra razón acaba siendo la única que une dos zonas que fueron creciendo por su cuenta. Nadie lo eligió, nadie lo defendería si se le preguntara, y está ahí. La única manera de encontrarlo es calcularlo, porque la intuición mira las cajas grandes y los puntos de articulación suelen ser cajas pequeñas y aburridas. Lo notable es cuánto se puede afirmar con lo poco que hace falta: cuatro definiciones —componente, componente fuerte, punto de articulación, puente— y un recorrido bastan para convertir una discusión de opiniones en una lista ordenada. También conviene retener el límite, y decirlo en la misma frase que la conclusión: este análisis mide la fragilidad estructural, la que viene de la forma del grafo, y no ve la que viene de que muchas cosas caigan a la vez por la misma causa. Un sistema con $\kappa = 3$ y un despliegue simultáneo en las tres réplicas es frágil de una manera que ningún recorrido detecta. Saber exactamente qué contesta un modelo y qué no, y decirlo cuando se presenta el resultado, es la diferencia entre usar una herramienta y creérsela.
+</Callout>
+
+<Challenge title="Audita tu propio diagrama">
+1. Dibuja con papel el diagrama de tu sistema como grafo no dirigido, decidiendo caso por caso qué es vértice y qué es arista, y anota las dudas que aparezcan al hacerlo.
+2. Tapa cada caja con el dedo, apunta qué se descuelga y ordena la lista por el tamaño de lo aislado.
+3. Marca los puentes, dibuja el árbol de puentes, cuenta sus hojas y calcula cuántas aristas nuevas harían falta para quedarte sin ninguno.
+4. Implementa `danio` sobre las listas de adyacencia de ese grafo y comprueba que la salida coincide con lo que marcaste a mano.
+5. Añade al grafo los vértices que el diagrama no dibuja —resolución de nombres, identidad, registro de artefactos—, vuelve a calcular y compara las dos listas.
+</Challenge>

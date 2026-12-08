@@ -1,0 +1,288 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list --unsorted
+
+check: lint tipos
+
+lint:
+    bun run lint
+
+tipos:
+    bun run check
+
+test:
+    bun run test
+
+# El build necesita ASTRO_KEY y PUBLIC_TURNSTILE_SITE_KEY del environment.
+build:
+    @for v in ASTRO_KEY PUBLIC_TURNSTILE_SITE_KEY; do [ -n "${!v:-}" ] || { echo "falta $v"; exit 1; }; done
+    bun run build
+
+# Muestra los flags de un entorno: local, staging o produccion.
+flags entorno="local":
+    bun scripts/flags.ts ver {{ entorno }}
+
+# Enciende o apaga un flag sin desplegar: `just flag ejemplo on staging`. Tarda hasta 30 s en verse.
+flag nombre valor entorno="local":
+    bun scripts/flags.ts cambiar {{ nombre }} {{ valor }} {{ entorno }}
+
+# Staging: en `main` migra la D1 de staging; en otra rama falla si trae migraciones. Publica la vista previa de la rama.
+desplegar-staging: build
+    bun scripts/d1-guard-preview.ts wrangler.preview-migrations.toml DB
+    bunx wrangler preview --name "${CI_COMMIT_BRANCH:-$(git branch --show-current)}"
+
+# Producción: aplica las migraciones pendientes y despliega wandres.dev.
+desplegar-produccion: build
+    bunx wrangler d1 migrations apply DB --remote
+    bun scripts/d1-guard.ts DB
+    bunx wrangler deploy
+
+# Versión de gitleaks con la que se probó el hook de commit.
+gitleaks_version := "8.30.1"
+
+# Instala los hooks de commit y push en el directorio de hooks de git (sirve también en un worktree).
+hooks:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=$(git rev-parse --git-path hooks)
+    mkdir -p "$dir"
+    printf '#!/usr/bin/env bash\nexec just --justfile apps/web/justfile hook-commit\n' > "$dir/pre-commit"
+    printf '#!/usr/bin/env bash\nexec just --justfile apps/web/justfile hook-push\n' > "$dir/pre-push"
+    chmod +x "$dir/pre-commit" "$dir/pre-push"
+    echo "hooks instalados en $dir"
+    command -v gitleaks >/dev/null || echo "aviso: falta gitleaks {{ gitleaks_version }} (brew install gitleaks); el hook de commit lo exige"
+
+# Hook de commit (menos de 15 s): formato y lint de lo staged, y secretos en lo staged.
+hook-commit:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "$(git rev-parse --show-toplevel)/apps/web"
+    if ! command -v gitleaks >/dev/null; then
+      echo "falta gitleaks (versión probada {{ gitleaks_version }}). Instálalo con: brew install gitleaks"
+      echo "o desde https://github.com/gitleaks/gitleaks/releases/tag/v{{ gitleaks_version }}"
+      exit 1
+    fi
+    archivos=()
+    while IFS= read -r -d '' f; do archivos+=("$f"); done < <(git diff --cached --relative --name-only --diff-filter=ACMR -z -- .)
+    if [ "${#archivos[@]}" -gt 0 ]; then
+      echo "prettier: formato de ${#archivos[@]} archivos"
+      bunx prettier --check --ignore-unknown "${archivos[@]}"
+      echo "eslint: lint de lo staged"
+      bunx eslint --no-warn-ignored "${archivos[@]}"
+    fi
+    echo "gitleaks: secretos en lo staged"
+    gitleaks git --staged --redact --no-banner ../..
+
+# Hook de push (menos de 3 min): tipos y tests. Los tests corren completos porque filtrar por lo tocado es frágil.
+hook-push:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "$(git rev-parse --show-toplevel)/apps/web"
+    echo "tipos: astro check"
+    if ! salida=$(bun run check 2>&1 < /dev/null); then
+      if grep -qiE 'emnapi|\.node|native' <<< "$salida"; then
+        echo "astro check no corre en este equipo (módulo nativo); uso tsc --noEmit como alternativa."
+        echo "tsc no entiende los .astro: se ignoran esos imports y solo cuentan los errores de archivos cambiados frente a origin/main."
+        bunx astro sync >/dev/null
+        cambiados=$(git diff --relative --name-only origin/main...HEAD; git diff --relative --name-only HEAD)
+        errores=$(bunx tsc --noEmit | grep -E '^[^ ].*error TS' | grep -v 'TS2307.*\.astro' || true)
+        propios=$(grep -F -f <(sort -u <<< "$cambiados") <<< "$errores" || true)
+        if [ -n "$propios" ]; then echo "$propios"; exit 1; fi
+        echo "tsc: sin errores en lo cambiado"
+      else
+        echo "$salida"
+        exit 1
+      fi
+    else
+      echo "$salida" | tail -3
+    fi
+    echo "tests"
+    just test
+
+# Humo: solo GET y sin credenciales contra `url` (staging o producción). Reintenta por si el deploy aún se propaga.
+humo url:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base="{{ url }}"
+    base="${base%/}"
+    obtener() {
+      curl --fail --silent --show-error --location --max-time 20 --retry 5 --retry-delay 6 --retry-all-errors "$base$1"
+    }
+    obtener / > /dev/null
+    obtener /api/auth/.well-known/openid-configuration | jq -e '.issuer and .token_endpoint' > /dev/null
+    echo "humo ok: $base"
+
+# Producción: vuelve el Worker a la versión anterior, o a `version-id` si se indica (ver `bunx wrangler versions list`).
+revertir-produccion version="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "{{ version }}" ]; then
+      bunx wrangler rollback "{{ version }}" --message "Rollback manual desde ${CI_PIPELINE_URL:-local}" --yes
+    else
+      bunx wrangler rollback --message "Rollback manual desde ${CI_PIPELINE_URL:-local}" --yes
+    fi
+
+# Corre los tests del lenguaje del ejercicio con la solución, el inicio y cada equivocada.
+validar id:
+    scripts/ejercicios/validar.sh {{ id }}
+
+invalida base:
+    bun scripts/ejercicios/invalida.ts {{ base }}
+
+test-invalida:
+    bun test scripts/ejercicios/invalida.test.ts
+
+# Agrega a src/curriculum/versiones.json la versión vigente de cada ejercicio que falta y regenera el catálogo.
+versiones:
+    bun scripts/versiones.ts
+    bun scripts/exercise-catalog.ts
+
+# Falla si falta una versión vigente, si una entrada cambiaría o si el catálogo está desactualizado.
+versiones-check:
+    bun scripts/versiones.ts --check
+    bun scripts/exercise-catalog.ts --check
+
+# Falla si el MR borra o cambia una entrada de versiones.json que ya estaba en <base>.
+versiones-base base:
+    bun scripts/versiones.ts --base {{ base }}
+
+test-versiones:
+    bun test tests/versiones.test.ts tests/exercise-catalog.test.ts
+
+# Ids de ejercicio tocados entre <base> y HEAD.
+cambiados base:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ejercicios/lib.sh
+    cd "$raiz"
+    desde=$(git merge-base "{{ base }}" HEAD)
+    git diff --relative --name-only --no-renames "$desde" HEAD -- exercises | cut -d/ -f2 | sort -u | while read -r id; do
+      if [ -f "exercises/$id/problema.yaml" ]; then echo "$id"; fi
+    done
+
+# Los cambiados y, si el commit de un runner cambió en runners.yaml, todos los ejercicios de ese runner.
+afectados base:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ejercicios/lib.sh
+    cd "$raiz"
+    desde=$(git merge-base "{{ base }}" HEAD)
+    antes=$(mktemp)
+    trap 'rm -f "$antes"' EXIT
+    git show "$desde:./runners.yaml" > "$antes" 2> /dev/null || : > "$antes"
+    {
+      just cambiados "{{ base }}"
+      for runner in $(runner_ids); do
+        if [ "$(runner_campo "$runner" repo)/$(runner_campo "$runner" commit)" != "$(runner_campo "$runner" repo "$antes")/$(runner_campo "$runner" commit "$antes")" ]; then
+          for dir in exercises/*/; do
+            id=$(basename "$dir")
+            if [ "$(problema_runner "$id")" = "$runner" ]; then echo "$id"; fi
+          done
+        fi
+      done
+    } | sort -u
+
+# Escribe afectados/<runner>.txt con los ids afectados entre <base> y HEAD, uno por línea.
+detectar base:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ejercicios/lib.sh
+    cd "$raiz"
+    destino={{ justfile_directory() }}/afectados
+    rm -rf "$destino"
+    mkdir "$destino"
+    just afectados "{{ base }}" | while read -r id; do
+      runner=$(problema_runner "$id")
+      [ -n "$runner" ] || falla "$id: problema.yaml no declara perfiles"
+      echo "$id" >> "$destino/$runner.txt"
+    done
+    wc -l "$destino"/*.txt 2> /dev/null || echo "ningún ejercicio afectado"
+
+# La parte de <lista> que le toca a este nodo: la línea n va al nodo ((n - 1) mod CI_NODE_TOTAL) + 1.
+parte lista:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    awk -v i="${CI_NODE_INDEX:-1}" -v n="${CI_NODE_TOTAL:-1}" 'NR % n == i % n' "{{ lista }}"
+
+# Valida en serie la parte de este nodo de afectados/<runner>.txt; una falla no corta a las demás.
+validar-parte runner:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ejercicios/lib.sh
+    cd "$raiz"
+    just parte "{{ justfile_directory() }}/afectados/{{ runner }}.txt" | {{ justfile_directory() }}/scripts/ejercicios/validar-lote.sh
+
+# Paralelismo por lenguaje: WANDRES_PARALELO_RUST (4), WANDRES_PARALELO_CPP (2), WANDRES_PARALELO_<LENGUAJE> (2).
+pipeline-hijo:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ejercicios/lib.sh
+    cd "$raiz"
+    echo "stages: [validar]"
+    hay=
+    for lista in {{ justfile_directory() }}/afectados/*.txt; do
+      [ -s "$lista" ] || continue
+      hay=1
+      runner=$(basename "$lista" .txt)
+      src=$(runner_dir "$runner")
+      lenguaje=$(jq -r .lenguaje "$src/profile.json")
+      case $lenguaje in
+        rust) por_defecto=4 ;;
+        *) por_defecto=2 ;;
+      esac
+      var=WANDRES_PARALELO_$(echo "$lenguaje" | tr '[:lower:]' '[:upper:]')
+      nodos=${!var:-$por_defecto}
+      total=$(wc -l < "$lista" | tr -d ' ')
+      if [ "$nodos" -gt "$total" ]; then nodos=$total; fi
+      echo
+      echo "validar-$runner:"
+      echo "  stage: validar"
+      echo "  rules: [{when: always}]"
+      echo "  image: $(runner_imagen "$runner")"
+      echo "  interruptible: true"
+      echo "  timeout: ${WANDRES_TIMEOUT_VALIDAR:-45m}"
+      if [ "$nodos" -gt 1 ]; then echo "  parallel: $nodos"; fi
+      echo "  needs:"
+      echo "    - pipeline: \$PARENT_PIPELINE_ID"
+      echo "      job: detectar"
+      echo "      artifacts: true"
+      echo "  variables:"
+      echo "    WANDRES_RUNNERS_CACHE: \$CI_PROJECT_DIR/.cache/runners"
+      case $lenguaje in
+        rust) echo "    CARGO_TARGET_DIR: \$CI_PROJECT_DIR/.cache/target" ;;
+        cpp)
+          echo "    CXX: ccache g++"
+          echo "    CCACHE_DIR: \$CI_PROJECT_DIR/.cache/ccache"
+          echo "    CCACHE_NOHASHDIR: \"1\""
+          ;;
+      esac
+      echo "  cache:"
+      echo "    key: $runner-\$CI_NODE_INDEX"
+      echo "    paths: [.cache/]"
+      echo "  script:"
+      echo "    - cd apps/web"
+      echo "    - just validar-parte $runner"
+    done
+    if [ -z "$hay" ]; then
+      printf '\nsin-cambios:\n  stage: validar\n  rules: [{when: always}]\n  image: busybox\n  script:\n    - echo "ningún ejercicio cambió"\n'
+    fi
+
+# Valida todos los ejercicios en paralelo y cuenta el resultado.
+validar-todos:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/ejercicios/lib.sh
+    cd "$raiz"
+    for runner in $(runner_ids); do runner_dir "$runner" > /dev/null; done
+    salida=$(mktemp -d)
+    trap 'rm -rf "$salida"' EXIT
+    ls exercises | xargs -P "${PARALELO:-$(getconf _NPROCESSORS_ONLN)}" -I{} bash -c \
+      '{{ justfile_directory() }}/scripts/ejercicios/validar.sh "$1" > "$2/$1.out" 2>&1 || echo "FALLA     $1" >> "$2/$1.out"' _ {} "$salida"
+    cat "$salida"/*.out | sort -k2
+    validados=$(cat "$salida"/*.out | grep -c '^validado' || true)
+    omitidos=$(cat "$salida"/*.out | grep -c '^omitido' || true)
+    fallidos=$(cat "$salida"/*.out | grep -c '^FALLA' || true)
+    echo
+    echo "$validados validados, $omitidos omitidos, $fallidos fallidos"
+    [ "$fallidos" -eq 0 ]

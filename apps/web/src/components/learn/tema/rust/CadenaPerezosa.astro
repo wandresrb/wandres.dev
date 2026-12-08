@@ -1,0 +1,627 @@
+---
+import "./CadenaPerezosa.css";
+type Modo = "cadena" | "pasos";
+type Consumidor = "collect" | "next";
+type EstadoCelda = "nada" | "actual" | "leida" | "nueva" | "sin-leer";
+type EstadoEtapa = "pasa" | "no-pasa" | "da";
+
+interface Etapa {
+  tipo: "filter" | "map";
+  codigo: string;
+  f: (x: string) => boolean | string;
+  guarda: string;
+  tipoGuarda: string;
+}
+interface Props {
+  fuente: { nombre: string; valores: readonly string[] };
+  etapas: readonly Etapa[];
+  resultado: Record<Consumidor, string>;
+  tipoResultado: string;
+  modos?: readonly Modo[];
+  consumidores?: readonly Consumidor[];
+  pie: string;
+}
+
+interface Carril {
+  tipo: "lista" | "etapa" | "uno";
+  nombre: string;
+}
+type EstadoCarril =
+  | { celdas: { v: string; e: EstadoCelda }[] }
+  | { v?: string; nota?: string; e?: EstadoEtapa };
+interface Cuadro {
+  texto: string;
+  lineas: number[];
+  carriles: EstadoCarril[];
+  cuenta: [number, number, number];
+}
+interface Variante {
+  codigo: string[];
+  carriles: Carril[];
+  cuadros: Cuadro[];
+}
+
+const {
+  fuente,
+  etapas,
+  resultado,
+  tipoResultado,
+  modos = ["cadena", "pasos"],
+  consumidores = ["collect"],
+  pie,
+} = Astro.props;
+
+const c = (s: string) => `<code>${s}</code>`;
+const comillas = (s: string) => `«${s}»`;
+const valores = fuente.valores;
+
+function cadena(consumidor: Consumidor): Variante {
+  const ultimo = consumidor === "collect" ? ".collect();" : ".next();";
+  const codigo = [
+    consumidor === "collect"
+      ? `let ${resultado.collect}: ${tipoResultado} = ${fuente.nombre}`
+      : `let ${resultado.next} = ${fuente.nombre}`,
+    "    .iter()",
+    ...etapas.map((e) => `    .${e.tipo}(${e.codigo})`),
+    `    ${ultimo}`,
+  ];
+  const lineaConsumidor = codigo.length - 1;
+  const carriles: Carril[] = [
+    { tipo: "lista", nombre: fuente.nombre },
+    ...etapas.map((e) => ({
+      tipo: "etapa" as const,
+      nombre: `.${e.tipo}(${e.codigo})`,
+    })),
+    consumidor === "collect"
+      ? { tipo: "lista", nombre: `${resultado.collect}: ${tipoResultado}` }
+      : { tipo: "uno", nombre: resultado.next },
+  ];
+  const leidas = new Set<number>();
+  const salida: string[] = [];
+  let nueva = -1;
+  let actual = -1;
+  let uno: string | undefined;
+  const cuadros: Cuadro[] = [];
+  const foto = (
+    texto: string,
+    lineas: number[],
+    enEtapas: { v?: string; nota?: string; e?: EstadoEtapa }[],
+    fin = false,
+  ): Cuadro => ({
+    texto,
+    lineas,
+    carriles: [
+      {
+        celdas: valores.map((v, i) => ({
+          v,
+          e:
+            i === actual
+              ? "actual"
+              : leidas.has(i)
+                ? "leida"
+                : fin
+                  ? "sin-leer"
+                  : "nada",
+        })),
+      },
+      ...etapas.map((_, k) => enEtapas[k] ?? {}),
+      consumidor === "collect"
+        ? {
+            celdas: salida.map((v, i) => ({
+              v,
+              e: i === nueva ? "nueva" : "nada",
+            })),
+          }
+        : uno === undefined
+          ? {}
+          : { v: uno, e: "da" },
+    ],
+    cuenta: [
+      leidas.size ? 1 : 0,
+      leidas.size,
+      consumidor === "collect" && (salida.length || fin) ? 1 : 0,
+    ],
+  });
+  cuadros.push(
+    foto(
+      `La cadena está armada y nadie le ha pedido nada: ${c(fuente.nombre)} todavía no se ha leído.`,
+      [],
+      [],
+    ),
+  );
+  let terminado = false;
+  let pidio = true;
+  for (let i = 0; i < valores.length && !terminado; i++) {
+    actual = i;
+    leidas.add(i);
+    let x = valores[i]!;
+    const enEtapas: { v?: string; nota?: string; e?: EstadoEtapa }[] = [];
+    let texto = pidio
+      ? `${c(consumidor)} pide el siguiente. La petición sube por la cadena hasta ${c(fuente.nombre)}, que entrega ${comillas(x)}.`
+      : `${c(fuente.nombre)} entrega ${comillas(x)}.`;
+    pidio = false;
+    let sigue = true;
+    for (let k = 0; k < etapas.length; k++) {
+      const e = etapas[k]!;
+      if (e.tipo === "filter") {
+        const pasa = Boolean(e.f(x));
+        enEtapas[k] = {
+          v: x,
+          nota: pasa ? "pasa" : "no pasa",
+          e: pasa ? "pasa" : "no-pasa",
+        };
+        texto += pasa
+          ? ` ${c("filter")} lo mira: pasa.`
+          : ` ${c("filter")} lo mira: no pasa, así que vuelve a pedir el siguiente.`;
+        if (!pasa) {
+          sigue = false;
+          cuadros.push(foto(texto, [2 + k], enEtapas));
+          break;
+        }
+      } else {
+        const y = String(e.f(x));
+        enEtapas[k] = { v: `${x} → ${y}`, e: "da" };
+        texto += ` ${c("map")} recibe ${comillas(x)} y entrega ${comillas(y)}.`;
+        x = y;
+      }
+      if (k < etapas.length - 1) {
+        cuadros.push(foto(texto, [2 + k], enEtapas));
+        texto = "";
+        enEtapas[k] = {};
+        for (let j = 0; j < k; j++) enEtapas[j] = {};
+      }
+    }
+    if (!sigue) continue;
+    if (consumidor === "collect") {
+      salida.push(x);
+      nueva = salida.length - 1;
+      texto += ` ${c("collect")} lo guarda.`;
+      cuadros.push(
+        foto(texto.trim(), [1 + etapas.length, lineaConsumidor], enEtapas),
+      );
+      nueva = -1;
+      pidio = true;
+    } else {
+      uno = `Some("${x}")`;
+      texto += ` ${c("next")} lo devuelve y nadie pide más: el resto de ${c(fuente.nombre)} no se lee.`;
+      actual = -1;
+      cuadros.push(
+        foto(
+          texto.trim(),
+          [1 + etapas.length, lineaConsumidor],
+          enEtapas,
+          true,
+        ),
+      );
+      terminado = true;
+    }
+  }
+  if (!terminado) {
+    actual = -1;
+    if (consumidor === "next") uno = "None";
+    cuadros.push(
+      foto(
+        `${pidio ? `${c(consumidor)} pide otra vez. ` : ""}${c(fuente.nombre)} no tiene más y responde ${c("None")}, que baja por la cadena hasta ${c(consumidor)}. ${
+          consumidor === "collect"
+            ? `${c("collect")} termina: la lista se recorrió una vez, y el único ${c("Vec")} nuevo es el resultado.`
+            : `${c("next")} devuelve ${c("None")}.`
+        }`,
+        [lineaConsumidor],
+        [],
+        true,
+      ),
+    );
+  }
+  return { codigo, carriles, cuadros };
+}
+
+function pasos(consumidor: Consumidor): Variante {
+  const codigo: string[] = [];
+  const carriles: Carril[] = [{ tipo: "lista", nombre: fuente.nombre }];
+  const lineaDeEtapa: number[] = [];
+  const lineaDeCollect: number[] = [];
+  let entrada = fuente.nombre;
+  etapas.forEach((e, k) => {
+    codigo.push(`let ${e.guarda}: ${e.tipoGuarda} = ${entrada}`, "    .iter()");
+    lineaDeEtapa[k] = codigo.length;
+    codigo.push(`    .${e.tipo}(${e.codigo})`);
+    lineaDeCollect[k] = codigo.length;
+    codigo.push("    .collect();");
+    carriles.push(
+      { tipo: "etapa", nombre: `.${e.tipo}(${e.codigo})` },
+      { tipo: "lista", nombre: `${e.guarda}: ${e.tipoGuarda}` },
+    );
+    entrada = e.guarda;
+  });
+  const ultimo = etapas[etapas.length - 1]!.guarda;
+  if (consumidor === "next") {
+    codigo.push(`let ${resultado.next} = ${ultimo}.into_iter().next();`);
+    carriles.push({ tipo: "uno", nombre: resultado.next });
+  }
+  const listas: string[][] = [valores.slice()];
+  const estados: EstadoCelda[][] = [valores.map(() => "nada")];
+  const enEtapa: { v?: string; nota?: string; e?: EstadoEtapa }[] = etapas.map(
+    () => ({}),
+  );
+  let uno: string | undefined;
+  let recorridos = 0;
+  let leidas = 0;
+  let vecs = 0;
+  const cuadros: Cuadro[] = [];
+  const foto = (texto: string, lineas: number[]): Cuadro => ({
+    texto,
+    lineas,
+    carriles: [
+      { celdas: listas[0]!.map((v, i) => ({ v, e: estados[0]![i]! })) },
+      ...etapas.flatMap((_, k) => [
+        { ...enEtapa[k] },
+        {
+          celdas: (listas[k + 1] ?? []).map((v, i) => ({
+            v,
+            e: estados[k + 1]![i]!,
+          })),
+        },
+      ]),
+      ...(consumidor === "next"
+        ? [uno === undefined ? {} : { v: uno, e: "da" as const }]
+        : []),
+    ],
+    cuenta: [recorridos, leidas, vecs],
+  });
+  cuadros.push(
+    foto(`Cada paso termina en ${c("collect")}. Nada ha pasado todavía.`, []),
+  );
+  etapas.forEach((e, k) => {
+    const origen = listas[k]!;
+    const nombreOrigen = k === 0 ? fuente.nombre : etapas[k - 1]!.guarda;
+    listas[k + 1] = [];
+    estados[k + 1] = [];
+    recorridos += 1;
+    origen.forEach((x, i) => {
+      estados[k] = estados[k]!.map((s, j) =>
+        j === i ? "actual" : j < i ? "leida" : s === "nueva" ? "nada" : s,
+      );
+      if (k === 0) leidas += 1;
+      estados[k + 1] = estados[k + 1]!.map((s) => (s === "nueva" ? "nada" : s));
+      let texto =
+        i === 0
+          ? `Recorrido ${recorridos}: ${c(e.tipo)} lee ${c(nombreOrigen)} de principio a fin. `
+          : "";
+      if (e.tipo === "filter") {
+        const pasa = Boolean(e.f(x));
+        enEtapa[k] = {
+          v: x,
+          nota: pasa ? "pasa" : "no pasa",
+          e: pasa ? "pasa" : "no-pasa",
+        };
+        texto += pasa
+          ? `${comillas(x)} pasa y va a ${c(e.guarda)}.`
+          : `${comillas(x)} no pasa.`;
+        if (pasa) {
+          listas[k + 1]!.push(x);
+          estados[k + 1]!.push("nueva");
+        }
+      } else {
+        const y = String(e.f(x));
+        enEtapa[k] = { v: `${x} → ${y}`, e: "da" };
+        texto += `${comillas(x)} se convierte en ${comillas(y)}, que va a ${c(e.guarda)}.`;
+        listas[k + 1]!.push(y);
+        estados[k + 1]!.push("nueva");
+      }
+      cuadros.push(foto(texto, [lineaDeEtapa[k]!]));
+    });
+    estados[k] = estados[k]!.map(() => "leida");
+    estados[k + 1] = estados[k + 1]!.map(() => "nada");
+    enEtapa[k] = {};
+    vecs += 1;
+    cuadros.push(
+      foto(
+        `${c("collect")} terminó: ${c(e.guarda)} es un ${c("Vec")} nuevo, con ${listas[k + 1]!.length} ${listas[k + 1]!.length === 1 ? "elemento" : "elementos"}.${k < etapas.length - 1 ? ` El paso siguiente tiene que volver a recorrerlo.` : ""}`,
+        [lineaDeCollect[k]!],
+      ),
+    );
+  });
+  if (consumidor === "next") {
+    const final = listas[etapas.length]!;
+    uno = final.length ? `Some("${final[0]!}")` : "None";
+    cuadros.push(
+      foto(
+        `Al final ${c("next")} toma solo el primero. Para llegar a él se leyó ${c(fuente.nombre)} entera, ${valores.length} de ${valores.length}, y se convirtieron ${final.length}.`,
+        [codigo.length - 1],
+      ),
+    );
+  } else {
+    cuadros.push(
+      foto(
+        `El resultado es el mismo que con una cadena, pero hubo ${recorridos} recorridos en vez de uno y ${vecs} ${c("Vec")} nuevos: ${vecs - 1 === 1 ? "uno solo sirvió" : `${vecs - 1} solo sirvieron`} para pasarle los datos al paso siguiente.`,
+        [],
+      ),
+    );
+  }
+  return { codigo, carriles, cuadros };
+}
+
+const variantes: Record<string, Variante> = {};
+for (const m of modos)
+  for (const k of consumidores)
+    variantes[`${m}:${k}`] = m === "cadena" ? cadena(k) : pasos(k);
+const nombresModo = { cadena: "Una cadena", pasos: "collect en cada paso" };
+const nombresConsumidor = { collect: "collect()", next: "next()" };
+---
+
+<figure
+  class="cadena not-prose"
+  data-cadena={JSON.stringify(variantes)}
+  data-modo={modos[0]}
+  data-consumidor={consumidores[0]}
+>
+  {(modos.length > 1 || consumidores.length > 1) && (
+    <div class="cadena-opciones">
+      {modos.length > 1 && (
+        <div class="cadena-grupo" role="group" aria-label="Cómo se escribe">
+          {modos.map((m, i) => (
+            <button
+              type="button"
+              class="cadena-opcion focus-ring"
+              data-elige-modo={m}
+              aria-pressed={i === 0 ? "true" : "false"}
+            >
+              {nombresModo[m]}
+            </button>
+          ))}
+        </div>
+      )}
+      {consumidores.length > 1 && (
+        <div class="cadena-grupo" role="group" aria-label="Qué la consume">
+          {consumidores.map((k, i) => (
+            <button
+              type="button"
+              class="cadena-opcion focus-ring"
+              data-elige-consumidor={k}
+              aria-pressed={i === 0 ? "true" : "false"}
+            >
+              {nombresConsumidor[k]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )}
+  <div class="cadena-cuerpo">
+    <pre class="cadena-codigo" data-codigo aria-label="El código"></pre>
+    <ol class="cadena-carriles" data-carriles aria-hidden="true"></ol>
+  </div>
+  <p class="cadena-texto" data-texto aria-live="polite"></p>
+  <div class="cadena-pie">
+    <dl class="cadena-cuenta">
+      <div>
+        <dt>Recorridos</dt>
+        <dd data-cuenta="0">0</dd>
+      </div>
+      <div>
+        <dt>{fuente.nombre} leídas</dt>
+        <dd data-cuenta="1">0</dd>
+      </div>
+      <div>
+        <dt>
+          <code>Vec</code> creados
+        </dt>
+        <dd data-cuenta="2">0</dd>
+      </div>
+    </dl>
+    <div class="cadena-mando">
+      <button
+        type="button"
+        class="cadena-boton focus-ring"
+        data-atras
+        aria-label="Paso anterior"
+      >
+        ‹
+      </button>
+      <span class="cadena-n" data-n></span>
+      <button
+        type="button"
+        class="cadena-boton focus-ring"
+        data-adelante
+        aria-label="Paso siguiente"
+      >
+        ›
+      </button>
+      <button type="button" class="cadena-reinicio enlace" data-reinicio>
+        Desde el principio
+      </button>
+    </div>
+  </div>
+  <figcaption class="cadena-leyenda">{pie}</figcaption>
+</figure>
+
+<script>
+  import { avisar, registrar } from "@lib/study/clase-control";
+
+  type Carril = { tipo: "lista" | "etapa" | "uno"; nombre: string };
+  type Celda = { v: string; e: string };
+  type EstadoCarril = {
+    celdas?: Celda[];
+    v?: string;
+    nota?: string;
+    e?: string;
+  };
+  type Cuadro = {
+    texto: string;
+    lineas: number[];
+    carriles: EstadoCarril[];
+    cuenta: [number, number, number];
+  };
+  type Variante = { codigo: string[]; carriles: Carril[]; cuadros: Cuadro[] };
+
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const el = (tag: string, clase: string, texto?: string) => {
+    const n = document.createElement(tag);
+    n.className = clase;
+    if (texto !== undefined) n.textContent = texto;
+    return n;
+  };
+
+  for (const raiz of document.querySelectorAll<HTMLElement>("[data-cadena]")) {
+    const variantes: Record<string, Variante> = JSON.parse(
+      raiz.dataset.cadena!,
+    );
+    const pre = raiz.querySelector<HTMLElement>("[data-codigo]")!;
+    const lista = raiz.querySelector<HTMLElement>("[data-carriles]")!;
+    const texto = raiz.querySelector<HTMLElement>("[data-texto]")!;
+    const n = raiz.querySelector<HTMLElement>("[data-n]")!;
+    const atras = raiz.querySelector<HTMLButtonElement>("[data-atras]")!;
+    const adelante = raiz.querySelector<HTMLButtonElement>("[data-adelante]")!;
+    const cuentas = [...raiz.querySelectorAll<HTMLElement>("[data-cuenta]")];
+    let modo = raiz.dataset.modo!;
+    let consumidor = raiz.dataset.consumidor!;
+    let i = 0;
+    let reloj: number | undefined;
+    const variante = () => variantes[`${modo}:${consumidor}`]!;
+
+    const armar = () => {
+      const v = variante();
+      pre.replaceChildren(
+        ...v.codigo.map((l) => el("span", "cadena-linea", l)),
+      );
+      lista.replaceChildren(
+        ...v.carriles.map((c) => {
+          const li = el("li", "cadena-carril");
+          li.dataset.tipo = c.tipo;
+          li.append(el("span", "cadena-nombre", c.nombre));
+          li.append(el("div", "cadena-celdas"));
+          return li;
+        }),
+      );
+    };
+
+    const pintar = () => {
+      const v = variante();
+      const cuadro = v.cuadros[i]!;
+      const lineas = [...pre.children] as HTMLElement[];
+      lineas.forEach((l, k) =>
+        l.toggleAttribute("data-foco", cuadro.lineas.includes(k)),
+      );
+      [...lista.children].forEach((li, k) => {
+        const caja = li.querySelector(".cadena-celdas")!;
+        const estado = cuadro.carriles[k]!;
+        const tipo = v.carriles[k]!.tipo;
+        if (tipo === "lista") {
+          const celdas = estado.celdas ?? [];
+          caja.replaceChildren(
+            ...(celdas.length
+              ? celdas.map((c) => {
+                  const s = el("span", "cadena-celda", c.v);
+                  s.dataset.e = c.e;
+                  return s;
+                })
+              : [el("span", "cadena-vacio", "vacío")]),
+          );
+        } else if (estado.v !== undefined) {
+          const f = el("span", "cadena-ficha", estado.v);
+          if (estado.e) f.dataset.e = estado.e;
+          if (estado.nota) f.append(el("span", "cadena-nota", estado.nota));
+          caja.replaceChildren(f);
+        } else caja.replaceChildren(el("span", "cadena-vacio", "—"));
+      });
+      texto.innerHTML = cuadro.texto;
+      cuadro.cuenta.forEach((x, k) => (cuentas[k]!.textContent = String(x)));
+      n.textContent = `${i + 1} de ${v.cuadros.length}`;
+      atras.disabled = i === 0;
+      adelante.disabled = i === v.cuadros.length - 1;
+      avisar();
+    };
+
+    const ir = (k: number) => {
+      i = Math.max(0, Math.min(variante().cuadros.length - 1, k));
+      pintar();
+    };
+
+    const pausar = () => {
+      if (reloj !== undefined) clearInterval(reloj);
+      reloj = undefined;
+      avisar();
+    };
+
+    const elegir = (atributo: string, valor: string) => {
+      raiz
+        .querySelectorAll<HTMLButtonElement>(`[${atributo}]`)
+        .forEach((b) =>
+          b.setAttribute(
+            "aria-pressed",
+            String(b.getAttribute(atributo) === valor),
+          ),
+        );
+      pausar();
+      armar();
+      ir(0);
+    };
+
+    raiz.querySelectorAll<HTMLButtonElement>("[data-elige-modo]").forEach((b) =>
+      b.addEventListener("click", () => {
+        modo = b.dataset.eligeModo!;
+        elegir("data-elige-modo", modo);
+      }),
+    );
+    raiz
+      .querySelectorAll<HTMLButtonElement>("[data-elige-consumidor]")
+      .forEach((b) =>
+        b.addEventListener("click", () => {
+          consumidor = b.dataset.eligeConsumidor!;
+          elegir("data-elige-consumidor", consumidor);
+        }),
+      );
+    atras.addEventListener("click", () => {
+      pausar();
+      ir(i - 1);
+    });
+    adelante.addEventListener("click", () => {
+      pausar();
+      ir(i + 1);
+    });
+    raiz.querySelector("[data-reinicio]")!.addEventListener("click", () => {
+      pausar();
+      ir(0);
+    });
+
+    const paso = raiz.closest<HTMLElement>("[data-paso]")?.dataset.paso;
+    if (paso)
+      registrar(paso, {
+        siguiente: () => {
+          pausar();
+          if (i >= variante().cuadros.length - 1) return false;
+          ir(i + 1);
+          return true;
+        },
+        anterior: () => {
+          pausar();
+          if (i <= 0) return false;
+          ir(i - 1);
+          return true;
+        },
+        alternar: () => {
+          if (reloj !== undefined) return pausar();
+          if (i >= variante().cuadros.length - 1) ir(0);
+          reloj = window.setInterval(
+            () => {
+              if (i >= variante().cuadros.length - 1) return pausar();
+              ir(i + 1);
+            },
+            reducido ? 2600 : 1700,
+          );
+          avisar();
+        },
+        pausar,
+        estado: () => ({
+          i,
+          total: variante().cuadros.length,
+          sonando: reloj !== undefined,
+          bloqueada: false,
+        }),
+      });
+
+    armar();
+    ir(0);
+  }
+</script>

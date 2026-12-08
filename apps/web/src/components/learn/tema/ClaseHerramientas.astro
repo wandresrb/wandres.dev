@@ -1,0 +1,558 @@
+---
+import "./ClaseHerramientas.css";
+import {
+  BrushIcon,
+  ScrollTextIcon,
+  StickyNoteIcon,
+  TableOfContentsIcon,
+  XIcon,
+} from "@ui/solid/icons";
+import { pillVariants } from "@ui/variants/pill";
+
+const secundario = pillVariants({ tone: "glass-secondary", size: "sm" });
+const tinta = pillVariants({ tone: "ink", size: "sm" });
+const contorno = pillVariants({ tone: "outline", size: "sm" });
+---
+
+<nav class="clase-herramientas" aria-label="Herramientas de la clase">
+  <button
+    type="button"
+    class="clase-herramienta focus-ring"
+    data-herramienta="clase"
+  >
+    <ScrollTextIcon aria-hidden="true" class="size-5" />
+    <span class="clase-tip" data-lado="derecha">
+      Clase
+    </span>
+  </button>
+  <button
+    type="button"
+    class="clase-herramienta focus-ring"
+    data-palanca
+    aria-controls="clase-riel"
+    aria-expanded="true"
+  >
+    <TableOfContentsIcon aria-hidden="true" class="size-5" />
+    <span class="clase-tip" data-lado="derecha">
+      Índice
+    </span>
+  </button>
+  <button
+    type="button"
+    class="clase-herramienta focus-ring"
+    data-herramienta="notas"
+    aria-controls="clase-notas"
+    aria-expanded="false"
+  >
+    <StickyNoteIcon aria-hidden="true" class="size-5" />
+    <span class="clase-tip" data-lado="derecha">
+      Notas
+    </span>
+  </button>
+  <button
+    type="button"
+    class="clase-herramienta focus-ring"
+    data-herramienta="pizarra"
+    aria-controls="clase-pizarra"
+    aria-expanded="false"
+  >
+    <BrushIcon aria-hidden="true" class="size-5" />
+    <span class="clase-tip" data-lado="derecha">
+      Pizarra
+    </span>
+  </button>
+</nav>
+
+<aside id="clase-notas" class="clase-notas" aria-label="Notas" hidden>
+  <div class="clase-panel-cabeza">
+    <h2 class="type-title-sm">Notas</h2>
+    <span class="type-data text-muted-foreground" data-notas-cuenta></span>
+  </div>
+  <div class="clase-notas-alcance" role="group" aria-label="Qué notas ver">
+    <button type="button" data-alcance="clase" aria-pressed="true">
+      Esta clase
+    </button>
+    <button type="button" data-alcance="ruta" aria-pressed="false">
+      Toda la ruta
+    </button>
+  </div>
+  <ol class="clase-notas-lista" data-notas-lista></ol>
+  <p class="type-caption text-muted-foreground" data-notas-vacio hidden>
+    Todavía no hay notas. Selecciona un texto de la clase para resaltarlo o
+    anotarlo.
+  </p>
+  <label for="clase-nota" class="type-label" data-notas-etiqueta>
+    Nota en este paso
+  </label>
+  <textarea id="clase-nota" rows="4" placeholder="Escribe una nota…"></textarea>
+  <div class="clase-notas-acciones">
+    <button type="button" class={tinta} data-notas-guardar>
+      Guardar nota
+    </button>
+    <button type="button" class={contorno} data-notas-exportar>
+      Exportar a Markdown
+    </button>
+  </div>
+  <p class="type-caption text-muted-foreground">
+    Las notas se guardan en este equipo.
+  </p>
+</aside>
+
+<div
+  class="nota-barra"
+  role="toolbar"
+  aria-label="Acciones sobre la selección"
+  data-nota-barra
+  hidden
+>
+  <button type="button" data-accion="resaltar">
+    Resaltar
+  </button>
+  <button type="button" data-accion="nota">
+    Nota
+  </button>
+  <button type="button" data-accion="copiar">
+    Copiar
+  </button>
+</div>
+
+<section id="clase-pizarra" class="clase-pizarra" aria-label="Pizarra" hidden>
+  <div class="clase-pizarra-barra">
+    <span class="type-label">Pizarra</span>
+    <span class="type-caption text-muted-foreground" data-pizarra-paso></span>
+    <span class="flex-1"></span>
+    <button type="button" class={secundario} data-pizarra-borrar>
+      Borrar todo
+    </button>
+    <button
+      type="button"
+      class="clase-pizarra-cerrar focus-ring"
+      aria-label="Cerrar la pizarra"
+      data-pizarra-cerrar
+    >
+      <XIcon aria-hidden="true" class="size-5" />
+    </button>
+  </div>
+  <canvas data-pizarra-lienzo aria-label="Lienzo para dibujar"></canvas>
+  <p class="type-caption text-muted-foreground clase-pizarra-pie">
+    Dibuja con el ratón o el dedo. Se guarda en este equipo, un dibujo por paso.
+  </p>
+</section>
+
+<script>
+  import { montarPizarra } from "@lib/pizarra";
+
+  const html = document.documentElement;
+  const base = `clase:${location.pathname}`;
+  const botones = [
+    ...document.querySelectorAll<HTMLButtonElement>("[data-herramienta]"),
+  ];
+  const notas = document.getElementById("clase-notas")!;
+  const pizarra = document.getElementById("clase-pizarra")!;
+  const pasoActivo = () =>
+    document.querySelector<HTMLElement>("[data-paso][data-activo]");
+  const numeroDe = (paso: HTMLElement | null) =>
+    paso ? [...document.querySelectorAll("[data-paso]")].indexOf(paso) + 1 : 0;
+
+  const abrir = (cual: "clase" | "notas" | "pizarra") => {
+    if (cual !== "notas") pendiente = null;
+    notas.hidden = cual !== "notas";
+    pizarra.hidden = cual !== "pizarra";
+    html.toggleAttribute("data-panel-notas", cual === "notas");
+    botones.forEach((b) => {
+      const activo = b.dataset.herramienta === cual;
+      if (b.dataset.herramienta === "clase")
+        b.setAttribute("aria-pressed", String(activo));
+      else b.setAttribute("aria-expanded", String(activo));
+    });
+    if (cual === "notas") pintarNotas();
+    if (cual === "pizarra") cargarPizarra();
+  };
+  botones.forEach((b) =>
+    b.addEventListener("click", () => {
+      const cual = b.dataset.herramienta as "clase" | "notas" | "pizarra";
+      const abierto = b.getAttribute("aria-expanded") === "true";
+      abrir(abierto ? "clase" : cual);
+    }),
+  );
+
+  type Nota = {
+    id: string;
+    clase: string;
+    claseTitulo: string;
+    paso: string;
+    numero: number;
+    pasoTitulo: string;
+    cita?: string;
+    texto?: string;
+  };
+  const ruta = `/${location.pathname.split("/").filter(Boolean)[0] ?? ""}`;
+  const claveNotas = `notas:${ruta}`;
+  const claseTitulo =
+    document.querySelector(".clase-escenario h1")?.textContent?.trim() ?? "";
+  const leerNotas = (): Nota[] => {
+    try {
+      return JSON.parse(localStorage.getItem(claveNotas) ?? "[]");
+    } catch {
+      return [];
+    }
+  };
+  const guardarNotas = (todas: Nota[]) => {
+    try {
+      localStorage.setItem(claveNotas, JSON.stringify(todas));
+    } catch {}
+  };
+  const sinEtiquetas = (t: string) => t.replace(/<[^>]+>/g, "");
+  const nuevaNota = (paso: HTMLElement, datos: Partial<Nota>): Nota => ({
+    id: `${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+    clase: location.pathname,
+    claseTitulo,
+    paso: paso.dataset.paso!,
+    numero: numeroDe(paso),
+    pasoTitulo: sinEtiquetas(paso.dataset.titulo ?? ""),
+    ...datos,
+  });
+
+  const textos = (raiz: Element) => {
+    const nodos: Text[] = [];
+    const caminante = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) =>
+        n.parentElement?.closest(
+          ".editor, button, script, style, [data-nota-numero]",
+        )
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+    });
+    for (let n = caminante.nextNode(); n; n = caminante.nextNode())
+      nodos.push(n as Text);
+    return nodos;
+  };
+  const resaltar = (nota: Nota, numero: number) => {
+    const cuerpo = document.querySelector(
+      `[data-paso="${CSS.escape(nota.paso)}"] .clase-cuerpo`,
+    );
+    if (!cuerpo || !nota.cita) return;
+    const nodos = textos(cuerpo);
+    const desde = nodos
+      .map((n) => n.data)
+      .join("")
+      .indexOf(nota.cita);
+    if (desde < 0) return;
+    const hasta = desde + nota.cita.length;
+    let visto = 0;
+    let ultima: HTMLElement | undefined;
+    for (const nodo of nodos) {
+      const inicio = visto;
+      const fin = visto + nodo.data.length;
+      visto = fin;
+      const a = Math.max(desde, inicio);
+      const b = Math.min(hasta, fin);
+      if (a >= b) continue;
+      let medio = nodo;
+      if (a > inicio) medio = medio.splitText(a - inicio);
+      if (b < fin) medio.splitText(b - a);
+      const marca = document.createElement("mark");
+      marca.className = "nota-resaltado";
+      marca.dataset.nota = nota.id;
+      medio.parentNode!.replaceChild(marca, medio);
+      marca.append(medio);
+      ultima = marca;
+    }
+    if (!ultima) return;
+    const sup = document.createElement("sup");
+    sup.className = "nota-numero";
+    sup.dataset.notaNumero = "";
+    sup.textContent = String(numero);
+    ultima.after(sup);
+  };
+  const pintarResaltados = () => {
+    document.querySelectorAll("[data-nota-numero]").forEach((s) => s.remove());
+    document.querySelectorAll("mark.nota-resaltado").forEach((m) => {
+      const padre = m.parentNode!;
+      m.replaceWith(...m.childNodes);
+      padre.normalize();
+    });
+    leerNotas()
+      .filter((n) => n.clase === location.pathname && n.cita)
+      .forEach((n, i) => resaltar(n, i + 1));
+  };
+
+  const lista = notas.querySelector<HTMLElement>("[data-notas-lista]")!;
+  const vacio = notas.querySelector<HTMLElement>("[data-notas-vacio]")!;
+  const cuenta = notas.querySelector<HTMLElement>("[data-notas-cuenta]")!;
+  const etiqueta = notas.querySelector<HTMLElement>("[data-notas-etiqueta]")!;
+  const campo = notas.querySelector<HTMLTextAreaElement>("textarea")!;
+  const alcances = [
+    ...notas.querySelectorAll<HTMLButtonElement>("[data-alcance]"),
+  ];
+  let alcance: "clase" | "ruta" = "clase";
+  let pendiente: string | null = null;
+
+  type Dibujo = { clase: string; paso: string; imagen: string };
+  const dibujos = (): Dibujo[] => {
+    const encontrados: Dibujo[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const clave = localStorage.key(i)!;
+        const m = clave.match(/^clase:(.+):pizarra:(.+)$/);
+        if (!m) continue;
+        const [, clase, paso] = m as unknown as [string, string, string];
+        const visible =
+          alcance === "clase"
+            ? clase === location.pathname
+            : clase.startsWith(ruta);
+        if (visible)
+          encontrados.push({
+            clase,
+            paso,
+            imagen: localStorage.getItem(clave)!,
+          });
+      }
+    } catch {}
+    return encontrados;
+  };
+  const ir = (clase: string, paso: string) => {
+    if (clase !== location.pathname) {
+      location.href = `${clase}#${encodeURIComponent(paso)}`;
+      return;
+    }
+    location.hash = paso;
+  };
+  const plural = (n: number, uno: string, varios: string) =>
+    `${n} ${n === 1 ? uno : varios}`;
+
+  const pintarNotas = () => {
+    const todas = leerNotas().filter(
+      (n) => alcance === "ruta" || n.clase === location.pathname,
+    );
+    const numeros = new Map(
+      leerNotas()
+        .filter((n) => n.clase === location.pathname && n.cita)
+        .map((n, i) => [n.id, i + 1]),
+    );
+    const resaltados = todas.filter((n) => n.cita).length;
+    const conTexto = todas.filter((n) => n.texto).length;
+    cuenta.textContent = `${plural(resaltados, "resaltado", "resaltados")} · ${plural(conTexto, "nota", "notas")}`;
+    alcances.forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.alcance === alcance)),
+    );
+    const items = todas.map((n) => {
+      const li = document.createElement("li");
+      const boton = document.createElement("button");
+      boton.type = "button";
+      boton.className = "clase-nota focus-ring";
+      const donde = document.createElement("span");
+      donde.className = "type-caption text-muted-foreground";
+      const numero = numeros.get(n.id);
+      donde.textContent = [
+        numero ? String(numero) : "",
+        alcance === "ruta" ? n.claseTitulo : "",
+        `Paso ${n.numero}`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      boton.append(donde);
+      if (n.cita) {
+        const cita = document.createElement("span");
+        cita.className = "clase-nota-cita";
+        cita.textContent = n.cita;
+        boton.append(cita);
+      }
+      if (n.texto) {
+        const texto = document.createElement("span");
+        texto.className = "clase-nota-texto";
+        texto.textContent = n.texto;
+        boton.append(texto);
+      }
+      boton.addEventListener("click", () => ir(n.clase, n.paso));
+      li.append(boton);
+      return li;
+    });
+    const pasos = [...document.querySelectorAll<HTMLElement>("[data-paso]")];
+    const imagenes = dibujos().map((d) => {
+      const li = document.createElement("li");
+      const boton = document.createElement("button");
+      boton.type = "button";
+      boton.className = "clase-nota focus-ring";
+      const donde = document.createElement("span");
+      donde.className = "type-caption text-muted-foreground";
+      const numero = pasos.findIndex((p) => p.dataset.paso === d.paso) + 1;
+      donde.textContent =
+        d.clase === location.pathname && numero
+          ? `Pizarra · Paso ${numero}`
+          : `Pizarra · ${d.clase.split("/").pop()}`;
+      const img = document.createElement("img");
+      img.src = d.imagen;
+      img.alt = "Miniatura del dibujo";
+      img.className = "clase-nota-dibujo";
+      boton.append(donde, img);
+      boton.addEventListener("click", () => {
+        ir(d.clase, d.paso);
+        if (d.clase === location.pathname) abrir("pizarra");
+      });
+      li.append(boton);
+      return li;
+    });
+    lista.replaceChildren(...items, ...imagenes);
+    vacio.hidden = items.length + imagenes.length > 0;
+    const paso = pasoActivo();
+    etiqueta.textContent = pendiente
+      ? "Nota sobre la selección"
+      : paso
+        ? `Nota en el paso ${numeroDe(paso)}`
+        : "Nota en este paso";
+  };
+  alcances.forEach((b) =>
+    b.addEventListener("click", () => {
+      alcance = b.dataset.alcance as "clase" | "ruta";
+      pintarNotas();
+    }),
+  );
+  notas
+    .querySelector<HTMLButtonElement>("[data-notas-guardar]")!
+    .addEventListener("click", () => {
+      const texto = campo.value.trim();
+      if (!texto) return;
+      const todas = leerNotas();
+      const existente = pendiente && todas.find((n) => n.id === pendiente);
+      if (existente) existente.texto = texto;
+      else {
+        const paso = pasoActivo();
+        if (!paso) return;
+        todas.push(nuevaNota(paso, { texto }));
+      }
+      guardarNotas(todas);
+      pendiente = null;
+      campo.value = "";
+      pintarNotas();
+    });
+  notas
+    .querySelector<HTMLButtonElement>("[data-notas-exportar]")!
+    .addEventListener("click", () => {
+      const todas = leerNotas().filter(
+        (n) => alcance === "ruta" || n.clase === location.pathname,
+      );
+      const lineas = [
+        `# Notas · ${alcance === "ruta" ? ruta.slice(1) : claseTitulo}`,
+      ];
+      let grupo = "";
+      for (const n of todas) {
+        const titulo = `## ${alcance === "ruta" ? `${n.claseTitulo} · ` : ""}Paso ${n.numero} · ${n.pasoTitulo}`;
+        if (titulo !== grupo) {
+          lineas.push("", titulo);
+          grupo = titulo;
+        }
+        if (n.cita) lineas.push("", `> ${n.cita}`);
+        if (n.texto) lineas.push("", n.texto);
+      }
+      const enlace = document.createElement("a");
+      enlace.href = URL.createObjectURL(
+        new Blob([`${lineas.join("\n")}\n`], { type: "text/markdown" }),
+      );
+      enlace.download = `notas-${location.pathname.split("/").filter(Boolean).join("-")}.md`;
+      enlace.click();
+      URL.revokeObjectURL(enlace.href);
+    });
+
+  const barra = document.querySelector<HTMLElement>("[data-nota-barra]")!;
+  let seleccion: { paso: HTMLElement; texto: string } | null = null;
+  const ocultarBarra = () => {
+    barra.hidden = true;
+    seleccion = null;
+  };
+  const revisarSeleccion = () => {
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return ocultarBarra();
+    const rango = sel.getRangeAt(0);
+    const nodo = rango.commonAncestorContainer;
+    const elemento = nodo instanceof Element ? nodo : nodo.parentElement;
+    const cuerpo = elemento?.closest(".clase-cuerpo");
+    const paso = elemento?.closest<HTMLElement>("[data-paso]");
+    const texto = sel.toString().replace(/\s+/g, " ").trim();
+    if (!cuerpo || !paso || elemento?.closest(".editor") || !texto)
+      return ocultarBarra();
+    seleccion = { paso, texto };
+    const r = rango.getBoundingClientRect();
+    barra.hidden = false;
+    barra.style.top = `${Math.max(72, r.top - barra.offsetHeight - 8)}px`;
+    barra.style.left = `${r.left + r.width / 2}px`;
+  };
+  document.addEventListener("pointerup", () => setTimeout(revisarSeleccion, 0));
+  document.addEventListener("keyup", (e) => {
+    if (e.shiftKey || e.key === "Shift") revisarSeleccion();
+  });
+  addEventListener("scroll", ocultarBarra, { passive: true });
+  barra.addEventListener("pointerdown", (e) => e.preventDefault());
+  barra.addEventListener("click", (e) => {
+    const accion = (e.target as HTMLElement).closest<HTMLElement>(
+      "[data-accion]",
+    )?.dataset.accion;
+    if (!accion || !seleccion) return;
+    const { paso, texto } = seleccion;
+    if (accion === "copiar") {
+      navigator.clipboard?.writeText(texto).catch(() => {});
+      ocultarBarra();
+      getSelection()?.removeAllRanges();
+      return;
+    }
+    const todas = leerNotas();
+    const nota = nuevaNota(paso, { cita: texto });
+    todas.push(nota);
+    guardarNotas(todas);
+    getSelection()?.removeAllRanges();
+    ocultarBarra();
+    pintarResaltados();
+    if (accion === "nota") {
+      pendiente = nota.id;
+      abrir("notas");
+      campo.focus();
+    } else if (!notas.hidden) pintarNotas();
+  });
+  document.addEventListener("click", (e) => {
+    const marca = (e.target as Element).closest?.<HTMLElement>(
+      "mark.nota-resaltado",
+    );
+    if (marca) abrir("notas");
+  });
+  pintarResaltados();
+
+  const lienzo = pizarra.querySelector<HTMLCanvasElement>("canvas")!;
+  const pasoPizarra = pizarra.querySelector<HTMLElement>(
+    "[data-pizarra-paso]",
+  )!;
+  let pasoDibujo = "";
+  const dibujo = montarPizarra(lienzo, () => `${base}:pizarra:${pasoDibujo}`);
+  const cargarPizarra = () => {
+    const paso = pasoActivo();
+    pasoDibujo = paso?.dataset.paso ?? "";
+    pasoPizarra.textContent = paso ? `Paso ${numeroDe(paso)}` : "";
+    dibujo.cargar();
+  };
+  pizarra
+    .querySelector<HTMLButtonElement>("[data-pizarra-borrar]")!
+    .addEventListener("click", () => dibujo.borrar());
+  pizarra
+    .querySelector<HTMLButtonElement>("[data-pizarra-cerrar]")!
+    .addEventListener("click", () => abrir("clase"));
+  const marcarExamen = () => {
+    const examen = pasoActivo()?.dataset.disposicion === "examen";
+    html.toggleAttribute("data-examen", examen);
+    if (examen && (!notas.hidden || !pizarra.hidden)) abrir("clase");
+  };
+  const alCambiarPaso = new MutationObserver(() => {
+    marcarExamen();
+    if (!pizarra.hidden) cargarPizarra();
+    if (!notas.hidden) pintarNotas();
+  });
+  document.querySelectorAll("[data-paso]").forEach((p) =>
+    alCambiarPaso.observe(p, {
+      attributes: true,
+      attributeFilter: ["data-activo"],
+    }),
+  );
+  addEventListener("resize", () => {
+    if (!pizarra.hidden) cargarPizarra();
+  });
+  abrir("clase");
+  marcarExamen();
+</script>

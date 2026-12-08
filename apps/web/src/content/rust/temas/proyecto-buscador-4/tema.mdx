@@ -1,0 +1,124 @@
+import HitosDelBuscador from "../../../../components/learn/tema/rust/HitosDelBuscador.astro";
+
+<Paso id="leer-una-vez" titulo="Leer una vez, responder muchas" parte="Hito 4" modo="practicar">
+
+<Seccion id="el-indice" />
+
+El buscador del hito 3 responde bien, pero cada búsqueda recorre el corpus entero. Con mil documentos de cien líneas, cada consulta mira cien mil líneas. Mil consultas, cien millones, para encontrar casi siempre unas pocas.
+
+La mayor parte de ese trabajo se repite: entre una consulta y otra el corpus no cambió. Si la primera pasada anotara dónde está cada palabra, las siguientes no tendrían que leer nada. Bastaría con mirar la anotación.
+
+Esa anotación es un mapa de cada palabra a los lugares donde aparece. Con dos documentos:
+
+```text title="corpus.txt"
+# Rust
+Rust revisa los préstamos.
+rust no copia.
+# Go
+Go tiene recolector; Rust no.
+```
+
+| Palabra | Lugares (documento, línea) |
+| --- | --- |
+| `rust` | (0, 1), (0, 2), (1, 1) |
+| `no` | (0, 2), (1, 1) |
+| `go` | (1, 1) |
+| `préstamos` | (0, 1) |
+
+El texto va de lugares a palabras: en la línea 1 del documento 0 están estas palabras. El mapa va al revés, de palabras a lugares. Por eso se llama **índice invertido**, y es la estructura que está debajo de casi todo buscador de texto.
+
+Una consulta como `rust no` ya no lee el corpus. Toma las dos listas, se queda con los documentos que aparecen en las dos, y cuenta cuántas veces está cada palabra para ordenarlos. Aquí, los dos documentos tienen las dos palabras, y el 0 va primero porque las tiene más veces.
+
+Construirlo cuesta una pasada por el corpus, la misma que hacía una sola búsqueda. Desde ahí, cada consulta cuesta lo que miden sus listas.
+
+Las piezas son de la unidad 7: un [`HashMap` de `Vec` que se llena con `entry`](/rust/colecciones/), [iteradores](/rust/iteradores/) para recorrer las listas y [un closure que ordena y desempata](/rust/closures/).
+
+<HitosDelBuscador actual={4} />
+
+</Paso>
+
+<Paso id="la-decision" titulo="Lo que se ve está fijo; lo que se guarda, lo decides tú" parte="Hito 4" modo="practicar">
+
+<Seccion id="que-guarda" />
+
+Este es el primer hito de grado **Elegir**. Los tests fijan lo que se ve desde fuera: `Indice::nuevo`, `documentos`, `vocabulario`, `apariciones` y `buscar`, con lo que devuelve cada uno. Los campos de `Indice` no están escritos. Qué guarda y cómo es tu decisión.
+
+Hay al menos dos formas razonables, y las dos pasan los tests:
+
+| | El índice presta del corpus | El índice es dueño de lo suyo |
+| --- | --- | --- |
+| Títulos | `&str` que apuntan al texto | `String`, copiadas al construirlo |
+| El tipo | `Indice<'a>`, con una vida | `Indice`, sin vida |
+| Mientras el índice viva | el corpus tiene que seguir vivo | el corpus se puede soltar |
+
+Hay un detalle que inclina la balanza, y te toca a ti ver hacia dónde: el índice no distingue mayúsculas. Guarda `"rust"` aunque el texto diga `"Rust"`, y `"rust"` en minúsculas no es un trozo del corpus.
+
+También eliges la estructura: qué mapa, qué guarda cada lista, si el puntaje se calcula al buscar o se prepara al construir.
+
+Elegir no es solo que funcione. Escribe tu razón en un comentario de documentación, `///`, encima de `struct Indice`: qué elegiste, qué cuesta y qué alternativa descartaste. Los tests no lo leen. Es la parte del hito que demuestra que fue una decisión y no lo primero que compiló.
+
+<details>
+<summary>Preguntas para decidir, si te atascas</summary>
+
+- ¿Quién va a usar el índice, y cuánto va a vivir comparado con el texto?
+- ¿Qué se copia una vez al construir, y qué se copiaría en cada consulta?
+- ¿Cuántas palabras del corpus ya vienen en minúsculas? ¿Qué harías con las demás?
+- En el hito 5 el índice se construye en varios hilos. ¿Qué te pide tu elección para eso?
+
+</details>
+
+</Paso>
+
+<Paso id="criterio" titulo="Cuándo está terminado" parte="Hito 4" modo="practicar">
+
+Está terminado cuando pasan los 16 tests y tu razón está escrita encima de `Indice`. El enunciado de la app fija cómo se numeran los documentos y las líneas, qué cuenta como puntaje y cómo se desempata.
+
+Uno de los tests construye el índice de 3000 documentos y le hace 200 consultas. No mide el tiempo, pero lo vas a sentir si cada consulta vuelve a leer el corpus.
+
+<EnLaApp
+  practica="p-buscador-4"
+  abre="el hito 4, con los hitos 1 a 3 resueltos y un <code>Indice</code> sin campos."
+  veras="16 tests: las listas de cada palabra, las consultas y su orden."
+  haces="eliges qué guarda el índice, lo escribes y dejas tu razón en un <code>///</code> encima del struct."
+/>
+
+</Paso>
+
+<Paso id="lo-que-sigue" titulo="El índice va a cruzar a otro hilo" parte="Lo que sigue" modo="practicar">
+
+Construir el índice es ahora lo caro: una pasada por todo el corpus, en un solo hilo. Una computadora con ocho núcleos usa uno y deja siete quietos.
+
+En el hito 5 el corpus se reparte entre varios hilos, cada uno indexa su parte, y los índices se juntan. Ahí tu decisión de hoy se pone a prueba: un índice que presta del texto y uno que es dueño de lo suyo no cruzan igual a otro hilo.
+
+<Espiral
+  viene={[
+    {
+      donde: "Hito 2",
+      texto: "El corpus partido en documentos y palabras, sin copias.",
+    },
+    {
+      donde: "Unidad 7",
+      texto: "<code>HashMap</code> con <code>entry</code>, iteradores y <code>sort_by</code> con un closure.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Hito 5, unidad 9",
+      texto: "El mismo índice, construido en varios hilos y juntado.",
+    },
+    {
+      donde: "Ruta de estructuras de datos",
+      texto: "Por qué buscar en un <code>HashMap</code> no depende de cuántas claves tiene, y cuándo un árbol ordenado conviene más.",
+    },
+    {
+      donde: "Ruta de recuperación de información",
+      texto: "Puntajes mejores que contar apariciones, como tf-idf y BM25, sobre este mismo índice.",
+    },
+    {
+      donde: "Ruta de bases de datos",
+      texto: "Un índice de una tabla es la misma idea: pagar al escribir para no recorrer todo al leer.",
+    },
+  ]}
+/>
+
+</Paso>

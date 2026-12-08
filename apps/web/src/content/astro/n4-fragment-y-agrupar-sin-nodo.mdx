@@ -1,0 +1,93 @@
+---
+title: "Fragment: agrupar sin nodo extra"
+description: "El componente Fragment y la sintaxis abreviada para agrupar varios elementos sin emitir un contenedor, su papel como anfitrion de directivas como set:html, y por que existe solo en tiempo de compilacion sin dejar rastro en el DOM."
+level: 4
+order: 3
+position: "4.3"
+duration: "12 min"
+---
+
+## El problema: una sola raíz, muchos hermanos
+
+Cuando una expresión —una rama de ternario, una iteración de `.map`— debe producir varios elementos hermanos, no puedes soltarlos sueltos: la sintaxis pide una única raíz. La salida obvia es envolverlos en un `<div>`, pero ese `<div>` es real y tiene consecuencias: aparece en el DOM, puede romper el `grid` o el `flex` del padre, alterar la semántica del documento o invalidar la estructura de una `<table>`, donde solo caben ciertos hijos. `Fragment` agrupa sin pagar ninguno de esos costes.
+
+```astro
+---
+const items = ['uno', 'dos'];
+---
+<dl>
+  {items.map((it) => (
+    <Fragment>
+      <dt>{it}</dt>
+      <dd>Descripción de {it}</dd>
+    </Fragment>
+  ))}
+</dl>
+```
+
+Aquí cada iteración produce dos elementos, `<dt>` y `<dd>`, que deben ser hijos directos de `<dl>`. Un `<div>` envolvente rompería esa relación padre-hijo que el HTML de las listas de definición exige. `<Fragment>` los agrupa para satisfacer la sintaxis y luego desaparece, dejando los `<dt>` y `<dd>` colgando directamente del `<dl>`, como el estándar manda.
+
+El caso de las tablas es aún más tajante, porque ahí un envoltorio no solo estorba: produce HTML inválido. Un `<tr>` solo admite `<td>` o `<th>` como hijos, de modo que envolver varias celdas en un `<div>` corrompe la tabla y el navegador la reinterpreta. `<Fragment>` es la única forma limpia de emitir varias celdas por iteración sin colar un contenedor prohibido:
+
+```astro
+<tr>
+  {columnas.map((c) => (
+    <Fragment>
+      <td>{c.clave}</td>
+      <td>{c.valor}</td>
+    </Fragment>
+  ))}
+</tr>
+```
+
+## La sintaxis abreviada
+
+Existe una forma corta del fragmento, azúcar del mismo `<Fragment>`, que se escribe con etiquetas de apertura y cierre vacías. Es cómoda para agrupaciones triviales, pero tiene una limitación tajante: no admite atributos ni directivas. En el momento en que necesites poner algo en el fragmento —un `set:html`, un `slot`— tienes que volver a la forma nombrada.
+
+```astro
+<>
+  <span>Rápido</span>
+  <span>y limpio</span>
+</>
+```
+
+## Fragment como anfitrión de directivas
+
+Aquí está el uso más idiomático y menos obvio. Algunas directivas necesitan un elemento del que colgarse, pero tú no quieres el elemento, solo su efecto. `set:html`, que inyecta una cadena de HTML, es el caso típico: si la cuelgas de un `<div>`, te llevas el `<div>` de propina; si la cuelgas de un `<Fragment>`, inyectas el HTML sin envoltorio alguno.
+
+```astro
+---
+const renderizado = '<strong>Contenido</strong> desde un CMS';
+---
+<Fragment set:html={renderizado} />
+```
+
+El resultado en el DOM es directamente `<strong>Contenido</strong> desde un CMS`, sin ningún elemento contenedor alrededor. `Fragment` actúa como un anfitrión sin cuerpo: recibe la directiva, ejecuta su efecto y no deja marca. El mismo patrón sirve para reenviar varios elementos a un slot con nombre, cuando no quieres un envoltorio rodeando lo que pasas al componente hijo.
+
+```astro
+---
+// el layout hijo expone un hueco: <slot name="cabecera" />
+---
+<Fragment slot="cabecera">
+  <h1>Título</h1>
+  <p>Subtítulo</p>
+</Fragment>
+```
+
+Sin el `Fragment`, tendrías que envolver el título y el subtítulo en un `<div slot="cabecera">`, metiendo en la cabecera del layout un contenedor que quizá no querías. Con `Fragment`, ambos elementos entran al slot como hermanos, y el layout los coloca sin envoltura intermedia. Es el mismo principio de siempre: agrupar para la sintaxis, desaparecer en la salida.
+
+## Solo existe en compilación
+
+La clave para entender `Fragment` es que no es un elemento diferido ni invisible: sencillamente no existe en la salida. El compilador de Astro lo lee como una instrucción de agrupación —"trata a estos hijos como un bloque"— y luego lo descarta, emitiendo solo sus hijos. No hay etiqueta oculta, ni comentario, ni nodo vacío en el HTML: cero rastro. Es lo que lo separa de un `<span style="display:contents">`, que sí es un nodo real con sus propios efectos y su presencia en el árbol.
+
+El contraste se ve mejor con la salida lado a lado. Un contenedor deja su etiqueta en el DOM; el fragmento no deja ninguna, y sus hijos suben un nivel para colgar directamente del padre real:
+
+```astro
+<!-- envuelto en un div: el div sobrevive en el DOM -->
+<div><dt>uno</dt><dd>...</dd></div>
+
+<!-- agrupado con Fragment: solo quedan los hijos -->
+<dt>uno</dt><dd>...</dd>
+```
+
+Conceptualmente se parece al fragmento de React —ninguno de los dos pinta envoltorio—, pero el de Astro se usa a menudo para un papel que el de React no tiene: ser el anfitrión de una directiva de plantilla. React inyecta HTML crudo con `dangerouslySetInnerHTML` sobre un elemento real, mientras que Astro te deja hacerlo sobre un fragmento que se evapora. Esa diferencia es pequeña en apariencia y reveladora en el fondo: en Astro, hasta el mecanismo para inyectar contenido puede no dejar contenedor.

@@ -1,0 +1,114 @@
+---
+title: "El compresor universal no existe"
+description: "Cada pocos años reaparece la promesa de un algoritmo que encoge cualquier fichero, y basta contar para saber que no puede existir: comprimir sin pérdida obliga a ser inyectivo, y las cadenas cortas no dan para todas las largas. La lección hace esa cuenta, deduce que todo compresor agranda algunos ficheros y acota qué fracción de ellos puede ahorrar diez o veinte bits, que resulta ser ridícula. Después explica lo que sí ocurre: un compresor real no comprime ficheros cualesquiera, apuesta por una clase de ficheros con estructura, y de ahí sale por qué gzip agranda los datos aleatorios, por qué comprimir dos veces no sirve y por qué todo formato serio guarda un modo sin comprimir."
+level: 22
+order: 4
+position: "22.4"
+duration: "18 min"
+---
+
+<Lead>
+Cada pocos años reaparece el mismo anuncio: un algoritmo nuevo que reduce cualquier fichero a una fracción de su tamaño, sea cual sea su contenido, y que además se puede aplicar varias veces seguidas. La promesa suena a avance técnico y es en realidad una afirmación aritmética falsa, que se refuta sin mirar el algoritmo, sin ejecutar nada y sin saber en qué lenguaje está escrito. Bastan dos recuentos y el principio del palomar. Lo interesante no es el desmentido, que se despacha en tres líneas, sino lo que queda en pie después: todo compresor real funciona porque apuesta, y entender exactamente qué apuesta hace explica cuándo va a funcionar, cuándo va a agrandar el fichero y por qué comprimir un fichero ya comprimido nunca ha servido de nada.
+</Lead>
+
+<Goals>
+
+- Traducir la exigencia de que no haya pérdida a la condición de que el compresor sea inyectivo.
+- Demostrar contando que alguna cadena de $n$ bits no encoge nunca.
+- Acotar qué fracción de ficheros puede ahorrar una cantidad dada de bits.
+- Identificar sobre qué clase de ficheros apuesta un compresor real y qué hace cuando pierde.
+
+</Goals>
+
+## Sin pérdida quiere decir inyectiva
+
+Un compresor sin pérdida son dos funciones. Una, $C$, convierte cadenas de bits en cadenas de bits; la otra, $D$, deshace el trabajo. La exigencia de que no se pierda nada se escribe con una igualdad:
+
+$$
+D(C(x)) = x \quad \text{para todo} \; x
+$$
+
+De ahí sale la propiedad que gobierna todo lo demás. Si dos ficheros distintos produjeran la misma salida, $D$ recibiría una única entrada y tendría que devolver dos cosas distintas, lo que no puede hacer porque es una función. Así que $C$ es **inyectiva**, y lo es por obligación, no por diseño: es la lección 16.4 en su forma más útil, la de que si una composición recupera el punto de partida, el primer tramo no puede haber colapsado nada.
+
+Esa es toda la hipótesis. No hace falta saber si $C$ usa un diccionario, un árbol de códigos o una red neuronal; a partir de aquí solo se cuenta.
+
+<Callout type="info" title="La compresión con pérdida no es una versión chapucera de esta: es otra condición">
+Vale la pena ver por qué la definición se apoya en $D$ y no en $C$, porque separa dos mundos que a veces se confunden. Lo que un usuario pide de un compresor no es que la salida sea corta —eso lo consigue cualquiera devolviendo un byte fijo— sino que el original se pueda recuperar, y esa exigencia recae sobre la existencia de $D$. La inyectividad de $C$ no es un requisito adicional que alguien haya impuesto: es exactamente lo mismo que pedir que $D$ exista, escrito del otro lado. Y por eso los formatos con pérdida escapan de todo lo que dice esta lección: al renunciar a recuperar el original renuncian a la inyectividad, y con ella desaparece el argumento de conteo entero. Un JPEG puede prometer un factor de compresión fijo porque ha decidido de antemano qué imágenes van a dejar de ser distinguibles entre sí, que es la elección que describía la lección 16.5. Sin pérdida no hay elección posible; hay una cuenta que se cumple.
+</Callout>
+
+## No hay cadenas cortas para todos
+
+Fija una longitud $n$. Las cadenas de exactamente $n$ bits son $2^n$. Las cadenas más cortas que $n$ —de longitud $0, 1, \dots, n-1$— son la suma de una progresión geométrica que ya salió en el nivel 5, Potencia y producto:
+
+$$
+\sum_{i=0}^{n-1} 2^i = 2^n - 1
+$$
+
+Una cadena menos que las que hay que colocar. Objetos: las $2^n$ cadenas de longitud $n$. Cajas: las $2^n - 1$ cadenas más cortas. Como $C$ es inyectiva, no puede meter todos los objetos en esas cajas, así que **alguna cadena de $n$ bits tiene una salida de $n$ bits o más**. Y esto vale para cada $n$: no hay ninguna longitud en la que el compresor encoja todos sus ficheros.
+
+Hay una segunda forma de verlo que resulta más convincente en una discusión. Si un compresor encogiera todo fichero al menos un bit, aplicarlo repetidamente sobre cualquier entrada la reduciría a un bit, y después a cero bits. Todos los ficheros del mundo acabarían en la cadena vacía, y $D$ tendría que reconstruir a partir de ella cualquiera de ellos. La compresión recursiva infinita no falla por dificultades de implementación: falla porque exige que una función devuelva infinitos valores para una sola entrada.
+
+## Cuánto se puede prometer, exactamente
+
+El argumento se afina y entonces da números. Ahorrar al menos $k$ bits significa salir con longitud $n-k$ o menos, y de esas cadenas hay $2^{n-k+1} - 1$. Como $C$ es inyectiva, a lo sumo esa cantidad de ficheros de $n$ bits puede conseguirlo.
+
+| ahorro | ficheros de $n$ bits que pueden lograrlo | fracción del total |
+| --- | --- | --- |
+| al menos 1 bit | $2^{n} - 1$ | todos menos uno |
+| al menos 2 bits | $2^{n-1} - 1$ | menos de la mitad |
+| al menos 10 bits | $2^{n-9} - 1$ | menos de 1 de cada 512 |
+| al menos 20 bits | $2^{n-19} - 1$ | menos de 1 de cada 500 000 |
+| al menos 100 bits | $2^{n-99} - 1$ | menos de 1 de cada $2^{99}$ |
+
+La tercera columna se lee sola: cada bit adicional de ahorro divide por dos la población que puede disfrutarlo. Y la segunda fila tiene una consecuencia que conviene decir en voz alta, porque desmonta cualquier promesa formulada en porcentajes: **más de la mitad de las cadenas de $n$ bits ahorran como mucho un bit**. No un diez por ciento, no un uno por ciento; un bit.
+
+Un compresor que anuncie un ahorro medio del treinta por ciento sobre ficheros cualesquiera está afirmando algo que la tabla prohíbe. Lo que sí puede anunciar, y es lo que anuncian todos los que funcionan, es un ahorro medio del treinta por ciento sobre los ficheros que la gente comprime, que son otra cosa completamente distinta.
+
+## Por qué entonces funciona
+
+La respuesta está en el tamaño del conjunto sobre el que se cuenta. Un fichero de un megabyte es una de $2^{8388608}$ cadenas posibles, un número que no admite comparación con nada físico. Los ficheros que existen de verdad —texto, código, registros, tablas, imágenes de mapa de bits, sonido muestreado— ocupan dentro de ese conjunto una porción tan minúscula que no se puede dibujar. Un compresor es un reparto de códigos cortos que se concentra en esa porción, y a cambio deja códigos largos para el resto, que es casi todo pero no aparece nunca.
+
+| contenido | qué regularidad explota | qué pasa si no está |
+| --- | --- | --- |
+| texto y registros | subcadenas repetidas, vocabulario pequeño | nada que sustituir |
+| código fuente y CSV | tokens frecuentes, columnas con valores repetidos | nada que sustituir |
+| imagen o vídeo ya comprimidos | ninguna: la regularidad ya se gastó | la salida crece unos bytes |
+| datos cifrados o aleatorios | ninguna, por construcción | la salida crece unos bytes |
+
+Las dos últimas filas son la misma situación y explican dos hechos cotidianos. Comprimir un fichero ya comprimido no ayuda porque la primera pasada eliminó justo aquello sobre lo que apostaba la segunda. Y comprimir después de cifrar no ahorra nada, porque un buen cifrado produce una salida sin estructura aparente: si hay que hacer las dos cosas, comprimir va antes, aunque ese orden tiene implicaciones de seguridad que corresponden al track correspondiente.
+
+```ts
+import { randomBytes } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
+
+const azar = randomBytes(4096)          // sin ninguna regularidad que explotar
+gzipSync(azar).length > azar.length     // true: la salida es mayor que la entrada
+```
+
+Cuánto se puede comprimir un contenido concreto sí tiene una respuesta cuantitativa, y la dan la teoría de la información y la entropía, que aquí solo se nombran. Lo que este nivel aporta es anterior y no depende de ellas: la cota de arriba vale para cualquier compresor imaginable, incluido el óptimo.
+
+<Callout type="warn" title="Un sistema que comprime siempre tiene un peor caso que crece">
+El error que esto produce en producción es sutil porque no falla, solo empeora. Una capa de almacenamiento o un protocolo que comprime todos los mensajes antes de enviarlos funciona de maravilla con las cargas de prueba, que suelen ser JSON repetitivo, y se vuelve absurda el día que empiezan a pasar por ahí miniaturas, ficheros ya empaquetados o campos cifrados: la salida es mayor que la entrada, se paga el tiempo de CPU de comprimir y de descomprimir, y el ahorro medido es negativo. Con mensajes pequeños el efecto se agrava, porque la cabecera del formato es un coste fijo que puede superar al contenido. La defensa es la que traen los formatos serios de fábrica: un modo sin comprimir, la comparación de los dos tamaños y la decisión de enviar el menor, con un bit que diga cuál de los dos va dentro. Ese bit es el precio exacto del teorema.
+</Callout>
+
+## El bit que se paga
+
+La estructura de todo formato de compresión honesto refleja la cuenta de esta lección. Los contenedores de uso general incluyen un modo de bloque almacenado, sin comprimir, precisamente porque hay bloques que no comprimen y hay que poder emitirlos tal cual. La consecuencia es que el peor caso de un formato bien hecho no es un crecimiento arbitrario, es un crecimiento acotado por la cabecera y los marcadores. Y el teorema sigue cumpliéndose: ese pequeño crecimiento es el fichero que no encoge, y tenía que existir.
+
+De ahí salen tres reglas de decisión que no dependen de qué biblioteca se use. Comprimir es una apuesta sobre el contenido, así que hay que saber qué contenido va a pasar por ahí antes de activarla. El tamaño mínimo por debajo del cual no compensa comprimir existe siempre y se mide, no se adivina. Y la ruta sin comprimir no es una optimización opcional: es la rama que el teorema obliga a tener.
+
+<Callout type="tip" title="Pide que lo apliquen dos veces">
+La prueba más rápida ante cualquier afirmación de compresión universal cabe en una frase: si de verdad encoge cualquier fichero, que lo apliquen a su propia salida, y luego otra vez, y así hasta llegar a un bit. Nadie puede sostener el segundo paso, y la conversación termina sin necesidad de examinar el algoritmo. La misma prueba sirve, en versión suave, para evaluar afirmaciones razonables: pregunta siempre sobre qué conjunto de ficheros se ha medido el ahorro. Un ratio medido sobre registros de servidor no dice nada del comportamiento con imágenes, y un ratio anunciado sin decir sobre qué se midió no es un dato, es una promesa universal disfrazada. Toda cifra de compresión es una cifra sobre una clase de contenido, y en cuanto se pregunta por la clase, la conversación se vuelve técnica y comprobable.
+</Callout>
+
+<Callout type="dios" title="Una promesa universal siempre esconde una cuenta que alguien no ha hecho">
+Este resultado es el ejemplar más limpio de una familia de argumentos que conviene reconocer, porque su forma se repite muy lejos de la compresión. La forma es esta: un mecanismo pretende mejorar todos los casos; se cuenta cuántos casos hay y cuántos resultados distintos puede producir el mecanismo; y de la comparación de los dos números sale que la mejora en unos casos se paga con un empeoramiento en otros. No aparece la palabra compresión en ningún sitio, y por eso el mismo esqueleto vale para una caché que promete acelerar cualquier acceso, para una heurística que asegura ganar en todos los tableros, para un planificador que dice reducir la latencia de todas las tareas o para un formato de datos que declara ser el más compacto para cualquier esquema. En todos ellos hay un conjunto de entradas, un conjunto de salidas y una función que no puede ser más inyectiva de lo que le permite el tamaño de su llegada. Lo que este nivel entrena, entonces, no es desconfiar de las promesas, que es una postura barata y a menudo perezosa, sino algo bastante más productivo: ante una promesa universal, preguntar cuáles son los dos conjuntos y compararlos. La cuenta es corta, no exige entender el mecanismo y distingue en un minuto la ingeniería difícil de la aritmética imposible.
+</Callout>
+
+<Challenge title="Cinco recuentos">
+1. Calcula con papel cuántas cadenas de menos de 8 bits hay y comprueba que son una menos que las de exactamente 8 bits; escribe con eso el enunciado del teorema para $n = 8$.
+2. Deduce cuántos ficheros de $n$ bits pueden ahorrar al menos 5 bits y expresa el resultado como fracción del total.
+3. Ejecuta el ejemplo con `randomBytes` y anota cuántos bytes crece la salida; repite con un fichero de texto de tamaño parecido y compara.
+4. Comprime un fichero ya comprimido de tu disco, mide el resultado y explica con la tabla de contenidos por qué no encoge.
+5. Busca en tu sistema un punto donde se comprima automáticamente, averigua si existe un umbral de tamaño mínimo y una ruta sin comprimir, y añádelos si faltan.
+</Challenge>

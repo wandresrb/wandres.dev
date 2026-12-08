@@ -1,0 +1,526 @@
+<Paso id="dos-banderas" titulo="Dos banderas y una combinación que no significa nada" parte="Estados en el tipo">
+
+<Seccion id="estados-en-el-tipo" />
+
+Un reproductor de música está detenido, sonando o en pausa. Con lo que viste en la clase anterior, lo natural es un struct: la canción, una bandera para saber si suena, otra para saber si está en pausa, y el segundo por el que va.
+
+```rust title="src/main.rs"
+struct Reproductor {
+    cancion: String,
+    sonando: bool,
+    pausado: bool,
+    segundo: u32,
+}
+```
+
+Un `bool` tiene dos valores. Un struct guarda todos sus campos a la vez, así que las dos banderas se combinan de 2 × 2 = 4 maneras:
+
+| `sonando` | `pausado` | Qué significa |
+| --- | --- | --- |
+| `false` | `false` | detenido |
+| `true` | `false` | sonando |
+| `false` | `true` | en pausa |
+| `true` | `true` | nada: sonando y en pausa a la vez |
+
+Tres de las cuatro son estados de verdad. La cuarta no existe en el mundo, pero existe en el tipo, y el compilador la acepta como cualquier otra. Este programa la crea y compila sin una advertencia:
+
+```rust title="src/main.rs"
+fn main() {
+    let r = Reproductor {
+        cancion: String::from("Clair de lune"),
+        sonando: true,
+        pausado: true,
+        segundo: 42,
+    };
+    if r.sonando {
+        println!("{}: sonando, segundo {}", r.cancion, r.segundo);
+    } else if r.pausado {
+        println!("{}: en pausa en el segundo {}", r.cancion, r.segundo);
+    } else {
+        println!("{}: detenido", r.cancion);
+    }
+}
+```
+
+```text title="salida del programa"
+Clair de lune: sonando, segundo 42
+```
+
+El programa contestó «sonando» solo porque el `if` pregunta primero por `sonando`. Si alguien cambia el orden de las preguntas, la misma canción pasa a estar en pausa. Nadie decidió qué significa ese estado: lo decidió el orden de unos `if`.
+
+`segundo` tiene el mismo problema, en pequeño. Con el reproductor detenido, el campo sigue ahí con algún número, y ese número no quiere decir nada.
+
+Y empeora con cada bandera. Tres banderas dan 8 combinaciones; cuatro, 16. Los estados reales crecen de uno en uno. Las combinaciones sin sentido crecen más rápido.
+
+Falta un tipo cuyos valores sean exactamente los estados que existen: detenido, sonando o en pausa, uno a la vez.
+
+</Paso>
+
+<Paso id="un-enum" titulo="Un tipo que es una cosa o la otra" parte="Estados en el tipo">
+
+Ese tipo es un **enum**. Un enum lista sus casos, y un valor del enum es exactamente uno de ellos:
+
+```rust title="src/main.rs"
+enum Estado {
+    Detenido,
+    Sonando { segundo: u32 },
+    Pausado { segundo: u32 },
+}
+
+struct Reproductor {
+    cancion: String,
+    estado: Estado,
+}
+```
+
+Cada línea de `Estado` es una **variante**. Una variante puede llevar datos adentro, como `Sonando { segundo: u32 }`. Así el segundo solo existe cuando tiene sentido: un reproductor detenido no tiene segundo, porque la variante `Detenido` no lo lleva.
+
+El reproductor quedó partido en dos tipos, y cada uno dice una cosa distinta:
+
+- El struct dice **y**: un reproductor tiene una canción _y_ un estado, siempre las dos cosas.
+- El enum dice **o**: el estado es detenido, _o_ sonando, _o_ en pausa.
+
+Eso se nota al contar valores. En el struct de banderas los campos se multiplicaban: 2 × 2. En un enum las variantes se suman: un `Estado` es un detenido, más todos los sonando posibles, uno por cada segundo, más todos los en pausa. La combinación «sonando y en pausa» no está en la cuenta, porque no hay ninguna manera de escribirla.
+
+Para crear un valor se escribe el nombre del enum, `::` y la variante, con sus datos si los lleva: `Estado::Detenido` o `Estado::Pausado { segundo: 42 }`.
+
+Para leerlo se usa `match`, el mismo de la unidad 0. Con un número, cada rama comparaba valores. Con un enum, cada rama pregunta por una variante y, si la encuentra, saca sus datos:
+
+```rust title="src/main.rs"
+impl Reproductor {
+    fn describir(&self) -> String {
+        match &self.estado {
+            Estado::Detenido => String::from("detenido"),
+            Estado::Sonando { segundo } => format!("sonando, segundo {segundo}"),
+            Estado::Pausado { segundo } => format!("en pausa, segundo {segundo}"),
+        }
+    }
+}
+
+fn main() {
+    let r = Reproductor {
+        cancion: String::from("Clair de lune"),
+        estado: Estado::Pausado { segundo: 42 },
+    };
+    println!("{}: {}", r.cancion, r.describir());
+}
+```
+
+El patrón `Estado::Pausado { segundo }` coincide si el estado es `Pausado`, y en ese caso crea la variable `segundo` con el número que llevaba la variante. Esa variable solo existe dentro de su rama. En la rama de `Detenido` no hay `segundo` que leer, y el compilador no te deja inventarlo.
+
+```text title="salida del programa"
+Clair de lune: en pausa, segundo 42
+```
+
+Falta el `&` de `match &self.estado`. `describir` recibe `&self`: tiene el reproductor prestado para leerlo, como en la clase anterior. Con `&`, el `match` solo mira el estado y lo que saca son préstamos: `segundo` es un `&u32`, que `format!` imprime igual que un número. Sin el `&`, si una variante llevara un `String`, el `match` intentaría llevárselo de algo prestado, y rustc no lo permite.
+
+</Paso>
+
+<Paso id="cambiar-de-estado" titulo="Pasar de un estado a otro" parte="Estados en el tipo">
+
+Un reproductor no se queda quieto: se toca, se pausa, se para. Cada acción lleva de un estado a otro, y se puede dibujar. Cada flecha es una acción: sale del estado en que se puede hacer, y su nombre va cerca de la punta, donde llega.
+
+<Grafo
+  dirigido
+  nodos={[
+    ["Detenido", 0, 1.5],
+    ["Sonando", 2.5, 0],
+    ["Pausado", 2.5, 3],
+  ]}
+  aristas={[
+    ["Detenido", "Sonando", "tocar"],
+    ["Sonando", "Pausado", "pausar"],
+    ["Pausado", "Sonando", "tocar"],
+    ["Sonando", "Detenido", "parar"],
+    ["Pausado", "Detenido", "parar"],
+  ]}
+  titulo="Los tres estados del reproductor y las acciones que llevan de uno a otro"
+/>
+
+En código, cada acción es un método con `&mut self`, porque cambia el estado:
+
+```rust title="src/main.rs"
+impl Reproductor {
+    fn nuevo(cancion: &str) -> Reproductor {
+        Reproductor {
+            cancion: String::from(cancion),
+            estado: Estado::Detenido,
+        }
+    }
+
+    fn tocar(&mut self) {
+        self.estado = match self.estado {
+            Estado::Detenido => Estado::Sonando { segundo: 0 },
+            Estado::Sonando { segundo } => Estado::Sonando { segundo },
+            Estado::Pausado { segundo } => Estado::Sonando { segundo },
+        };
+    }
+
+    fn pausar(&mut self) {
+        match self.estado {
+            Estado::Sonando { segundo } => self.estado = Estado::Pausado { segundo },
+            _ => {}
+        }
+    }
+
+    fn parar(&mut self) {
+        self.estado = Estado::Detenido;
+    }
+}
+```
+
+Cada método se lee contra el dibujo:
+
+- `tocar` tiene una rama por estado. Un `match` es una expresión, como en la unidad 0, así que su resultado es el estado nuevo, calculado a partir del viejo. Aquí no hace falta `&`: `segundo` es un `u32`, y sacarlo lo copia, como cualquier número (unidad 1). Del reproductor prestado no se lleva nada.
+- `pausar` tiene una sola flecha en el dibujo, de `Sonando` a `Pausado`, y una sola rama que cambia el estado. Para todos los demás, `_ => {}`: el `_` de la unidad 0, que coincide con cualquier cosa, y `{}`, un bloque vacío que no hace nada.
+- `parar` lleva a `Detenido` desde cualquier estado, así que no le hace falta `match`.
+
+Antes de mirar, busca en el dibujo qué pasa si llamas `pausar` con el reproductor detenido.
+
+<details>
+<summary>Ver la respuesta</summary>
+
+De `Detenido` no sale ninguna flecha `pausar`, así que el reproductor se queda donde estaba. En el código es la rama `_ => {}`. Este `main` lo prueba primero:
+
+```rust title="src/main.rs"
+fn main() {
+    let mut r = Reproductor::nuevo("Clair de lune");
+    r.pausar();
+    println!("{}: {}", r.cancion, r.describir());
+    r.tocar();
+    r.pausar();
+    println!("{}: {}", r.cancion, r.describir());
+    r.parar();
+    println!("{}: {}", r.cancion, r.describir());
+}
+```
+
+```cargo title="cargo run"
+   Compiling musica v0.1.0 (/Users/tu/musica)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/musica`
+Clair de lune: detenido
+Clair de lune: en pausa, segundo 0
+Clair de lune: detenido
+```
+
+</details>
+
+Un tipo con estados y reglas para pasar de uno a otro se llama **máquina de estados**. Con el enum, cada paso va de un estado que existe a otro que existe. «Sonando y en pausa» no está en el dibujo, y tampoco se puede escribir en el código.
+
+</Paso>
+
+<Paso id="una-variante-nueva" titulo="Un estado nuevo, y el compilador encuentra cada match" parte="Estados en el tipo">
+
+Ahora el reproductor toca canciones por internet, y antes de sonar tiene que cargarlas. Hace falta un cuarto estado.
+
+Con banderas, sería un `cargando: bool` más. Las combinaciones pasarían de 4 a 8, y todos los `if` del programa seguirían compilando. Cada uno decidiría algo sobre el estado nuevo por accidente, como el `if` del principio decidió que «sonando y en pausa» era «sonando».
+
+Con el enum, es una línea:
+
+```rust title="src/main.rs"
+enum Estado {
+    Detenido,
+    Sonando { segundo: u32 },
+    Pausado { segundo: u32 },
+    Cargando { segundo: u32 },
+}
+```
+
+Y el programa deja de compilar. `cargo check` acepta `--message-format short`, que imprime cada error en una sola línea. Sirve para ver de un vistazo cuántos son y dónde están:
+
+```cargo title="cargo check --message-format short"
+    Checking musica v0.1.0 (/Users/tu/musica)
+src/main.rs:22:15: error[E0004]: non-exhaustive patterns: `&Estado::Cargando { .. }` not covered: pattern `&Estado::Cargando { .. }` not covered
+src/main.rs:30:29: error[E0004]: non-exhaustive patterns: `Estado::Cargando { .. }` not covered: pattern `Estado::Cargando { .. }` not covered
+error: could not compile `musica` (bin "musica") due to 2 previous errors
+```
+
+Es el E0004 de la unidad 0: un `match` que no cubre todos los valores. Allá faltaban números que olvidaste. Aquí falta un caso que no existía cuando escribiste el `match`.
+
+Cada línea es un lugar. La línea 22 es el `match` de `describir`, y la 30 es el de `tocar`. Las dos dicen qué falta: `Estado::Cargando { .. }`, donde `..` quiere decir «con los datos que lleve». El `&` de la primera aparece porque `describir` hace `match &self.estado`.
+
+<details>
+<summary>Ver la salida completa de `cargo check`</summary>
+
+Sin `--message-format short`, cada error trae las partes que ya sabes leer: una nota que señala dónde se definió `Cargando` y una sugerencia con `todo!()`.
+
+```cargo title="cargo check"
+    Checking musica v0.1.0 (/Users/tu/musica)
+error[E0004]: non-exhaustive patterns: `&Estado::Cargando { .. }` not covered
+  --> src/main.rs:22:15
+   |
+22 |         match &self.estado {
+   |               ^^^^^^^^^^^^ pattern `&Estado::Cargando { .. }` not covered
+   |
+note: `Estado` defined here
+  --> src/main.rs:1:6
+   |
+ 1 | enum Estado {
+   |      ^^^^^^
+...
+ 5 |     Cargando { segundo: u32 },
+   |     -------- not covered
+   = note: the matched value is of type `&Estado`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+25 ~             Estado::Pausado { segundo } => format!("en pausa, segundo {segundo}"),
+26 ~             &Estado::Cargando { .. } => todo!(),
+   |
+
+error[E0004]: non-exhaustive patterns: `Estado::Cargando { .. }` not covered
+  --> src/main.rs:30:29
+   |
+30 |         self.estado = match self.estado {
+   |                             ^^^^^^^^^^^ pattern `Estado::Cargando { .. }` not covered
+   |
+note: `Estado` defined here
+  --> src/main.rs:1:6
+   |
+ 1 | enum Estado {
+   |      ^^^^^^
+...
+ 5 |     Cargando { segundo: u32 },
+   |     -------- not covered
+   = note: the matched value is of type `Estado`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+33 ~             Estado::Pausado { segundo } => Estado::Sonando { segundo },
+34 ~             Estado::Cargando { .. } => todo!(),
+   |
+
+For more information about this error, try `rustc --explain E0004`.
+error: could not compile `musica` (bin "musica") due to 2 previous errors
+```
+
+</details>
+
+Esto es lo que gana el enum. Es una lista que el compilador conoce entera. Cuando la lista crece, revisa cada `match` del programa contra la lista nueva y te lleva a cada lugar donde hay que decidir algo. Las banderas no le dan esa lista: un `bool` más es solo otro campo.
+
+Mira también quién no está en la salida.
+
+`parar` no tiene `match`: desde cualquier estado lleva a `Detenido`, y eso vale también para `Cargando`. No hay nada que decidir.
+
+`pausar` tampoco aparece, y ese caso es distinto. Su `_` ya cubre `Cargando`, así que pausar mientras carga no hace nada. ¿Es lo que quieres? Quizá prefieras que quede en pausa al terminar de cargar. El compilador no lo puede saber. Con `_` le dijiste que todos los demás estados, también los que todavía no existen, se tratan igual.
+
+De ahí sale cuándo usar cada cosa:
+
+- `_` cuando la regla de verdad es «todos los demás», como en `pausar`: solo se pausa lo que suena.
+- Una rama por variante cuando cada estado merece su propia decisión, como en `describir`. Así, cuando llegue una variante nueva, el compilador te vuelve a traer aquí.
+
+Antes de mirar, encuentra qué caso falta en este `match`:
+
+```rust title="src/main.rs"
+enum Direccion {
+    Norte,
+    Sur,
+    Este,
+    Oeste,
+}
+
+fn girar_a_la_derecha(d: Direccion) -> Direccion {
+    match d {
+        Direccion::Norte => Direccion::Este,
+        Direccion::Este => Direccion::Sur,
+        Direccion::Sur => Direccion::Oeste,
+    }
+}
+```
+
+<details>
+<summary>Ver la respuesta</summary>
+
+Falta `Oeste`, que al girar a la derecha queda mirando al `Norte`. rustc lo encuentra en el `match d` de la línea 9:
+
+```cargo title="cargo check --message-format short"
+    Checking musica v0.1.0 (/Users/tu/musica)
+src/main.rs:9:11: error[E0004]: non-exhaustive patterns: `Direccion::Oeste` not covered: pattern `Direccion::Oeste` not covered
+error: could not compile `musica` (bin "musica") due to 1 previous error
+```
+
+La rama que falta es `Direccion::Oeste => Direccion::Norte,`.
+
+</details>
+
+Ahora con el compilador de tu computador:
+
+<EnLaApp
+  practica="p-semaforo"
+  abre="un proyecto que no compila: un <code>enum Semaforo</code> al que alguien le agregó la variante <code>Intermitente</code>."
+  veras="dos errores E0004, uno por cada <code>match</code> que no la cubre."
+  haces="agregas en cada <code>match</code> la rama de <code>Intermitente</code>, sin <code>_</code>, con las reglas del enunciado, y guardas. Pasan 4 tests."
+/>
+
+</Paso>
+
+<Paso id="puede-faltar" titulo="Una búsqueda que puede no encontrar nada" parte="Lo que puede faltar">
+
+<Seccion id="lo-que-puede-faltar" />
+
+Un sensor guarda sus medidas en una lista, y una medida negativa es un error de lectura. Quieres una función que devuelva la posición de la primera medida negativa.
+
+¿Y si no hay ninguna? La función tiene que devolver algo.
+
+Una costumbre común es devolver `-1` cuando no se encuentra nada. En Rust, una posición es un `usize`, que no tiene negativos, así que `-1` ni siquiera existe. ¿Devolver 0? Es la primera posición: «no hay» y «está al principio» se verían iguales. ¿Devolver el `usize` más grande? Funcionaría mientras todos recuerden que ese número quiere decir «no hay».
+
+Es el problema de las banderas otra vez. Un valor que el tipo permite significa otra cosa, solo por acuerdo. Quien llama tiene que acordarse de revisarlo, y nada lo obliga.
+
+La solución también es la de antes: un tipo con dos casos, «encontrado, en esta posición» o «nada». Rust ya lo trae, y se llama `Option`:
+
+```rust
+enum Option<T> {
+    None,
+    Some(T),
+}
+```
+
+Es un enum como `Estado`, con dos detalles nuevos.
+
+`Some(T)` lleva su dato entre paréntesis y sin nombre. Es otra forma de escribir los datos de una variante, cómoda cuando es uno solo.
+
+`T` es un hueco para un tipo. `Option<usize>` es «un `usize` o nada»; `Option<&str>`, «un texto prestado o nada». Cómo se escriben tipos con huecos es la unidad 6.
+
+`Option` se usa tanto que sus variantes se escriben sin `Option::`, solo `Some(3)` y `None`.
+
+Cuenta sus valores como antes. Un `u8` tiene 256. Un `Option<u8>` tiene 257: los 256 dentro de `Some`, más `None`. «No hay» dejó de ser un número disfrazado: es un valor propio.
+
+```rust title="src/main.rs"
+fn primer_negativo(numeros: &[i32]) -> Option<usize> {
+    for i in 0..numeros.len() {
+        if numeros[i] < 0 {
+            return Some(i);
+        }
+    }
+    None
+}
+
+fn main() {
+    let medidas = [3, 8, -2, 5];
+    match primer_negativo(&medidas) {
+        Some(i) => println!("el primer negativo está en la posición {i}"),
+        None => println!("no hay negativos"),
+    }
+}
+```
+
+`return Some(i)` termina la función en cuanto encuentra uno. Si el ciclo acaba sin encontrar, la función llega al final y vale `None`. `&medidas` presta la lista entera como un slice, `&[i32]`, igual que en la unidad 2.
+
+```cargo title="cargo run"
+   Compiling busqueda v0.1.0 (/Users/tu/busqueda)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `target/debug/busqueda`
+el primer negativo está en la posición 2
+```
+
+La ventaja está en lo que no se puede hacer. Un `Option<usize>` no es un `usize`, y no se puede usar como si lo fuera. Si intentas leer la medida directamente con el resultado:
+
+```rust title="src/main.rs"
+fn main() {
+    let medidas = [3, 8, -2, 5];
+    let i = primer_negativo(&medidas);
+    println!("{}", medidas[i]);
+}
+```
+
+```cargo title="cargo run"
+   Compiling busqueda v0.1.0 (/Users/tu/busqueda)
+error[E0277]: the type `[i32]` cannot be indexed by `Option<usize>`
+  --> src/main.rs:13:28
+   |
+13 |     println!("{}", medidas[i]);
+   |                            ^ slice indices are of type `usize` or ranges of `usize`
+   |
+   = help: the trait `SliceIndex<[i32]>` is not implemented for `Option<usize>`
+   = note: required for `[i32]` to implement `Index<Option<usize>>`
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `busqueda` (bin "busqueda") due to 1 previous error
+```
+
+La primera línea lo dice todo: un slice no se puede indexar con un `Option<usize>`. Las dos últimas hablan de traits, que llegan en la unidad 6. Para llegar al número hay que abrir el `Option`, y el `match` exige decir también qué pasa con `None`. Olvidar el caso «no hay» deja de ser posible.
+
+En muchos lenguajes ese caso se llama `null`: una referencia que no apunta a nada, que cualquier variable puede tener y nadie está obligado a revisar. Tony Hoare la inventó en 1965, para el lenguaje ALGOL W. En 2009 la llamó su «error de mil millones de dólares», por todos los programas que se cayeron desde entonces al usar una referencia nula. Rust no tiene `null` en el código seguro: lo que puede faltar se escribe con `Option`.
+
+Hay dos atajos que vas a ver en todas partes.
+
+`if let` es un `match` con una sola rama, para cuando solo te importa el caso `Some`. Lo demás no hace nada.
+
+`unwrap()` saca el valor de un `Some` sin preguntar. Si es `None`, detiene el programa con un **panic**: un error que ocurre mientras el programa corre, no al compilar. En este `main` no hay negativos, así que `if let` no imprime nada y `unwrap` se cae:
+
+```rust title="src/main.rs"
+fn main() {
+    let medidas = [3, 8, 2, 5];
+    if let Some(i) = primer_negativo(&medidas) {
+        println!("hay que revisar la medida {i}");
+    }
+    let i = primer_negativo(&medidas).unwrap();
+    println!("{i}");
+}
+```
+
+```cargo title="cargo run"
+   Compiling busqueda v0.1.0 (/Users/tu/busqueda)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running `target/debug/busqueda`
+
+thread 'main' (8768884) panicked at src/main.rs:15:39:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+```
+
+`unwrap` es decirle al compilador «confía en mí, aquí siempre hay algo». Vale cuando de verdad lo sabes. Usarlo para no pensar en `None` devuelve el problema de `null`, con otro nombre. Es el error típico de la unidad 5.
+
+<EnLaApp
+  practica="p-buscar-con-option"
+  abre="un proyecto con dos funciones sin escribir, para buscar a alguien en una fila de nombres."
+  veras="que compila, pero todos los tests fallan: cada función termina en <code>todo!()</code>."
+  haces="escribes <code>posicion</code>, que devuelve la posición dentro de un <code>Option</code>, y <code>turno</code>, que hace <code>match</code> sobre ella y arma un mensaje para <code>Some</code> y otro para <code>None</code>. Pasan 7 tests."
+/>
+
+</Paso>
+
+<Paso id="un-pedido" titulo="Un pedido, de principio a fin" parte="Todo junto">
+
+El reproductor del principio tenía dos banderas y una combinación sin sentido. Ahora tiene un struct con lo que siempre está, la canción, y un enum con lo que cambia, el estado. «Sonando y en pausa» no se puede escribir. Cada `match` sobre el estado está obligado a decidir qué hace con cada variante, y cuando llega una nueva, el compilador lista dónde falta decidir. Y lo que puede faltar, como el resultado de una búsqueda, se escribe con `Option`.
+
+Con esas piezas, en la app vas a modelar algo nuevo: los estados de un pedido de una tienda, desde que se crea hasta que llega o se cancela. Nadie te da el `enum`: lo diseñas tú.
+
+<EnLaApp
+  practica="p-pedido-maquina-de-estados"
+  abre="una prueba larga: un <code>Pedido</code> que hoy solo sabe su número, y el enunciado con sus cinco estados y sus cuatro eventos."
+  veras="15 tests que recorren pedidos completos, eventos rechazados y los dos estados finales. Al empezar fallan todos."
+  haces="diseñas el <code>enum</code> de los estados, con la guía y el motivo dentro de sus variantes, y escribes los métodos: los eventos con <code>&amp;mut self</code>, las consultas con <code>&amp;self</code>, y <code>guia</code> con un <code>Option</code>."
+/>
+
+<Espiral
+  viene={[
+    {
+      donde: "Unidad 0, funciones y control",
+      texto: "<code>match</code> sobre un número, el E0004 y el <code>_</code>. Aquí el <code>match</code> recorre los casos de un tipo que defines tú.",
+    },
+    {
+      donde: "La clase anterior",
+      texto: "El struct, que dice «y», y los métodos con <code>&self</code> y <code>&mut self</code>. El enum dice «o».",
+    },
+    {
+      donde: "Lo que ya sabías de programar",
+      texto: "El <code>-1</code> de una búsqueda que no encuentra, y el <code>null</code>. <code>Option</code> pone ese caso en el tipo.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 5, errores",
+      texto: "<code>Result</code>, un enum como <code>Option</code> cuyo caso malo dice qué falló. Los <code>bool</code> del pedido pasan a decir por qué se rechazó un evento.",
+    },
+    {
+      donde: "Unidad 6, genéricos",
+      texto: "Cómo se escribe un tipo con un hueco, como el <code>T</code> de <code>Option&lt;T&gt;</code>.",
+    },
+    {
+      donde: "Unidad 10, async",
+      texto: "Una <code>async fn</code> es una máquina de estados como la del reproductor, solo que la escribe el compilador.",
+    },
+  ]}
+/>
+
+</Paso>

@@ -1,0 +1,151 @@
+---
+title: "Los generadores de forma"
+description: "d3.line, d3.area, d3.arc y d3.pie: qué devuelven exactamente, el convenio de ángulos que no es el del lienzo, el catálogo de curvas y cuáles mienten sobre tus datos."
+level: 28
+order: 3
+position: "28.3"
+duration: "20 min"
+---
+
+## Líneas y áreas
+
+```js
+import { line, area, curveMonotoneX } from 'd3-shape';
+
+const linea = line()
+  .x(d => x(d.fecha))
+  .y(d => y(d.valor))
+  .defined(d => d.valor != null)
+  .curve(curveMonotoneX);
+
+const d = linea(datos);   // "M12,300L34,280L56,291..."
+ruta.setAttribute('d', d);
+```
+
+Lo que hay que ver en esas seis líneas: **el generador no conoce tus datos ni tus escalas**. Recibe dos funciones de acceso que traducen un elemento de tu array a coordenadas de pantalla, y las escalas son las del nivel anterior. El generador solo se ocupa de emitir los comandos en el orden correcto.
+
+`defined` es la que más se agradece y menos se conoce. Marca qué puntos son válidos, y **rompe la ruta en subrutas** en los tramos que no lo son. Una serie temporal con huecos dibujada sin `defined` produce una línea recta que atraviesa el hueco, es decir, inventa datos que no existen. Con `defined`, el hueco se ve como lo que es.
+
+```js
+// Sin defined: una recta larga uniendo el 3 de marzo con el 19 de marzo.
+// Con defined: dos tramos separados, y el lector ve que faltan datos.
+```
+
+Un truco que multiplica el valor de `defined`: dibuja **dos veces** la misma serie, una con una línea tenue sin `defined` y otra encima con la línea normal y `defined`. El lector ve la continuidad aproximada y, a la vez, distingue qué tramos son datos y cuáles son interpolación visual.
+
+`area` es la misma idea con dos fronteras:
+
+```js
+const banda = area()
+  .x(d => x(d.fecha))
+  .y0(d => y(d.min))
+  .y1(d => y(d.max))
+  .curve(curveMonotoneX);
+```
+
+Con `y0` fijo en la línea base tienes el área bajo la curva; con `y0` e `y1` variables tienes una banda de confianza o un rango de mínimo y máximo, que es de las representaciones más útiles y menos usadas. Y `area.lineY1()` devuelve un generador de línea con la configuración de la frontera superior, para dibujar el borde del área sin duplicar la configuración.
+
+## Arcos y sectores
+
+`d3.arc` dibuja un anillo o un sector, y su convenio de ángulos **no es el del lienzo 2D ni el de la trigonometría estándar**:
+
+- El ángulo cero apunta a las **doce en punto**, no a las tres.
+- Los ángulos positivos avanzan **en el sentido de las agujas del reloj**.
+- Se miden en **radianes**.
+
+```js
+import { arc, pie } from 'd3-shape';
+
+const generador = arc()
+  .innerRadius(60)        // 0 para un sector macizo, mayor que 0 para un anillo
+  .outerRadius(120)
+  .padAngle(0.02)         // separacion entre sectores, en radianes
+  .cornerRadius(3);
+
+const sectores = pie()
+  .value(d => d.total)
+  .sort(null)             // conserva el orden del array
+  (datos);
+
+// sectores[0] = { data, value, index, startAngle, endAngle, padAngle }
+const d = generador(sectores[0]);
+```
+
+Fíjate en la separación de responsabilidades: **`pie` no dibuja nada**. Toma un array de datos y devuelve otro array con los ángulos calculados. `arc` toma uno de esos objetos y devuelve la cadena. Puedes usar `pie` para calcular ángulos y dibujarlos con tu propio código, o usar `arc` con ángulos que hayas calculado tú.
+
+`sort(null)` merece un comentario porque el comportamiento por defecto sorprende: sin él, `pie` **reordena los sectores de mayor a menor**. Eso suele ser lo que quieres en un gráfico aislado y es exactamente lo que no quieres cuando dos gráficos contiguos tienen que compararse, o cuando las categorías tienen un orden intrínseco.
+
+`arc` tiene además un método que ahorra un cálculo tedioso:
+
+```js
+const [cx, cy] = generador.centroid(sectores[0]);   // centro del sector
+etiqueta.setAttribute('transform', `translate(${cx},${cy})`);
+```
+
+Y `d3.stack` completa la familia para las series apiladas. Convierte un array de objetos en un array de series, cada una con sus pares de límites inferior y superior ya acumulados:
+
+```js
+import { stack, stackOffsetExpand, stackOrderInsideOut } from 'd3-shape';
+
+const apilado = stack()
+  .keys(['norte', 'sur', 'este'])
+  .offset(stackOffsetExpand)      // normaliza cada columna a 1: apilado al 100%
+  .order(stackOrderInsideOut)     // orden que minimiza el zigzag
+  (datos);
+```
+
+Los desplazamientos disponibles cambian por completo el significado del gráfico: el de por defecto apila desde cero, `stackOffsetExpand` normaliza a proporciones, y `stackOffsetWiggle` produce el gráfico de corriente centrado. No son estilos: son tres preguntas distintas sobre los mismos datos.
+
+## Las curvas, y cuáles mienten
+
+`curve` decide cómo se unen los puntos, y el catálogo es amplio. La clasificación que importa no es por aspecto, es por **si la curva pasa por los datos**.
+
+| Curva | Pasa por los puntos | Se sale del rango |
+|---|---|---|
+| `curveLinear` | Sí | No |
+| `curveStep`, `curveStepBefore`, `curveStepAfter` | Sí | No |
+| `curveMonotoneX`, `curveMonotoneY` | Sí | No |
+| `curveNatural` | Sí | Sí |
+| `curveCatmullRom` | Sí | Sí |
+| `curveCardinal` | Sí | Sí |
+| `curveBumpX`, `curveBumpY` | Sí | No |
+| `curveBasis` | **No** | No |
+
+`curveBasis` es una B-spline cúbica: es **aproximante**, no interpolante. La curva se acerca a los puntos de control sin pasar por ellos. Dibujada sobre datos reales, lo que ves no son tus datos: es una curva suavizada que pasa cerca. Para una decoración es perfecta. Para una serie de la que alguien va a leer valores, es incorrecta.
+
+Las que se salen del rango son un problema distinto y más traicionero. `curveCatmullRom` y `curveCardinal` pasan por todos los puntos y **sobrepasan entre ellos**: si dos valores consecutivos suben mucho y luego bajan, la curva se pasa de largo antes de volver. En una serie de valores no negativos, eso significa que **la curva puede bajar de cero** y dibujar un tramo por debajo del eje donde tu dato nunca fue negativo.
+
+`curveMonotoneX` existe exactamente para eso: garantiza que la curva es monótona en cada tramo entre puntos consecutivos, es decir, no sobrepasa. Si vas a suavizar una serie temporal, es la respuesta por defecto.
+
+Y hay una pregunta anterior a todas: **¿por qué estás suavizando?** Una curva suave afirma que entre dos mediciones el fenómeno evolucionó de forma continua y suave. Para una temperatura muestreada cada hora, la afirmación es razonable. Para un recuento diario de incidencias, es falsa: entre el lunes y el martes no hubo ningún valor intermedio, y suavizar sugiere que sí. Ahí lo correcto es `curveLinear`, o incluso `curveStepAfter`, que es la única que representa honestamente un valor que se mantiene durante un intervalo.
+
+## El puente al lienzo
+
+Todos los generadores aceptan un contexto, y ese detalle es lo que los convierte en herramienta de canvas y no solo de SVG.
+
+```js
+const ctx = lienzo.getContext('2d');
+
+const linea = line()
+  .x(d => x(d.fecha))
+  .y(d => y(d.valor))
+  .context(ctx);          // ahora emite llamadas al contexto, no una cadena
+
+ctx.beginPath();
+linea(datos);             // llama a ctx.moveTo, ctx.lineTo, ctx.bezierCurveTo...
+ctx.strokeStyle = '#89b4fa';
+ctx.lineWidth = 2;
+ctx.stroke();
+```
+
+Con `context`, el generador deja de devolver una cadena y emite directamente las llamadas del contexto 2D. La misma configuración, el mismo código de escalas, el mismo array de datos, y el resultado va a un lienzo. Es la pieza que hace posible el enfoque híbrido sin duplicar el código de geometría.
+
+Y hay una tercera salida que combina lo mejor de las dos:
+
+```js
+const p = new Path2D(linea(datos));   // sin context: devuelve la cadena
+ctx.stroke(p);
+ctx.isPointInStroke(p, ratonX, ratonY);
+```
+
+Generar la cadena y construir un `Path2D` con ella te da un objeto reutilizable, que se puede redibujar sin recalcular la geometría y contra el que se puede hacer hit testing. Cuesta un poco más que `context` en la primera pasada y mucho menos en las siguientes.

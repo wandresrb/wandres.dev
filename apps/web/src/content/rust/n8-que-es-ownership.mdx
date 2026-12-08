@@ -1,0 +1,100 @@
+---
+id: rust/n8-que-es-ownership
+exercises: [rust-ownership-buffer-rust]
+title: "Qué es ownership: las tres reglas"
+description: "Sigue quién posee un String, cuándo cambia de dueño y cuándo se libera en ejemplos de ejecución normal."
+level: 8
+order: 1
+position: "8.1"
+duration: "15 min"
+concepts: [ownership, move-semantics]
+outcomes:
+  - id: trace-string-owner
+    description: "Identificar el dueño válido de un String antes y después de moverlo."
+  - id: trace-string-drop
+    description: "Localizar la liberación de un String en bloques con salida normal y distinguirla de una transferencia."
+editorialStatus: draft
+experienceStatus: readable
+---
+
+Un programa crea un texto dentro de un bloque. ¿Puede seguir usándolo después de salir? Para responder necesitamos seguir el valor y quién es responsable de sus recursos.
+
+```rust
+fn main() {
+    {
+        let mensaje = String::from("informe");
+        println!("{mensaje}");
+    }
+    // println!("{mensaje}"); // El nombre está fuera de su ámbito.
+}
+```
+
+`String::from` crea un texto con almacenamiento propio. Aquí `mensaje` posee el `String`. En la salida normal del bloque, Rust destruye ese valor y su implementación devuelve el almacenamiento del texto al asignador.
+
+## Las reglas del modelo inicial
+
+Para los valores con propiedad única que usaremos en estos ejemplos:
+
+1. Cada valor tiene un dueño.
+2. La propiedad se puede transferir; el binding de origen deja de poder usarse después del movimiento.
+3. Al salir normalmente del ámbito, un valor que todavía pertenece a una variable se destruye. Si se movió fuera, su nuevo dueño continúa siendo responsable de él.
+
+Propiedad y ámbito se relacionan, pero no son intercambiables. Mover el valor no libera su almacenamiento, y el último uso de una variable tampoco significa por sí solo que su destructor ya se haya ejecutado.
+
+## El valor puede salir del bloque
+
+```rust
+fn main() {
+    let informe = {
+        let temporal = String::from("listo");
+        temporal
+    };
+    println!("{informe}");
+}
+```
+
+La expresión final del bloque mueve el `String` hacia `informe`. Al cerrar el bloque interior no se libera ese texto: `temporal` ya transfirió la propiedad. En la salida normal de `main`, `informe` se destruye y libera su almacenamiento.
+
+| Punto                                | Dueño válido | Almacenamiento del texto            |
+| ------------------------------------ | ------------ | ----------------------------------- |
+| Después de crear `temporal`          | `temporal`   | Reservado para el texto             |
+| Después de salir del bloque interior | `informe`    | Conservado durante la transferencia |
+| Después de destruir `informe`        | Ninguno      | Devuelto al asignador               |
+
+Esta tabla representa propiedad y almacenamiento. No fija direcciones físicas, instrucciones de máquina ni una distribución universal de stack y heap. El compilador puede optimizar la representación conservando el comportamiento observable.
+
+## Liberar antes de cerrar el bloque
+
+Puedes entregar un valor a `drop` para destruirlo antes:
+
+```rust
+fn main() {
+    let mensaje = String::from("temporal");
+    println!("{mensaje}");
+    drop(mensaje);
+    // println!("{mensaje}"); // Error E0382: la llamada consumió el valor.
+}
+```
+
+`drop` recibe el valor por movimiento. La variable del llamador deja de poder usarse y el valor se destruye en esa llamada. El análisis de propiedad se hace al compilar; ejecutar un destructor y liberar memoria puede requerir trabajo durante la ejecución.
+
+## Qué queda fuera de este primer modelo
+
+La propiedad única no elimina todas las fugas de memoria. Rust permite, por ejemplo, olvidar intencionalmente un valor, y más adelante verás ciclos de referencias que conservan recursos. La seguridad de memoria y la liberación de todos los recursos son propiedades diferentes.
+
+Estos ejemplos siguen una ejecución normal. Una terminación abrupta del proceso no garantiza ejecutar todos los destructores. Para seguir el recorrido inicial basta con razonar sobre los bloques y movimientos que aparecen aquí; los detalles de terminación y propiedad compartida tendrán su preparación específica.
+
+## Comprueba tu modelo
+
+1. En el segundo ejemplo, identifica el dueño antes y después de cerrar el bloque interior.
+2. Explica por qué se puede imprimir `informe` después de salir de ese bloque.
+3. Compara un movimiento con `drop(mensaje)`: ¿en cuál continúa disponible el texto para un nuevo dueño?
+4. Cambia un ejemplo para transferir el texto a otra variable y señala cuál puede usarse después.
+
+Las explicaciones son un registro personal para contrastar con el modelo. La siguiente lección incluye comprobaciones evaluadas sobre movimientos; esta lectura todavía no acredita por sí sola ownership completo.
+
+## Para consultar
+
+- [Ownership y ámbito](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html).
+- [Destruir un valor con drop](https://doc.rust-lang.org/std/mem/fn.drop.html).
+- [Fugas mediante ciclos de referencias](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html).

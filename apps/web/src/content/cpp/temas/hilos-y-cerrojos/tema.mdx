@@ -1,0 +1,400 @@
+<Paso id="problema" titulo="Dos millones que no llegan" parte="Hilos y carreras de datos">
+
+<Seccion id="carrera" />
+
+Un servidor cuenta las peticiones que atiende. Para aprovechar los núcleos de la máquina, reparte el trabajo en dos hilos. Un **hilo** es un flujo de ejecución dentro de un programa: comparte la memoria con los demás hilos y tiene su propia pila.
+
+```cpp
+int cuenta = 0;
+{
+    std::jthread a([&] { for (int i = 0; i < 1'000'000; ++i) ++cuenta; });
+    std::jthread b([&] { for (int i = 0; i < 1'000'000; ++i) ++cuenta; });
+}
+std::println("{}", cuenta);
+```
+
+`std::jthread` arranca un hilo con la función que le das. Cada hilo suma un millón.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="tres-pasos" titulo="Una operación que son tres" parte="Hilos y carreras de datos">
+
+Un **registro** es una casilla dentro del procesador. Para sumar, el procesador lleva el valor de la memoria a un registro, suma ahí y lo devuelve.
+
+Aquí cada hilo da un paso a la vez. Es un modelo, y sirve para ver el peligro.
+
+<EscenaHilos capitulo="perdida" />
+
+</Paso>
+
+<Paso id="todas" titulo="Cuántos órdenes se salvan" parte="Hilos y carreras de datos">
+
+Una **intercalación** es una manera de mezclar los pasos de dos hilos, respetando el orden de cada uno.
+
+<EscenaHilos capitulo="todas" />
+
+</Paso>
+
+<Paso id="corridas" titulo="En una máquina real" parte="Hilos y carreras de datos">
+
+El programa del principio, compilado con `-O0`, que pide no optimizar.
+
+<EscenaHilos capitulo="corridas-reales" />
+
+Se perdió casi la mitad, porque en cada corrida los hilos se pisan millones de veces.
+
+</Paso>
+
+<Paso id="optimizador" titulo="Parece arreglado, y no lo está" parte="Hilos y carreras de datos">
+
+Con `-O1`, que pide optimizar, el mismo programa dio siempre el total correcto. Esto es lo que clang generó.
+
+<EscenaHilos capitulo="o1" />
+
+Si cambias un detalle del bucle, el error vuelve.
+
+</Paso>
+
+<Paso id="crear" titulo="Crear un hilo" parte="Hilos y carreras de datos">
+
+`std::thread` (C++11) arranca un hilo. Después hay que decidir qué pasa con él: `join()` espera a que termine, y `detach()` lo deja suelto.
+
+<EscenaHilos capitulo="crear" />
+
+</Paso>
+
+<Paso id="sin-join" titulo="Olvidar decidir" parte="Hilos y carreras de datos">
+
+Si destruyes un `std::thread` sin haber llamado a `join` ni a `detach`, ocurre esto. `std::terminate` corta el programa de golpe.
+
+<EscenaHilos capitulo="sin-join" />
+
+</Paso>
+
+<Paso id="jthread" titulo="El hilo con RAII" parte="Hilos y carreras de datos">
+
+`std::jthread` (C++20) es la versión RAII: su destructor pide parar y hace `join`. Por eso el programa del principio tiene llaves: al cerrarse el bloque, los dos hilos terminaron y `cuenta` ya se puede leer.
+
+<EscenaHilos capitulo="jthread" />
+
+Los argumentos se copian al hilo:
+
+```cpp
+std::jthread t([](int n) { trabajar(n); }, 8);
+```
+
+Para pasar una referencia se escribe `std::ref`, y el dato debe vivir más que el hilo. Con `[&]` pasa lo mismo: capturar por referencia no alarga la vida de nada.
+
+</Paso>
+
+<Paso id="excepcion" titulo="Una excepción no cruza de hilo" parte="Hilos y carreras de datos">
+
+Lo que pasa cuando una excepción sale de la función de un hilo:
+
+<EscenaHilos capitulo="excepcion-hilo" />
+
+Si necesitas que llegue a otro hilo, hay que capturarla y pasarla, por ejemplo con `std::future`.
+
+</Paso>
+
+<Paso id="definicion" titulo="Qué es una carrera de datos" parte="Hilos y carreras de datos">
+
+Una **posición de memoria** es un objeto escalar, como un `int` o un puntero. Dos accesos están en **conflicto** si tocan la misma posición y al menos uno escribe. Hay una **carrera de datos** si están en hilos distintos, al menos uno no es atómico y nada dice cuál va antes.
+
+<EscenaCarrera capitulo="casos" />
+
+</Paso>
+
+<Paso id="campos" titulo="Campos vecinos" parte="Hilos y carreras de datos">
+
+Dos campos de un `struct` son posiciones distintas. Un **campo de bits** ocupa solo unos bits de un entero, y ahí la cosa cambia.
+
+<EscenaCarrera capitulo="campos" />
+
+</Paso>
+
+<Paso id="indefinido" titulo="Prueba tus parejas" parte="Hilos y carreras de datos">
+
+Una carrera de datos hace **indefinido** todo el programa. No significa «puede dar un número equivocado»: el compilador optimiza suponiendo que no existe, y la norma no dice qué pasa. Con `-O1`, clang fundió el bucle porque podía suponer que nadie miraba `cuenta` a medias.
+
+<EscenaCarrera capitulo="libre" />
+
+</Paso>
+
+<Paso id="tsan" titulo="Ver la carrera" parte="Hilos y carreras de datos">
+
+**ThreadSanitizer** (TSan) vigila cada acceso a memoria y detecta los conflictos sin orden. Se activa con `-fsanitize=thread`.
+
+<EscenaHilos capitulo="tsan" />
+
+Tiene dos límites. Lo que no corrió no se analiza. Y no se puede combinar con AddressSanitizer en la misma compilación.
+
+</Paso>
+
+<Paso id="cerrojo" titulo="El cerrojo" parte="Hilos y carreras de datos">
+
+Un **cerrojo** (`std::mutex`, C++11) deja pasar a un hilo a la vez. `std::scoped_lock` lo toma al nacer y lo suelta al morir.
+
+<EscenaHilos capitulo="cerrojo" />
+
+Corrido de verdad con dos millones de `++cuenta`, imprimió 2000000 también con `-O0`.
+
+</Paso>
+
+<Paso id="guardia" titulo="Nunca a mano" parte="Hilos y carreras de datos">
+
+¿Por qué una guardia y no `lock()` y `unlock()`? Mira qué pasa si algo lanza en medio.
+
+<EscenaHilos capitulo="guardia" />
+
+Tres guardias para tres necesidades:
+
+- `std::scoped_lock` (C++17): la opción normal, acepta varios cerrojos.
+- `std::lock_guard` (C++11): la versión antigua, de un solo cerrojo.
+- `std::unique_lock` (C++11): se puede soltar y volver a tomar.
+
+</Paso>
+
+<Paso id="atomico" titulo="Un solo valor" parte="Hilos y carreras de datos">
+
+Para un contador también existe `std::atomic<int>`, que hace el `++` indivisible sin cerrojo.
+
+<EscenaHilos capitulo="atomico" />
+
+Corrido de verdad, también imprimió 2000000.
+
+</Paso>
+
+<Paso id="comprobar" titulo="Todo bajo cerrojo, y falla" parte="Hilos y carreras de datos">
+
+Una clase `Cola` toma el cerrojo en cada método: `vacia`, `frente` y `quita`. Parece suficiente.
+
+<EscenaHilos capitulo="comprobar" />
+
+Hay programas con carrera de datos que aciertan, y programas sin ella que están mal.
+
+</Paso>
+
+<Paso id="operacion-entera" titulo="La operación completa" parte="Hilos y carreras de datos">
+
+El arreglo es que comprobar y actuar vayan dentro de la misma sección crítica.
+
+<EscenaHilos capitulo="saca-entero" />
+
+</Paso>
+
+<Paso id="invariante" titulo="Proteger la regla" parte="Hilos y carreras de datos">
+
+Un **invariante**, como viste en clases, es la regla que debe ser cierta entre operaciones. Aquí, dos saldos cuya suma no cambia.
+
+<EscenaHilos capitulo="invariante" />
+
+</Paso>
+
+<Paso id="invariante-bien" titulo="Soltar con la regla cumplida" parte="Hilos y carreras de datos">
+
+Las dos escrituras, en una sola sección crítica.
+
+<EscenaHilos capitulo="invariante-bien" />
+
+De ahí salen tres reglas. No devuelvas una referencia o un puntero a algo protegido: quien lo recibe lo usará sin cerrojo. Mantén las secciones críticas cortas y sin llamadas lentas. Y no llames a código desconocido con el cerrojo tomado, porque puede querer ese mismo cerrojo.
+
+</Paso>
+
+<Paso id="interbloqueo" titulo="Dos cerrojos" parte="Hilos y carreras de datos">
+
+Una transferencia entre dos cuentas necesita el cerrojo de cada una.
+
+<EscenaHilos capitulo="interbloqueo" />
+
+</Paso>
+
+<Paso id="interbloqueo-arreglo" titulo="Salir del abrazo" parte="Hilos y carreras de datos">
+
+Hay dos arreglos. Uno es tomar los cerrojos siempre en el mismo orden global. El otro, más cómodo, es dárselos juntos a `std::scoped_lock`.
+
+<EscenaHilos capitulo="interbloqueo-juntos" />
+
+</Paso>
+
+<Paso id="banco-carrera" titulo="Decide tú quién avanza" parte="Hilos y carreras de datos">
+
+Ahora el planificador eres tú. Elige un programa y mueve cada hilo.
+
+<EscenaHilos capitulo="libre" />
+
+</Paso>
+
+<Paso id="herramientas" titulo="Algunas herramientas más" parte="Hilos y carreras de datos">
+
+Un `mutex` deja entrar a uno. Si casi todos solo leen, `std::shared_mutex` deja entrar a muchos lectores a la vez, o a un escritor.
+
+<EscenaHilos capitulo="lectores" />
+
+Dos más:
+
+- `std::call_once` (C++11) corre algo una sola vez aunque lo pidan varios hilos.
+- Una variable `static` local se inicializa una sola vez de forma segura entre hilos, desde C++11.
+
+</Paso>
+
+<Paso id="otra-coordinacion" titulo="Avísame cuando" parte="Esperar a que pase algo">
+
+<Seccion id="esperar" />
+
+Un hilo produce trabajo y otro lo consume. Si no hay trabajo, el consumidor debe esperar. La solución ingenua mira en bucle.
+
+<EscenaHilos capitulo="girar" />
+
+Mirar y dormir un rato añade retraso a cada elemento, y sigue despertándose sin necesidad.
+
+</Paso>
+
+<Paso id="wait" titulo="Dormir hasta que te avisen" parte="Esperar a que pase algo">
+
+La **variable de condición** (`std::condition_variable`, C++11) duerme un hilo hasta que otro lo avise. Siempre va con un cerrojo, un dato protegido y una condición sobre ese dato. Aquí, una cola de capacidad fija, o **cola acotada**.
+
+<EscenaHilos capitulo="wait" />
+
+Por eso `wait` pide un `std::unique_lock`: debe poder soltarlo. Soltar y dormir son un solo paso; si no, un aviso podría pasar en medio. Avisar con el cerrojo tomado también es correcto, solo que puede costar un cambio de hilo inútil.
+
+Probada de verdad con 100.000 valores, dio el total esperado y TSan no informó de nada.
+
+</Paso>
+
+<Paso id="con-if" titulo="Un if no basta" parte="Esperar a que pase algo">
+
+`notify_one` despierta a un hilo, pero no le reserva el cerrojo. Esto pasa con dos consumidores y un `if`.
+
+<EscenaHilos capitulo="con-if" />
+
+</Paso>
+
+<Paso id="con-bucle" titulo="Volver a mirar" parte="Esperar a que pase algo">
+
+`wait(lk, condicion)` equivale a un `while`. Es el mismo orden de antes.
+
+<EscenaHilos capitulo="con-bucle" />
+
+Que un aviso no garantice nada se llama semántica de Mesa, por el lenguaje donde se describió.
+
+</Paso>
+
+<Paso id="aviso-temprano" titulo="El aviso que llegó antes" parte="Esperar a que pase algo">
+
+Una variable de condición no guarda memoria de los avisos. Primero, un consumidor que espera sin condición.
+
+<EscenaHilos capitulo="aviso-1" />
+
+</Paso>
+
+<Paso id="dato-verdad" titulo="Esperar un dato" parte="Esperar a que pase algo">
+
+Ahora, el mismo inicio con la línea (2).
+
+<EscenaHilos capitulo="aviso-2" />
+
+</Paso>
+
+<Paso id="sin-cerrojo" titulo="Cambiar el dato sin cerrojo" parte="Esperar a que pase algo">
+
+El dato de la condición debe cambiar **con el cerrojo tomado**, aunque sea atómico. Parece innecesario. Mira este orden.
+
+<EscenaHilos capitulo="sin-cerrojo" />
+
+</Paso>
+
+<Paso id="con-cerrojo" titulo="El hueco cerrado" parte="Esperar a que pase algo">
+
+Lo que debe ir bajo cerrojo es el cambio del dato. Avisar puede ir después de soltarlo.
+
+<EscenaHilos capitulo="con-cerrojo" />
+
+</Paso>
+
+<Paso id="cerrar-uno" titulo="Un aviso o todos" parte="Esperar a que pase algo">
+
+`notify_one` despierta a uno y `notify_all` a todos. Tres trabajadores duermen, y el programa va a cerrar.
+
+<EscenaHilos capitulo="cerrar-uno" />
+
+</Paso>
+
+<Paso id="cerrar-todos" titulo="Cuando el cambio es para todos" parte="Esperar a que pase algo">
+
+Usa `notify_one` si cualquiera puede atender y un cambio habilita a uno, como en la cola. Usa `notify_all` si el cambio afecta a todos.
+
+<EscenaHilos capitulo="cerrar-todos" />
+
+Si dudas, `notify_all` es el camino seguro: los que no puedan avanzar volverán a dormirse. Solo cuesta rendimiento.
+
+</Paso>
+
+<Paso id="parar" titulo="Parar a un hilo que espera" parte="Esperar a que pase algo">
+
+Un hilo dormido no se entera de que el programa cierra. `std::jthread` trae un `std::stop_token`, una señal de «por favor, para». Si la función del hilo lo recibe como primer parámetro, `jthread` se lo pasa.
+
+<EscenaHilos capitulo="parar" />
+
+Es `std::condition_variable_any` porque esta forma de `wait` solo existe ahí.
+
+</Paso>
+
+<Paso id="banco-esperar" titulo="Rompe la cola" parte="Esperar a que pase algo">
+
+Dos consumidores y un productor. Busca el orden que rompe el `if`, y después pruébalo con la condición.
+
+<EscenaHilos capitulo="libre" banco="cola-if" />
+
+</Paso>
+
+<Paso id="herramientas-20" titulo="Atajos de C++20" parte="Esperar a que pase algo">
+
+Cuando tu problema encaja en una de estas, usarla es más claro que escribirlo con una variable de condición. `std::counting_semaphore` limita a N los que entran a la vez.
+
+<EscenaHilos capitulo="semaforo" />
+
+- `std::latch`: esperar a que N cosas terminen, una sola vez.
+- `std::barrier`: N hilos se esperan entre sí, por rondas.
+
+</Paso>
+
+<Paso id="donde" titulo="Dónde se usa de verdad" parte="Esperar a que pase algo">
+
+Una cola acotada con hilos trabajadores es la forma de casi todo servidor. Cuando se llena, un buen servidor rechaza peticiones en vez de consumir toda la memoria.
+
+Los **canales de Go** son una cola con cerrojo y espera dentro. En **Rust**, `Mutex<T>` envuelve el dato, así que el compilador te impide tocarlo sin el cerrojo. En C++ se llega cerca con `-Wthread-safety` de Clang y anotaciones como `GUARDED_BY(m)`, que usa, por ejemplo, Abseil.
+
+Esta clase retoma **RAII**, porque un cerrojo es un recurso; el **invariante** de clases; las **excepciones**, que no cruzan de hilo; y las colas de **Estructuras de datos**. Vuelve en **modelo de memoria**, que explica qué significa que un cerrojo ordena. En **corrutinas** aparece otra forma de esperar sin dormir un hilo. Y **senders** describe la espera en vez de bloquear.
+
+</Paso>
+
+<Paso id="p-carrera" titulo="¿Hay carrera?" parte="Ejercicios: hay carrera y qué protege el cerrojo" modo="practicar">
+
+<Seccion id="ejercicios-carrera" />
+
+<Practica forma="hay-carrera" />
+
+</Paso>
+
+<Paso id="p-invariante" titulo="¿Qué protege el cerrojo?" parte="Ejercicios: hay carrera y qué protege el cerrojo" modo="practicar">
+
+<Practica forma="proteger-el-invariante" />
+
+</Paso>
+
+<Paso id="p-bucle" titulo="¿Por qué el bucle?" parte="Ejercicios: la condición y los avisos" modo="practicar">
+
+<Seccion id="ejercicios-esperar" />
+
+<Practica forma="por-que-el-bucle" />
+
+</Paso>
+
+<Paso id="p-avisar" titulo="¿Quién avisa a quién?" parte="Ejercicios: la condición y los avisos" modo="practicar">
+
+<Practica forma="notificar-bien" />
+
+</Paso>

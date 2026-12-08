@@ -1,0 +1,125 @@
+---
+title: "Un Set no es una lista sin duplicados"
+description: "El Set de cualquier lenguaje se describe casi siempre como una lista que no admite repetidos, y esa descripción falla por los dos lados: promete menos de lo que da, porque el hash convierte la pertenencia en una operación de coste constante, y da menos de lo que promete, porque quien decide cuándo dos elementos son el mismo es el lenguaje y no tú. La lección enumera los desajustes entre el conjunto matemático y la estructura real, mide el coste de las operaciones frecuentes, explica por qué el orden de iteración es una trampa, y cierra con los conjuntos que tu lenguaje no te da y qué se usa en su lugar."
+level: 3
+order: 5
+position: "3.5"
+duration: "19 min"
+---
+
+<Lead>
+La frase que da título a esta lección es la que casi todo el mundo usa para explicar qué es un `Set`, y falla en las dos direcciones a la vez. Da menos de lo que promete, porque quien decide cuándo dos elementos cuentan como el mismo no eres tú sino el lenguaje, y su criterio rara vez coincide con el que tienes en la cabeza: dos objetos con los mismos campos entran los dos. Y da mucho más de lo que promete, porque una lista deduplicada sigue costando un recorrido entero para contestar si algo está dentro, mientras que un conjunto con hash lo contesta sin mirar casi nada. Los cuatro niveles anteriores hablaban de un objeto matemático perfecto; esta lección es la factura de implementarlo en una máquina con memoria finita y con reloj.
+</Lead>
+
+<Goals>
+
+- Enumerar los desajustes entre el conjunto matemático y el `Set` de tu lenguaje.
+- Predecir cuándo una deduplicación va a fallar por la noción de igualdad del lenguaje.
+- Elegir la representación adecuada según la operación que domine en tu código.
+- Reconocer los conjuntos que el lenguaje no ofrece y con qué se sustituyen.
+
+</Goals>
+
+## Los cuatro desajustes
+
+El conjunto de las lecciones anteriores es un objeto sin tamaño, sin tiempo y sin ambigüedades. La estructura que lo implementa tiene las tres cosas, y cada una introduce una diferencia:
+
+| el conjunto matemático | el `Set` que ejecutas |
+| --- | --- |
+| la igualdad la determina qué son los elementos | la determina el lenguaje, y no siempre puedes cambiarla |
+| no hay orden: la noción ni siquiera se puede enunciar | hay un orden de iteración, y a veces está garantizado |
+| es un valor: no cambia nunca | es un contenedor mutable con identidad propia |
+| puede ser infinito | tiene que caber en memoria |
+
+Ninguno de los cuatro es un defecto de la implementación; son el precio de existir. Lo que sí es un defecto es olvidarlos, y los tres primeros producen fallos concretos que se ven a diario.
+
+## Quién decide qué es «el mismo»
+
+Este es el desajuste que muerde. La definición de conjunto exige poder distinguir elementos, y en matemáticas eso se da por resuelto; en una máquina hay que implementarlo y la respuesta por defecto suele no ser la que uno espera:
+
+```ts
+new Set(['a', 'a']).size            // 1
+new Set([{ id: 1 }, { id: 1 }]).size // 2
+```
+
+La segunda línea no tiene nada de raro desde dentro del lenguaje: JavaScript compara los primitivos por valor y los objetos por identidad, así que dos objetos distintos son dos elementos distintos aunque su contenido coincida hasta el último campo. Desde fuera es exactamente la deduplicación que no ocurrió, y a menudo se descubre tarde.
+
+| lenguaje | qué compara | quién puede cambiarlo |
+| --- | --- | --- |
+| JavaScript | valor en primitivos, identidad en objetos | nadie: no hay gancho para personalizarlo |
+| Java | `equals` y `hashCode` del elemento | quien escribe la clase |
+| Python | `__eq__` y `__hash__`, y exige que el tipo sea hashable | quien escribe la clase |
+| Go | igualdad estructural de los tipos comparables | el tipo, al declararse |
+
+Go es el caso interesante de la tabla: un struct de campos comparables se compara campo a campo, así que dos valores iguales son la misma clave de mapa sin que nadie escriba nada. Python es el más estricto: una lista no es hashable y no puede ser elemento de un `set`, lo que parece una molestia y es en realidad una defensa, porque un elemento mutable dentro de un conjunto es una bomba de relojería.
+
+<Callout type="warn" title="La deduplicación que no dedujo nada">
+El patrón aparece siempre igual: se recibe una lista de registros de dos fuentes que se solapan, se envuelve en un `Set` para quitar los repetidos y el tamaño no baja ni un elemento. Los registros son objetos, y objetos distintos con el mismo contenido son elementos distintos. Lo grave no es el fallo, que es evidente en cuanto se mira el tamaño, sino sus variantes silenciosas: el mismo pedido procesado dos veces porque el conjunto de identificadores ya procesados guardaba objetos en lugar de cadenas; el reintento que duplica un cobro porque la clave de idempotencia era un objeto; el contador de usuarios únicos que infla la métrica durante un trimestre entero sin que nadie lo note.
+</Callout>
+
+<Callout type="tip" title="Normaliza a una clave y guarda el camino de vuelta">
+La solución práctica es no meter el objeto sino una clave textual que lo identifique, construida siempre igual y con los campos en orden fijo. Si además hace falta recuperar el objeto original, se acompaña de un mapa de clave a objeto:
+
+```ts
+const clave = (u: { tipo: string; id: number }) => `${u.tipo}:${u.id}`
+const porClave = new Map(usuarios.map(u => [clave(u), u]))
+const unicos = [...porClave.values()]
+```
+
+Elegir esa clave es elegir un representante canónico de todo lo que consideras el mismo elemento, y esa idea tiene nombre propio y su nivel: el 13, con las relaciones de equivalencia, y con el contrato entre la igualdad y el hash que aquí solo se está pagando sin nombrar.
+</Callout>
+
+## Por qué la pertenencia sale barata
+
+La razón de que exista una estructura dedicada en lugar de usar una lista deduplicada es una sola pregunta: ¿está $x$? En una lista hay que recorrerla entera para contestar que no. Un conjunto con **hash** convierte el elemento en un número, usa ese número para ir directamente al cajón donde estaría si estuviera, y mira solo ahí.
+
+El truco tiene condiciones. El hash tiene que estar de acuerdo con la igualdad, porque dos elementos iguales que caen en cajones distintos son dos elementos para la estructura. El elemento no puede cambiar mientras vive dentro, porque su hash cambiaría con él y quedaría en el cajón equivocado, invisible para siempre. Y dos elementos distintos van a compartir cajón antes o después: eso no es un defecto de la función, es inevitable por puro conteo, y el nivel 22 lo demuestra.
+
+| pregunta | lista de $n$ elementos | conjunto con hash | conjunto ordenado | máscara de bits |
+| --- | --- | --- | --- | --- |
+| ¿está $x$? | recorrido completo | constante esperado | logarítmico | constante |
+| añadir $x$ | constante, sin deduplicar | constante esperado | logarítmico | constante |
+| unión e intersección | producto de los tamaños | suma de los tamaños | suma de los tamaños | una pasada por palabras |
+| recorrer en orden | hay que ordenar antes | hay que ordenar antes | directo | directo |
+
+Las operaciones de la tercera fila son las del nivel 4, que las define y las estudia; aquí solo aparecen sus costes, que es lo que decide la representación. La notación formal para hablar de estos crecimientos llega en el nivel 27.
+
+## El orden que el conjunto finge no tener
+
+Un conjunto matemático no tiene orden, pero cualquier implementación itera en alguno, y esa discrepancia es una fuente estable de fallos porque el orden parece estable hasta que deja de serlo.
+
+- **JavaScript** garantiza el orden de inserción en su `Set`, lo cual es cómodo y engañoso: el código empieza a depender de una garantía que la estructura matemática no da y que otro lenguaje no tiene.
+- **Python** no lo garantiza, y para cadenas el hash se aleatoriza en cada proceso, así que el orden de iteración puede cambiar entre dos ejecuciones idénticas del mismo programa.
+- **Java** distingue por tipo: `HashSet` no promete orden, `LinkedHashSet` promete el de inserción y `TreeSet` mantiene el de comparación.
+- **Go** aleatoriza a propósito el recorrido de sus mapas, precisamente para que nadie pueda depender del orden por accidente.
+
+El bug tiene siempre la misma forma: un test que compara el conjunto convertido a lista contra un literal escrito a mano, verde durante meses, que se pone rojo el día que alguien añade un elemento antes en el flujo. Nada se ha roto; el test comprobaba una propiedad que el dato nunca tuvo. La regla es corta: si el orden importa, ordénalo explícitamente; si no importa, no lo compares.
+
+<Callout type="info" title="Por qué el lenguaje no compara por contenido y ya está">
+Podría parecer que la igualdad estructural es lo obvio y que compararla por identidad es pereza. No lo es. Decidir si dos objetos arbitrarios tienen el mismo contenido obliga a recorrer estructuras que pueden ser enormes, a detectar ciclos para no colgarse, y a tomar decisiones que no tienen respuesta única: si dos funciones son iguales, qué hacer con campos privados, si el orden de las claves de un diccionario cuenta. Y aunque todo eso se resolviera, el recorrido no es de coste constante, con lo que la única garantía por la que existe la estructura se vendría abajo. La comparación por identidad es la única respuesta total, barata y sin sorpresas, y por eso los lenguajes la eligen por defecto y ofrecen, como mucho, un gancho para sustituirla.
+</Callout>
+
+## Los conjuntos que el lenguaje no te da
+
+Al final del nivel merece la pena mirar qué falta, porque la lista de ausencias explica bastante código raro:
+
+| conjunto que falta | para qué hace falta | qué se usa en su lugar |
+| --- | --- | --- |
+| congelado, comparado por contenido | ser elemento de otro conjunto | `frozenset` en Python; una clave textual canónica en JavaScript |
+| ordenado | recorrer en orden y buscar rangos | árbol equilibrado; un array ordenado mantenido a mano |
+| multiconjunto | contar repeticiones sin perderlas | un mapa de elemento a cuenta; el nivel 23 tiene la teoría |
+| máscara de bits | universos pequeños, densos y fijos | un entero o un array de enteros; el nivel 5 lo desarrolla |
+
+La primera fila cierra el arco que abrió la lección 3.2. Allí los conjuntos podían contener conjuntos sin ninguna dificultad; aquí, meter un `Set` dentro de otro `Set` en JavaScript produce una colección que compara contenedores por identidad, de modo que dos conjuntos con los mismos elementos ocupan dos huecos. Python obliga a usar `frozenset` justo por eso, y Java permite conjuntos de conjuntos porque define la igualdad de un conjunto por su contenido, con la letra pequeña de que mutar uno que está dentro de otro corrompe la estructura sin aviso. Lo que en el papel era gratis, en la máquina hay que pagarlo con inmutabilidad.
+
+<Callout type="dios" title="La matemática no tiene tiempo; tu programa sí, y ahí está toda la diferencia">
+Si se buscan las cuatro discrepancias de esta lección hasta el fondo, todas salen del mismo sitio, y no es la memoria finita ni la velocidad del procesador. Es el tiempo. Un conjunto matemático es un valor, en el mismo sentido en que el número siete lo es: no se le añade nada, no se le quita nada, no hay un antes y un después. Cuando se dice que un conjunto se obtiene de otro quitándole un elemento, no se modifica nada: hay dos conjuntos, y los dos existen igual de quietos. La estructura de datos, en cambio, vive en el tiempo: se crea, se le añade, se le quita, alguien la observa mientras otro la modifica, y sus elementos pueden cambiar por debajo mientras siguen dentro. Casi todas las patologías de esta lección son enunciados que en el mundo matemático ni siquiera se pueden formular. «El elemento cambió después de insertarlo» no significa nada sobre un conjunto; sobre un `HashSet` significa que el objeto ha desaparecido del contenedor aunque siga ocupando sitio. «El orden de iteración cambió entre dos ejecuciones» no significa nada sobre un conjunto; sobre una estructura significa un test rojo. Reconocer esto tiene una consecuencia de diseño concreta y rentable: cuanto más se parezcan los datos a valores inmutables, más de la teoría se aplica sin correcciones y menos casos raros aparecen en producción. La inmutabilidad no es una moda de lenguajes funcionales; es lo que hace que las matemáticas que uno se ha estudiado sigan siendo ciertas dentro del programa.
+</Callout>
+
+<Challenge title="Mide tu propio Set">
+1. Ejecuta `new Set([{ id: 1 }, { id: 1 }]).size` y después la versión con una clave textual, y anota la diferencia.
+2. Escribe con papel qué tendría que cumplir tu función de clave para que dos elementos que consideras iguales produzcan siempre la misma cadena.
+3. Mide el tiempo de comprobar diez mil pertenencias sobre un array de cien mil elementos y sobre un `Set` con los mismos datos.
+4. Busca en tu código un sitio donde se convierta un conjunto a lista para compararlo, y comprueba si el orden está garantizado por el lenguaje o solo por costumbre.
+5. Elige una colección de tu programa que dependa de contar repeticiones y decide si lo que necesitabas era un multiconjunto disfrazado de conjunto.
+</Challenge>

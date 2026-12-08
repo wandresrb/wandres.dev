@@ -1,0 +1,136 @@
+---
+title: "Definir una sucesión por recursión"
+description: "Una sucesión escrita con puntos suspensivos no está definida: 1, 2, 4, 8, 16 puede continuar con 32 o con 31, y las dos continuaciones son legítimas. La lección presenta la recurrencia como lo que sí define una sucesión entera —condiciones iniciales más una relación con los términos anteriores—, explica por qué la base no es un preliminar sino la mitad de la definición, cuenta cuántas condiciones iniciales hace falta según el orden de la relación, y muestra el método honesto de este nivel para pasar a fórmula cerrada: desplegar, conjeturar y verificar por inducción. Por el camino queda claro que el valor inicial de un reduce es un caso base."
+level: 24
+order: 1
+position: "24.1"
+duration: "17 min"
+---
+
+<Lead>
+Pregúntale a cualquiera cómo sigue la serie 1, 2, 4, 8, 16 y contestará 32 sin dudarlo. La respuesta es razonable y no está justificada: la sucesión 1, 2, 4, 8, 16, 31, 57, 99 cuenta en cuántas regiones queda partido un círculo al unir $n$ puntos de su borde con todas las cuerdas posibles, y coincide con las potencias de dos en los cinco primeros términos antes de separarse para siempre. Los puntos suspensivos no definen nada; solo invitan a adivinar. Lo que sí define una sucesión completa, término a término y sin ambigüedad, es una pieza que ya escribes a diario sin llamarla por su nombre: un puñado de valores de partida y una regla que fabrica cada término a partir de los anteriores. Esa pareja tiene nombre, tiene una gramática precisa y falla de maneras concretas.
+</Lead>
+
+<Goals>
+
+- Escribir una sucesión como condiciones iniciales más relación, y decir cuántas necesita.
+- Explicar por qué una relación sin base no define ninguna sucesión.
+- Distinguir la definición recursiva de la fórmula cerrada y saber qué contesta cada una.
+- Conjeturar una fórmula cerrada desplegando la recurrencia y verificarla por inducción.
+
+</Goals>
+
+## Qué es exactamente una recurrencia
+
+Una **sucesión** es una función que a cada natural le asigna un valor: $a_0, a_1, a_2, \dots$. Definirla es decir cuánto vale $a_n$ para todo $n$, y hay dos maneras de hacerlo. Una es dar una **fórmula cerrada**, una expresión que se evalúa con $n$ y ya está, como $a_n = 2^n$. La otra es dar una **recurrencia**: una o varias **condiciones iniciales** y una **relación de recurrencia** que expresa $a_n$ en función de un número fijo de términos anteriores.
+
+$$
+a_0 = 1, \qquad a_n = 2 a_{n-1} \quad (n \ge 1)
+$$
+
+Las dos partes son igual de obligatorias. La relación dice cómo se avanza; las condiciones iniciales dicen desde dónde. Traducida a código, la recurrencia es un bucle que arrastra lo que ya calculó:
+
+```ts
+const sucesion = (base: number[], paso: (a: number[], i: number) => number, n: number) => {
+  const a = [...base]
+  for (let i = a.length; i <= n; i++) a.push(paso(a, i))
+  return a
+}
+
+sucesion([0, 1], (a, i) => a[i - 1] + a[i - 2], 8) // [0,1,1,2,3,5,8,13,21]
+sucesion([0], (a, i) => 2 * a[i - 1] + 1, 8)       // [0,1,3,7,15,31,63,127,255]
+```
+
+Los dos argumentos de `sucesion` son las dos mitades de la definición, y la segunda línea es la torre de Hanói, que ocupa la lección 24.3.
+
+## Cuántas condiciones iniciales hacen falta
+
+El **orden** de una recurrencia es cuántos términos hacia atrás mira la relación, y de él sale el número exacto de condiciones iniciales: una relación de orden $k$ necesita $k$ valores de partida, ni uno más ni uno menos.
+
+| relación | orden | condiciones | sucesión resultante |
+| --- | --- | --- | --- |
+| $a_n = a_{n-1} + 4$ | 1 | $a_0 = 3$ | 3, 7, 11, 15, 19 |
+| $a_n = 2 a_{n-1}$ | 1 | $a_0 = 1$ | 1, 2, 4, 8, 16 |
+| $a_n = n \cdot a_{n-1}$ | 1 | $a_0 = 1$ | 1, 1, 2, 6, 24 |
+| $a_n = a_{n-1} + a_{n-2}$ | 2 | $a_0 = 0$, $a_1 = 1$ | 0, 1, 1, 2, 3, 5 |
+| $a_n = a_{n-1} + a_{n-2}$ | 2 | $a_0 = 2$, $a_1 = 1$ | 2, 1, 3, 4, 7, 11 |
+| $\binom{n}{k}$ de Pascal | 1 en $n$, 2 ramas | los dos bordes | el triángulo del nivel 20 |
+
+Las filas cuarta y quinta llevan la misma relación y son sucesiones distintas: Fibonacci y los números de Lucas. Dar menos condiciones de las que pide el orden no define una sucesión, define una familia entera. Dar más produce una definición contradictoria: si a $a_n = 2a_{n-1}$ se le añaden $a_0 = 1$ y $a_1 = 7$, la relación ya exigía $a_1 = 2$.
+
+<Callout type="info" title="La base no es el punto de partida del cálculo: es lo que fija cuál de todas las sucesiones es">
+Conviene ver por qué falta algo de verdad cuando falta la base, y no solo que el programa no pare. La relación $a_n = 2a_{n-1}$ la cumplen $1, 2, 4, 8, \dots$ y también $3, 6, 12, 24, \dots$ y también la sucesión constantemente cero. De hecho la cumplen exactamente las de la forma $a_n = c \cdot 2^n$, una por cada valor de $c$: infinitas. La relación describe una forma común a todas ellas y no señala ninguna. Lo que hace la condición inicial es elegir un miembro de esa familia, y por eso el nivel 25 resuelve recurrencias en dos fases: primero halla la forma general con constantes libres y después usa las condiciones iniciales para fijarlas.
+</Callout>
+
+## Lo que pasa cuando la base no está donde tiene que estar
+
+En papel el fallo se ve; en código se disfraza. La relación de Fibonacci vale a partir de $n = 2$, porque para $n = 1$ pediría $a_{-1}$. Escribe el bucle empezando en 1 y el lenguaje no protesta:
+
+```ts
+const mal = (n: number) => {
+  const a = [0, 1]
+  for (let i = 1; i <= n; i++) a[i] = a[i - 1] + a[i - 2]
+  return a
+}
+
+mal(5) // [0, NaN, NaN, NaN, NaN, NaN]
+```
+
+`a[-1]` es `undefined`, `1 + undefined` es `NaN`, y a partir de ahí todo lo es. El síntoma es limpio porque el lenguaje propaga el `NaN`; con enteros de otro lenguaje, o con una lista que se lee circularmente, el mismo error devuelve un número plausible y no se detecta nunca.
+
+<Callout type="warn" title="Escribe siempre desde qué n vale la relación">
+La relación no vale para todo $n$: vale a partir del primer índice para el que todos los términos que menciona ya existen. Una que mira dos atrás y arranca con $a_0$ y $a_1$ es válida desde $n = 2$, y ese «desde $n = 2$» es parte del enunciado, no una aclaración opcional. Los dos bugs que produce omitirlo son simétricos: el bucle que empieza demasiado pronto y lee un índice negativo, y el que empieza demasiado tarde y deja sin calcular el primer término real, de modo que la sucesión sale correcta pero desplazada un puesto. El segundo es peor, porque todos sus valores son legítimos y solo se descubre comparando con una tabla conocida.
+</Callout>
+
+## Desplegar, conjeturar, verificar
+
+La recurrencia calcula. La fórmula cerrada explica. Pasar de una a otra es el trabajo del nivel 25, que lo hace con maquinaria específica; en este nivel se hace con el método artesanal, que además es el único que funciona cuando la maquinaria no se aplica. Son tres pasos y el tercero es innegociable.
+
+Con $a_0 = 3$ y $a_n = a_{n-1} + 4$, **desplegar** es sustituir la relación en sí misma sin llegar a evaluar nada:
+
+$$
+a_n = a_{n-1} + 4 = a_{n-2} + 4 + 4 = a_{n-3} + 4 + 4 + 4 = a_{n-k} + 4k
+$$
+
+**Conjeturar** es tomar $k = n$, que hace aparecer la base: $a_n = a_0 + 4n = 3 + 4n$. Y **verificar** es una inducción de las del nivel 8, con las dos obligaciones de siempre. La base: $3 + 4 \cdot 0 = 3$, que es $a_0$. El paso: si $a_{k} = 3 + 4k$, entonces $a_{k+1} = a_k + 4 = 3 + 4k + 4 = 3 + 4(k+1)$.
+
+El tercer paso no es burocracia. El despliegue supone que el patrón visto en tres iteraciones sigue igual para siempre, y eso es lo que el nivel 6 enseñó a no dar por bueno.
+
+```ts
+const cerrada = (n: number) => 3 + 4 * n
+const recursiva = (n: number): number => (n === 0 ? 3 : recursiva(n - 1) + 4)
+
+Array.from({ length: 50 }, (_, n) => cerrada(n) === recursiva(n)).every(Boolean) // true
+```
+
+Ese `true` no demuestra nada: cincuenta casos son cincuenta casos. Lo que hace, y por eso se escribe antes de coger el papel, es descartar una conjetura equivocada en un segundo en vez de a media página de inducción fallida.
+
+<Callout type="tip" title="Deja el exponente como letra mientras despliegas">
+El error habitual al desplegar es evaluar. Se sustituye una vez, se calcula, se sustituye otra, se calcula, y a los tres pasos hay una lista de números en la que ya no se ve ningún patrón. La técnica es la contraria: no calcular nada y dejar que la expresión crezca conservando su estructura, con un contador $k$ que dice cuántas sustituciones se llevan hechas. Entonces se elige el $k$ que hace aparecer la condición inicial, casi siempre $k = n$. Y una comprobación gratis antes de seguir: sustituye $n$ por 1 y por 2 en la fórmula conjeturada y contrástalo con los términos que ya tenías. Media conjetura mal hecha muere ahí.
+</Callout>
+
+## Las recurrencias que ya tienes escritas
+
+La forma «valor inicial más regla que consume el término anterior» es tan común en programación que pasa desapercibida.
+
+| en tu código | condición inicial | relación |
+| --- | --- | --- |
+| `xs.reduce(f, inicial)` | `inicial` | $acc_n = f(acc_{n-1}, x_n)$ |
+| espera con retroceso exponencial | 100 ms | $e_n = 2 e_{n-1}$ |
+| saldo de un préstamo | el principal | $s_n = s_{n-1}(1 + i) - c$ |
+| generador congruencial | la semilla | $x_n = (a x_{n-1} + b) \bmod m$ |
+| media acumulada | el primer dato | $m_n = m_{n-1} + (x_n - m_{n-1}) / n$ |
+
+La firma de `reduce` es literalmente la de una recurrencia de orden uno: el segundo argumento es la condición inicial y la función es la relación. Sus dos accidentes clásicos son los dos de esta lección con otra ropa. Llamarlo sin valor inicial sobre un array vacío lanza una excepción, que es la relación sin base; darle un valor inicial del tipo equivocado produce resultados coherentes y erróneos, que es la base mal puesta.
+
+<Callout type="dios" title="Una recurrencia describe un proceso; una fórmula cerrada describe un resultado">
+Merece la pena detenerse en qué clase de objeto es una definición recursiva, porque su naturaleza explica a la vez su comodidad y su coste. Una fórmula cerrada es una descripción estática: dice cuánto vale el término $n$ sin decir nada de los demás, y por eso se evalúa de un salto y por eso no revela ninguna estructura. Una recurrencia es una descripción dinámica: no dice cuánto vale nada, dice cómo se pasa de un estado al siguiente, y el valor concreto aparece solo al recorrer el camino entero. Esa diferencia es la razón de que las recurrencias sean lo primero que sale al modelar algo de verdad. Nadie observa el saldo de un préstamo en el mes 137; lo que se observa es la regla mensual, y el saldo del mes 137 es una consecuencia. Lo mismo con la población de un cultivo, con el tamaño de una caché o con los movimientos de un rompecabezas: el mundo se deja describir localmente, entre un instante y el siguiente, mucho antes de dejarse describir globalmente. Por eso la recurrencia es la forma natural del enunciado y la fórmula cerrada, cuando existe, es un premio. Y por eso el orden del temario es este: primero se plantea la relación, que es donde se decide si el modelo es correcto, y solo después se pregunta si además se puede resolver. Una fórmula cerrada elegante que resuelve la recurrencia equivocada no vale nada.
+</Callout>
+
+<Challenge title="Cinco sucesiones y sus dos mitades">
+1. Con papel: escribe las condiciones iniciales y la relación de la sucesión 5, 11, 23, 47, 95 y di desde qué $n$ vale tu relación.
+2. Encuentra dos sucesiones distintas que cumplan $a_n = 3a_{n-1} - 2a_{n-2}$ y escribe las condiciones iniciales de cada una.
+3. Con teclado: implementa `sucesion` y genera con ella los diez primeros términos de Fibonacci, de Lucas y de Hanói cambiando solo sus dos primeros argumentos.
+4. Despliega $a_0 = 1$, $a_n = 3a_{n-1} + 2$ hasta ver el patrón, conjetura la fórmula cerrada y demuéstrala por inducción.
+5. Busca en tu código un `reduce` y escribe encima, en dos líneas, cuál es su condición inicial y cuál su relación; después ejecuta el mismo `reduce` sobre un array vacío y comprueba qué pasa.
+</Challenge>

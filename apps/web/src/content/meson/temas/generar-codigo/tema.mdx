@@ -1,0 +1,233 @@
+<Paso id="antes" titulo="Antes de empezar" parte="Un paso del grafo">
+
+Responde lo que creas. Aún no hace falta saberlo.
+
+<Ejercicio id="t-calentamiento" />
+
+</Paso>
+
+<Paso id="problema" titulo="Una docena de códigos de error" parte="Un paso del grafo">
+
+<Seccion id="generar-en-el-build" />
+
+Un servidor devuelve una docena de códigos de error. Cada uno necesita un nombre en C++, un número y un mensaje. Quieres un solo lugar para añadir uno nuevo, que pueda editar alguien que no toca C++. Así que los guardas en un texto:
+
+```text
+NO_ENCONTRADO 404
+PROHIBIDO 403
+OCUPADO 503
+```
+
+C++ necesita un `enum` y una función que convierta cada valor a su número. Un programa pequeño puede leer el texto y escribir ese encabezado. Eso es **generar código**: una parte del programa la escribe otro programa.
+
+<EscenaGenerado capitulo="problema" />
+
+Un analizador sale de una gramática, los mensajes de red de un esquema y los protocolos de Wayland de un XML.
+
+</Paso>
+
+<Paso id="cuando" titulo="Cuándo corre ese programa" parte="Un paso del grafo">
+
+Tres respuestas obvias:
+
+- **A mano, y subes el resultado al repositorio.** Funciona hasta que alguien edita el texto y olvida correrlo. El repositorio se contradice y nada avisa.
+- **Al configurar, con `meson setup`.** Configurar ocurre una vez. Si editas el texto y compilas, nadie vuelve a generar nada.
+- **En el build, como un paso más.** Es la correcta. El generador pasa a ser un nodo del grafo de Ninja, con entradas y salidas, y corre solo cuando una entrada cambió.
+
+Míralo en el grafo. Aquí el generador se llama `gen`.
+
+<EscenaGenerarBuild capitulo="paso" />
+
+</Paso>
+
+<Paso id="custom-target" titulo="Las partes de custom_target" parte="Un paso del grafo">
+
+```meson
+errores_hpp = custom_target('errores',
+  input: 'errores.txt',
+  output: 'errores.hpp',
+  command: [gen, '@INPUT@', '@OUTPUT@'],
+)
+```
+
+Es un paso que describes tú: su nombre (desde Meson 0.60 es opcional), `input`, `output` y `command`. Las cadenas con arrobas son **sustituciones**: Meson las cambia por rutas reales al escribir `build.ninja`.
+
+<EscenaGenerado capitulo="arrobas" />
+
+`output` no admite una ruta: un paso de build solo escribe dentro del build, que es desechable. Por eso tu `#include "errores.hpp"` lo encuentra allí: Meson añade esa carpeta a la búsqueda de encabezados del objetivo.
+
+</Paso>
+
+<Paso id="generador" titulo="El generador, en C++" parte="Un paso del grafo">
+
+Puede ser un programa del sistema, o uno que compiles en este build. No tiene nada especial: lee líneas y escribe texto.
+
+```cpp
+#include <fstream>
+#include <string>
+
+int main(int argc, char** argv) {
+    if (argc != 3) return 2;
+    std::ifstream entrada(argv[1]);
+    std::ofstream salida(argv[2]);
+
+    std::string nombre;
+    int numero;
+    std::string casos;
+    salida << "#pragma once\nenum class Error {\n";
+    while (entrada >> nombre >> numero) {
+        salida << "    " << nombre << ",\n";
+        casos += "        case Error::" + nombre + ": return "
+               + std::to_string(numero) + ";\n";
+    }
+    salida << "};\n"
+           << "inline int numero(Error e) {\n"
+           << "    switch (e) {\n" << casos << "    }\n"
+           << "    return 0;\n}\n";
+}
+```
+
+```meson
+project('servidor', 'cpp', version: '1.0',
+  default_options: ['cpp_std=c++23'])
+
+gen = executable('gen_errores', 'herramientas/gen_errores.cpp',
+  native: true,
+)
+
+errores_hpp = custom_target('errores',
+  input: 'errores.txt',
+  output: 'errores.hpp',
+  command: [gen, '@INPUT@', '@OUTPUT@'],
+)
+
+executable('servidor', 'src/main.cpp', errores_hpp)
+```
+
+`native: true` importará al compilar para otra arquitectura: un generador compilado para ARM no corre en tu portátil. Conviene ponerlo desde el principio.
+
+</Paso>
+
+<Paso id="carrera" titulo="La línea que más se olvida" parte="Lo generado en las fuentes">
+
+`errores_hpp` está entre las fuentes aunque sea un encabezado, y parece que sobra. Quítalo y mira.
+
+<EscenaGenerarBuild capitulo="carrera" />
+
+Ninja sabrá que `main.cpp` incluye `errores.hpp` después de compilarlo, por el archivo de dependencias del compilador. En un build limpio eso aún no existe: la documentación dice que no hay forma de que Meson o el backend lo sepan. Listar el encabezado le dice a Meson que debe generarse antes de compilar el objetivo, y qué carpeta añadir a la búsqueda.
+
+</Paso>
+
+<Paso id="varias-salidas" titulo="Varias salidas" parte="Lo generado en las fuentes">
+
+Un `custom_target` puede dejar varias salidas. El objeto se usa como una lista, en el orden de `output`. ¿Qué recibe cada objetivo si le pasas la lista entera, o solo un elemento?
+
+<EscenaGenerado capitulo="salidas" />
+
+</Paso>
+
+<Paso id="restat" titulo="El generador que compara" parte="Lo generado en las fuentes">
+
+Editas el texto, pero lo generado sale igual. ¿Qué se recompila?
+
+<EscenaGenerarBuild capitulo="restat" />
+
+</Paso>
+
+<Paso id="orden" titulo="Las tres flechas" parte="Lo generado en las fuentes">
+
+Lo que acabas de ver, sobre una línea de `build.ninja`.
+
+<EscenaGenerarBuild capitulo="orden" />
+
+</Paso>
+
+<Paso id="palancas" titulo="Otras palancas de custom_target" parte="Lo generado en las fuentes">
+
+Casi nunca hacen falta, pero conviene reconocerlas:
+
+- `capture: true`: Meson guarda en el archivo de salida lo que el programa escribe a su salida estándar. No admite `@OUTPUT@`.
+- `feed: true`: Meson le da la entrada por su entrada estándar. No admite `@INPUT@`.
+- `depend_files`: archivos que el comando lee y no van en la línea de órdenes, como una plantilla.
+- `depends`: objetivos que deben estar listos antes, sin ser argumentos.
+- `depfile`: un archivo que el generador escribe con lo que leyó, como hace el compilador.
+- `build_by_default`: sin esto, solo se construye si alguien lo necesita.
+- `install` e `install_dir`: lo verás en instalación.
+
+Si el generador es un guion de Python, encuentra el intérprete y pon el guion como entrada. Así un cambio en él repite el paso:
+
+```meson
+python = find_program('python3')
+
+custom_target(
+  input: 'gen.py',
+  output: 'tabla.cpp',
+  command: [python, '@INPUT@', '@OUTPUT@'],
+)
+```
+
+</Paso>
+
+<Paso id="generator" titulo="La misma regla para treinta archivos" parte="Tres mecanismos">
+
+<EscenaGenerado capitulo="generator" />
+
+`protoc` es un programa encontrado con `find_program`. `@BUILD_DIR@` es la carpeta donde deben caer las salidas, y `@CURRENT_SOURCE_DIR@` la del `meson.build`.
+
+</Paso>
+
+<Paso id="fases" titulo="Cuándo corre cada uno" parte="Tres mecanismos">
+
+`configure_file`, del tema de opciones, también produce un archivo. Sin `input`, Meson escribe un `#define` por cada entrada de `conf`, sin correr ningún programa tuyo.
+
+<EscenaGenerarBuild capitulo="fases" />
+
+</Paso>
+
+<Paso id="tabla-mecanismos" titulo="Los tres, lado a lado" parte="Tres mecanismos">
+
+| | `configure_file` | `custom_target` | `generator` |
+|---|---|---|---|
+| Cuándo corre | al configurar | en el build | en el build |
+| Usa un programa de este build | no | sí | sí |
+| Entradas por regla | una plantilla o ninguna | las que quieras | una |
+| Quién usa el resultado | cualquiera | cualquiera, y se instala | solo el objetivo que lo pide |
+| Lo típico | `config.h`, versión | un encabezado compartido | muchos archivos con la misma regla |
+
+```meson
+conf = configuration_data()
+conf.set_quoted('VERSION', meson.project_version())
+conf.set('TAM_MAXIMO', 4096)
+
+configure_file(output: 'config.h', configuration: conf)
+```
+
+`configure_file` también acepta un `command`, pero corre al configurar, cuando no se ha compilado nada: no puede usar un `executable` de tu proyecto. Ese contenido sale de la versión, de las opciones y de lo que Meson averiguó de la máquina, datos que solo cambian al reconfigurar.
+
+</Paso>
+
+<Paso id="taller" titulo="Rómpelo tú" parte="Tres mecanismos">
+
+El proyecto es tuyo. Toca un archivo del grafo, corre ninja y cumple los retos.
+
+<EscenaGenerarBuild capitulo="libre" />
+
+**Dónde se usa:** **Mesa** genera con guiones de Python buena parte de su código; **wlroots** corre `wayland-scanner` para convertir XML en encabezados; con **Protocol Buffers** es habitual `generator`; `configure_file` con un `config.h` está en casi cualquier proyecto de C++ con Meson.
+
+Retoma el **grafo de Ninja**, **objetivos y bibliotecas** y **opciones**. Volverá en **compilación cruzada**, donde `native: true` deja de ser un adorno, y en **instalación**.
+
+</Paso>
+
+<Paso id="p-leer" titulo="Lee el objetivo" parte="Qué se genera y cuándo" modo="practicar">
+
+<Seccion id="ejercicios-generar" />
+
+<Practica forma="leer-objetivo-generado" />
+
+</Paso>
+
+<Paso id="p-elegir" titulo="Elige el mecanismo" parte="Qué se genera y cuándo" modo="practicar">
+
+<Practica forma="elegir-mecanismo" />
+
+</Paso>

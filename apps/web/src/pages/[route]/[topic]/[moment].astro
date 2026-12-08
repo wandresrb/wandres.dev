@@ -1,0 +1,119 @@
+---
+import StudyStepNavigation from "../../../components/learn/StudyStepNavigation.astro";
+import { getEntry, render } from "astro:content";
+import TopicLayout from "../../../layouts/TopicLayout.astro";
+import TopicAccount from "../../../components/account/TopicAccount.astro";
+import TopicProgress from "../../../components/learn/TopicProgress.astro";
+import StudyMomentActivity from "../../../components/learn/StudyMomentActivity";
+import { studyTopics } from "../../../lib/study/topics";
+import {
+  courseHref,
+  courseForTrack,
+  topicHref,
+  topicStartHref,
+} from "../../../lib/study/courses";
+import { studyTrack } from "../../../lib/study/graph";
+export async function getStaticPaths() {
+  return (await studyTopics()).flatMap((p) =>
+    p.topic.moments.flatMap((moment) =>
+      [moment.id, ...(moment.aliases ?? [])].map((slug) => ({
+        params: {
+          route: courseForTrack(p.topic.trackId).slug,
+          topic: p.topic.slug,
+          moment: slug,
+        },
+        props: { ...p, moment },
+      })),
+    ),
+  );
+}
+const { topic, activities, moment } = Astro.props;
+if (Astro.params.moment !== moment.id)
+  return Astro.redirect(topicHref(topic) + "/" + moment.id, 301);
+const course = courseForTrack(topic.trackId);
+const { track } = await studyTrack(course.trackId);
+const entry = await getEntry("studyMoments", moment.content);
+if (
+  !entry ||
+  entry.data.topicId !== topic.id ||
+  entry.data.momentId !== moment.id
+)
+  throw new Error("Momento sin contenido válido");
+const { Content } = await render(entry);
+const serverEvaluated = false;
+const base = topicHref(topic);
+const index = topic.moments.indexOf(moment);
+const previousMoment = topic.moments[index - 1];
+const nextMoment = topic.moments[index + 1];
+const nextHref = nextMoment ? base + "/" + nextMoment.id : courseHref(course);
+---
+
+<TopicLayout
+  title={moment.title + " · " + topic.title}
+  crumbs={[
+    { label: track.entry.data.title, href: courseHref(course) },
+    { label: topic.title, href: topicStartHref(topic) },
+  ]}
+  here={{ name: moment.title }}
+>
+  <h1 slot="heading" class="type-title">
+    {moment.title}
+  </h1>
+  <div
+    hidden
+    data-moment
+    data-track-id={topic.trackId}
+    data-lesson-id={topic.lessonId}
+    data-topic-id={topic.id}
+    data-moment-id={moment.id}
+    data-position={String(index + 1)}
+    data-href={base + "/" + moment.id}
+    data-title={topic.title + " · " + moment.title}
+    data-reading={String(!moment.activityId && !moment.exerciseId)}
+  ></div>
+  <div class="prose dark:prose-invert max-w-none">
+    <Content />
+  </div>
+  {moment.exerciseId ? (
+    <section
+      aria-label="Práctica del momento"
+      class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
+    >
+      <p>
+        Este momento se completa con una evaluación aprobada en la app de
+        wandres. Los tests locales no lo completan.
+      </p>
+      <a class="enlace self-start" href="wandres://practica">
+        Practicar en la app
+      </a>
+    </section>
+  ) : (
+    <StudyMomentActivity
+      client:visible
+      topic={topic}
+      momentId={moment.id}
+      activity={activities.find((a) => a.id === moment.activityId)}
+      next={nextHref}
+      serverEvaluated={serverEvaluated}
+    />
+  )}
+  <TopicAccount
+    slot="context"
+    server:defer
+    topicId={topic.id}
+    momentId={moment.id}
+  >
+    <TopicProgress slot="fallback" topic={topic} current={moment.id} here />
+  </TopicAccount>
+  <StudyStepNavigation
+    slot="steps"
+    label="Momentos anterior y siguiente"
+    previous={previousMoment ? base + "/" + previousMoment.id : undefined}
+    next={nextMoment ? nextHref : undefined}
+  />
+</TopicLayout>
+
+<script>
+  import { initStudyProgress } from "../../../components/learn/study-progress";
+  initStudyProgress();
+</script>

@@ -1,0 +1,576 @@
+import EjercicioCodigo from "../../../../components/codigo/EjercicioCodigo";
+import SubidaDelError from "../../../../components/learn/tema/rust/SubidaDelError";
+
+<Paso id="un-match-tras-otro" titulo="Un match tras otro, todos iguales" parte="Devolver el error">
+
+Un servidor arranca con dos datos de configuración que llegan como texto: el puerto donde escucha y cuántos hilos usa. Una función, `leer_config`, convierte los dos.
+
+Por lo que viste en la clase anterior, `leer_config` no debe decidir qué hacer si un texto está mal. Quien la llama sabrá si conviene avisar, usar un valor por defecto o no arrancar. Así que la función devuelve un `Result`: el `Config` si todo salió bien, o el error de `parse` si no.
+
+```rust title="src/main.rs"
+use std::num::ParseIntError;
+
+struct Config {
+    puerto: u16,
+    hilos: u32,
+}
+
+fn leer_config(puerto: &str, hilos: &str) -> Result<Config, ParseIntError> {
+    let puerto = match puerto.parse::<u16>() {
+        Ok(n) => n,
+        Err(error) => return Err(error),
+    };
+    let hilos = match hilos.parse::<u32>() {
+        Ok(n) => n,
+        Err(error) => return Err(error),
+    };
+    Ok(Config { puerto, hilos })
+}
+
+fn main() {
+    match leer_config("8080", "cuatro") {
+        Ok(config) => println!("escuchando en {} con {} hilos", config.puerto, config.hilos),
+        Err(error) => println!("configuración inválida: {error}"),
+    }
+}
+```
+
+`use std::num::ParseIntError;` trae el nombre `ParseIntError` de la biblioteca estándar, para poder escribirlo en la firma. Y `return` termina la función en ese momento, con el valor que le das, aunque falten líneas por ejecutar.
+
+```cargo title="cargo run"
+   Compiling servidor v0.1.0 (/Users/tu/servidor)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running `target/debug/servidor`
+configuración inválida: invalid digit found in string
+```
+
+Funciona. Pero mira los dos `match` de `leer_config`. Son el mismo, letra por letra: si es `Ok`, quédate con el número; si es `Err`, devuélvelo y termina. Cuatro líneas por cada dato que se convierte, y ninguna dice nada sobre la configuración. Con diez datos serían cuarenta líneas de lo mismo, y lo que la función hace de verdad quedaría enterrado entre ellas.
+
+</Paso>
+
+<Paso id="el-operador" titulo="? hace ese match en un carácter" parte="Devolver el error">
+
+<Seccion id="el-operador-interrogacion" />
+
+Cuando un trozo de código se repite siempre igual, un lenguaje puede darle un nombre corto. Para este `match`, Rust tiene un solo carácter: **`?`**, que se escribe detrás de un `Result`.
+
+```rust
+let puerto = match puerto.parse::<u16>() {
+    Ok(n) => n,
+    Err(error) => return Err(error),
+};
+```
+
+hace lo mismo que
+
+```rust
+let puerto = puerto.parse::<u16>()?;
+```
+
+Léelo así: «si es `Ok`, dame el valor y sigue; si es `Err`, devuélvelo ya». Con eso, `leer_config` queda en tres líneas, y cada una dice algo de la configuración:
+
+```rust
+fn leer_config(puerto: &str, hilos: &str) -> Result<Config, ParseIntError> {
+    let puerto = puerto.parse::<u16>()?;
+    let hilos = hilos.parse::<u32>()?;
+    Ok(Config { puerto, hilos })
+}
+```
+
+Fíjate en lo que no hace `?`. No esconde el error, como `unwrap_or`, ni detiene el programa, como `unwrap`. Lo devuelve entero a quien llamó, para que decida él.
+
+Como `?` puede hacer un `return Err(...)`, tiene dos condiciones:
+
+- **Solo se usa dentro de una función que devuelve `Result`.** Una función que no devuelve nada no tiene cómo devolver un `Err`, y rustc rechaza el `?`. También funciona sobre un `Option`, dentro de una función que devuelve `Option`: ahí devuelve el `None`.
+- **El error tiene que caber en la firma.** Aquí `parse` da un `ParseIntError` y `leer_config` promete un `ParseIntError`. Cuando una función falla de varias maneras, con errores de tipos distintos, hace falta algo más. Esa es la segunda parte de esta clase.
+
+Ahora tú: quita los `match` repetidos.
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Reescribe `leer_config` con `?`, sin ningún `match`. Tiene que hacer lo mismo: devolver el error de `parse` si un texto no es un número."
+  inicio={`fn leer_config(puerto: &str, hilos: &str) -> Result<Config, ParseIntError> {
+    let puerto = match puerto.parse::<u16>() {
+        Ok(n) => n,
+        Err(error) => return Err(error),
+    };
+    let hilos = match hilos.parse::<u32>() {
+        Ok(n) => n,
+        Err(error) => return Err(error),
+    };
+    Ok(Config { puerto, hilos })
+}`}
+  solucion={`fn leer_config(puerto: &str, hilos: &str) -> Result<Config, ParseIntError> {
+    let puerto = puerto.parse::<u16>()?;
+    let hilos = hilos.parse::<u32>()?;
+    Ok(Config { puerto, hilos })
+}`}
+  reglas={[
+    {
+      contiene: "match",
+      ausente: true,
+      mensaje: "Todavía queda un `match`. `?` hace ese mismo trabajo: escríbelo detrás de `parse::<u16>()`.",
+    },
+    {
+      contiene: "unwrap",
+      ausente: true,
+      mensaje: "`unwrap` detendría el programa. Aquí el error se devuelve a quien llamó, y eso es `?`.",
+    },
+    {
+      contiene: "puerto.parse::<u16>()?",
+      mensaje: "Convierte el puerto con `puerto.parse::<u16>()?`: el `?` va justo detrás del `Result`.",
+    },
+    {
+      contiene: "hilos.parse::<u32>()?",
+      mensaje: "Falta convertir los hilos de la misma forma: `hilos.parse::<u32>()?`.",
+    },
+    {
+      contiene: "Ok(Config { puerto, hilos })",
+      mensaje: "La última línea sigue igual: si se llegó hasta ahí, todo salió bien, y se devuelve `Ok(Config { puerto, hilos })`.",
+    },
+  ]}
+  bien="Eso es. Tres líneas que dicen lo que hace la función, y los dos errores siguen subiendo a quien la llamó."
+/>
+
+</Paso>
+
+<Paso id="hacia-arriba" titulo="El error sube de ? en ? hasta alguien que decide" parte="Devolver el error">
+
+Una función con `?` puede ser llamada por otra que también usa `?`. Aquí `main` llama a `arrancar`, y `arrancar` llama a `leer_config`:
+
+```rust title="src/main.rs"
+use std::num::ParseIntError;
+
+struct Config {
+    puerto: u16,
+    hilos: u32,
+}
+
+fn leer_config(puerto: &str, hilos: &str) -> Result<Config, ParseIntError> {
+    let puerto = puerto.parse::<u16>()?;
+    let hilos = hilos.parse::<u32>()?;
+    Ok(Config { puerto, hilos })
+}
+
+fn arrancar(puerto: &str, hilos: &str) -> Result<String, ParseIntError> {
+    let config = leer_config(puerto, hilos)?;
+    Ok(format!("escuchando en {} con {} hilos", config.puerto, config.hilos))
+}
+
+fn main() {
+    match arrancar("8080", "cuatro") {
+        Ok(mensaje) => println!("{mensaje}"),
+        Err(error) => println!("no arrancó: {error}"),
+    }
+}
+```
+
+`format!` arma un texto igual que `println!`, pero en vez de imprimirlo lo devuelve. Si `"cuatro"` falla dentro de `leer_config`, ¿quién se entera y qué líneas no llegan a correr? Recórrelo paso a paso. Arriba está quien llama; abajo, a quien llaman.
+
+<SubidaDelError
+  client:load
+  funciones={[
+    {
+      nombre: "main",
+      devuelve: "no devuelve nada",
+      lineas: [
+        'match arrancar("8080", "cuatro") {',
+        '    Ok(mensaje) => println!("{mensaje}"),',
+        '    Err(error) => println!("no arrancó: {error}"),',
+        "}",
+      ],
+    },
+    {
+      nombre: "arrancar",
+      devuelve: "→ Result<String, ParseIntError>",
+      lineas: [
+        "let config = leer_config(puerto, hilos)?;",
+        'Ok(format!("escuchando en {} con {} hilos", config.puerto, config.hilos))',
+      ],
+    },
+    {
+      nombre: "leer_config",
+      devuelve: "→ Result<Config, ParseIntError>",
+      lineas: [
+        "let puerto = puerto.parse::<u16>()?;",
+        "let hilos = hilos.parse::<u32>()?;",
+        "Ok(Config { puerto, hilos })",
+      ],
+    },
+  ]}
+  escenarios={[
+    {
+      nombre: 'hilos = "cuatro"',
+      momentos: [
+        {
+          lineas: { main: 0 },
+          en: "main",
+          texto: '`main` llama a `arrancar` con `"8080"` y `"cuatro"`, y se queda esperando lo que devuelva.',
+        },
+        {
+          lineas: { main: 0, arrancar: 0 },
+          en: "arrancar",
+          texto: "`arrancar` llama a `leer_config` y también espera. Ahora hay tres funciones a medio hacer, cada una esperando a la de abajo.",
+        },
+        {
+          lineas: { main: 0, arrancar: 0, leer_config: 0 },
+          en: "leer_config",
+          valor: { texto: "Ok(8080)", ok: true },
+          texto: "`parse` devuelve `Ok(8080)`. El `?` lo abre: como es un `Ok`, saca el 8080, lo guarda en `puerto` y la función sigue en la línea de abajo.",
+        },
+        {
+          lineas: { main: 0, arrancar: 0, leer_config: 1 },
+          en: "leer_config",
+          valor: { texto: "Err(ParseIntError { kind: InvalidDigit })", ok: false },
+          texto: '`parse` devuelve un `Err`: `"cuatro"` no es un número. El `?` lo ve y hace `return Err(...)` en ese mismo instante.',
+        },
+        {
+          lineas: { main: 0, arrancar: 0 },
+          en: "arrancar",
+          terminadas: ["leer_config"],
+          saltadas: [["leer_config", 2]],
+          valor: { texto: "Err(ParseIntError { kind: InvalidDigit })", ok: false },
+          texto: "`leer_config` terminó sin llegar a su última línea: nunca hubo un `Config`. El `Err` sube a `arrancar`, justo al `?` que lo esperaba.",
+        },
+        {
+          lineas: { main: 0 },
+          en: "main",
+          terminadas: ["leer_config", "arrancar"],
+          saltadas: [
+            ["leer_config", 2],
+            ["arrancar", 1],
+          ],
+          valor: { texto: "Err(ParseIntError { kind: InvalidDigit })", ok: false },
+          texto: "El `?` de `arrancar` hace lo mismo: es un `Err`, así que `arrancar` también termina y lo devuelve. Su `format!` nunca se ejecuta. El error sube otra vez.",
+        },
+        {
+          lineas: { main: 2 },
+          en: "main",
+          terminadas: ["leer_config", "arrancar"],
+          saltadas: [
+            ["leer_config", 2],
+            ["arrancar", 1],
+          ],
+          valor: { texto: "Err(ParseIntError { kind: InvalidDigit })", ok: false },
+          salida: "no arrancó: invalid digit found in string",
+          texto: "En `main` no hay un `?`: hay un `match`. Aquí el error deja de subir, porque `main` decide qué hacer con él. Lo imprime.",
+        },
+      ],
+    },
+    {
+      nombre: 'hilos = "4"',
+      cambios: {
+        main: [
+          'match arrancar("8080", "4") {',
+          '    Ok(mensaje) => println!("{mensaje}"),',
+          '    Err(error) => println!("no arrancó: {error}"),',
+          "}",
+        ],
+      },
+      momentos: [
+        {
+          lineas: { main: 0 },
+          en: "main",
+          texto: '`main` llama a `arrancar`, esta vez con `"8080"` y `"4"`.',
+        },
+        {
+          lineas: { main: 0, arrancar: 0 },
+          en: "arrancar",
+          texto: "`arrancar` llama a `leer_config` y espera.",
+        },
+        {
+          lineas: { main: 0, arrancar: 0, leer_config: 0 },
+          en: "leer_config",
+          valor: { texto: "Ok(8080)", ok: true },
+          texto: "`parse` devuelve `Ok(8080)`, y el `?` saca el 8080.",
+        },
+        {
+          lineas: { main: 0, arrancar: 0, leer_config: 1 },
+          en: "leer_config",
+          valor: { texto: "Ok(4)", ok: true },
+          texto: '`"4"` sí es un número: `Ok(4)`. El `?` saca el 4 y la función sigue.',
+        },
+        {
+          lineas: { main: 0, arrancar: 0, leer_config: 2 },
+          en: "leer_config",
+          valor: { texto: "Ok(Config { puerto: 8080, hilos: 4 })", ok: true },
+          texto: "`leer_config` llega a su última línea y devuelve el `Config` dentro de un `Ok`.",
+        },
+        {
+          lineas: { main: 0, arrancar: 0 },
+          en: "arrancar",
+          terminadas: ["leer_config"],
+          valor: { texto: "Ok(Config { puerto: 8080, hilos: 4 })", ok: true },
+          texto: "El `Ok` sube a `arrancar` por el mismo camino que subía el error. Su `?` lo abre, y `config` queda con el `Config`.",
+        },
+        {
+          lineas: { main: 0, arrancar: 1 },
+          en: "arrancar",
+          terminadas: ["leer_config"],
+          valor: { texto: 'Ok("escuchando en 8080 con 4 hilos")', ok: true },
+          texto: "`arrancar` sigue: arma el mensaje con `format!` y lo devuelve.",
+        },
+        {
+          lineas: { main: 1 },
+          en: "main",
+          terminadas: ["leer_config", "arrancar"],
+          valor: { texto: 'Ok("escuchando en 8080 con 4 hilos")', ok: true },
+          salida: "escuchando en 8080 con 4 hilos",
+          texto: "`main` recibe el `Ok`, y su `match` imprime el mensaje.",
+        },
+      ],
+    },
+  ]}
+/>
+
+Cada `?` es una puerta de salida. Si llega un `Err`, la función sale por ahí y las líneas de abajo no corren. El error atraviesa todas las funciones que lo dejan pasar, hasta llegar a una que lo abre con `match`. Esa es la que decide.
+
+Por eso conviene que decida la que sabe qué hacer. `leer_config` no sabe si el servidor puede arrancar con un valor por defecto; `main` sí. Las funciones de abajo solo convierten y devuelven. Arriba, con todo el contexto, alguien elige.
+
+Cambia a `hilos = "4"` y recórrelo otra vez: el `Ok` sube por el mismo camino, y cada `?` lo abre y deja seguir a su función.
+
+Ahora en tu computador. Dos funciones que se llaman, como `arrancar` y `leer_config`, pero que esconden los errores en vez de devolverlos:
+
+<EnLaApp
+  practica="p-propagar-con-interrogacion"
+  abre="un proyecto con <code>sumar</code>, que suma los montos de una línea, y <code>sumar_lineas</code>, que llama a <code>sumar</code> con cada línea."
+  veras="que las dos esconden los errores con <code>unwrap_or(0)</code>: con <code>&quot;3,x,5&quot;</code>, <code>sumar</code> devuelve <code>Ok(8)</code>. Fallan 4 de 6 tests."
+  haces="cambias las dos para que el primer error suba con <code>?</code> y guardas. Cuando pasan los 6 tests, esta tarjeta queda en Logrado."
+/>
+
+</Paso>
+
+<Paso id="hasta-main" titulo="Si nadie decide, el error sale del programa" parte="Devolver el error">
+
+`main` también puede devolver un `Result`. Entonces también puede usar `?`, y el error sube un piso más: fuera del programa.
+
+```rust title="src/main.rs"
+use std::num::ParseIntError;
+
+fn main() -> Result<(), ParseIntError> {
+    let hilos = "cuatro".parse::<u32>()?;
+    println!("arranco con {hilos} hilos");
+    Ok(())
+}
+```
+
+`()` es el tipo que no lleva nada: es lo que devuelve una función que no devuelve ningún valor. `Result<(), ParseIntError>` quiere decir «todo bien, sin nada que entregar, o un `ParseIntError`». Por eso la última línea es `Ok(())`.
+
+```cargo title="cargo run"
+   Compiling servidor v0.1.0 (/Users/tu/servidor)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running `target/debug/servidor`
+Error: ParseIntError { kind: InvalidDigit }
+```
+
+Cuando `main` devuelve un `Err`, Rust imprime `Error:` y el valor tal como lo ve un programador, y el programa termina con **código de salida** 1. El código de salida es un número que todo programa le entrega a la terminal al terminar: 0 si salió bien, otro número si no. Los scripts que lo ejecutan lo miran para saber si siguen o se detienen.
+
+Sirve para un programa pequeño o una prueba rápida. Para alguien que usa el programa, `ParseIntError { kind: InvalidDigit }` no dice qué dato está mal ni dónde. Para dar un buen mensaje, el error tiene que saber más de lo que sabe un `ParseIntError`.
+
+</Paso>
+
+<Paso id="varias-maneras" titulo="Cuando una función falla de varias maneras" parte="Errores propios">
+
+<Seccion id="errores-propios" />
+
+En un archivo de configuración, el puerto llega en una línea entera, como `puerto = 8080`. Leerlo puede fallar de tres maneras:
+
+1. **La línea no tiene `=`.** `linea.split_once('=')` parte la línea en el primer `=` y devuelve un `Option`: `Some` con los dos trozos, o `None` si no hay `=`. Un `None` no es un `ParseIntError`.
+2. **El valor no es un número.** Eso sí es un `ParseIntError`.
+3. **El valor es 0.** `parse` lo acepta, porque 0 cabe en un `u16`, pero ningún servidor escucha en el puerto 0. Esa regla es tuya: no hay un error de la biblioteca estándar para ella.
+
+La función devuelve un solo tipo de error, y ninguno de los que ya existen cubre los tres casos. Hay que elegir uno.
+
+**Un `String` con el mensaje.** Cabe cualquier fallo. Pero quien llama solo recibe un texto. Si quiere hacer algo distinto según el fallo, como usar el puerto por defecto cuando falta el `=` y no arrancar cuando el número está mal, tiene que leer ese texto y adivinar. Y si un día cambias una palabra del mensaje, ese código deja de funcionar sin que nadie lo note.
+
+**Un enum con una variante por cada manera de fallar.** Es lo que hiciste en la unidad 3 con los estados de un tipo, ahora con los fallos de una función:
+
+```rust
+enum ErrorConfig {
+    SinIgual,
+    NoEsNumero(ParseIntError),
+    PuertoCero,
+}
+```
+
+Cada variante lleva los datos que hacen falta para explicarla: `NoEsNumero` guarda el `ParseIntError` original, con su motivo. Quien llama hace un `match` y sabe exactamente qué pasó. Y si mañana agregas una cuarta manera de fallar, el compilador te señala cada `match` que todavía no la cubre.
+
+Falta convertir el `None` y el `ParseIntError` en un `ErrorConfig` antes del `?`. Para eso hay dos métodos:
+
+- **`ok_or(error)`** convierte un `Option` en un `Result`: `Some(v)` pasa a ser `Ok(v)`, y `None` pasa a ser `Err(error)`.
+- **`map_err(f)`** cambia lo que lleva un `Err` y deja pasar un `Ok` sin tocarlo. `f` es lo que construye el error nuevo a partir del viejo. Una variante con datos sirve para eso: `ErrorConfig::NoEsNumero` recibe un `ParseIntError` y devuelve un `ErrorConfig`.
+
+```rust title="src/main.rs"
+use std::num::ParseIntError;
+
+enum ErrorConfig {
+    SinIgual,
+    NoEsNumero(ParseIntError),
+    PuertoCero,
+}
+
+impl ErrorConfig {
+    fn mensaje(&self) -> String {
+        match self {
+            ErrorConfig::SinIgual => String::from("le falta el ="),
+            ErrorConfig::NoEsNumero(error) => format!("el puerto no es un número ({error})"),
+            ErrorConfig::PuertoCero => String::from("el puerto no puede ser 0"),
+        }
+    }
+}
+
+fn leer_puerto(linea: &str) -> Result<u16, ErrorConfig> {
+    let (_, valor) = linea.split_once('=').ok_or(ErrorConfig::SinIgual)?;
+    let puerto = valor.trim().parse::<u16>().map_err(ErrorConfig::NoEsNumero)?;
+    if puerto == 0 {
+        return Err(ErrorConfig::PuertoCero);
+    }
+    Ok(puerto)
+}
+
+fn main() {
+    for linea in ["puerto = 8080", "puerto 8080", "puerto = 80a", "puerto = 0"] {
+        match leer_puerto(linea) {
+            Ok(puerto) => println!("«{linea}»: puerto {puerto}"),
+            Err(error) => println!("«{linea}»: {}", error.mensaje()),
+        }
+    }
+}
+```
+
+`let (_, valor) = ...` toma los dos trozos que da `split_once` y se queda con el segundo; el `_` dice que el primero no se usa. La regla del 0 no viene de ninguna función: la escribes tú, con un `return Err(...)`.
+
+Antes de mirar la salida, decide qué imprime cada línea.
+
+<details>
+<summary>Ver lo que responde `cargo run`</summary>
+
+```cargo title="cargo run"
+   Compiling servidor v0.1.0 (/Users/tu/servidor)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.35s
+     Running `target/debug/servidor`
+«puerto = 8080»: puerto 8080
+«puerto 8080»: le falta el =
+«puerto = 80a»: el puerto no es un número (invalid digit found in string)
+«puerto = 0»: el puerto no puede ser 0
+```
+
+</details>
+
+Tres fallos de origen distinto salen por la misma puerta, el `?`, y llegan a `main` con un tipo que los distingue.
+
+`mensaje` es un método común, como los de la unidad 3. Rust tiene una forma estándar de que un tipo se imprima con `{error}`, y de que `?` convierta solo un `ParseIntError` en tu `ErrorConfig`, sin `map_err`. Las dos usan **traits**, el tema de la unidad 6, y ahí este enum se vuelve un error completo.
+
+Completa la lectura de los hilos con las mismas piezas:
+
+<EjercicioCodigo
+  client:visible
+  lenguaje="rust"
+  enunciado="Completa `leer_hilos` como `leer_puerto`: convierte la falta de `=` con `ok_or(ErrorConfig::SinIgual)` y el error de `parse` con `map_err(ErrorConfig::NoEsNumero)`, y termina cada paso con `?`."
+  inicio={`fn leer_hilos(linea: &str) -> Result<u32, ErrorConfig> {
+    let (_, valor) = linea.split_once('=');
+    let hilos = valor.trim().parse::<u32>();
+    Ok(hilos)
+}`}
+  solucion={`fn leer_hilos(linea: &str) -> Result<u32, ErrorConfig> {
+    let (_, valor) = linea.split_once('=').ok_or(ErrorConfig::SinIgual)?;
+    let hilos = valor.trim().parse::<u32>().map_err(ErrorConfig::NoEsNumero)?;
+    Ok(hilos)
+}`}
+  reglas={[
+    {
+      contiene: "unwrap",
+      ausente: true,
+      mensaje: "Con `unwrap`, una línea mal escrita detendría el programa. Aquí el error sube con `?`.",
+    },
+    {
+      contiene: "split_once('=').ok_or(ErrorConfig::SinIgual)",
+      mensaje: "`split_once` devuelve un `Option`, y `?` en esta función necesita un `Result` con `ErrorConfig`. Conviértelo con `.ok_or(ErrorConfig::SinIgual)`.",
+    },
+    {
+      contiene: "ok_or(ErrorConfig::SinIgual)?",
+      mensaje: "Después de `ok_or` falta el `?`: si no hay `=`, la función tiene que devolver ese error ahí mismo.",
+    },
+    {
+      contiene: [
+        "parse::<u32>().map_err(ErrorConfig::NoEsNumero)",
+        "parse::<u32>().map_err(|error| ErrorConfig::NoEsNumero(error))",
+        "parse::<u32>().map_err(|e| ErrorConfig::NoEsNumero(e))",
+      ],
+      mensaje: "`parse` da un `ParseIntError`, y esta función promete un `ErrorConfig`. Conviértelo con `.map_err(ErrorConfig::NoEsNumero)`.",
+    },
+    {
+      contiene: ["map_err(ErrorConfig::NoEsNumero)?", "NoEsNumero(error))?", "NoEsNumero(e))?"],
+      mensaje: "Después de `map_err` falta el `?`, para que el error suba y `hilos` quede con el número.",
+    },
+    {
+      contiene: "Ok(hilos)",
+      mensaje: "Al final, `Ok(hilos)`: si se llegó hasta ahí, no hubo error.",
+    },
+  ]}
+  bien="Eso es. Dos fallos de tipos distintos, un `None` y un `ParseIntError`, salen de la función como un solo tipo: `ErrorConfig`."
+/>
+
+</Paso>
+
+<Paso id="el-archivo-entero" titulo="El archivo de configuración entero" parte="Errores propios">
+
+El servidor del principio ya puede leer su archivo de configuración completo. Para quien lo escribe, un buen error dice qué está mal y en qué línea:
+
+```text title="servidor.conf"
+nombre = tienda
+puerto = 8080
+hilos = 8
+depurar = true
+```
+
+Esa es la práctica de esta unidad. Una herramienta de línea de comandos leería el archivo del disco y le pasaría el texto a una función. Tú escribes esa función, `leer_config`, que recibe el texto y devuelve el `Config` o un `ErrorConfig` con ocho variantes ya escritas: una línea sin `=`, una clave desconocida o repetida, un valor vacío, un número que no lo es o que se sale del rango, un booleano que no es `true` ni `false`, y una clave obligatoria que falta. Las que llevan línea dicen cuál.
+
+Vas a usar todo lo de esta unidad: `Result` para que nada haga panic con un archivo mal escrito, `?` para que el primer error detenga la lectura y suba, y `ok_or` y `map_err` para que cada fallo llegue como la variante que le corresponde.
+
+<EnLaApp
+  practica="p-validar-configuracion"
+  abre="un proyecto con <code>Config</code>, <code>ErrorConfig</code> y <code>leer_config</code>, que por ahora es <code>todo!()</code>: un panic que dice «falta escribir esto»."
+  veras="el enunciado con la regla de cada clave, el orden en que se revisa cada línea y una tabla de ejemplos. Al empezar fallan los 18 tests."
+  haces="escribes <code>leer_config</code> y guardas cada vez que quieras probar. Los tests dicen qué caso falla y qué esperaban. Cuando pasan los 18, esta tarjeta queda en Logrado."
+/>
+
+Si un test falla con un panic en vez de un `Err`, hay un `unwrap` donde debería haber un `?`.
+
+<Espiral
+  viene={[
+    {
+      donde: "La clase anterior",
+      texto: "<code>Result</code> y el <code>match</code> que obliga a decidir. <code>?</code> es ese <code>match</code> cuando la decisión es devolver el error.",
+    },
+    {
+      donde: "Unidad 3, enums y Option",
+      texto: "Un enum nombra los estados posibles; aquí, las maneras de fallar. Y <code>match</code> obliga a cubrirlas todas.",
+    },
+    {
+      donde: "Unidad 2, slices",
+      texto: "<code>split_once</code> y <code>trim</code> devuelven trozos del mismo texto, sin copiarlo.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Unidad 6, traits",
+      texto: "<code>impl Display</code> para imprimir tu error con <code>{error}</code>, <code>impl From</code> para que <code>?</code> lo convierta solo, y <code>Box&lt;dyn Error&gt;</code> para devolver errores de cualquier tipo.",
+    },
+    {
+      donde: "Unidad 7, iteradores",
+      texto: "<code>collect</code> junta una lista de <code>Result</code> en un solo <code>Result</code> que se detiene en el primer error, como tu <code>?</code>.",
+    },
+    {
+      donde: "Proyecto de la ruta",
+      texto: "El buscador empieza como una herramienta de línea de comandos que lee archivos: cada lectura devuelve un <code>Result</code>.",
+    },
+    {
+      donde: "Ruta de programación",
+      texto: "Un parser que reporta errores: el mismo problema, de qué está mal y dónde, en otro lenguaje.",
+    },
+  ]}
+/>
+
+</Paso>

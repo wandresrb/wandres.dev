@@ -1,0 +1,137 @@
+---
+title: "Árbol de expansión"
+description: "Todo grafo conexo contiene un árbol que llega a todos sus vértices, y el nivel 30 ya construyó uno sin pedirlo. La lección demuestra que siempre existe por dos vías distintas, cuenta cuántos hay con el teorema de Kirchhoff y una tabla de casos pequeños, y da nombre al número de aristas que sobran: es el número ciclomático, el mismo que mide la complejidad de McCabe en un grafo de flujo. También muestra sobre un ciclo de cuatro vértices que los árboles que producen BFS y DFS desde una raíz fija son distintos y no agotan la lista."
+level: 32
+order: 3
+position: "32.3"
+duration: "17 min"
+---
+
+<Lead>
+Un grafo conexo suele tener muchas más aristas de las que necesita para seguir siendo conexo. La red de una oficina con enlaces redundantes, un grafo de importaciones donde varios módulos apuntan al mismo sitio, una malla de servicios que se pueden alcanzar por dos rutas: en todos ellos hay un esqueleto que llega a todas partes y del que no sobra nada, y ese esqueleto es un árbol. Encontrar uno es sorprendentemente fácil, hasta el punto de que el nivel 30 lo hizo sin proponérselo, con el mapa de padres que dejan escrito los dos recorridos. Lo que no es fácil es cuántos hay, y ahí el salto es brutal: un grafo con veinte vértices puede tener más árboles de expansión que átomos hay en una habitación.
+</Lead>
+
+<Goals>
+
+- Demostrar que todo grafo conexo tiene al menos un árbol de expansión.
+- Calcular cuántas aristas quedan fuera y qué ciclo define cada una de ellas.
+- Contar los árboles de expansión de un grafo pequeño con la matriz de Kirchhoff.
+- Distinguir los árboles que produce un recorrido de los que no puede producir.
+
+</Goals>
+
+## Un esqueleto que llega a todo
+
+Un **árbol de expansión** de un grafo conexo $G$ es un subgrafo que contiene **todos** los vértices de $G$, solo aristas de $G$, y que es un árbol. La palabra clave es todos: un árbol contenido en $G$ que se deje fuera un vértice no vale, por bonito que sea.
+
+Que siempre existe se demuestra de dos maneras opuestas, y las dos son útiles.
+
+**Quitando.** Mientras $G$ tenga algún ciclo, se elige una arista de ese ciclo y se borra. El nivel 31 demostró que una arista que está en un ciclo no es puente, así que el grafo sigue conexo y con los mismos vértices. Cada paso baja $m$ en uno, con lo que el proceso termina, y termina cuando ya no hay ciclos: conexo y acíclico, un árbol.
+
+**Poniendo.** Se empieza con un vértice y ninguna arista, y en cada paso se añade una arista que una lo que ya se tiene con un vértice que aún no está. Nunca se cierra un ciclo porque el vértice nuevo entra con una sola arista, y como $G$ es conexo siempre hay una arista así mientras falte algún vértice.
+
+La segunda es la que ejecutan BFS y DFS, y por eso la existencia estaba demostrada desde el nivel 30 sin que se dijera. La primera es la que aparece en la lección 32.4, disfrazada de algoritmo con pesos.
+
+Por la condición 3 del teorema anterior, cualquier árbol de expansión de $G$ tiene exactamente $n - 1$ aristas. Todos, sea cual sea el que se coja. Y como $G$ tiene $m$, la cuenta de lo que se queda fuera está fijada de antemano.
+
+## Las aristas que sobran tienen nombre
+
+De un grafo conexo con $n$ vértices y $m$ aristas, cualquier árbol de expansión deja fuera exactamente
+
+$$
+m - n + 1
+$$
+
+aristas. Ese número se llama **número ciclomático** del grafo, y no depende del árbol elegido, porque los dos términos que lo forman tampoco dependen. Mide cuánta redundancia hay, o dicho de otro modo, cuántos ciclos independientes tiene el grafo: vale cero exactamente cuando $G$ ya era un árbol.
+
+Cada arista que queda fuera hace algo muy concreto. Sus dos extremos ya están unidos por un único camino dentro del árbol —condición 4—, así que la arista más ese camino forman **exactamente un ciclo**, que se llama el **ciclo fundamental** de esa arista. Hay por tanto $m - n + 1$ ciclos fundamentales, uno por arista sobrante, y todos los demás ciclos del grafo se obtienen combinándolos.
+
+```ts
+// El ciclo fundamental de una arista fuera del arbol: subir por los padres
+// hasta el ancestro comun. `padre` es el mapa que dejo el recorrido.
+function cicloFundamental(padre: Map<string, string | null>, u: string, v: string) {
+  const arriba = (x: string) => {
+    const c: string[] = []
+    for (let y: string | null = x; y != null; y = padre.get(y)!) c.push(y)
+    return c
+  }
+  const [a, b] = [arriba(u), arriba(v)]
+  const comun = a.find((x) => b.includes(x))!
+  return [...a.slice(0, a.indexOf(comun) + 1), ...b.slice(0, b.indexOf(comun)).reverse()]
+}
+```
+
+<Callout type="tip" title="El número ciclomático es una métrica que ya has visto con otro nombre">
+La complejidad ciclomática de McCabe, la que sale en los informes de calidad de código, es este número sobre el grafo de flujo de una función: los vértices son los bloques básicos y las aristas los saltos posibles. La métrica se define como $m - n + 2$ y no $m - n + 1$ porque McCabe cierra antes el grafo devolviendo una arista virtual del final al principio, lo que sube $m$ en uno. Quitada esa convención, lo que la herramienta cuenta es literalmente cuántas aristas del grafo de flujo sobran respecto de un árbol de expansión, es decir, cuántas decisiones independientes tiene la función. Y de ahí sale la regla práctica que acompaña a la métrica: ese número es también la cantidad de caminos independientes que hay que ejercitar para cubrir el flujo entero.
+</Callout>
+
+## Cuántos hay
+
+La cuenta de árboles de expansión de un grafo tiene una fórmula cerrada y es bastante inesperada, porque es un determinante. Sea $A$ la matriz de adyacencia del nivel 29 y $D$ la matriz diagonal con los grados; la **matriz laplaciana** es $L = D - A$.
+
+**Teorema de Kirchhoff.** El número de árboles de expansión de $G$ es el determinante de la matriz que resulta de borrar de $L$ una fila y la columna del mismo índice. Da igual cuál se borre: todas dan el mismo valor.
+
+Sobre el triángulo se comprueba en un minuto. Su laplaciana es:
+
+| | 1 | 2 | 3 |
+| --- | --- | --- | --- |
+| **1** | 2 | -1 | -1 |
+| **2** | -1 | 2 | -1 |
+| **3** | -1 | -1 | 2 |
+
+Borrando la fila y la columna del vértice 3 queda una matriz de dos por dos cuyo determinante es $2 \cdot 2 - (-1)(-1) = 3$. Y en efecto un triángulo tiene tres árboles de expansión: los tres caminos que salen de quitarle una arista.
+
+| grafo | árboles de expansión | cómo se comprueba |
+| --- | --- | --- |
+| un árbol cualquiera | 1 | ya lo es, y no sobra nada |
+| el ciclo $C_n$ | $n$ | se quita una arista, la que sea |
+| $K_3$ | 3 | los tres caminos de dos aristas |
+| $K_4$ | 16 | 12 caminos y 4 estrellas |
+| $K_5$ | 125 | ya no se cuentan a mano |
+| $K_{2,3}$ | 12 | la fórmula de los bipartitos, $2^2 \cdot 3$ |
+| $K_n$ | $n^{n-2}$ | el teorema de Cayley, en la lección 32.5 |
+
+La demostración del teorema de Kirchhoff no se hace aquí: pasa por una identidad sobre determinantes que no es de este track. Lo que sí conviene retener es la escala. Para $K_{20}$ el número es $20^{18}$, del orden de $2 \cdot 10^{23}$, y eso desactiva de entrada cualquier idea de recorrer todos los árboles de expansión para elegir el mejor. La lección 32.4 existe por esto.
+
+<Callout type="info" title="Por qué la existencia es fácil y la cuenta es dura">
+Llama la atención el desnivel entre las dos preguntas de esta lección. Encontrar un árbol de expansión cuesta una pasada de recorrido, lineal, y la demostración de que existe cabe en tres frases. Contarlos exige un determinante, que ya es otra clase de objeto y otra clase de coste. La razón es que existir solo pide exhibir uno y la exhibición admite decisiones arbitrarias: cualquier vecino sirve, cualquier arista de un ciclo sirve. Contar, en cambio, obliga a no dejarse ninguno y a no repetir ninguno, y para eso no hay más remedio que capturar toda la estructura del grafo en un solo objeto algebraico. Este desnivel entre construir uno y contarlos todos es uno de los patrones más constantes de la combinatoria, y el nivel 18 ya lo señaló: exhibir un elemento y contar el conjunto son problemas de dificultad completamente distinta, y casi nunca a favor del segundo.
+</Callout>
+
+## El que ya construiste, y los que ese algoritmo no da
+
+El árbol que sale del mapa de padres de un recorrido, el de la lección 30.3, es un árbol de expansión de la componente que se recorrió. Con eso ya está: aquí no se vuelve a construir. Lo que sí toca es preguntarse cuáles de todos los árboles de expansión posibles puede producir un recorrido concreto, y la respuesta es que no todos.
+
+<Mermaid code={`flowchart LR
+  A["a"] --- B["b"]
+  B --- C["c"]
+  C --- D["d"]
+  D --- A`} />
+
+Este ciclo de cuatro vértices tiene $m - n + 1 = 1$, así que sus árboles de expansión salen de quitar exactamente una arista, y son cuatro. Arrancando siempre en `a`:
+
+| arista que queda fuera | profundidades desde `a` | ¿lo da BFS desde `a`? | ¿lo da DFS desde `a`? |
+| --- | --- | --- | --- |
+| `ab` | a 0, d 1, c 2, b 3 | no | sí |
+| `bc` | a 0, b 1, d 1, c 2 | sí | no |
+| `cd` | a 0, b 1, d 1, c 2 | sí | no |
+| `da` | a 0, b 1, c 2, d 3 | no | sí |
+
+Las dos primeras columnas se leen con el criterio de la lección 30.3: en un árbol de BFS ninguna arista del grafo une profundidades que difieran en más de uno. En la primera fila la arista `ab` uniría la profundidad 0 con la 3, así que ese árbol no puede salir de un BFS arrancado en `a`. Y DFS, que agota una rama antes de abrir otra, solo puede devolver caminos, con lo que las dos filas centrales le quedan fuera.
+
+El reparto es limpio: cada árbol de expansión de este grafo lo produce uno de los dos recorridos y no el otro. En grafos más grandes deja de ser tan simétrico, pero la moraleja se mantiene: qué árbol se obtiene es consecuencia del algoritmo y de la raíz, no del grafo, y ningún recorrido llega a todos.
+
+<Callout type="warn" title="El árbol que tienes no es el que quieres si el criterio es otro">
+Tener un árbol de expansión a mano invita a reutilizarlo para lo que sea, y es la fuente de un error caro. No es único, así que fijarlo en una prueba la vuelve frágil. No es mínimo en ningún sentido de peso, así que si las aristas tienen coste no hay razón para que el que devolvió el recorrido sea barato: puede ser el peor de todos, y con pesos muy dispares suele serlo. Y sus caminos no son mínimos salvo en el caso concreto de BFS sin pesos. El síntoma en producción es un sistema que funciona y factura de más, o una ruta correcta y absurdamente larga. Cuando el criterio es el coste total, el árbol se construye con los algoritmos de la lección 32.4, que no son estos.
+</Callout>
+
+<Callout type="dios" title="Elegir un árbol de expansión es decidir qué redundancia se apaga">
+Merece la pena mirar este objeto desde la operación que representa en vez de desde su definición. Un grafo conexo con aristas de sobra es un sistema con caminos alternativos, y los caminos alternativos son a la vez lo que da tolerancia a fallos y lo que produce bucles, duplicados y trabajo repetido. Un árbol de expansión es la decisión concreta de apagar toda esa redundancia menos la imprescindible para seguir conectado: el mínimo absoluto de enlaces activos. Por eso el protocolo que impide las tormentas de difusión en una red conmutada se llama exactamente así, y por eso su trabajo consiste en calcular un árbol de expansión y desactivar el resto de puertos, para volver a activarlos si un enlace se cae. Es una tensión que reaparece en cuanto se mira: en una caché con varias rutas de invalidación, en un sistema de mensajería donde el mismo evento llega por dos caminos, en un grafo de compilación donde una dependencia se resuelve dos veces. La estructura común es siempre la misma, y la matemática de este nivel da tres cosas para manejarla que la intuición no da: el número exacto de enlaces que hay que apagar, que es $m - n + 1$ y se sabe antes de mirar; la garantía de que apagarlos no desconecta nada; y la advertencia de que la elección de cuáles apagar no es única, así que si importa cuáles, hay que decirlo con un criterio explícito en vez de aceptar el que salga.
+</Callout>
+
+<Challenge title="Cuenta y construye">
+1. Con papel, dibuja los doce árboles de expansión del grafo que forman un triángulo y un cuadrado pegados por un vértice, y comprueba que salen de multiplicar 3 por 4.
+2. Escribe la matriz laplaciana de $K_4$, borra su última fila y columna, y calcula el determinante de tres por tres; debe dar 16.
+3. Sobre un grafo tuyo con $m$ y $n$ conocidos, calcula el número ciclomático y compáralo con el número de aristas que tu recorrido clasificó como no arbóreas en la lección 30.4.
+4. Implementa el proceso de quitar aristas de ciclos hasta que no queden, y comprueba sobre veinte grafos que siempre acaba con $n - 1$ aristas.
+5. Toma el grafo del ciclo de cinco vértices, lanza BFS desde un vértice fijo y comprueba cuáles de sus cinco árboles de expansión no puede producir.
+</Challenge>

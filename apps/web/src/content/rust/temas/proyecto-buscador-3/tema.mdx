@@ -1,0 +1,166 @@
+import HitosDelBuscador from "../../../../components/learn/tema/rust/HitosDelBuscador.astro";
+
+<Paso id="usarlo-mal" titulo="Un programa que alguien va a usar mal" parte="Hito 3" modo="practicar">
+
+<Seccion id="ordenes" />
+
+Un programa de terminal lo usan personas, y las personas se equivocan. Escriben una opción que no existe, se olvidan de la palabra o le pasan un archivo mal escrito. Hasta ahora el buscador responde mal a las dos cosas:
+
+- sin palabra, el `main` del hito 1 se cae con `index out of bounds`, un mensaje que habla del código y no de quien lo usó;
+- un corpus con un título vacío, o con dos documentos que se llaman igual, pasa sin que nadie se entere, y las búsquedas devuelven resultados raros.
+
+En este hito el buscador aprende a decir que no. Cada forma de usarlo mal tiene un nombre, y el programa la devuelve en vez de caerse o seguir como si nada.
+
+También aprende opciones, como cualquier programa de terminal:
+
+```text
+buscador [-c | -l] [-i] PALABRA
+```
+
+`-c` cuenta las líneas, `-l` lista los documentos y `-i` no distingue mayúsculas. Hay dos clases de error, y los tipos te llegan escritos:
+
+```rust title="src/lib.rs"
+pub enum ErrorDeUso {
+    OpcionDesconocida(String),
+    DosModos,
+    SobraUnaPalabra(String),
+    FaltaLaPalabra,
+}
+
+pub enum ErrorDeCorpus {
+    TextoSinTitulo { linea: usize },
+    TituloVacio { linea: usize },
+    TituloRepetido { linea: usize, titulo: String },
+}
+
+pub enum Error {
+    Uso(ErrorDeUso),
+    Corpus(ErrorDeCorpus),
+}
+```
+
+`ErrorDeUso` es culpa de los argumentos; `ErrorDeCorpus`, del archivo. `Error` junta los dos, porque `ejecutar` puede fallar de las dos maneras. Lo que necesitas lo trae la unidad 5: [`Result` en lugar de un panic](/rust/result-y-panic/), y [el operador `?` con errores propios](/rust/propagar-errores/), que se convierten con `map_err` antes de subir.
+
+<HitosDelBuscador actual={3} />
+
+</Paso>
+
+<Paso id="criterio" titulo="Tres funciones y el primer error" parte="Hito 3" modo="practicar">
+
+<Seccion id="el-primer-error" />
+
+Este hito trae menos ayuda que los anteriores. El enunciado de la app tiene la especificación completa y unos ejemplos. No trae pistas de cómo escribirlo, ni la lista de errores típicos.
+
+Las tres funciones:
+
+- `leer_opciones(args)` convierte los argumentos en un `Opciones`, o devuelve el `ErrorDeUso` del primero que está mal.
+- `leer_corpus(corpus)` revisa el archivo línea por línea y devuelve los documentos, o el `ErrorDeCorpus` de la primera línea con un problema.
+- `ejecutar(args, corpus)` usa las dos y devuelve el texto que el programa escribiría en la terminal.
+
+Una regla atraviesa las tres: **gana el primer error**. Si los argumentos están mal y el corpus también, el error es de los argumentos, porque se leen antes. Dentro del corpus, el de la línea más temprana. Quien usa el programa arregla uno, vuelve a correrlo y ve el siguiente.
+
+Está terminado cuando pasan los 22 tests.
+
+<EnLaApp
+  practica="p-buscador-3"
+  abre="el hito 3, con el hito 2 resuelto y los tipos de error ya escritos."
+  veras="22 tests: los de las opciones, el corpus y la salida en un grupo, y los que siguen al error hasta <code>ejecutar</code> en otro."
+  haces="escribes <code>leer_opciones</code>, <code>leer_corpus</code> y <code>ejecutar</code>. Si falla el grupo del operador <code>?</code>, vuelve a la clase de propagar errores."
+/>
+
+<details>
+<summary>Si no sabes cómo juntar los dos errores en `ejecutar`</summary>
+
+`leer_opciones` devuelve un `ErrorDeUso` y `ejecutar` promete un `Error`. `?` no los convierte solo: primero `map_err` envuelve el error en la variante que le toca. Una variante con un dato se puede pasar como si fuera una función: `map_err(Error::Uso)` convierte cada `ErrorDeUso` en un `Error::Uso`.
+
+</details>
+
+</Paso>
+
+<Paso id="en-la-terminal" titulo="El mismo programa, ahora con opciones" parte="Hito 3" modo="practicar">
+
+Si armaste el programa de terminal del hito 1, ahora puede usar tu biblioteca entera. Pon el código del hito en `src/lib.rs`, junto a `src/main.rs`, en el mismo proyecto. Cargo compila los dos, y `main.rs` llama a la biblioteca por el nombre del proyecto:
+
+```rust title="src/main.rs"
+use std::{env, io, process};
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
+    let corpus = io::read_to_string(io::stdin()).unwrap();
+    match buscador::ejecutar(&args, &corpus) {
+        Ok(salida) => print!("{salida}"),
+        Err(error) => {
+            eprintln!("error: {error:?}");
+            eprintln!("uso: buscador [-c | -l] [-i] PALABRA < corpus.txt");
+            process::exit(2);
+        }
+    }
+}
+```
+
+`skip(1)` salta el nombre del programa, que es siempre el primer argumento. `eprintln!` escribe en la salida de errores en lugar de la normal, y `process::exit(2)` termina el programa con un código distinto de 0, que es como un programa de terminal le dice a quien lo llamó que algo falló.
+
+Con un corpus de dos documentos:
+
+```cargo title="cargo run -q -- -i rust < corpus.txt"
+Rust:1: Rust revisa los préstamos al compilar.
+Rust:2: En rust, un &str es un trozo prestado.
+Python:2: Rust y Python se llaman entre sí.
+```
+
+```cargo title="cargo run -q -- -c -i rust < corpus.txt"
+3
+```
+
+Y usado mal:
+
+```cargo title="cargo run -q -- -c -l rust < corpus.txt"
+error: Uso(DosModos)
+uso: buscador [-c | -l] [-i] PALABRA < corpus.txt
+```
+
+```cargo title="cargo run -q -- rust < malo.txt"
+error: Corpus(TituloVacio { linea: 3 })
+uso: buscador [-c | -l] [-i] PALABRA < corpus.txt
+```
+
+Ya no se cae. Dice qué pasó y en qué línea, aunque con el formato de `{:?}`, que es el de quien programa.
+
+</Paso>
+
+<Paso id="lo-que-sigue" titulo="Lo que este hito deja para después" parte="Lo que sigue" modo="practicar">
+
+Dos cosas quedan pendientes, y cada una es un hito:
+
+- **Cada búsqueda lee el corpus entero.** `ejecutar` recorre todos los documentos y todas sus líneas para cada palabra. Un programa que se llama una vez no lo nota. Uno que responde miles de consultas, sí. En el hito 4 el corpus se lee una vez y las consultas se responden con un índice.
+- **Los mensajes de error son para quien programa.** `Uso(DosModos)` es el nombre del tipo, no una frase. En el hito 7, cuando el buscador sea un crate que usan otros, sus errores van a tener un mensaje para personas, con `Display`.
+
+<Espiral
+  viene={[
+    {
+      donde: "Hito 1",
+      texto: "El <code>main</code> que se caía con <code>index out of bounds</code> cuando faltaba la palabra.",
+    },
+    {
+      donde: "Unidad 5, errores",
+      texto: "<code>Result</code>, los enums de error propios, <code>map_err</code> y <code>?</code>.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Hito 6, unidad 10",
+      texto: "Las peticiones de un servidor son otra orden escrita como texto, y esa vez los tipos los diseñas tú.",
+    },
+    {
+      donde: "Hito 7, unidad 12",
+      texto: "Los errores del corpus, con un mensaje para personas y el trait <code>Error</code> de std.",
+    },
+    {
+      donde: "Ruta de programación",
+      texto: "Leer argumentos y validar la entrada es la primera tarea de casi cualquier herramienta de terminal.",
+    },
+  ]}
+/>
+
+</Paso>

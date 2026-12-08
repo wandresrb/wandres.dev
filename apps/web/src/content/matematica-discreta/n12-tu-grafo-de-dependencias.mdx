@@ -1,0 +1,142 @@
+---
+title: "Tu grafo de dependencias"
+description: "«¿Es un cambio pequeño?» no es una cuestión de criterio: es la imagen de un elemento por la inversa de la clausura transitiva, y se calcula. La lección lee el grafo de imports, el árbol de paquetes, la invalidación de caché y la selección de tests como la misma operación en las dos direcciones, mide cuánto crece la clausura frente al grafo original —una cadena de mil módulos tiene novecientas noventa y nueve aristas y casi medio millón de pares—, convierte la detección de ciclos en mirar la diagonal después de Warshall, y explica por qué en la práctica no se materializa la clausura sino que se calcula la fila que hace falta, con un sobreconjunto seguro cuando el grafo declarado no cuenta toda la verdad."
+level: 12
+order: 5
+position: "12.5"
+duration: "19 min"
+---
+
+<Lead>
+En cualquier revisión de código aparece antes o después la misma discusión: si tocar este fichero es un cambio pequeño o es meterse en un avispero. Se resuelve por antigüedad, por intuición o por quien hable más fuerte, y no hace ninguna falta, porque la pregunta tiene una respuesta exacta y computable. El conjunto de lo que se rompe al tocar un módulo es la imagen de ese módulo por la inversa de la clausura transitiva del grafo de dependencias, y las cuatro palabras de esa frase son las cuatro cosas que traen las lecciones anteriores. Lo que sí es opinable es qué aristas tiene el grafo, porque el que está declarado en los imports casi nunca es el que rige de verdad en tiempo de ejecución. Separar esas dos discusiones —la que se calcula y la que se discute— es la mitad del valor de este nivel.
+</Lead>
+
+<Goals>
+
+- Escribir «qué se rompe si toco esto» y «de qué depende esto» como imágenes en la clausura y su inversa.
+- Estimar cuánto crece la clausura transitiva respecto del grafo original en un caso real.
+- Detectar dependencias circulares leyendo la diagonal de la clausura.
+- Decidir cuándo materializar la clausura y cuándo calcular solo la fila que hace falta.
+
+</Goals>
+
+## Dos preguntas, dos direcciones
+
+Sea $R$ la relación «importa directamente a» sobre los módulos de un proyecto, y sea $R^+$ su clausura transitiva. Las dos preguntas que se hacen a diario son las dos imágenes de la lección 11.2, una en cada sentido.
+
+$$
+R^+[\{x\}] \qquad (R^+)^{-1}[\{x\}]
+$$
+
+La primera es todo lo que $x$ arrastra: sus dependencias directas, las de estas, y así hasta el final. Es lo que contesta `npm ls` cuando saca un árbol de mil doscientas entradas para un paquete que declara doce. La segunda es todo lo que alcanza a $x$: lo que hay que recompilar, invalidar o volver a probar cuando $x$ cambia. En la herramienta que la implementa se llama, sin disimulo, `rdeps`.
+
+Las dos se calculan sobre el mismo objeto y no se parecen en nada. Un módulo de utilidades tiene una imagen directa diminuta y una inversa que es medio proyecto; un punto de entrada tiene lo contrario. Confundirlas produce dos listas igual de plausibles y completamente distintas, que es el fallo de índices de la lección 11.3 con consecuencias: invalidar la caché en la dirección equivocada deja servido contenido viejo y no lo notifica nadie.
+
+<Mermaid code={`flowchart LR
+  API["api"] --> AUTH["auth"]
+  API --> LOG["log"]
+  AUTH --> DB["db"]
+  DB --> LOG
+  LOG --> DB`} />
+
+| módulo | de qué depende, $R^+[\{x\}]$ | qué se rompe al tocarlo, $(R^+)^{-1}[\{x\}]$ |
+| --- | --- | --- |
+| `api` | auth, log, db | nada |
+| `auth` | db, log | api |
+| `db` | log, db | api, auth, db, log |
+| `log` | db, log | api, auth, db, log |
+
+Las dos últimas filas tienen al propio módulo dentro de su lista, y eso no es una errata: `db` y `log` se importan mutuamente, así que cada uno se alcanza a sí mismo dando dos pasos. La sección cuarta vive de ese detalle.
+
+## La misma clausura con otros cinco nombres
+
+Lo que hace que este nivel valga la pena no es el grafo de imports sino que la misma operación aparece en media docena de sitios donde nadie la llama por su nombre.
+
+| sistema | el elemento | la arista $(a,b)$ | qué pide la clausura |
+| --- | --- | --- | --- |
+| gestor de paquetes | paquete | $a$ declara a $b$ en sus dependencias | qué se instala de verdad |
+| compilador o empaquetador | módulo | $a$ importa a $b$ | qué hay que recompilar al tocar $b$ |
+| caché | entrada derivada | $a$ se calculó a partir de $b$ | qué se invalida al cambiar $b$ |
+| migraciones | migración | $a$ requiere que $b$ se haya aplicado | qué hay que aplicar antes |
+| tests | prueba y módulo | la prueba $a$ ejercita el módulo $b$ | qué pruebas correr en este cambio |
+| hoja de cálculo | celda | la fórmula de $a$ menciona a $b$ | qué celdas recalcular |
+
+Las seis filas son la misma matemática y por eso los seis sistemas tienen los mismos problemas: el crecimiento desproporcionado, la patología con los ciclos y la tentación de guardar el resultado. En qué orden se hace el trabajo, una vez conocido el conjunto, es otra pregunta, y la contesta el nivel 33, DAG, con el orden topológico.
+
+## La clausura crece mucho más que el grafo
+
+El grafo suele ser pequeño y la clausura no tiene por qué serlo, y esa diferencia es la que explica la mayoría de las sorpresas.
+
+El peor caso limpio es la cadena. Con $n$ módulos en fila, $R$ tiene $n-1$ aristas y $R^+$ tiene $\binom{n}{2}$ pares, porque cada módulo alcanza a todos los de debajo. Con mil módulos son 999 aristas y 499 500 pares: la clausura es quinientas veces mayor que el grafo del que sale, y el salto no depende de que el grafo esté mal diseñado.
+
+| grafo | aristas | pares en la clausura |
+| --- | --- | --- |
+| cadena de 10 | 9 | 45 |
+| cadena de 1000 | 999 | 499 500 |
+| árbol binario de 1023 nodos | 1022 | 8194 |
+| doce dependencias declaradas de un paquete típico | 12 | del orden de 1300 |
+
+La última fila es la que todo el mundo ha visto y nadie relaciona con esto. Un `package.json` con doce entradas produce un `node_modules` con más de mil, y no es que el gestor instale de más: la lista instalada es la clausura, y la clausura no tiene ninguna obligación de parecerse en tamaño a lo declarado. Lo mismo explica que un cambio de una línea en un fichero de tipos compartido recompile cuatrocientos ficheros: no se está midiendo el cambio, se está midiendo $(R^+)^{-1}$.
+
+<Callout type="warn" title="La clausura es exacta sobre el grafo que tienes, no sobre el sistema que tienes">
+Todo lo anterior es matemática cierta aplicada a un grafo que suele ser una aproximación. El grafo de imports no contiene la carga dinámica por nombre, ni la inyección resuelta en tiempo de ejecución, ni la tabla que se menciona dentro de una cadena de SQL, ni el fichero de configuración que decide qué implementación entra. Cada una es una arista real sin declarar, y su ausencia no hace que la clausura salga aproximada: la hace salir **corta**, que es la única dirección peligrosa. Un conjunto de afectados demasiado grande cuesta minutos de compilación; uno demasiado pequeño deja una caché sin invalidar y un test sin ejecutar. De ahí el criterio para juzgar estas herramientas: no es qué precisas son, sino en qué dirección se equivocan cuando no saben.
+</Callout>
+
+## Un uno en la diagonal es un ciclo
+
+La lección 12.2 dejó una fila de la tabla con la respuesta en blanco: si «importa a» es antisimétrica depende de los datos. Sobre la clausura esa pregunta se vuelve la única que importa, porque un par recíproco en $R^+$ significa que $a$ alcanza a $b$ y $b$ a $a$: un ciclo que los contiene a los dos.
+
+La forma operativa es más simple. En $R^+$, el par $(a,a)$ está si y solo si hay un camino de $a$ a sí mismo de longitud uno o más, o sea, si y solo si $a$ está en un ciclo. Después de ejecutar Warshall, detectar dependencias circulares es mirar la diagonal, y el conjunto de módulos implicados sale directamente: son los que tienen un uno en su casilla.
+
+<Callout type="info" title="Aquí la diagonal no se añade: se calcula">
+El detector solo funciona con $R^+$, la clausura transitiva a secas, y se rompe entero con $R^*$, la reflexiva y transitiva. En $R^*$ la diagonal está puesta a mano por definición, así que todos los elementos tienen su uno y el detector informa de que el proyecto entero es un ciclo. La diferencia entre las dos clausuras es $I_A$, y decide si esa casilla es un dato o un axioma. Lo incómodo es que las dos hacen falta en el mismo sistema: para invalidar una caché conviene $R^*$, porque tocar $x$ tiene que invalidar $x$, y para detectar ciclos hace falta $R^+$. La regla es corta: si la diagonal la has puesto tú, no la interrogues. Y si una biblioteca devuelve «la clausura transitiva» sin decir cuál, la comprobación cuesta un caso de prueba: un nodo suelto sin aristas, y mírese si sale relacionado consigo mismo.
+</Callout>
+
+Sobre el grafo del principio, `db` y `log` salen con un uno en la diagonal y `api` y `auth` no. Hay que leerlo con cuidado: no dice que `api` esté sano, dice que no forma parte de ningún ciclo. Sigue dependiendo de dos módulos que sí lo forman, y esa herencia es lo que hace que un ciclo de dos ficheros contamine la compilación de medio proyecto.
+
+Un ciclo no es solo una molestia de ordenación. Convierte a todos sus miembros en mutuamente alcanzables, y dentro de él las tres propiedades de la lección 12.1 se cumplen a la vez, con lo que el grupo pasa a comportarse como un bloque indivisible: no hay forma de compilar uno antes que otro, ni de sustituir uno sin los demás, ni de razonar sobre uno por separado. Esa estructura tiene nombre en dos sitios del temario —el nivel 13, Equivalencia, la reconoce, y el nivel 31, Conectividad, la calcula sin pasar por la clausura— y la consecuencia práctica no necesita ninguno: el ciclo elimina la modularidad de todos los módulos que toca, no solo la de dos.
+
+## Lo que de verdad se calcula
+
+Con las cifras de la tercera sección delante, materializar $R^+$ deja de ser evidente: ocupa mucho más que el grafo, hay que rehacerla al añadir una sola arista, y casi siempre se necesita una fila y no la matriz. Lo habitual es guardar el grafo y calcular la fila bajo demanda.
+
+```ts
+type Grafo = Map<string, string[]>
+
+const invertir = (g: Grafo): Grafo => {
+  const r: Grafo = new Map()
+  for (const [a, bs] of g) for (const b of bs) r.set(b, [...(r.get(b) ?? []), a])
+  return r
+}
+```
+
+```ts
+const alcanzables = (g: Grafo, x: string) => {
+  const vistos = new Set<string>()
+  const pila = [x]
+  while (pila.length) {
+    for (const w of g.get(pila.pop()!) ?? []) {
+      if (!vistos.has(w)) { vistos.add(w); pila.push(w) }
+    }
+  }
+  return vistos
+}
+```
+
+`alcanzables(invertir(g), 'log')` devuelve los afectados por un cambio en `log`. El segundo bloque es un recorrido en profundidad, que desarrolla el nivel 30; aquí basta con saber que produce una fila de la clausura sin construir las demás, en tiempo proporcional a lo que recorre. Nótese que `vistos` no incluye a `x` salvo que haya ciclo: eso es $R^+$ y no $R^*$, y si lo que se quiere es invalidar hay que añadirlo aparte.
+
+<Callout type="tip" title="Antes de guardar la clausura, cuenta cuántos pares tendría">
+La decisión de materializar o no se toma con una cuenta, no con una impresión. Multiplíquese el número de nodos por el tamaño medio del conjunto alcanzable, estimado con media docena de recorridos al azar. Si el resultado se acerca a $n^2$, la clausura no cabe; si sale del orden de las aristas, es una tabla más y se indexa por los dos lados como en la lección 11.5. Entre medias decide cuántas veces cambia el grafo: una sola arista nueva puede añadir muchos pares, así que mantener la tabla al día cuesta más que crearla.
+</Callout>
+
+<Callout type="dios" title="El acoplamiento no se mide en aristas: se mide en la clausura">
+Todo el consejo de arquitectura que se repite desde hace décadas —reducir el acoplamiento, aislar los módulos, no depender de lo que no necesitas— suena a criterio estético mientras no se tenga el objeto del que habla, y ahora se tiene. Lo que hace daño no es el número de dependencias directas de un fichero, que casi nunca es grande. Lo que hace daño es el tamaño de su clausura transitiva y, sobre todo, el de la inversa, porque esa decide cuánto se recompila, cuántas pruebas hay que correr, cuánta gente tiene que ponerse de acuerdo para cambiar una línea y cuánto tarda en llegar a producción. Dos proyectos con el mismo número de aristas pueden diferir ahí en dos órdenes de magnitud, y la diferencia está en la forma del grafo, no en su tamaño. Eso convierte varias discusiones habituales en cálculos: si una capa nueva ayuda o estorba se responde comparando la clausura antes y después; si un módulo es de verdad compartido, midiendo su imagen inversa; si un cambio es pequeño, ejecutando una consulta en vez de opinando. Y trae su límite, que es la parte honesta. La clausura solo sabe de las aristas que alguien declaró, y las peores dependencias de un sistema son las que no están escritas en ninguna parte: el formato de fichero que dos servicios asumen, el orden en que hay que arrancar dos procesos, la columna que un informe da por existente. Hacer explícita una arista implícita no es burocracia: es meterla en el objeto que sí sabe responder.
+</Callout>
+
+<Challenge title="Mide tu propio grafo">
+1. Dibuja en papel el grafo de dependencias de cinco módulos tuyos y calcula a mano la imagen inversa en la clausura de cada uno.
+2. Ejecuta el comando de tu gestor de paquetes que lista el árbol completo y compara ese número con el de dependencias que declaras.
+3. Implementa `invertir` y `alcanzables` y comprueba que la suma de los tamaños de todas las filas es el número de pares de la clausura.
+4. Busca ciclos en un proyecto tuyo mirando qué nodos aparecen en su propia lista de alcanzables, y nombra los módulos implicados.
+5. Elige una arista que exista de verdad en tu sistema y no esté declarada en ningún import, y escribe qué dejaría de fallar si lo estuviera.
+</Challenge>

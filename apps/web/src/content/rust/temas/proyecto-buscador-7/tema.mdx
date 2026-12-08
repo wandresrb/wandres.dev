@@ -1,0 +1,122 @@
+import HitosDelBuscador from "../../../../components/learn/tema/rust/HitosDelBuscador.astro";
+
+<Paso id="otro-programa" titulo="Otro programa va a usar tu buscador" parte="Hito 7" modo="practicar">
+
+<Seccion id="la-cara-publica" />
+
+Hasta ahora, quien usaba el buscador eras tú, o los tests de cada hito, que se escribieron mirando la interfaz que te daban. En este hito lo usa otro programa, escrito por alguien que no va a leer tu código. Solo va a leer lo que tu crate deja ver y su documentación.
+
+Ese programa ya está escrito: es `tests/public.rs`. Por eso el hito empieza sin compilar:
+
+```cargo title="cargo test"
+   Compiling practice v0.1.0 (/Users/tu/buscador)
+error[E0432]: unresolved import `practice::Buscador`
+ --> tests/public.rs:4:5
+  |
+4 | use practice::Buscador;
+  |     ^^^^^^^^^^--------
+  |               |
+  |               no `Buscador` in the root
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `practice` (test "public") due to 1 previous error
+```
+
+Tu `src/lib.rs` tiene todo lo que el buscador sabe hacer, del hito 1 al 6, en un archivo y casi todo `pub`. Quien lo use encuentra una veintena de nombres en la raíz y ninguna puerta de entrada. Le pide una: un `Buscador`.
+
+La unidad 12 te dio con qué responder: [la cara pública de un crate](/rust/modulos-y-crates/), con módulos, `pub use` y campos privados, y [los tests y la documentación](/rust/tests-y-macros/) que lo ven desde fuera.
+
+<HitosDelBuscador actual={7} />
+
+</Paso>
+
+<Paso id="el-contrato" titulo="Lo que piden quienes lo usan" parte="Hito 7" modo="practicar">
+
+El contrato es corto. Quien usa el crate quiere:
+
+- un `Buscador` en la raíz, que se construye con `Buscador::desde_corpus(corpus)` y avisa si el corpus está mal escrito;
+- `documentos()` y `buscar(consulta)`, con resultados que tienen `titulo()` y `puntaje()`;
+- poder guardar el buscador en un struct suyo, aunque el texto del corpus ya no exista;
+- poder compartirlo entre hilos con un `Arc`.
+
+Las dos últimas cosas deciden algo que en el hito 4 era libre. Un buscador que presta del corpus lleva una vida, y esa vida obliga a quien lo usa a mantener vivo el texto. Para un programa ajeno, eso es una carga que no eligió. Para cumplir el contrato, el `Buscador` es dueño de lo suyo. Y para cruzar a otros hilos, nada dentro de él puede ser un `Rc` ni un `RefCell`.
+
+Fíjate en lo que el contrato no dice: no dice `Indice`, ni cómo se llaman los campos, ni si `Resultado` es un struct. Pide métodos, no campos, porque un campo público es una promesa que no se puede cambiar sin romper a quien lo usa.
+
+<Seccion id="errores-para-personas" />
+
+Y quieren un error que se pueda leer. En el hito 3 los errores se mostraban con `{:?}`, como `Corpus(TituloVacio { linea: 3 })`, el formato de quien programa. Ahora tienen que mostrarse con `{}`, para personas, con la línea del problema y, si un título se repite, cuál. Además tienen que ser un `std::error::Error`, para que quien los recibe pueda subirlos con `?` dentro de un `Box<dyn Error>`.
+
+</Paso>
+
+<Paso id="tu-propuesta" titulo="Lo demás lo propones tú" parte="Hito 7" modo="practicar">
+
+Este es el hito de grado **Proponer**, el último. Fuera del contrato, la API es tuya:
+
+- **Los módulos.** Qué va junto: el corpus, el índice, la terminal, el servidor. Qué queda a mano en la raíz con `pub use`.
+- **Lo que deja de ser `pub`.** Cada cosa pública es algo que no puedes cambiar sin una versión nueva. ¿Qué de lo que hoy es `pub` necesita de verdad quien usa el crate?
+- **El servidor y la terminal.** ¿Son parte del crate, o cosas que se construyen encima de él?
+- **La documentación.** Un `//!` al principio que diga para qué sirve el crate y cómo se empieza, y un `///` con un ejemplo en cada cosa pública.
+
+Los ejemplos de la documentación son tests: `cargo test --doc` los compila y los corre. El runner de la app no los corre, porque solo corre `tests/public.rs`. Córrelos tú, y mira con `cargo doc --open` la página que vería quien encuentra tu crate.
+
+<details>
+<summary>Preguntas para decidir, si te atascas</summary>
+
+- Si quitas un `pub`, ¿falla algún test de la app? Si no falla, ¿quién lo necesitaba?
+- ¿Qué cambiarías del índice el año que viene? ¿Está detrás de algo que puedas cambiar sin romper a nadie?
+- Lee tu documentación sin mirar el código. ¿Sabrías empezar a usar el crate?
+
+</details>
+
+</Paso>
+
+<Paso id="criterio" titulo="Cuándo está terminado" parte="Hito 7" modo="practicar">
+
+Está terminado cuando pasan los 8 tests de la app, `cargo test --doc` pasa en tu máquina y la documentación explica tu crate a alguien que no lo escribió.
+
+<EnLaApp
+  practica="p-buscador-7"
+  abre="el hito 7, con todo el buscador del hito 6 en un solo archivo."
+  veras="primero el E0432: falta <code>Buscador</code>. Después, 8 tests que usan tu crate como lo haría otro programa."
+  haces="propones la API pública, la organizas en módulos, la documentas con ejemplos y corres tú los doc tests."
+/>
+
+Publicarlo de verdad no se hace desde la app: su `Cargo.toml` es fijo y el crate se llama `practice`. Para publicarlo, crea un proyecto con `cargo new --lib`, copia tu `src/lib.rs`, completa el `Cargo.toml` con la descripción, la licencia y la versión, y prueba con `cargo publish --dry-run`, como en [la clase de módulos y crates](/rust/modulos-y-crates/).
+
+</Paso>
+
+<Paso id="lo-que-construiste" titulo="Del grep del hito 1 a un crate" parte="Cierre" modo="practicar">
+
+El buscador empezó contando una palabra en un texto, con un `for` y un contador. Ahora es un crate: lee un corpus sin copiarlo, dice qué está mal con errores que se leen, indexa en varios hilos, atiende a muchos clientes en uno solo y se deja usar por un programa que no conoce su código.
+
+Cada pieza salió de una unidad, y cada hito te dejó decidir un poco más. Los primeros traían las firmas escritas. Los del medio te dejaron elegir y justificar. El sexto te dio una necesidad a medias, y este, solo lo que piden quienes lo usan.
+
+<Espiral
+  viene={[
+    {
+      donde: "Los hitos 1 a 6",
+      texto: "Contar, leer sin copiar, validar, indexar, repartir entre hilos y atender sin bloquear.",
+    },
+    {
+      donde: "Unidad 12, oficio",
+      texto: "Módulos, visibilidad, <code>pub use</code>, versiones, tests desde fuera y doc tests.",
+    },
+  ]}
+  vuelve={[
+    {
+      donde: "Ruta de recuperación de información",
+      texto: "Mejores puntajes, índices que no caben en memoria y cómo se evalúa si un buscador encuentra lo relevante.",
+    },
+    {
+      donde: "Ruta de sistemas distribuidos",
+      texto: "Un índice repartido entre máquinas, y lo que pasa cuando una no responde.",
+    },
+    {
+      donde: "Tu propio crate",
+      texto: "Lo que publiques después usa las mismas decisiones: qué se ve, qué se promete y cómo se prueba.",
+    },
+  ]}
+/>
+
+</Paso>

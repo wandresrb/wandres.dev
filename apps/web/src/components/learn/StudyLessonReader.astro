@@ -1,0 +1,168 @@
+---
+import StudyStepNavigation from "./StudyStepNavigation.astro";
+import { courseHref, courseForTrack } from "@lib/study/courses";
+import { render } from "astro:content";
+import ConceptCheck from "../study/ConceptCheck";
+import TopicLayout from "../../layouts/TopicLayout.astro";
+import { studyTopics } from "@lib/study/topics";
+import { topicStartHref } from "@lib/study/courses";
+import "../../styles/study.css";
+import {
+  routeLessonUrl,
+  studyActivitiesById,
+  type StudyTrack,
+  type StudyLesson,
+} from "@lib/study/graph";
+
+interface Props {
+  track: StudyTrack;
+  lesson: StudyLesson;
+  previous?: StudyLesson | undefined;
+  next?: StudyLesson | undefined;
+}
+const { track, lesson, previous, next } = Astro.props;
+const activitiesById = await studyActivitiesById();
+const activities = lesson.entry.data.activities.map((id) => {
+  const entry = activitiesById.get(id);
+  if (!entry) throw new Error(`Actividad inexistente: ${id}`);
+  return entry;
+});
+const declaredReview = lesson.entry.data.reviewItems;
+const reviewFor = (activity: (typeof activities)[number]) => {
+  if (!declaredReview) return undefined;
+  const item = declaredReview.find(
+    (entry) =>
+      entry.itemKind === "comprehension" && entry.ref === activity.data.id,
+  );
+  if (item && activity.data.placement === "before")
+    throw new Error(`Una predicción no entra al repaso: ${activity.data.id}`);
+  return item
+    ? { app: item.app === "web" ? ("web" as const) : ("any" as const) }
+    : null;
+};
+const beforeContentActivities = activities.filter(
+  (activity) => activity.data.placement === "before",
+);
+const afterContentActivities = activities.filter(
+  (activity) => activity.data.placement === "after",
+);
+const { Content } = await render(lesson.entry);
+const routeHref = routeLessonUrl(track, lesson);
+const course = courseForTrack(track.id);
+const pilots = await studyTopics();
+const lessonHref = (l: StudyLesson) => {
+  const pilot = pilots.find((p) => p.topic.lessonId === l.id);
+  return pilot ? topicStartHref(pilot.topic) : routeLessonUrl(track, l);
+};
+const checkProps = (activity: (typeof activities)[number]) => ({
+  activityId: activity.data.id,
+  prompt: activity.data.prompt,
+  choices: activity.data.choices,
+  correctChoiceId: activity.data.correctChoiceId,
+  feedback: activity.data.feedback,
+  placement: activity.data.placement,
+  reviewAnchor: activity.data.reviewAnchor,
+  review: reviewFor(activity),
+  content: { trackId: track.id, lessonId: lesson.id },
+  context: {
+    journeyId: "principal",
+    stepId: lesson.id,
+    position: lesson.position,
+  },
+});
+const beforeChecks = beforeContentActivities.map(checkProps);
+const afterChecks = afterContentActivities.map(checkProps);
+---
+
+<TopicLayout
+  title={lesson.entry.data.title}
+  description={lesson.entry.data.description}
+  crumbs={[{ label: track.entry.data.title, href: courseHref(course) }]}
+  here={{ n: lesson.position, name: lesson.entry.data.title }}
+>
+  <h1 slot="heading" class="type-title">
+    {lesson.entry.data.title}
+  </h1>
+  <p class="type-body text-secondary-foreground">
+    {lesson.entry.data.description}
+  </p>
+  {beforeChecks.length > 0 && (
+    <section aria-label="Antes de leer">
+      {beforeChecks.map((check) => (
+        <ConceptCheck client:visible {...check} />
+      ))}
+    </section>
+  )}
+  <div
+    id="study-lesson-content"
+    class="prose study-prose dark:prose-invert max-w-none"
+  >
+    <Content />
+  </div>
+  <span
+    id="code-announcer"
+    class="sr-only"
+    role="status"
+    aria-live="polite"
+  ></span>
+  {afterChecks.length > 0 && (
+    <section aria-label="Comprobaciones">
+      {afterChecks.map((check) => (
+        <ConceptCheck client:visible {...check} />
+      ))}
+    </section>
+  )}
+  <section
+    slot="context"
+    class="flex flex-col gap-4"
+    aria-label="Sobre esta lección"
+  >
+    <h2 class="type-label">Esta lección</h2>
+    <p class="type-caption">
+      {lesson.entry.data.duration && `${lesson.entry.data.duration} · `}Lectura
+    </p>
+    {lesson.entry.data.outcomes.length > 0 && (
+      <>
+        <h3 class="type-label">Al terminar</h3>
+        <ul class="list-disc pl-5 type-body-sm">
+          {lesson.entry.data.outcomes.map((o) => (
+            <li>{o.description}</li>
+          ))}
+        </ul>
+      </>
+    )}
+    <div
+      hidden
+      data-moment
+      data-track-id={track.id}
+      data-lesson-id={lesson.id}
+      data-position={lesson.position}
+      data-href={routeHref}
+      data-title={lesson.entry.data.title}
+    ></div>
+
+    <a class="min-h-11 underline focus-ring" href={courseHref(course)}>
+      Ver todas las lecciones
+    </a>
+  </section>
+  <StudyStepNavigation
+    slot="steps"
+    label="Lección anterior y siguiente"
+    previous={previous ? lessonHref(previous) : undefined}
+    next={next ? lessonHref(next) : undefined}
+  />
+</TopicLayout>
+
+<script>
+  import { enhanceCodeBlocks } from "@ui/primitives/code-block";
+  import { initStudyProgress } from "./study-progress";
+
+  initStudyProgress();
+
+  const root = document.getElementById("study-lesson-content");
+  const announcer = document.getElementById("code-announcer");
+  if (root)
+    enhanceCodeBlocks(root, (message) => {
+      if (announcer) announcer.textContent = message;
+    });
+</script>

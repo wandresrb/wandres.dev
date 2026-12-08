@@ -1,0 +1,118 @@
+---
+title: "Las relaciones de tu base de datos"
+description: "La palabra relación significa dos cosas distintas en una base de datos, y confundirlas es la causa de media docena de decisiones de diseño que parecen cuestión de gusto. La lección lee un esquema como lo que es —una colección de subconjuntos de productos cartesianos más las restricciones que los vigilan—, explica por qué 1:N cabe en una columna y N:M obliga a una tabla puente, presenta la clave foránea como una inclusión de conjuntos con su ON DELETE, deduce por qué una tabla puente necesita dos índices y no uno, y cierra con el JOIN como composición."
+level: 11
+order: 5
+position: "11.5"
+duration: "19 min"
+---
+
+<Lead>
+La palabra relación significa dos cosas distintas cuando se habla de bases de datos, y el vocabulario corriente las mezcla sin avisar. Para el modelo relacional, una relación es la tabla entera: un subconjunto de un producto cartesiano de $n$ factores, con una tupla por fila. Para la conversación de todos los días, «la relación entre autor y libro» es la clave foránea que las une. Las dos son relaciones en el sentido de este nivel, pero no son la misma relación, y separarlas resuelve de golpe un puñado de preguntas que en las discusiones de diseño suenan a cuestión de gusto: por qué una cardinalidad cabe en una columna y otra no, por qué la tabla puente lleva clave primaria compuesta, por qué hace falta un segundo índice que nadie pidió y qué es exactamente lo que un esquema no puede prometerte.
+</Lead>
+
+<Goals>
+
+- Leer una tabla como subconjunto de un producto cartesiano, con su dominio y su imagen.
+- Justificar por qué 1:N cabe en una columna y N:M obliga a una tabla puente.
+- Expresar una clave foránea como una inclusión de conjuntos y leer `ON DELETE` en esos términos.
+- Decidir qué índices necesita una tabla puente a partir de $R$ y $R^{-1}$.
+
+</Goals>
+
+## Dos cosas se llaman relación
+
+El modelo se llama relacional por la relación n-aria de la lección 11.1: una tabla de $n$ columnas es un subconjunto de $A_1 \times \cdots \times A_n$ y cada fila es una tupla. No se llama relacional por las claves foráneas, que son una restricción de integridad y llegan más abajo. Es el malentendido más extendido del vocabulario y vale la pena deshacerlo, porque de él salen las discusiones sobre si una base de datos «tiene relaciones» cuando lo que se está preguntando es si comprueba las referencias.
+
+Una tabla de exactamente dos columnas, las dos con identificadores, es una relación binaria escrita literalmente, fila a fila:
+
+```sql
+create table sigue (
+  seguidor_id bigint not null references usuario(id),
+  seguido_id  bigint not null references usuario(id),
+  primary key (seguidor_id, seguido_id)
+);
+```
+
+Esas cuatro líneas declaran tres cosas del nivel. Que los pares son ordenados: dos columnas con nombres distintos y no intercambiables. Que la relación es un conjunto y no un multiconjunto: la clave primaria compuesta prohíbe que el mismo par aparezca dos veces. Y que el dominio y la imagen están dentro del conjunto de usuarios: eso es lo que dicen las dos `references`. La definición matemática y el DDL dicen exactamente lo mismo, y el DDL además lo vigila.
+
+## Una cardinalidad es una restricción sobre los pares
+
+Las cardinalidades no son tipos distintos de relación. Son la misma relación con una condición extra sobre cómo se reparten los pares.
+
+| cardinalidad | condición sobre los pares | cómo se guarda |
+| --- | --- | --- |
+| N:M | ninguna | tabla puente de dos columnas |
+| 1:N | cada $b$ aparece a lo sumo en un par | columna `autor_id` dentro de `libro` |
+| 1:1 | cada $a$ y cada $b$ aparecen a lo sumo en un par | columna con `unique` y `references` |
+
+Tomemos $E \subseteq \text{Autores} \times \text{Libros}$, la relación «ha escrito». Que sea 1:N significa que cada libro aparece como segunda componente a lo sumo una vez, y esa condición es exactamente la que el nivel 16, Funciones, llamará ser función de los libros en los autores. Es también la que permite guardarla en una celda: si cada libro tiene a lo sumo un autor, el autor cabe dentro de la fila del libro y no hace falta nada más.
+
+En cuanto un libro puede tener dos autores, la celda se queda corta. No hay sitio en una fila para un conjunto, y el intento de meterlo ahí de todos modos es el error clásico de esta lección.
+
+<Callout type="warn" title="La lista metida dentro de una celda">
+Guardar `autores = '12,37,58'` en una columna de texto, o el mismo contenido como array o como JSON, rompe tres cosas a la vez y las tres son la misma. La integridad referencial desaparece: no hay forma de declarar que esos identificadores están en la tabla de autores, así que la inclusión de conjuntos deja de comprobarse y aparecen referencias a filas borradas. El par deja de ser único: nada impide `'12,12'`, y la relación se convierte en un multiconjunto sin que nadie lo haya decidido. Y la consulta inversa se vuelve un escaneo completo con `LIKE`, porque no hay índice que sirva para preguntar qué escribió el autor 37. El diagnóstico común es que has dejado de representar la relación como conjunto de pares y la has vuelto a meter dentro de una fila; el precio se paga siempre en la dirección contraria, que es la de la lección 11.2.
+</Callout>
+
+## La clave foránea es una inclusión
+
+Por definición, una relación $R \subseteq A \times B$ cumple $\text{dom}(R) \subseteq A$ e $\text{im}(R) \subseteq B$. En matemáticas eso es automático y no hay nada que hacer. En una base de datos no lo es, porque $A$ y $B$ cambian con cada borrado, y mantener cierta la inclusión mientras los conjuntos se mueven es precisamente el trabajo de la clave foránea.
+
+De ahí que `ON DELETE` no sea una opción de configuración sino la respuesta a una pregunta concreta: qué hacer cuando quitar un elemento de $A$ dejaría pares con la primera componente fuera del conjunto.
+
+| cláusula | qué hace con los pares afectados | leído como conjuntos |
+| --- | --- | --- |
+| `restrict` | prohíbe el borrado | impide que $A$ encoja por debajo del dominio |
+| `cascade` | borra las filas que los contienen | quita de $R$ todos los pares con esa componente |
+| `set null` | deja el libro sin autor | quita el par y deja el libro fuera de la imagen |
+
+Solo el tercero produce los huérfanos de la lección 11.2: filas que siguen existiendo y ya no participan en ningún par. No es un fallo, es una decisión, pero conviene tomarla sabiendo que a partir de entonces el conjunto de partida y el dominio ya no coinciden, y que cualquier recuento que use uno por el otro dará una cifra distinta.
+
+## La tabla puente necesita dos índices
+
+Aquí está el consejo que cae directamente del nivel, y que en la práctica se descubre tarde y con un incidente. Una tabla puente sirve dos preguntas distintas, y son las dos imágenes de la lección 11.2:
+
+| pregunta | operación | índice que la resuelve |
+| --- | --- | --- |
+| qué temas trata el libro 7 | $R[\{7\}]$ | `(libro_id, tema_id)` |
+| qué libros tratan el tema 3 | $R^{-1}[\{3\}]$ | `(tema_id, libro_id)` |
+| trata el libro 7 del tema 3 | $(7,3) \in R$ | cualquiera de los dos |
+| cuántos libros por tema | $\lvert R^{-1}[\{b\}] \rvert$ | `(tema_id, libro_id)` |
+
+La clave primaria compuesta `(libro_id, tema_id)` crea un índice ordenado primero por `libro_id`. Ese índice contesta la primera pregunta mirando un tramo contiguo, y no contesta la segunda: buscar por `tema_id` dentro de una estructura ordenada por `libro_id` obliga a recorrerla entera. La segunda pregunta necesita su propio índice, con las columnas al revés.
+
+Aquí es donde la asimetría de la lección 11.2 pasa a tener factura. $R^{-1}$ existe desde el momento en que existe $R$, y la consulta inversa se puede escribir sin pedirle permiso a nadie; lo que hay que comprar es que se resuelva rápido, y se compra con espacio y con tiempo en cada escritura. Un índice, dicho con el vocabulario de la lección 11.3, es la relación ordenada por una columna concreta: una de las tres caras, materializada a propósito para que una pregunta salga barata y sabiendo que las demás no se benefician.
+
+## El JOIN es la composición
+
+Con dos tablas puente encadenadas se llega directamente a la lección anterior. Si $E$ es «ha escrito» y $T$ es «trata de», la relación «ha escrito sobre» es $T \circ E$, y en SQL es esto:
+
+```sql
+select distinct e.autor_id, t.tema_id
+from escribio e
+join trata t on t.libro_id = e.libro_id;
+```
+
+La condición del `ON` es el existencial de la definición: el `libro_id` es el intermediario $b$, y la fila sale en cuanto existe uno que encaje. El `distinct` es lo que convierte el multiconjunto de caminos en el conjunto de pares. Sin él, una autora con tres libros sobre grafos aparece tres veces y cualquier recuento sale multiplicado.
+
+Y si lo que hace falta es el camino contrario, de temas a autores, la lección 11.4 ya lo dio: se invierte cada tramo y se recorren en orden contrario, que en SQL significa poner los mismos `JOIN` al revés y necesitar los índices de la otra columna. Los dos índices de la sección anterior vuelven a aparecer aquí, y no por casualidad.
+
+<Callout type="info" title="Lo que un esquema puede prometer y lo que no">
+Un esquema puede declarar unas pocas cosas y las declara bien: que la relación es un conjunto y no un multiconjunto, mediante la clave primaria compuesta; que su dominio y su imagen están incluidos donde deben, mediante las claves foráneas; y que cumple una condición de unicidad, mediante `unique`. Ahí se acaba. No puede declarar que una relación sea simétrica, ni transitiva, ni que el grafo que describe no tenga ciclos: esas son las propiedades del nivel 12, Propiedades y clausuras, y en una base de datos se sostienen con comprobaciones, disparadores o disciplina de la aplicación, que es lo mismo que decir que se rompen. Cuando un grafo de dependencias guardado en una tabla acaba conteniendo un ciclo, no ha fallado el gestor: la ausencia de ciclos no estaba declarada en ninguna parte, porque no se puede declarar.
+</Callout>
+
+<Callout type="tip" title="Escribe la pregunta como imagen antes de crear el índice">
+Antes de añadir un índice, escribe la consulta en la notación del nivel. Si sale $R[\dots]$, la sirve el índice que empieza por la primera columna; si sale $R^{-1}[\dots]$, hace falta el que empieza por la segunda. La regla también funciona al revés y ahorra índices: dos preguntas que se escriben con la misma imagen se sirven con el mismo índice, por distintas que parezcan en SQL. Y un índice que no corresponde a ninguna imagen que alguien pregunte es espacio y escrituras a cambio de nada.
+</Callout>
+
+<Callout type="dios" title="Un esquema es una lista de relaciones y de las promesas que se les exigen">
+Después de este nivel, un esquema se lee distinto. Deja de ser un dibujo de cajas con flechas y pasa a ser lo que en realidad es: un puñado de subconjuntos de productos cartesianos, más las restricciones que declaran cuáles de esos subconjuntos son legales. Casi todas las decisiones que se discuten en una reunión de diseño son afirmaciones en ese lenguaje, y traducirlas las vuelve decidibles. «¿Esto es una columna o una tabla?» es «¿esta relación cumple la condición de unicidad o no la cumple?». «¿Por qué necesitamos la tabla intermedia?» es «porque dentro de una celda no cabe un conjunto». «¿Por qué esta consulta va lenta?» es «porque has pedido la inversa y solo construiste el índice de la ida». El cambio de vocabulario vale más que cualquier dato suelto del nivel, porque convierte preguntas que parecían de gusto o de costumbre en preguntas con respuesta. Y trae de propina un mapa de los límites. El esquema puede prometer que la relación es un conjunto, que sus extremos existen y que es funcional, y no puede prometer nada más; todo lo que quede fuera —que no haya ciclos, que la amistad sea recíproca, que la jerarquía no se cierre sobre sí misma— es una propiedad real de tus datos que el gestor no va a defender. Las propiedades que no defiende nadie son exactamente las que aparecen violadas en producción, y saber dónde termina la garantía es la diferencia entre confiar en un esquema y suponer.
+</Callout>
+
+<Challenge title="Lee tu esquema como relaciones">
+1. Coge tres tablas de tu base de datos y escribe, para cada una, de qué producto cartesiano es subconjunto y cuántos factores tiene.
+2. Localiza una tabla puente, escribe sus dos preguntas como $R[\dots]$ y $R^{-1}[\dots]$ y comprueba en el catálogo qué índices existen de verdad.
+3. Busca una columna que guarde una lista dentro y estima cuántas filas tendría la tabla puente equivalente.
+4. Coge una consulta con dos `JOIN` encadenados y sin `DISTINCT`, y comprueba a mano si su recuento cuenta caminos o pares.
+5. Elige una propiedad de una relación tuya que ninguna restricción declare y escribe en una frase dónde se sostiene ahora mismo.
+</Challenge>

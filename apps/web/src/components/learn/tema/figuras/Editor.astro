@@ -1,0 +1,677 @@
+---
+import "./Editor.css";
+import CheckIcon from "lucide-solid/icons/check";
+import ChevronDownIcon from "lucide-solid/icons/chevron-down";
+import CopyIcon from "lucide-solid/icons/copy";
+import ChevronRightIcon from "lucide-solid/icons/chevron-right";
+import FolderOpenIcon from "lucide-solid/icons/folder-open";
+import FileCodeIcon from "lucide-solid/icons/file-code";
+import FileCogIcon from "lucide-solid/icons/file-cog";
+import FileTextIcon from "lucide-solid/icons/file-text";
+import InfoIcon from "lucide-solid/icons/info";
+import PlayIcon from "lucide-solid/icons/play";
+import SquareTerminalIcon from "lucide-solid/icons/square-terminal";
+
+interface Props {
+  proyecto?: string;
+  archivos?: readonly string[];
+  abierto?: string;
+  reproducir?: boolean;
+  crea?: Readonly<Record<string, readonly string[]>>;
+  notas?: Readonly<Record<string, string>>;
+  vista?: "proyecto" | "codigo";
+}
+const {
+  proyecto,
+  archivos = [],
+  reproducir = false,
+  crea = {},
+  notas = {},
+  vista = "proyecto",
+} = Astro.props;
+const html = await Astro.slots.render("default");
+const patron = /<figure class="wandres-code-block[\s\S]*?<\/figure>/g;
+if (html.replace(patron, "").trim())
+  throw new Error(`Editor ${proyecto ?? ""}: solo acepta bloques de código`);
+
+const deTerminal = new Set(["cargo", "bash", "sh", "shell", "zsh", "console"]);
+const deComandos = new Set(["bash", "sh", "shell", "zsh"]);
+const bloques = [...html.matchAll(patron)].map(([b]) => ({
+  html: b,
+  lenguaje: b.match(/data-language="([^"]+)"/)?.[1] ?? "text",
+  titulo: b.match(/data-title="([^"]+)"/)?.[1],
+  version: b.match(/data-version="([^"]+)"/)?.[1],
+}));
+const deArchivo = bloques.filter((b) => !deTerminal.has(b.lenguaje));
+const enTerminal = bloques.filter((b) => deTerminal.has(b.lenguaje));
+for (const b of deArchivo)
+  if (!b.titulo || !archivos.includes(b.titulo))
+    throw new Error(
+      `Editor ${proyecto ?? ""}: ${b.titulo ?? b.lenguaje} no está en archivos`,
+    );
+if (archivos.length && !proyecto)
+  throw new Error("Editor: un árbol de archivos necesita proyecto");
+const salidas = enTerminal.filter((b) => !deComandos.has(b.lenguaje));
+const comandos = [...new Set(salidas.map((b) => b.titulo))];
+const sinBarra = (r: string) => r.replace(/\/$/, "");
+for (const [comando, rutas] of Object.entries(crea)) {
+  if (!salidas.some((b) => b.titulo === comando))
+    throw new Error(`Editor ${proyecto ?? ""}: ${comando} no tiene salida`);
+  for (const r of rutas)
+    if (!archivos.some((a) => sinBarra(a).startsWith(sinBarra(r))))
+      throw new Error(`Editor ${proyecto ?? ""}: ${r} no está en archivos`);
+}
+for (const clave of Object.keys(notas))
+  if (
+    !deArchivo.some((b) => b.titulo === clave) &&
+    !salidas.some((b) => b.titulo === clave)
+  )
+    throw new Error(
+      `Editor ${proyecto ?? ""}: la nota ${clave} no tiene archivo ni salida`,
+    );
+const apareceCon = (ruta: string) =>
+  Object.entries(crea)
+    .filter(([, rutas]) =>
+      rutas.some(
+        (r) => sinBarra(r) === ruta || sinBarra(r).startsWith(`${ruta}/`),
+      ),
+    )
+    .map(([comando]) => comando);
+const conContenido = [...new Set(deArchivo.map((b) => b.titulo!))];
+const abierto = Astro.props.abierto ?? conContenido[0];
+const botonCopiar = 'aria-label="Copiar código">Copiar</button>';
+const partir = (html: string) => {
+  const [antes, despues] = html.split(botonCopiar);
+  if (despues === undefined)
+    throw new Error(`Editor ${proyecto ?? ""}: bloque sin botón Copiar`);
+  return [antes + 'aria-label="Copiar código">', "</button>" + despues];
+};
+const codigo = deArchivo.map((b) =>
+  partir(
+    b.html.replace(
+      'class="wandres-code-block not-prose"',
+      'class="wandres-code-block not-prose has-line-numbers"',
+    ),
+  ),
+);
+
+interface Nodo {
+  nombre: string;
+  ruta: string;
+  hijos: Nodo[];
+  esCarpeta: boolean;
+}
+const raiz: Nodo = {
+  nombre: proyecto ?? "",
+  ruta: "",
+  hijos: [],
+  esCarpeta: true,
+};
+for (const ruta of archivos) {
+  const partes = ruta.replace(/\/$/, "").split("/");
+  let actual = raiz;
+  partes.forEach((parte, i) => {
+    const esUltima = i === partes.length - 1;
+    let hijo = actual.hijos.find((h) => h.nombre === parte);
+    if (!hijo) {
+      hijo = {
+        nombre: parte,
+        ruta: partes.slice(0, i + 1).join("/"),
+        hijos: [],
+        esCarpeta: !esUltima || ruta.endsWith("/"),
+      };
+      actual.hijos.push(hijo);
+    }
+    actual = hijo;
+  });
+}
+const ordenar = (n: Nodo) => {
+  n.hijos.sort((a, b) =>
+    a.esCarpeta === b.esCarpeta
+      ? a.nombre.localeCompare(b.nombre)
+      : a.esCarpeta
+        ? -1
+        : 1,
+  );
+  n.hijos.forEach(ordenar);
+};
+ordenar(raiz);
+const filas: { nodo: Nodo; nivel: number }[] = [];
+const aplanar = (n: Nodo, nivel: number) => {
+  for (const h of n.hijos) {
+    filas.push({ nodo: h, nivel });
+    if (h.esCarpeta) aplanar(h, nivel + 1);
+  }
+};
+aplanar(raiz, 1);
+const icono = (ruta: string) =>
+  /\.(rs|c|cc|cpp|h|hpp|py|ts|js)$/.test(ruta)
+    ? FileCodeIcon
+    : /\.(toml|json|ya?ml|lock)$/.test(ruta)
+      ? FileCogIcon
+      : FileTextIcon;
+const nombreDe = (ruta: string) => ruta.split("/").at(-1)!;
+const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
+---
+
+<div
+  class="editor not-prose"
+  data-editor
+  data-abierto={abierto}
+  data-solo-terminal={archivos.length ? undefined : ""}
+  data-con-comandos={reproducir ? "" : undefined}
+  data-vista={vista}
+>
+  <div class="editor-barra">
+    <span class="editor-luces" aria-hidden="true">
+      <i></i>
+      <i></i>
+      <i></i>
+    </span>
+    <span class="editor-proyecto">{proyecto ?? "Terminal"}</span>
+  </div>
+  <div class="editor-cuerpo">
+    {archivos.length > 0 && (
+      <nav class="editor-arbol" aria-label={`Archivos de ${proyecto}`}>
+        <p class="editor-seccion">Explorador</p>
+        <p class="editor-fila editor-raiz">
+          <ChevronDownIcon aria-hidden="true" class="editor-flecha" />
+          <span>{proyecto}</span>
+        </p>
+        <ul>
+          {filas.map(({ nodo, nivel }) => {
+            const Icono = nodo.esCarpeta ? FolderOpenIcon : icono(nodo.ruta);
+            const abrible = conContenido.includes(nodo.ruta);
+            const aparece = apareceCon(nodo.ruta);
+            const contenido = (
+              <>
+                {nodo.esCarpeta ? (
+                  <ChevronDownIcon aria-hidden="true" class="editor-flecha" />
+                ) : (
+                  <span class="editor-flecha" aria-hidden="true" />
+                )}
+                <Icono aria-hidden="true" class="editor-icono" />
+                <span>{nodo.nombre}</span>
+              </>
+            );
+            return (
+              <li data-aparece={aparece.length ? aparece.join("|") : undefined}>
+                {abrible ? (
+                  <button
+                    type="button"
+                    class="editor-fila editor-archivo focus-ring"
+                    data-ruta={nodo.ruta}
+                    data-nivel={nivel}
+                  >
+                    {contenido}
+                  </button>
+                ) : (
+                  <span
+                    class="editor-fila"
+                    data-carpeta={nodo.esCarpeta ? "" : undefined}
+                    data-nivel={nivel}
+                  >
+                    {contenido}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    )}
+    <div class="editor-panel">
+      {conContenido.length > 0 && (
+        <>
+          <div
+            class="editor-pestanas"
+            role="tablist"
+            aria-label="Archivos abiertos"
+          >
+            {conContenido.map((ruta) => {
+              const Icono = icono(ruta);
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  class="editor-pestana focus-ring"
+                  data-ruta={ruta}
+                  title={ruta}
+                >
+                  <Icono aria-hidden="true" class="editor-icono" />
+                  <span>{nombreDe(ruta)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p class="editor-migas" data-migas aria-hidden="true">
+            {migas(abierto).map((m, i) => (
+              <>
+                {i > 0 && <ChevronRightIcon class="editor-separador" />}
+                <span>{m}</span>
+              </>
+            ))}
+          </p>
+          <div class="editor-archivos">
+            <p class="editor-vacio" data-vacio hidden>
+              Todavía no hay archivos.
+            </p>
+            {codigo.map(([antes, despues]) => (
+              <>
+                <Fragment set:html={antes} />
+                <CopyIcon aria-hidden="true" class="editor-copiar" />
+                <CheckIcon aria-hidden="true" class="editor-copiado" />
+                <Fragment set:html={despues} />
+              </>
+            ))}
+          </div>
+        </>
+      )}
+      {Object.keys(notas).length > 0 && (
+        <div class="editor-notas" aria-live="polite">
+          {Object.entries(notas).map(([clave, texto]) => (
+            <div class="editor-nota" data-nota={clave}>
+              <InfoIcon aria-hidden="true" class="editor-icono" />
+              <div>
+                <p class="editor-nota-clave">{clave}</p>
+                <p class="editor-nota-texto" set:html={texto} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {enTerminal.length > 0 && (
+        <section class="editor-terminal" aria-label="Terminal">
+          <div class="editor-terminal-pestanas">
+            <span class="editor-terminal-pestana">
+              <SquareTerminalIcon aria-hidden="true" class="editor-icono" />
+              Terminal
+            </span>
+            {reproducir && (
+              <span class="editor-correr-grupo" data-botones hidden>
+                {comandos.map((comando) => (
+                  <button
+                    type="button"
+                    class="editor-correr focus-ring"
+                    data-correr={comando}
+                  >
+                    <PlayIcon aria-hidden="true" class="editor-icono" />
+                    <span set:html={comando} />
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
+          <div class="editor-terminal-cuerpo">
+            {reproducir && (
+              <p class="editor-prompt editor-espera" data-espera hidden>
+                <span class="editor-signo" aria-hidden="true">
+                  $
+                </span>
+                <span class="editor-cursor" aria-hidden="true" />
+              </p>
+            )}
+            {enTerminal.map((b) =>
+              deComandos.has(b.lenguaje) ? (
+                <div class="editor-comandos">
+                  <Fragment set:html={partir(b.html)[0]} />
+                  <CopyIcon aria-hidden="true" class="editor-copiar" />
+                  <CheckIcon aria-hidden="true" class="editor-copiado" />
+                  <Fragment set:html={partir(b.html)[1]} />
+                </div>
+              ) : (
+                <div
+                  class="editor-salida"
+                  data-comando={b.titulo}
+                  data-version={b.version}
+                >
+                  {b.titulo && (
+                    <p class="editor-prompt">
+                      <span class="editor-signo" aria-hidden="true">
+                        $
+                      </span>
+                      <span data-orden set:html={b.titulo} />
+                    </p>
+                  )}
+                  <Fragment set:html={b.html} />
+                </div>
+              ),
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  </div>
+</div>
+
+<script>
+  import { gsap } from "gsap";
+
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function mostrarNota(editor: HTMLElement, clave: string) {
+    const notas = [...editor.querySelectorAll<HTMLElement>("[data-nota]")];
+    const nueva = notas.find((n) => n.dataset.nota === clave);
+    if (!nueva || nueva.hasAttribute("data-visible")) return;
+    const habia = notas.some((n) => n.hasAttribute("data-visible"));
+    notas.forEach((n) => n.toggleAttribute("data-visible", n === nueva));
+    if (habia && !reducido)
+      gsap.fromTo(
+        nueva,
+        { opacity: 0, y: 6 },
+        { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      );
+  }
+
+  interface Estado {
+    archivo?: string;
+    version?: string;
+    codigo?: [number, string?][];
+    salida?: [number, string?][];
+    corre?: string;
+    antes?: string[];
+  }
+
+  const estadoDe = (editor: HTMLElement): Estado | undefined =>
+    editor.dataset.estado ? JSON.parse(editor.dataset.estado) : undefined;
+
+  const mismaVersion = (el: HTMLElement, version?: string) =>
+    (el.dataset.version ?? "") === (version ?? "");
+
+  function quitarMarca(bloque: HTMLElement) {
+    for (const marca of bloque.querySelectorAll("mark.editor-marca")) {
+      const padre = marca.parentNode!;
+      padre.replaceChild(
+        document.createTextNode(marca.textContent ?? ""),
+        marca,
+      );
+      padre.normalize();
+    }
+  }
+
+  type Marca = [number, string?];
+
+  function ponerMarca(linea: HTMLElement, texto: string) {
+    const nodos: Text[] = [];
+    const caminante = document.createTreeWalker(linea, NodeFilter.SHOW_TEXT);
+    for (let n = caminante.nextNode(); n; n = caminante.nextNode())
+      nodos.push(n as Text);
+    const desde = nodos
+      .map((n) => n.data)
+      .join("")
+      .indexOf(texto);
+    if (desde < 0) return;
+    const hasta = desde + texto.length;
+    let visto = 0;
+    for (const nodo of nodos) {
+      const inicio = visto;
+      const fin = visto + nodo.data.length;
+      visto = fin;
+      const a = Math.max(desde, inicio);
+      const b = Math.min(hasta, fin);
+      if (a >= b) continue;
+      let medio = nodo;
+      if (a > inicio) medio = medio.splitText(a - inicio);
+      if (b < fin) medio.splitText(b - a);
+      const marca = document.createElement("mark");
+      marca.className = "editor-marca";
+      medio.parentNode!.replaceChild(marca, medio);
+      marca.append(medio);
+    }
+  }
+
+  function marcarLineas(contenedor: HTMLElement, marcas: Marca[]) {
+    const filas = [...contenedor.querySelectorAll<HTMLElement>(".line")];
+    for (const [n, texto] of marcas) {
+      const fila = filas[n - 1];
+      if (!fila) continue;
+      fila.setAttribute("data-marcada", "");
+      if (texto) ponerMarca(fila, texto);
+    }
+  }
+
+  function mostrarMarca(caja: HTMLElement | null, contenido?: HTMLElement) {
+    const primera = contenido?.querySelector<HTMLElement>(
+      ".line[data-marcada]",
+    );
+    if (!caja || !primera) return;
+    const r = primera.getBoundingClientRect();
+    const c = caja.getBoundingClientRect();
+    if (r.top < c.top || r.bottom > c.bottom)
+      caja.scrollTop += r.top - c.top - c.height / 3;
+  }
+
+  function limpiarMarcas(contenedores: HTMLElement[]) {
+    for (const c of contenedores) {
+      quitarMarca(c);
+      c.querySelectorAll<HTMLElement>(".line").forEach((l) =>
+        l.removeAttribute("data-marcada"),
+      );
+    }
+  }
+
+  function montarArchivos(editor: HTMLElement) {
+    const bloques = [
+      ...editor.querySelectorAll<HTMLElement>(
+        ".editor-archivos .wandres-code-block",
+      ),
+    ];
+    const pestanas = [
+      ...editor.querySelectorAll<HTMLButtonElement>(".editor-pestana"),
+    ];
+    const archivos = [
+      ...editor.querySelectorAll<HTMLButtonElement>(".editor-archivo"),
+    ];
+    const vacio = editor.querySelector<HTMLElement>("[data-vacio]")!;
+    const migas = editor.querySelector<HTMLElement>("[data-migas]")!;
+    const plantillaMigas = migas.cloneNode(true) as HTMLElement;
+    const separador = plantillaMigas.querySelector("svg");
+    const proyecto = plantillaMigas.querySelector("span")!.textContent!;
+    let deseado = editor.dataset.abierto!;
+    let visible: HTMLElement | undefined;
+    let marcas: Marca[] = [];
+
+    const disponible = (ruta: string) => {
+      const fila = archivos.find((a) => a.dataset.ruta === ruta)?.closest("li");
+      return (
+        !fila?.hasAttribute("data-aparece") || fila.hasAttribute("data-creado")
+      );
+    };
+
+    const marcar = () => {
+      limpiarMarcas(bloques);
+      if (!visible) return;
+      marcarLineas(visible, marcas);
+      mostrarMarca(editor.querySelector(".editor-archivos"), visible);
+    };
+
+    const abrir = (ruta: string) => {
+      deseado = ruta;
+      pestanas.forEach((p) => (p.hidden = !disponible(p.dataset.ruta!)));
+      const ruta1 = disponible(ruta)
+        ? ruta
+        : pestanas.find((p) => !p.hidden)?.dataset.ruta;
+      const version = editor.dataset.version;
+      const candidatos = bloques.filter((b) => b.dataset.title === ruta1);
+      const nuevo =
+        candidatos.find((b) => mismaVersion(b, version)) ?? candidatos[0];
+      const antes = visible;
+      visible = nuevo;
+      vacio.hidden = Boolean(nuevo);
+      editor.toggleAttribute("data-vacio", !nuevo);
+      bloques.forEach((b) => b.toggleAttribute("data-visible", b === nuevo));
+      pestanas.forEach((p) => {
+        const activa = p.dataset.ruta === ruta1;
+        p.setAttribute("aria-selected", String(activa));
+        p.tabIndex = activa ? 0 : -1;
+      });
+      archivos.forEach((a) =>
+        a.setAttribute("aria-current", String(a.dataset.ruta === ruta1)),
+      );
+      migas.replaceChildren();
+      if (ruta1)
+        [proyecto, ...ruta1.split("/")].forEach((m, i) => {
+          if (i > 0 && separador) migas.append(separador.cloneNode(true));
+          const s = document.createElement("span");
+          s.textContent = m;
+          migas.append(s);
+        });
+      if (ruta1) mostrarNota(editor, ruta1);
+      marcar();
+      if (antes && nuevo && antes !== nuevo && !reducido)
+        gsap.fromTo(
+          nuevo,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" },
+        );
+    };
+
+    const aplicar = () => {
+      const estado = estadoDe(editor);
+      if (!estado) return;
+      editor.dataset.version = estado.version ?? "";
+      marcas = estado.codigo ?? [];
+      abrir(estado.archivo ?? deseado);
+    };
+
+    [...pestanas, ...archivos].forEach((b) =>
+      b.addEventListener("click", () => {
+        marcas = [];
+        abrir(b.dataset.ruta!);
+      }),
+    );
+    editor.addEventListener("keydown", (e) => {
+      if (!(e.target instanceof HTMLElement) || e.target.role !== "tab") return;
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const visibles = pestanas.filter((p) => !p.hidden);
+      const i = visibles.indexOf(e.target as HTMLButtonElement);
+      const j =
+        (i + (e.key === "ArrowRight" ? 1 : -1) + visibles.length) %
+        visibles.length;
+      abrir(visibles[j]!.dataset.ruta!);
+      visibles[j]!.focus();
+    });
+    editor.addEventListener("editor:estado", aplicar);
+    editor.addEventListener("editor:creado", () => abrir(deseado));
+    abrir(deseado);
+    aplicar();
+  }
+
+  function montarReproduccion(editor: HTMLElement) {
+    const salidas = [
+      ...editor.querySelectorAll<HTMLElement>(".editor-salida[data-comando]"),
+    ];
+    const botones = [
+      ...editor.querySelectorAll<HTMLButtonElement>("[data-correr]"),
+    ];
+    const espera = editor.querySelector<HTMLElement>("[data-espera]")!;
+    const nuevas = [...editor.querySelectorAll<HTMLElement>("[data-aparece]")];
+    let corrida: gsap.core.Timeline | undefined;
+    let mostrada: HTMLElement | undefined;
+    const vistas = new Set<string>();
+
+    const crear = (comando: string) => {
+      const creadas = nuevas.filter(
+        (f) =>
+          !f.hasAttribute("data-creado") &&
+          f.dataset.aparece!.split("|").includes(comando),
+      );
+      creadas.forEach((f) => {
+        f.setAttribute("data-creado", "");
+        f.setAttribute("data-nuevo", "");
+        setTimeout(() => f.removeAttribute("data-nuevo"), 1400);
+        if (!reducido)
+          gsap.fromTo(
+            f,
+            { opacity: 0, x: -8 },
+            { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" },
+          );
+      });
+      if (creadas.length)
+        editor.dispatchEvent(new CustomEvent("editor:creado"));
+    };
+
+    const salidaDe = (comando: string) => {
+      const candidatas = salidas.filter((s) => s.dataset.comando === comando);
+      return (
+        candidatas.find((s) => mismaVersion(s, editor.dataset.version)) ??
+        candidatas[0]
+      );
+    };
+
+    const correr = (comando: string, animar = true) => {
+      corrida?.kill();
+      espera.hidden = true;
+      botones.forEach((b) =>
+        b.toggleAttribute("data-activo", b.dataset.correr === comando),
+      );
+      const salida = salidaDe(comando);
+      mostrada = salida;
+      vistas.add(comando);
+      salidas.forEach((s) => s.toggleAttribute("data-visible", s === salida));
+      mostrarNota(editor, comando);
+      if (!salida) return;
+      const orden = salida.querySelector<HTMLElement>("[data-orden]")!;
+      const lineas = [...salida.querySelectorAll<HTMLElement>(".line")];
+      if (reducido || !animar) {
+        corrida = undefined;
+        orden.textContent = comando;
+        gsap.set(lineas, { opacity: 1 });
+        crear(comando);
+        return;
+      }
+      const letras = { n: 0 };
+      corrida = gsap.timeline();
+      corrida.set(lineas, { opacity: 0 });
+      corrida.set(orden, { textContent: "" });
+      corrida.to(letras, {
+        n: comando.length,
+        duration: comando.length * 0.045,
+        ease: "none",
+        onUpdate: () => {
+          orden.textContent = comando.slice(0, Math.round(letras.n));
+        },
+      });
+      let pausa = 0.35;
+      for (const linea of lineas) {
+        const texto = (linea.textContent ?? "").trim();
+        corrida.to(linea, { opacity: 1, duration: 0.12 }, `+=${pausa}`);
+        if (texto.startsWith("Finished")) corrida.call(() => crear(comando));
+        pausa = /^(Compiling|Checking)\b/.test(texto) ? 0.9 : 0.22;
+      }
+      corrida.call(() => crear(comando));
+    };
+
+    const aplicar = () => {
+      const estado = estadoDe(editor);
+      editor.dataset.version = estado?.version ?? "";
+      for (const comando of estado?.antes ?? [])
+        if (!vistas.has(comando)) {
+          vistas.add(comando);
+          crear(comando);
+        }
+      if (estado?.corre && !(mostrada && mostrada === salidaDe(estado.corre)))
+        correr(estado.corre, !vistas.has(estado.corre));
+      limpiarMarcas(salidas);
+      if (!mostrada) return;
+      marcarLineas(mostrada, estado?.salida ?? []);
+      mostrarMarca(editor.querySelector(".editor-terminal"), mostrada);
+    };
+
+    botones.forEach((b) =>
+      b.addEventListener("click", () => correr(b.dataset.correr!)),
+    );
+    editor.addEventListener("editor:estado", aplicar);
+    editor.querySelector<HTMLElement>("[data-botones]")!.hidden = false;
+    espera.hidden = false;
+    aplicar();
+  }
+
+  for (const editor of document.querySelectorAll<HTMLElement>(
+    "[data-editor]",
+  )) {
+    if (editor.hasAttribute("data-con-comandos")) montarReproduccion(editor);
+    if (editor.dataset.abierto) montarArchivos(editor);
+    editor.setAttribute("data-listo", "");
+  }
+</script>

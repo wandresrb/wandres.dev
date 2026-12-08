@@ -1,0 +1,105 @@
+---
+title: "Las colisiones de hash son inevitables"
+description: "La lección 16.5 anunció que las colisiones no son un defecto de la función sino un hecho sobre los conjuntos, y remitió aquí la demostración. Esta la paga con el argumento de conteo, incluido el caso del dominio infinito, que se resuelve mirando solo un puñado finito de entradas. Y al pagarla aparece más de lo prometido: la forma generalizada no dice únicamente que hay colisión, dice cuánta, y de ahí sale una cota inferior del peor caso de cualquier tabla hash que ninguna función puede mejorar, la razón matemática por la que el sondeo exige factor de carga menor que uno, y la diferencia entre la colisión que está garantizada y la que solo es probable."
+level: 22
+order: 3
+position: "22.3"
+duration: "18 min"
+---
+
+<Lead>
+Al final del nivel 16 quedó una deuda anotada. Se dijo allí que ninguna función de hash puede ser inyectiva, que las colisiones no son un defecto de implementación sino una consecuencia de los tamaños de los conjuntos, y que la demostración correspondía a este nivel. Es el momento de pagarla, y el pago sale más rentable de lo previsto: el argumento de conteo no solo confirma que existen dos entradas con la misma huella, sino que dice cuántas hacen falta para que eso esté garantizado, cuántas claves acaban forzosamente en el mismo cubo y por qué el sondeo deja de ser posible por encima de cierto punto. Todo eso son consecuencias aritméticas del reparto, no propiedades del algoritmo, y por tanto ninguna función futura las va a mover.
+</Lead>
+
+<Goals>
+
+- Demostrar la no inyectividad de una función de hash con el argumento de conteo.
+- Reducir el caso del dominio infinito al caso finito sin invocar nada nuevo.
+- Calcular cuántas entradas garantizan una colisión y de qué tamaño es el cubo más lleno.
+- Separar la colisión garantizada de la colisión probable y saber cuál gobierna cada decisión.
+
+</Goals>
+
+## La demostración que quedó a deber
+
+Sea $H : A \to B$ una función de hash con $A$ y $B$ finitos y $\lvert A \rvert > \lvert B \rvert$. Los objetos son los elementos de $A$, las cajas son los valores de $B$ y la regla es la propia $H$, que asigna a cada entrada un valor y solo uno. El principio de la lección 22.1 concluye que alguna caja recoge dos objetos, es decir, que existen $x \ne y$ con $H(x) = H(y)$. Eso es todo. La demostración no ha mirado ni una línea del algoritmo.
+
+El caso que interesa de verdad es el otro, aquel en el que $A$ es infinito porque el dominio son las cadenas de bytes de cualquier longitud. Ahí no hace falta un teorema nuevo, hace falta restringir: toma cualesquiera $\lvert B \rvert + 1$ entradas distintas, que existen porque $A$ es infinito, y aplica el caso finito a ese subconjunto. Dos de ellas colisionan. El infinito no interviene en el argumento; solo garantiza que hay material suficiente para elegir.
+
+Con SHA-256 la instancia concreta es divertida de escribir. Las huellas son $2^{256}$. Las cadenas de exactamente 33 bytes son $2^{264}$, que son 256 veces más, así que no solo hay colisiones: por la forma generalizada de la lección 22.2, alguna huella la comparten al menos 256 cadenas distintas de 33 bytes. Existen, están ahí desde que se publicó el algoritmo, y nadie ha exhibido jamás ni una sola pareja.
+
+<Callout type="info" title="Por qué el dominio infinito no necesita una versión infinita del principio">
+El paso de restringir a un subconjunto finito parece un truco y conviene entender por qué es la manera honesta de hacerlo. El principio del palomar, tal como se demostró, cuenta: suma los tamaños de las cajas y compara. Esa suma exige que las cajas sean finitas y que los objetos se puedan contar, de modo que aplicarlo directamente a un dominio infinito sería usarlo fuera de donde vale. Existe una teoría de los cardinales infinitos que permite hablar de esto en general, la del nivel 17, Cardinalidad, pero aquí no hace falta ninguna de sus herramientas: la conclusión que se busca es la existencia de una pareja, y una pareja vive dentro de cualquier subconjunto finito suficientemente grande. Es un patrón que reaparece a menudo: cuando un enunciado sobre un conjunto infinito solo afirma la existencia de un número finito de objetos, casi siempre se puede demostrar mirando una parte finita elegida a propósito.
+</Callout>
+
+## Cuántas entradas hacen falta
+
+El argumento da un número exacto y raras veces citado: con $m$ valores posibles, **$m+1$ entradas distintas garantizan una colisión**, y con $m$ entradas no hay ninguna garantía, porque el reparto uno a uno todavía cabe. Esa cifra es la frontera de lo seguro.
+
+| llegada | valores posibles $m$ | entradas para que sea seguro | entradas para que sea probable |
+| --- | --- | --- | --- |
+| una tabla de 16 cubos | 16 | 17 | unas 5 |
+| identificador de 28 bits | $2^{28}$ | unos 268 millones | unas 16 000 |
+| 64 bits | $2^{64}$ | unos 18 trillones | unos 4 300 millones |
+| SHA-256 | $2^{256}$ | $2^{256} + 1$ | $2^{128}$ |
+
+Las dos columnas de la derecha viven en mundos distintos. La de «seguro» es del orden de $m$ y sale de esta lección: es un teorema y no admite excepciones. La de «probable» es del orden de la raíz cuadrada de $m$, sale de un cálculo de probabilidad emparentado con la paradoja del cumpleaños que pertenece a otro track, y sus cifras ya aparecieron en la lección 16.5.
+
+La distancia entre ambas es enorme. Para 64 bits, la colisión probable llega a los 4 300 millones de elementos y la garantizada a los 18 trillones: cuatro mil millones de veces más lejos. En ingeniería casi siempre manda la columna probable, porque los sistemas mueren mucho antes de agotar el espacio; manda, pero no demuestra nada. Cuando alguien afirma que su sistema no puede tener colisiones, la respuesta no es discutir probabilidades, es señalar la columna de la izquierda.
+
+## El cubo más lleno ya está decidido
+
+Una tabla hash con $n$ claves repartidas en $m$ cubos hereda la forma generalizada tal cual: algún cubo contiene al menos $\lceil n/m \rceil$ claves. El cociente $n/m$ es el **factor de carga**, y esta lectura le da un significado que suele quedar implícito: no es una medida de ocupación, es el peor caso mínimo de una búsqueda.
+
+| claves $n$ | cubos $m$ | factor de carga | claves en el cubo más lleno |
+| --- | --- | --- | --- |
+| 1 000 | 1 024 | 0,98 | 1, es decir, ninguna garantía |
+| 1 000 | 512 | 1,95 | 2 |
+| 1 000 | 16 | 62,5 | 63 |
+| 1 000 000 | 65 536 | 15,3 | 16 |
+
+La tercera fila es la que hay que interiorizar. Con mil claves en dieciséis cubos, alguna búsqueda va a comparar sesenta y tres claves antes de responder, y da igual qué función de hash se use o cuánto se haya invertido en ella: es una cota inferior común a todas. De aquí sale el motivo real del redimensionado, que no es afinar constantes sino lo único que mantiene acotado un número que fija la aritmética. Mientras $m$ crezca al ritmo de $n$, el techo se queda en una constante pequeña; en cuanto $m$ deja de crecer, el techo crece con $n$ y la estructura deja de ser una tabla hash en todo salvo el nombre.
+
+<Callout type="warn" title="Un cubo con dos claves no es un fallo de la función; un cubo con mil sí es un fallo de diseño">
+La confusión que más tiempo hace perder al mirar el rendimiento de una tabla es tratar cada colisión como un síntoma de que la función de hash es mala. Con mil claves en quinientos doce cubos hay colisiones garantizadas por teorema, y cambiar de función no reduce su número: solo cambia dónde caen. Lo que sí es diagnosticable es la distancia entre el máximo real y el techo. Si el techo dice 2 y el cubo más largo tiene 40, el problema está en la función o en la forma de las claves; si el techo dice 63 y el máximo real es 71, la función hace un trabajo razonable y lo que hay que cambiar es $m$. Confundir los dos diagnósticos lleva a sustituir una función perfectamente correcta mientras la tabla sigue sin redimensionar, que es el único arreglo que habría funcionado.
+</Callout>
+
+## Encadenamiento y sondeo, dos maneras de convivir
+
+Como la colisión no se puede evitar, toda tabla hash se define por lo que hace cuando ocurre, y hay dos respuestas clásicas.
+
+El **encadenamiento** guarda en cada cubo una lista con todas las claves que le tocan: el cubo es la fibra completa, en el sentido que le dio la lección 16.5, y la estructura admite cualquier número de claves.
+
+```ts
+const cubos: string[][] = Array.from({ length: 16 }, () => [])
+const meter = (clave: string) => cubos[huella(clave) % 16].push(clave)
+
+// Con 17 claves distintas hay un cubo de longitud 2 o mas.
+// Con 100, uno de longitud 7 o mas. Sin excepciones.
+```
+
+El **sondeo**, o direccionamiento abierto, hace lo contrario: cuando el cubo está ocupado busca otro libre y coloca allí la clave, de modo que cada clave ocupa una posición propia. Escrito así se ve que el sondeo pretende ser inyectivo de claves en posiciones, y el principio del palomar dicta la consecuencia inmediata: con $n > m$ es imposible, no hay dónde poner la última clave. El factor de carga menor o igual que uno no es una recomendación de rendimiento, es una condición de existencia.
+
+Que el límite duro sea uno no significa que uno sea buen sitio para vivir: cerca de ese valor encontrar hueco cuesta cada vez más, y por qué se deteriora así es un análisis de coste del track de algoritmos. Lo que corresponde aquí es la frontera, y la frontera la pone el conteo.
+
+## Cuando alguien elige las claves a propósito
+
+De la forma generalizada sale una consecuencia más incómoda. Como el dominio es infinito y los cubos son $m$, para cualquier cantidad $d$ que se quiera existen $d$ claves que caen todas en el mismo cubo: basta tomar $m(d-1)+1$ claves distintas y aplicar el principio. La munición para llevar una tabla hash a su peor caso existe siempre y para cualquier función.
+
+Lo que separa esa existencia de un ataque real es si alguien puede encontrar esas claves con un esfuerzo razonable, y esa pregunta es computacional: el hash criptográfico y qué significa romperlo pertenecen al track de seguridad. La defensa habitual, en cambio, se entiende sin salir de aquí: muchos entornos usan una semilla aleatoria por proceso, de modo que la función que reparte en cubos no sea la misma en dos ejecuciones. Las claves problemáticas siguen existiendo, y en el mismo número; lo que deja de existir es la posibilidad de saber cuáles son de antemano.
+
+<Callout type="tip" title="Dos cifras de servilleta y una comparación">
+Ante cualquier estructura que reparta cosas por una huella, calcula dos números antes de opinar. El primero es $m+1$, el punto a partir del cual la colisión está garantizada: te dice si tu sistema vive donde el asunto es un teorema o donde es una apuesta. El segundo es $\lceil n/m \rceil$, el tamaño del cubo más lleno y el peor caso mínimo de una búsqueda con los datos que ya tienes. Después, compara ese segundo número con el máximo real que puedas medir en tu estructura. Si están cerca, la función reparte bien y tu palanca es $m$. Si el máximo real dobla al techo o más, el reparto está sesgado y la palanca es la función o la forma de las claves. Es un diagnóstico de dos divisiones que evita la discusión más habitual y menos productiva sobre tablas hash.
+</Callout>
+
+<Callout type="dios" title="La ingeniería empieza justo donde termina la posibilidad de evitar algo">
+Hay una diferencia de actitud entre un sistema que trata la colisión como una anomalía y uno que la trata como un caso más, y es visible en el código a simple vista. El primero suele tener una comprobación de igualdad que alguien puso «por si acaso», un comentario que dice que no debería pasar y ninguna prueba que lo ejerza; el segundo tiene una lista, un contador de longitud máxima y una política de redimensionado. Los dos autores conocen el mismo hecho, pero solo uno lo ha creído. Lo que un argumento de conteo aporta al diseño no es la información —que las colisiones existen lo sabe todo el mundo— sino el permiso para dejar de intentar evitarlas y empezar a gastar el esfuerzo en gestionarlas, que es donde ese esfuerzo rinde. Y aporta algo más fino, que es una manera de repartir la atención: separa lo que está fijado por aritmética, y por tanto no admite mejora, de lo que depende de decisiones concretas y por tanto sí. El número de cubos, el momento de redimensionar, la comparación completa detrás de la huella y la aleatorización de la semilla son decisiones; la existencia de la colisión y el tamaño del cubo más lleno no lo son. Un ingeniero que sabe cuál de las dos categorías está mirando no discute con un teorema, y dedica el rato que se ahorra a la parte del sistema que todavía puede cambiar.
+</Callout>
+
+<Challenge title="Cinco cubos">
+1. Define con papel una función de las cadenas de tres letras en los enteros de 0 a 9 y calcula cuántas entradas garantizan colisión y qué tamaño mínimo tiene el cubo más lleno con 100 claves.
+2. Demuestra, copiando el argumento de la sección del dominio infinito, que toda función de las cadenas de bytes en los enteros de 32 bits tiene infinitas parejas colisionantes.
+3. Ejecuta el ejemplo del encadenamiento con 100 claves aleatorias, mide la longitud del cubo más largo y compárala con el techo de 100 entre 16.
+4. Coge una tabla hash real de tu sistema, averigua su número de cubos y su número de claves, y calcula el peor caso mínimo de una búsqueda antes de medirlo.
+5. Busca en la documentación de tu lenguaje cuándo redimensiona su tabla hash y con qué factor de carga; explica con la cota de esta lección qué mantiene acotado ese umbral.
+</Challenge>

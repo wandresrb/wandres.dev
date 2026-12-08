@@ -1,0 +1,130 @@
+---
+title: "Por qué converge un CRDT"
+description: "La convergencia de un tipo de dato replicado no es una aspiración ni el resultado de probar mucho: es un teorema con tres líneas de demostración, y las cuatro lecciones anteriores eran su preparación. Aquí se enuncia y se demuestra, y luego se construyen dos estructuras enteras en TypeScript: el contador G-Counter, que sobrevive a los reintentos porque saca la suma fuera de la fusión, y el conjunto OR-Set, que permite quitar y volver a poner gracias a una etiqueta por inserción. La lección cierra con la tabla de los diseños que fallan y la ley que rompe cada uno, con lo que la convergencia no promete, y con el sitio exacto por donde la coordinación vuelve a entrar."
+level: 15
+order: 5
+position: "15.5"
+duration: "20 min"
+---
+
+<Lead>
+Un tipo de dato replicado que converge tiene fama de artefacto delicado, algo que entienden tres personas y que se rompe si se le mira mal. La realidad es la contraria: la convergencia se demuestra en tres líneas a partir de las leyes de la lección 15.3, y toda la dificultad está en otro sitio, en diseñar un estado que las cumpla y que además signifique lo que el dominio quiere. Esa segunda parte no es matemática sino modelado, y ahí se decide si un contador aguanta un reintento o si un elemento borrado puede volver a añadirse. Lo que sigue son las dos construcciones que hay que conocer, escritas enteras, la lista de los diseños que fallan con la ley que rompe cada uno, y la parte que casi nunca se cuenta: por dónde vuelve a colarse el coste.
+</Lead>
+
+<Goals>
+
+- Demostrar que dos réplicas con las mismas actualizaciones incorporadas tienen el mismo estado.
+- Construir un contador replicado que no cuente de más al recibir un mensaje repetido.
+- Diseñar un conjunto donde quitar un elemento no impida volver a añadirlo.
+- Delimitar qué garantiza la convergencia y en qué punto reaparece la coordinación.
+
+</Goals>
+
+## El teorema y su demostración
+
+El montaje es el de la lección anterior. Cada réplica guarda un valor de un semirretículo de unión. Una modificación local sustituye el estado por otro que está por encima. Al recibir el estado de otra réplica, se fusiona con el propio tomando el supremo. Nada más: no hay confirmaciones, ni turnos, ni un nodo que mande.
+
+**Teorema.** Dos réplicas que han incorporado el mismo conjunto de valores tienen el mismo estado.
+
+**Demostración.** El estado de una réplica es, en todo momento, el supremo de los valores que ha incorporado, porque empieza en el mínimo y cada paso aplica un supremo. Ese supremo depende únicamente del conjunto de valores y no de la secuencia: la conmutatividad elimina el orden, la asociatividad elimina la agrupación y la idempotencia elimina las repeticiones. Si los conjuntos coinciden, los supremos coinciden.
+
+Lo que el enunciado no dice importa tanto como lo que dice. No dice cuándo: la igualdad llega en el momento en que las dos réplicas han visto lo mismo, de ahí el adjetivo **eventual**, que no significa «a veces» sino «al final» y que está condicionado a que todo mensaje acabe llegando alguna vez. Lo demás no hace falta: ni orden de llegada, ni entrega exactamente una vez, ni respeto de la causalidad. Un **CRDT** basado en estado es exactamente esto —un estado en un semirretículo y una fusión que es el supremo— y el nombre no añade nada. La variante basada en operaciones, que transmite las modificaciones en lugar del estado a cambio de garantías de entrega más fuertes, pertenece al track local-first junto con las bibliotecas que implementan todo esto de verdad.
+
+## El contador que aguanta un reintento
+
+El diseño ingenuo es un número y una fusión que suma. Falla la idempotencia, y falla contra lo único que la red garantiza que va a ocurrir: el nodo A tiene 5, envía su estado, no recibe confirmación y reenvía; el nodo B fusiona dos veces y se queda en 10.
+
+La solución no consiste en sumar mejor sino en cambiar qué se guarda. El **G-Counter** guarda un mapa del identificador de cada nodo a lo que ese nodo ha contado por su cuenta. Solo el dueño escribe su entrada, la fusión toma el máximo clave a clave, y el número que se enseña es la suma de todas las entradas.
+
+```ts
+type GCounter = Map<string, number>
+
+const incrementa = (c: GCounter, nodo: string, n = 1): GCounter =>
+  new Map(c).set(nodo, (c.get(nodo) ?? 0) + n)
+
+const valor = (c: GCounter): number =>
+  [...c.values()].reduce((s, x) => s + x, 0)
+```
+
+La fusión ya está escrita: es `porClave(Math.max)` de la lección 15.4, el mapa cuyos valores viven en el semirretículo del máximo. No hay nada nuevo que demostrar, porque las tres leyes se heredan del máximo por el constructor de mapas, y el estado solo sube porque `incrementa` solo aumenta una entrada.
+
+Merece la pena aislar el truco, porque se aplica muchísimo más allá de un contador: **la operación que no es idempotente se saca de la fusión y se lleva al momento de leer**. Sumar dos veces el mismo incremento rompe; sumar dos veces la misma columna de un mapa que ya está fusionado da lo mismo, porque la lectura no muta nada. Fusionar y proyectar son dos cosas distintas y solo la primera tiene que cumplir las leyes.
+
+Un contador que también reste se hace con dos G-Counter, uno de incrementos y otro de decrementos, y el valor es la resta de las dos sumas; se llama PN-Counter y no hay más. Y una observación que cierra el círculo: un reloj vectorial es literalmente un G-Counter con la misma fusión y sin la lectura. La estructura que en la lección 14.4 detectaba concurrencia y la que aquí cuenta visitas son el mismo objeto.
+
+<Callout type="info" title="Por qué el nodo escribe solo su casilla">
+La restricción de que cada nodo modifique únicamente su propia entrada parece una convención de higiene y es lo que sostiene el diseño. Si dos nodos escribieran la misma casilla, dos incrementos concurrentes producirían dos valores distintos para esa clave, el máximo se quedaría con el mayor y el otro incremento desaparecería: el contador perdería cuentas en lugar de duplicarlas, que es un fallo peor porque no se nota. Al asignar una casilla por nodo, dos incrementos concurrentes van a claves distintas y no compiten nunca, y la única concurrencia que queda es la de un nodo consigo mismo, que no existe. Es el mismo patrón que aparece en cualquier diseño sin bloqueo: dar a cada escritor su propio sitio para escribir y combinar al leer, en lugar de repartir el turno de un sitio compartido.
+</Callout>
+
+## Quitar es el problema
+
+Un conjunto que solo crece es la unión y no hay nada que decidir. En cuanto hace falta quitar, el hecho de que en un semirretículo no se pueda bajar obliga a expresar la retirada como un crecimiento, y ahí empiezan las decisiones.
+
+| diseño | estado | ¿se puede quitar? | ¿se puede volver a añadir? | añadir y quitar a la vez |
+| --- | --- | --- | --- | --- |
+| G-Set | un conjunto | no | — | — |
+| 2P-Set | dos conjuntos que crecen, puestos y quitados | sí, una vez | **no, nunca** | gana quitar |
+| OR-Set | etiquetas por elemento y etiquetas retiradas | sí | sí | gana añadir |
+
+El 2P-Set es el intento evidente: un conjunto de añadidos y otro de retirados, y un elemento está si figura en el primero y no en el segundo. Fusiona bien, porque es el producto de dos uniones, y tiene un defecto que lo invalida para casi todo: el conjunto de retirados solo crece, así que añadir un elemento borrado no hace nada, para siempre y sin error.
+
+El **OR-Set** arregla justo eso con una idea pequeña: lo que se retira no es el elemento, son las inserciones concretas de ese elemento. Cada vez que se añade se genera una etiqueta única; retirar consiste en apuntar las etiquetas que el que retira **había visto**; el elemento está presente si le queda alguna etiqueta no retirada.
+
+```ts
+type ORSet = { puestos: Map<string, Set<string>>; quitados: Set<string> }
+
+const anade = (s: ORSet, x: string): ORSet => {
+  const puestos = new Map(s.puestos)
+  puestos.set(x, new Set([...(puestos.get(x) ?? []), crypto.randomUUID()]))
+  return { puestos, quitados: s.quitados }
+}
+
+const quita = (s: ORSet, x: string): ORSet =>
+  ({ puestos: s.puestos, quitados: new Set([...s.quitados, ...(s.puestos.get(x) ?? [])]) })
+```
+
+La fusión y la consulta son igual de cortas, y la fusión vuelve a ser una composición de constructores conocidos: producto de dos campos, mapa de uniones en el primero, unión en el segundo.
+
+```ts
+const une = (a: ORSet, b: ORSet): ORSet => ({
+  puestos: porClave(union)(a.puestos, b.puestos),
+  quitados: union(a.quitados, b.quitados),
+})
+
+const tiene = (s: ORSet, x: string): boolean =>
+  [...(s.puestos.get(x) ?? [])].some(t => !s.quitados.has(t))
+```
+
+La secuencia de añadir, quitar y volver a añadir funciona ahora, porque la segunda inserción trae una etiqueta nueva que nadie ha retirado. Y en el caso concurrente gana el añadir: si una réplica retira mientras otra inserta, la etiqueta nueva no estaba entre las que el que retiraba había visto, así que sobrevive. No es una casualidad afortunada sino la semántica que se eligió al retirar etiquetas observadas en lugar de elementos, y podía haberse elegido la contraria.
+
+<Callout type="warn" title="Las lápidas no se recogen solas, y ahí vuelve la coordinación">
+El conjunto de etiquetas retiradas nunca deja de crecer, y con él la memoria y el tamaño de cada envío. Borrar de verdad una etiqueta exige saber que todas las réplicas han visto ya la retirada, porque si una sola no la ha visto y vuelve a enviar su estado antiguo, el elemento reaparece; y saber que todas lo han visto es precisamente un acuerdo entre todas, es decir, coordinación. Ese es el sitio exacto por el que el coste que el álgebra eliminaba vuelve a entrar en el sistema, y por eso toda implementación seria tiene una fase de compactación que no es un supremo y que necesita sus propias garantías. Un prototipo que ignora la limpieza funciona perfectamente durante semanas y se degrada después: es el fallo que no aparece en ninguna prueba de aceptación.
+</Callout>
+
+## Los diseños que fallan
+
+| diseño ingenuo | ley que rompe | qué se ve |
+| --- | --- | --- |
+| contador que fusiona sumando | idempotencia | el total sube con cada reintento |
+| quedarse con el estado más largo | conmutatividad, en los empates | dos réplicas se quedan distintas para siempre |
+| una bandera de borrado por elemento | ninguna, pero solo se enciende | el elemento no se puede volver a añadir |
+| aplicar las operaciones al llegar | conmutatividad | el resultado depende de la ruta de red |
+| retirar el elemento en vez de sus etiquetas | ninguna, pero pierde inserciones | un añadido concurrente desaparece |
+
+Las dos filas que no rompen ninguna ley son las instructivas: un diseño puede converger sin discusión y ser inservible, porque la convergencia habla del acuerdo entre réplicas y no de si el valor acordado es el que el dominio pedía. Comprobar las tres leyes con el `fallo` de la lección 15.3 descarta la mitad de los diseños malos; la otra mitad solo la descarta escribir, para cada operación, qué debe pasar cuando ocurre a la vez que su contraria.
+
+<Callout type="tip" title="Las cuatro piezas que hay que escribir, en este orden">
+Para diseñar cualquiera de estas estructuras, escribe primero el **estado** y comprueba que es un semirretículo componiendo constructores conocidos; después la **modificación local** y comprueba que el estado resultante está por encima del anterior; después la **fusión**, que casi siempre es la que sale sola de la composición del estado; y solo al final la **lectura**, que es donde va todo lo que no cumple las leyes, como la suma del contador o el filtrado por etiquetas. Si al llegar a la lectura te hace falta información que no está en el estado, vuelve al primer paso, porque el problema es del estado y no se arregla en ningún otro sitio.
+</Callout>
+
+<Callout type="dios" title="Converger es una propiedad del tipo de dato, no del protocolo que lo transporta">
+Lo que se recorre en este nivel es un desplazamiento poco frecuente y por eso vale la pena nombrarlo al cerrarlo. Empieza con una pregunta que parecía de infraestructura, cómo consigo que varias máquinas acaben teniendo lo mismo, y termina con una respuesta que no menciona ninguna máquina: elige un conjunto de estados donde toda pareja tenga supremo. Toda la fiabilidad que normalmente se compra con reintentos idempotentes, deduplicación por identificador, entrega ordenada y arbitraje de conflictos está aquí contenida en tres igualdades, y no porque se hayan escondido los problemas, sino porque esos mecanismos existían para sostener a mano unas propiedades que la estructura correcta tiene de nacimiento. La consecuencia para la forma de trabajar es directa. Ante un sistema que a veces se descuadra, la pregunta productiva deja de ser qué garantía añadir al transporte y pasa a ser qué ley incumple la fusión, que se comprueba con un bucle triple en milisegundos en lugar de con una semana de instrumentación. Y trae una honestidad que los otros caminos no tienen, porque el álgebra no deja fingir: no hay manera de escribir un supremo que respete un invariante sobre la combinación de dos estados, así que en cuanto el dominio exige uno, el diseño lo dice en voz alta y obliga a decidir si se paga la coordinación o se cambia el requisito. Distinguir esos dos casos —el que necesita acuerdo y el que solo lo parecía— es el criterio que este nivel deja instalado, y sobrevive a cualquier moda de infraestructura.
+</Callout>
+
+<Challenge title="Constrúyelos y rómpelos">
+1. Escribe de memoria en papel la demostración de tres líneas del teorema, señalando qué elimina cada una de las tres leyes.
+2. Traza a mano un G-Counter de tres nodos con nueve incrementos repartidos y un mensaje entregado dos veces, y comprueba que el valor final es el correcto.
+3. Implementa `GCounter` con su fusión y comprueba que fusionar los mismos estados en dos órdenes distintos, con repeticiones, da siempre el mismo valor.
+4. Implementa el 2P-Set y el OR-Set y ejecuta en los dos la secuencia añadir, quitar y volver a añadir; después simula un añadido concurrente con una retirada y anota en qué se diferencian.
+5. Busca en tu sistema un contador o un conjunto que se replique o se cachee en más de un sitio, decide a qué fila de la tabla de diseños corresponde y qué ley le falta.
+</Challenge>

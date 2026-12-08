@@ -1,0 +1,1 @@
+No se escriben comentarios en ningún archivo: ni en código, ni en MDX, ni en YAML. Solo se conservan las directivas que el código necesita para funcionar. Una opinión o una crítica de William no es una orden de cambiar la metodología: nada se escribe como regla (en la wiki, en `src/curriculum/mapa/` o en estos archivos) sin su autorización explícita para ese cambio.
