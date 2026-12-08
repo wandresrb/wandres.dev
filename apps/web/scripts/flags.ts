@@ -3,7 +3,6 @@ import { FLAGS, isFlagName } from "../src/api/flags";
 
 export const ENTORNOS = {
   local: ["--local"],
-  staging: ["--remote", "--config", "wrangler.preview-migrations.toml"],
   produccion: ["--remote"],
 } as const;
 

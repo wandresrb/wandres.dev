@@ -33,12 +33,7 @@ export function unverifiedInLab(rows: SourceCount[]): number {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const userId = args.find((arg) => !arg.startsWith("--"));
-  const target = args.includes("--preview")
-    ? {
-        name: "wandres-preview",
-        config: "apps/web/wrangler.preview-migrations.toml",
-      }
-    : { name: "wandres-prod", config: "apps/web/wrangler.toml" };
+  const target = { name: "wandres-prod", config: "apps/web/wrangler.toml" };
   const run = Bun.spawnSync(
     [
       "bunx",

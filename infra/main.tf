@@ -10,6 +10,5 @@ data "cloudflare_zone" "site" {
 }
 
 locals {
-  # prod: la rama main. preview: compartido por las previews de todas las ramas.
-  environments = toset(["prod", "preview"])
+  environments = toset(["prod"])
 }

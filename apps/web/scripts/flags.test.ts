@@ -17,19 +17,14 @@ test("rejects unknown flags and values", () => {
 
 test("maps each environment to its D1", () => {
   expect(destino("local")).toEqual(["--local"]);
-  expect(destino("staging")).toEqual([
-    "--remote",
-    "--config",
-    "wrangler.preview-migrations.toml",
-  ]);
   expect(destino("produccion")).toEqual(["--remote"]);
   expect(() => destino("prod")).toThrow("entorno desconocido");
 });
 
 test("parses the commands of the recipes", () => {
-  expect(comando(["ver", "staging"])).toEqual({
+  expect(comando(["ver", "produccion"])).toEqual({
     sql: LISTAR,
-    entorno: "staging",
+    entorno: "produccion",
   });
   expect(comando(["cambiar", "ejemplo", "off", "local"]).entorno).toBe("local");
   expect(() => comando(["cambiar", "ejemplo"])).toThrow("uso:");

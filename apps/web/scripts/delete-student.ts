@@ -11,10 +11,6 @@ import {
 type Target = { name: string; config: string };
 
 const PROD: Target = { name: "wandres-prod", config: "wrangler.toml" };
-const PREVIEW: Target = {
-  name: "wandres-preview",
-  config: "wrangler.preview-migrations.toml",
-};
 
 function wrangler(
   target: Target,
@@ -73,7 +69,7 @@ const userId = args.find(
 );
 if (!userId) {
   console.error(
-    "Uso: delete-student.ts <user_id> [--execute --confirm <user_id>] [--preview]",
+    "Uso: delete-student.ts <user_id> [--execute --confirm <user_id>]",
   );
   process.exit(2);
 }
@@ -83,10 +79,10 @@ if (flag("--execute") && confirm !== userId) {
   process.exit(2);
 }
 
-const api = flag("--preview") ? PREVIEW : PROD;
+const api = PROD;
 console.log(`D1 de alumnos: ${api.name}`);
 console.log(
-  "AVISO: es una D1 remota con datos reales (la de preview la comparten todas las previews). " +
+  "AVISO: es una D1 remota con datos reales. " +
     "Revisa el simulacro antes de usar --execute.",
 );
 
