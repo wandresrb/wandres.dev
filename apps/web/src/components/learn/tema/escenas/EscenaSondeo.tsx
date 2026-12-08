@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { Dato } from "@lib/study/escenas/crecimiento-tipos";
 import {
   guionAtaque,
@@ -180,11 +181,11 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     return `Gráfica medida según ${m.ejeNombre}. ${series}.`;
   };
   createEffect(
-    on(
-      () => [activo(), sinSemilla(), semilla()],
-      () => r.poner(guion()),
-      { defer: true },
-    ),
+    () => [activo(), sinSemilla(), semilla()],
+    () => {
+      r.poner(guion());
+    },
+    { defer: true },
   );
 
   return (

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { MAPA, conMiles, trazarMapa } from "@lib/study/escenas/vuelta-atras";
 import { Lateral } from "./comun";
@@ -92,7 +93,7 @@ export default function EscenaMapa() {
           viewBox={`0 0 ${ancho()} ${alto()}`}
           class="block h-auto w-full text-foreground"
         >
-          <Index each={MAPA.regiones}>
+          <For keyed={false} each={MAPA.regiones}>
             {(g, k) => {
               const pintada = () => paso().colores[k]!;
               const x = () => MARGEN + g().x0 * unidad();
@@ -154,7 +155,7 @@ export default function EscenaMapa() {
                 </g>
               );
             }}
-          </Index>
+          </For>
         </svg>
       </div>
 

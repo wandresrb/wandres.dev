@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type {
   Casilla,
   PasoCinta,
@@ -55,14 +47,14 @@ function geometria(ranuras: number, angosto: boolean): GeoCinta {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -87,15 +79,17 @@ function Pieza(props: {
   let el: SVGGElement | undefined;
   const inicio = props.destino();
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       if (!antes || reducido()) return void gsap.set(el, { x: d.x, y: d.y });
       if (antes.x === d.x && antes.y === d.y) return;
       gsap.to(el, { x: d.x, y: d.y, duration: 0.55, ease: "power2.inOut" });
-    }),
+    },
   );
   createEffect(
-    on(props.apagada, (apagada, antes) => {
+    () => props.apagada(),
+    (apagada, antes) => {
       if (!el) return;
       const opacity = apagada ? (props.rotulo() ? 0.6 : 0.26) : 1;
       if (antes === undefined || reducido())
@@ -106,7 +100,7 @@ function Pieza(props: {
         delay: apagada ? props.demora() : 0,
         ease: "power1.out",
       });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const color = () => {
@@ -159,7 +153,8 @@ function Chip(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       if (!d)
         return void gsap.to(el, {
@@ -177,7 +172,7 @@ function Chip(props: {
         ease: "power3.inOut",
         overwrite: true,
       });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (

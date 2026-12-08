@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, onSettled } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   cifra,
@@ -35,7 +36,7 @@ function Tramo(props: {
   x: number;
 }) {
   let el: SVGRectElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || reducido()) return;
     gsap.fromTo(
       el,

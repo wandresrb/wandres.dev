@@ -1,18 +1,16 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Component,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createMemo, createSignal } from "@lib/reactivo";
+import { Dynamic } from "@solidjs/web";
 import {
   CODIGO_CONJUNTO,
   INTERFAZ,
@@ -58,14 +56,14 @@ export type Capitulo = CapituloGuion;
 
 function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 640);
     medir();
     const o = new ResizeObserver(medir);
     o.observe(el);
-    onCleanup(() => o.disconnect());
+    return () => o.disconnect();
   });
   return angosto;
 }
@@ -500,23 +498,21 @@ function EscenaConjunto() {
 function Sitios(props: { tocados: number; alerta: boolean }) {
   let el: HTMLOListElement | undefined;
   createEffect(
-    on(
-      () => props.tocados,
-      () => {
-        if (!el || reducido()) return;
-        gsap.fromTo(
-          el.children,
-          { scale: 0.8 },
-          {
-            scale: 1,
-            duration: 0.3,
-            stagger: { amount: 0.5, from: "start" },
-            ease: "back.out(2)",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => props.tocados,
+    () => {
+      if (!el || reducido()) return;
+      gsap.fromTo(
+        el.children,
+        { scale: 0.8 },
+        {
+          scale: 1,
+          duration: 0.3,
+          stagger: { amount: 0.5, from: "start" },
+          ease: "back.out(2)",
+        },
+      );
+    },
+    { defer: true },
   );
   onCleanup(() => el && gsap.killTweensOf(el.children));
   const tono = (k: number) =>
@@ -607,7 +603,7 @@ function EscenaCambiar() {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={rep() === o}
+                aria-pressed={rep() === o ? "true" : "false"}
                 class={rep() === o ? PRINCIPAL : BOTON}
                 onClick={() => setRep(o)}
               >
@@ -774,7 +770,7 @@ function EscenaFicha() {
         <div class="flex flex-wrap gap-2 border-t border-border pt-4">
           <button
             type="button"
-            aria-pressed={rep() === "casilleros"}
+            aria-pressed={rep() === "casilleros" ? "true" : "false"}
             class={rep() === "casilleros" ? PRINCIPAL : BOTON}
             onClick={() => setRep("casilleros")}
           >
@@ -782,7 +778,7 @@ function EscenaFicha() {
           </button>
           <button
             type="button"
-            aria-pressed={rep() === "notas"}
+            aria-pressed={rep() === "notas" ? "true" : "false"}
             class={rep() === "notas" ? PRINCIPAL : BOTON}
             onClick={() => setRep("notas")}
           >

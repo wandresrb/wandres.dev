@@ -1,15 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Match, Show, Switch, createEffect } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   ARCHIVOS_OPCION,
   BANCO_INICIAL,
@@ -82,12 +75,13 @@ function Pila(props: {
   };
   let rayo: SVGLineElement | undefined;
   createEffect(
-    on(fin, (a) => {
+    () => fin(),
+    (a) => {
       if (!rayo) return;
       if (reducido()) rayo.setAttribute("y2", String(a));
       else
         gsap.to(rayo, { attr: { y2: a }, duration: 0.35, ease: "power2.out" });
-    }),
+    },
   );
   const estado = (h: Hoja): EstadoHoja =>
     !h.encendida
@@ -126,7 +120,9 @@ function Pila(props: {
               data-tocable={tocable() ? "" : undefined}
               role={tocable() ? "button" : undefined}
               tabindex={tocable() ? 0 : undefined}
-              aria-pressed={tocable() ? h.encendida : undefined}
+              aria-pressed={
+                tocable() ? (h.encendida ? "true" : "false") : undefined
+              }
               aria-label={`${NOMBRES[h.capa]}, ${h.texto}: ${palabra[estado(h)]}`}
               onClick={tocar}
               onKeyDown={(e) => {
@@ -224,7 +220,13 @@ function ParteCapas() {
     setApagadas(nuevo);
   };
   let cifra: HTMLElement | undefined;
-  createEffect(on(veredicto, () => destellar(cifra), { defer: true }));
+  createEffect(
+    () => veredicto(),
+    () => {
+      destellar(cifra);
+    },
+    { defer: true },
+  );
   const elegir = usarRespuesta(espera, resolver, setAviso);
   const oculto = () => Boolean(espera());
   return (
@@ -334,11 +336,11 @@ function ParteNdebug() {
   const elegir = usarRespuesta(espera, resolver, setAviso);
   let linea: HTMLDivElement | undefined;
   createEffect(
-    on(
-      () => c().assertVivo,
-      () => destellar(linea),
-      { defer: true },
-    ),
+    () => c().assertVivo,
+    () => {
+      destellar(linea);
+    },
+    { defer: true },
   );
   return (
     <div

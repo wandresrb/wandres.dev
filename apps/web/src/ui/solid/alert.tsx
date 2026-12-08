@@ -1,13 +1,15 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { splitProps, type JSX } from "solid-js";
+import { omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { alertVariants, type AlertVariantsProps } from "../variants/alert";
 
 export interface AlertProps
   extends JSX.HTMLAttributes<HTMLDivElement>, AlertVariantsProps {}
 
 export function Alert(props: AlertProps) {
-  const [local, rest] = splitProps(props, ["class", "variant"]);
+  const local = props;
+  const rest = omit(props, "class", "variant");
   return (
     <div
       data-slot="alert"
@@ -19,7 +21,8 @@ export function Alert(props: AlertProps) {
 }
 
 export function AlertTitle(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="alert-title"
@@ -33,7 +36,8 @@ export function AlertTitle(props: JSX.HTMLAttributes<HTMLDivElement>) {
 }
 
 export function AlertDescription(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="alert-description"
@@ -47,7 +51,8 @@ export function AlertDescription(props: JSX.HTMLAttributes<HTMLDivElement>) {
 }
 
 export function AlertAction(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="alert-action"

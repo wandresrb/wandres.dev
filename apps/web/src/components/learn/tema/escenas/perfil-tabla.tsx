@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   ESTRUCTURAS,
   NOMBRE_LARGO,
@@ -68,7 +69,7 @@ export function EscenaTablaViva() {
             {(c) => (
               <button
                 type="button"
-                aria-pressed={unaColumna() === c.id}
+                aria-pressed={unaColumna() === c.id ? "true" : "false"}
                 class={unaColumna() === c.id ? PRINCIPAL : BOTON}
                 onClick={() => setUnaColumna(c.id)}
               >

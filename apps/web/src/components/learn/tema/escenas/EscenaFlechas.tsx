@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerAristas, type Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   ARRANQUE_MODULOS,

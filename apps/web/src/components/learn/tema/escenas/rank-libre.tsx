@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal } from "@lib/reactivo";
 import type { PasoS } from "@lib/study/escenas/sucintas-foto";
 import {
   INICIAL,

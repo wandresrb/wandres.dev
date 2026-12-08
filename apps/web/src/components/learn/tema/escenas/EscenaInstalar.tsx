@@ -1,18 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onMount,
-} from "solid-js";
+import { For, Match, Show, Switch, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   DECLARADOS,
   MAPAS,
@@ -133,7 +123,7 @@ function Viaje(props: {
   anima: () => boolean;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || !props.anima() || reducido()) return;
     gsap.from(el, {
       x: props.origen().x - props.lugar().x,
@@ -185,7 +175,9 @@ function Fila(props: {
       data-elegido={props.elegido() ? "" : undefined}
       role={props.elegible() ? "button" : undefined}
       tabindex={props.elegible() ? 0 : undefined}
-      aria-pressed={props.elegible() ? props.elegido() : undefined}
+      aria-pressed={
+        props.elegible() ? (props.elegido() ? "true" : "false") : undefined
+      }
       aria-label={
         props.elegible()
           ? props.archivo.id
@@ -231,7 +223,9 @@ function Arbol(props: {
   const p = createMemo(() => plano(props.angosto()));
   const letra = () => p().m.letra;
   const [listo, setListo] = createSignal(false);
-  onMount(() => setListo(true));
+  onSettled(() => {
+    setListo(true);
+  });
   const llegados = () =>
     instalados()
       .map((d) => d.id)
@@ -493,7 +487,8 @@ function Libre() {
       rutas(),
     );
   createEffect(
-    on(rutas, () => {
+    () => rutas(),
+    () => {
       const nuevos = new Set(logrados());
       if (de("saluda") === "/opt/saludo/bin/saluda") nuevos.add("opt");
       if (
@@ -503,7 +498,7 @@ function Libre() {
         nuevos.add("paquete");
       if (de("libsaludo.a") === "/usr/lib64/libsaludo.a") nuevos.add("lib64");
       setLogrados(nuevos);
-    }),
+    },
   );
   return (
     <div
@@ -687,20 +682,17 @@ const DICE: Readonly<Record<FilaMapa["estado"], string>> = {
 function FilaDeMapa(props: { fila: FilaMapa; angosto: () => boolean }) {
   let el: HTMLLIElement | undefined;
   createEffect(
-    on(
-      () => props.fila.estado,
-      (estado, antes) => {
-        if (!el || antes === undefined || estado === antes || reducido())
-          return;
-        gsap.from(el, {
-          x: -12,
-          opacity: 0.4,
-          duration: 0.45,
-          ease: "power2.out",
-          clearProps: "transform,opacity",
-        });
-      },
-    ),
+    () => props.fila.estado,
+    (estado, antes) => {
+      if (!el || antes === undefined || estado === antes || reducido()) return;
+      gsap.from(el, {
+        x: -12,
+        opacity: 0.4,
+        duration: 0.45,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      });
+    },
   );
   const lectura = () => {
     const f = props.fila;
@@ -787,9 +779,9 @@ function Mapa(props: { capitulo: CapituloMapa }) {
               aria-label={paso().izquierda || "Filas"}
               class="m-0 flex flex-1 list-none flex-col gap-2 p-0"
             >
-              <Index each={paso().filas}>
+              <For keyed={false} each={paso().filas}>
                 {(f) => <FilaDeMapa fila={f()} angosto={angosto} />}
-              </Index>
+              </For>
             </ol>
           </div>
         }

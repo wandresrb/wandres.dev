@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, onMount } from "solid-js";
+import { For, Show, onSettled } from "solid-js";
 import {
   CODIGO_LOTES,
   guionLotes,
@@ -17,7 +17,7 @@ function Celda(props: {
   entra?: boolean;
 }) {
   let el: HTMLSpanElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || !props.entra || reducido()) return;
     gsap.from(el, { y: -36, opacity: 0, duration: 0.4, ease: "power2.out" });
   });

@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CAPACIDAD,
   REGLAS,
@@ -28,14 +20,14 @@ import { Estacion, Ficha, type Lugar } from "./piezas-pila-cola";
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const o = new ResizeObserver(medir);
     o.observe(el);
-    onCleanup(() => o.disconnect());
+    return () => o.disconnect();
   });
   return angosto;
 }
@@ -78,7 +70,8 @@ function Tramo(props: {
   let rotulo: SVGTextElement | undefined;
   let visto = false;
   createEffect(
-    on(props.lugar, (d) => {
+    () => props.lugar(),
+    (d) => {
       if (!caja) return;
       const tiempo = reducido() ? 0 : 0.5;
       if (!d) {
@@ -107,7 +100,7 @@ function Tramo(props: {
           ease: "power2.inOut",
           overwrite: true,
         });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf([caja, rotulo]));
   return (
@@ -370,14 +363,15 @@ function FichaRegla(props: {
   let el: HTMLElement | undefined;
   const rota = () => props.mirada() && props.regla()?.cumple === false;
   createEffect(
-    on(rota, (si) => {
+    () => rota(),
+    (si) => {
       if (si && el && !reducido())
         gsap.fromTo(
           el,
           { scale: 1.04 },
           { scale: 1, duration: 0.5, ease: "elastic.out(1, 0.4)" },
         );
-    }),
+    },
   );
   const cuerpo = () => (
     <>
@@ -513,7 +507,9 @@ export function Historia(props: {
                       <button
                         type="button"
                         data-opcion
-                        aria-pressed={props.ahora?.() === k()}
+                        aria-pressed={
+                          props.ahora?.() === k() ? "true" : "false"
+                        }
                         data-activa={props.ahora?.() === k() ? "" : undefined}
                         class={clase()}
                         onClick={() => elegir()(k())}

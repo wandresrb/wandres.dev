@@ -1,17 +1,15 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Component,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createMemo, createSignal } from "@lib/reactivo";
+import { Dynamic } from "@solidjs/web";
 import { LUGARES } from "@lib/study/escenas/localidad";
 import {
   guionDistancias,
@@ -48,14 +46,14 @@ const CAMPO =
 
 function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -78,9 +76,10 @@ function EscenaLineas(props: { capitulo: CapituloLineas }) {
   const visto = () => r.pasos()[indice()]!;
   const [adelante, setAdelante] = createSignal(0);
   createEffect(
-    on(indice, (i, antes) => {
+    () => indice(),
+    (i, antes) => {
       if (antes !== undefined && i === antes + 1) setAdelante(adelante() + 1);
-    }),
+    },
   );
   return (
     <div
@@ -168,9 +167,10 @@ function EscenaLibre() {
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
   const [adelante, setAdelante] = createSignal(0);
   createEffect(
-    on(r.i, (i, antes) => {
+    () => r.i(),
+    (i, antes) => {
       if (antes !== undefined && i === antes + 1) setAdelante(adelante() + 1);
-    }),
+    },
   );
 
   const cambiar = (parte: Partial<OpcionesLibre>) => {
@@ -187,17 +187,21 @@ function EscenaLibre() {
   };
   const terminado = () =>
     Boolean(resultado()) && r.i() === r.pasos().length - 1;
-  createEffect(() => {
-    const c = resultado();
-    if (!c || !terminado()) return;
-    const hechos = new Set(logrados());
-    const { primera, segunda } = c;
-    if (primera.aciertos >= primera.fallos * 15) hechos.add("quince");
-    if (primera.aciertos === 0) hechos.add("todas");
-    if (segunda.fallos === 0) hechos.add("cero");
-    if (segunda.fallos === primera.fallos) hechos.add("igual");
-    setLogrados(hechos);
-  });
+  createEffect(
+    () => (terminado() ? resultado() : undefined),
+    (c) => {
+      if (!c) return;
+      const { primera, segunda } = c;
+      setLogrados((antes) => {
+        const hechos = new Set(antes);
+        if (primera.aciertos >= primera.fallos * 15) hechos.add("quince");
+        if (primera.aciertos === 0) hechos.add("todas");
+        if (segunda.fallos === 0) hechos.add("cero");
+        if (segunda.fallos === primera.fallos) hechos.add("igual");
+        return hechos;
+      });
+    },
+  );
 
   return (
     <div
@@ -275,23 +279,21 @@ function EscenaDistancias() {
   const BASE = 150;
 
   createEffect(
-    on(
-      () => [visto(), ancho()] as const,
-      ([p]) => {
-        if (!viajero) return;
-        gsap.killTweensOf(viajero);
-        gsap.set(viajero, { attr: { cx: x0() } });
-        if (p.viaje === undefined || reducido()) return;
-        const ns = LUGARES[p.viaje]!.ns;
-        gsap.to(viajero, {
-          attr: { cx: xDe(ns) },
-          duration: Math.max(0.25, ns / 70),
-          ease: "none",
-          yoyo: true,
-          repeat: 1,
-        });
-      },
-    ),
+    () => [visto(), ancho()] as const,
+    ([p]) => {
+      if (!viajero) return;
+      gsap.killTweensOf(viajero);
+      gsap.set(viajero, { attr: { cx: x0() } });
+      if (p.viaje === undefined || reducido()) return;
+      const ns = LUGARES[p.viaje]!.ns;
+      gsap.to(viajero, {
+        attr: { cx: xDe(ns) },
+        duration: Math.max(0.25, ns / 70),
+        ease: "none",
+        yoyo: true,
+        repeat: 1,
+      });
+    },
   );
   onCleanup(() => viajero && gsap.killTweensOf(viajero));
 

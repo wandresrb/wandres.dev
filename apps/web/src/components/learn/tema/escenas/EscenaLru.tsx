@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   guionApuesta,
   guionBucle,
@@ -167,7 +161,13 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
       .join(". ");
     return `Gráfica medida según ${m.ejeNombre}. ${series}.`;
   };
-  createEffect(on(error, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => error(),
+    () => {
+      r.poner(guion());
+    },
+    { defer: true },
+  );
 
   return (
     <div

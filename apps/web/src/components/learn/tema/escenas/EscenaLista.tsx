@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CODIGO,
   guionDe,
@@ -280,36 +272,34 @@ function Flecha(props: {
   };
 
   createEffect(
-    on(
-      () => props.geo()?.join(" "),
-      () => {
-        const g = props.geo();
-        gsap.killTweensOf(v);
-        if (!g) {
-          dibujada = false;
-          grupo?.setAttribute("opacity", "0");
-          return;
-        }
-        if (!dibujada || reducido()) {
-          dibujada = true;
-          return fijar(g);
-        }
-        const [a, b, c, d, e, f, g2, h] = g;
-        gsap.to(v, {
-          a,
-          b,
-          c,
-          d,
-          e,
-          f,
-          g: g2,
-          h,
-          duration: MUEVE,
-          ease: "power2.inOut",
-          onUpdate: pintar,
-        });
-      },
-    ),
+    () => props.geo()?.join(" "),
+    () => {
+      const g = props.geo();
+      gsap.killTweensOf(v);
+      if (!g) {
+        dibujada = false;
+        grupo?.setAttribute("opacity", "0");
+        return;
+      }
+      if (!dibujada || reducido()) {
+        dibujada = true;
+        return fijar(g);
+      }
+      const [a, b, c, d, e, f, g2, h] = g;
+      gsap.to(v, {
+        a,
+        b,
+        c,
+        d,
+        e,
+        f,
+        g: g2,
+        h,
+        duration: MUEVE,
+        ease: "power2.inOut",
+        onUpdate: pintar,
+      });
+    },
   );
   onCleanup(() => gsap.killTweensOf(v));
 
@@ -348,7 +338,8 @@ function NodoVista(props: {
   const x = (t: number) => c().x + t * c().w;
 
   createEffect(
-    on(hay, (ahora, antes) => {
+    () => hay(),
+    (ahora, antes) => {
       if (!el) return;
       if (antes === undefined || reducido())
         return void gsap.set(el, { opacity: ahora ? 1 : 0, scale: 1 });
@@ -359,7 +350,7 @@ function NodoVista(props: {
           { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" },
         );
       else gsap.to(el, { opacity: 0, duration: 0.35 });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
 
@@ -489,7 +480,8 @@ function Marca(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (!d) return void gsap.set(el, { opacity: 0 });
@@ -502,7 +494,7 @@ function Marca(props: {
           duration: 0.55,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const w = anchoPildora(props.nombre);
@@ -539,7 +531,8 @@ function Tira(props: {
   const w = () => (props.angosto() ? 58 : 66);
   const indices = createMemo(() => props.arreglo().valores.map((_, k) => k));
   createEffect(
-    on(props.arreglo, (a) => {
+    () => props.arreglo(),
+    (a) => {
       const k = a.foco;
       const b = props.antes();
       if (k === undefined || k < 1 || !b || reducido()) return;
@@ -549,7 +542,7 @@ function Tira(props: {
         { x: -w() },
         { x: 0, duration: 0.5, ease: "power2.inOut" },
       );
-    }),
+    },
   );
   return (
     <g>
@@ -829,13 +822,13 @@ export default function EscenaLista(props: { capitulo: Capitulo }) {
     else reiniciar();
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -1028,8 +1021,8 @@ export default function EscenaLista(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={5}
+                inputmode="numeric"
+                maxlength={5}
                 autocomplete="off"
                 placeholder="42"
               />

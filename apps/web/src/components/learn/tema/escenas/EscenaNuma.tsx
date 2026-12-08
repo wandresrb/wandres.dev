@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { PasoN } from "@lib/study/escenas/numa-foto";
 import {
   SUPUESTOS,
@@ -84,9 +85,10 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
 
   const [adelante, setAdelante] = createSignal(0);
   createEffect(
-    on(r.i, (i, antes) => {
+    () => r.i(),
+    (i, antes) => {
       if (antes !== undefined && i === antes + 1) setAdelante(adelante() + 1);
-    }),
+    },
   );
 
   const pie = () => r.paso().pie ?? (r.paso().foto ? SUPUESTOS : undefined);

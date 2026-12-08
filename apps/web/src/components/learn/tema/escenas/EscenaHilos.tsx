@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { Grabador } from "@lib/study/escenas/cpp-traza";
 import {
   BANCOS,

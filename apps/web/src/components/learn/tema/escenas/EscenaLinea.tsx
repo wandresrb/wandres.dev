@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, createEffect, onSettled } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   DISTANCIAS,
   NS_POR_SUMA,
@@ -19,18 +20,21 @@ export default function EscenaLinea() {
   const [grafica, setGrafica] =
     createSignal<ReturnType<typeof crearGraficaCpp>>();
 
-  createEffect(() => {
-    grafica()?.pintar(
-      {
-        etiquetas: DISTANCIAS.map(String),
-        series: SERIE,
-        visibles: t.paso().foto.visibles,
-      },
-      !reducido(),
-    );
-  });
+  createEffect(
+    () => ({ g: grafica(), visibles: t.paso().foto.visibles }),
+    ({ g, visibles }) => {
+      g?.pintar(
+        {
+          etiquetas: DISTANCIAS.map(String),
+          series: SERIE,
+          visibles,
+        },
+        !reducido(),
+      );
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     const observador = new ResizeObserver(() => grafica()?.medir());
     observador.observe(lienzo!);
@@ -42,12 +46,12 @@ export default function EscenaLinea() {
     void import("./grafica-cpp").then(({ crearGraficaCpp }) => {
       if (vivo) setGrafica(crearGraficaCpp(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   return (

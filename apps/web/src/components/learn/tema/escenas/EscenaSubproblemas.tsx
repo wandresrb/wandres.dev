@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   contarEscalera,
@@ -77,12 +69,14 @@ function Crece(props: { capitulo: CapituloCrece }) {
   });
 
   createEffect(
-    on([grafica, () => paso().hasta, () => paso().conGuardar], ([g]) => {
+    () =>
+      [grafica(), (() => paso().hasta)(), (() => paso().conGuardar)()] as const,
+    ([g]) => {
       g?.pintar(vista(), true, !reducido());
-    }),
+    },
   );
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz || !lienzo) return;
     let vivo = true;
     const tema = new MutationObserver(() => grafica()?.retintar());
@@ -95,12 +89,12 @@ function Crece(props: { capitulo: CapituloCrece }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       tema.disconnect();
       tamano.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const enviar = (t: string) => {

@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import { For, Show, createMemo } from "solid-js";
+import { For, Show } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import {
   guionInsertar,
   guionRango,

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   GRUPOS,
@@ -97,11 +98,11 @@ export default function EscenaQuintetos(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <Columnas paso={paso} ancho={ancho} espera={espera} />
@@ -125,7 +126,7 @@ export default function EscenaQuintetos(props: { capitulo: Capitulo }) {
             {(v) => (
               <button
                 type="button"
-                aria-pressed={g() === v}
+                aria-pressed={g() === v ? "true" : "false"}
                 class={g() === v ? PRINCIPAL : BOTON}
                 onClick={() => elegir(v)}
               >

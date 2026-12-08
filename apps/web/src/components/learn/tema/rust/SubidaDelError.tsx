@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import CodigoEnLinea from "../CodigoEnLinea";
 import { BOTON, reducido, usarControl } from "../escenas/comun";
 import "./SubidaDelError.css";
@@ -76,7 +69,8 @@ export default function SubidaDelError(props: {
   };
 
   createEffect(
-    on([e, m], () => {
+    () => [e(), m()] as const,
+    () => {
       const destino = destinoValor();
       const ficha = raiz?.querySelector<HTMLElement>("[data-valor]");
       if (ficha && destino && !reducido()) {
@@ -94,7 +88,7 @@ export default function SubidaDelError(props: {
         );
       }
       anterior = destino;
-    }),
+    },
   );
 
   const aLaVista = () => {
@@ -135,7 +129,7 @@ export default function SubidaDelError(props: {
             <button
               type="button"
               class="subida-escenario focus-ring"
-              aria-pressed={e() === k()}
+              aria-pressed={e() === k() ? "true" : "false"}
               onClick={() => elegir(k())}
             >
               {esc.nombre}
@@ -173,7 +167,7 @@ export default function SubidaDelError(props: {
         class="subida-pila"
         aria-label="Las funciones, de quien llama a quien es llamada"
       >
-        <Index each={props.funciones}>
+        <For keyed={false} each={props.funciones}>
           {(f, i) => (
             <li class="subida-marco" data-estado={estadoDe(f().nombre)}>
               <p class="subida-cabeza">
@@ -190,7 +184,7 @@ export default function SubidaDelError(props: {
                 </span>
               </p>
               <ol class="subida-codigo">
-                <Index each={lineasDe(f())}>
+                <For keyed={false} each={lineasDe(f())}>
                   {(linea, j) => (
                     <li
                       class="subida-linea"
@@ -221,11 +215,11 @@ export default function SubidaDelError(props: {
                       </Show>
                     </li>
                   )}
-                </Index>
+                </For>
               </ol>
             </li>
           )}
-        </Index>
+        </For>
       </ol>
       <Show when={momento().salida}>
         <p class="subida-salida">

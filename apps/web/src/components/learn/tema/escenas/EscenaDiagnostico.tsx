@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-} from "solid-js";
+import { For, Match, Show, Switch, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CARPETAS,
   CRITERIOS,
@@ -529,7 +522,9 @@ function LienzoCriterios(props: {
               role={props.alElegir ? "button" : undefined}
               tabindex={props.alElegir ? 0 : undefined}
               aria-label={props.alElegir ? c.texto : undefined}
-              aria-pressed={props.alElegir ? encendido() : undefined}
+              aria-pressed={
+                props.alElegir ? (encendido() ? "true" : "false") : undefined
+              }
               onClick={() => elegir(c.id)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -571,7 +566,8 @@ function LienzoCriterios(props: {
 }
 
 function Metodo() {
-  const [pasos] = createSignal(guionMetodo());
+  const pasosFijos = guionMetodo();
+  const pasos = () => pasosFijos;
   const [aviso, setAviso] = createSignal("");
   let raiz: HTMLDivElement | undefined;
   const angosto = usarAngosto(() => raiz);
@@ -620,7 +616,8 @@ function Metodo() {
 }
 
 function Organizar() {
-  const [pasos] = createSignal(guionOrganizar());
+  const pasosFijos = guionOrganizar();
+  const pasos = () => pasosFijos;
   const [aviso, setAviso] = createSignal("");
   let raiz: HTMLDivElement | undefined;
   const angosto = usarAngosto(() => raiz);
@@ -691,14 +688,18 @@ function OrdenLibre() {
     sinPruebas() ? orden().filter((c) => c !== "pruebas") : orden(),
   );
   const r = createMemo(() => evaluar(vigente()));
-  createEffect(() => {
-    const e = r();
-    const nuevos = new Set(logrados());
-    if (!e.error && e.pruebas) nuevos.add("bien");
-    if (e.error?.carpeta === "src") nuevos.add("src");
-    if (!e.error && !e.pruebas) nuevos.add("trampa");
-    if (nuevos.size !== logrados().size) setLogrados(nuevos);
-  });
+  createEffect(
+    () => r(),
+    (e) => {
+      setLogrados((antes) => {
+        const nuevos = new Set(antes);
+        if (!e.error && e.pruebas) nuevos.add("bien");
+        if (e.error?.carpeta === "src") nuevos.add("src");
+        if (!e.error && !e.pruebas) nuevos.add("trampa");
+        return nuevos.size !== antes.size ? nuevos : antes;
+      });
+    },
+  );
   const subir = (id: string) => {
     const lista = [...orden()];
     const k = lista.indexOf(id);
@@ -752,7 +753,7 @@ function OrdenLibre() {
             </For>
             <button
               type="button"
-              aria-pressed={sinPruebas()}
+              aria-pressed={sinPruebas() ? "true" : "false"}
               class={sinPruebas() ? PRINCIPAL : BOTON}
               onClick={() => setSinPruebas(!sinPruebas())}
             >
@@ -767,7 +768,8 @@ function OrdenLibre() {
 }
 
 function Migrar() {
-  const [pasos] = createSignal(guionMigrar());
+  const pasosFijos = guionMigrar();
+  const pasos = () => pasosFijos;
   const [aviso, setAviso] = createSignal("");
   let raiz: HTMLDivElement | undefined;
   const angosto = usarAngosto(() => raiz);

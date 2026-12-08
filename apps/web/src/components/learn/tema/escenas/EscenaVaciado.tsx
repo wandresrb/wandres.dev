@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { pasosMedida, type PasoMedida } from "@lib/study/escenas/pilas-y-colas";
 import { BOTON, Lateral, PRINCIPAL } from "./comun";
 import type { Medida, crearMedida } from "./ed-grafica";
@@ -55,17 +48,22 @@ export default function EscenaVaciado() {
     hasta: visto().hasta,
   }));
 
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && lienzo) setGrafica(crearMedida(lienzo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(medida()));
+  createEffect(
+    () => ({ g: grafica(), m: medida() }),
+    ({ g, m }) => {
+      g?.pintar(m);
+    },
+  );
 
   const elegir = (n: number) => {
     setMayor(n);
@@ -153,7 +151,7 @@ export default function EscenaVaciado() {
               {(n) => (
                 <button
                   type="button"
-                  aria-pressed={mayor() === n}
+                  aria-pressed={mayor() === n ? "true" : "false"}
                   class={mayor() === n ? PRINCIPAL : BOTON}
                   onClick={() => elegir(n)}
                 >

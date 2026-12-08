@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type { Arista, Caja, Posiciones } from "@lib/study/escenas/alg-grafo";
 
 export const CAMPO_GRAFO = "Tu grafo: aristas con peso, como a-b 4";

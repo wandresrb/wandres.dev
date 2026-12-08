@@ -1,13 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CheckIcon, XIcon } from "@ui/solid/icons";
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { PasoPrimero } from "@lib/study/escenas/busqueda";
 import { cifra } from "@lib/study/escenas/busqueda";
 import { Vuelo, usarAncho } from "./alg-pasos";
@@ -272,15 +266,15 @@ export function usarMedida(
   const [grafica, setGrafica] =
     createSignal<ReturnType<typeof crearGraficaMedida>>();
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const c = clave();
-    g.pintar(m, c !== pintada, !reducido());
-    pintada = c;
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: clave() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
+  onSettled(() => {
     const el = lienzo();
     if (!el) return;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -291,11 +285,11 @@ export function usarMedida(
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 }

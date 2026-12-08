@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { Foto, Id, NodoFoto } from "@lib/study/escenas/tries";
 import { reducido } from "./comun";
 
@@ -69,14 +61,14 @@ function etiqueta(n: NodoFoto) {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -289,11 +281,11 @@ export function Arbol(props: {
   };
 
   createEffect(
-    on(
-      () => [trazo(), props.vista().cursor] as const,
-      () => mover(),
-      { defer: true },
-    ),
+    () => [trazo(), props.vista().cursor] as const,
+    () => {
+      mover();
+    },
+    { defer: true },
   );
   onCleanup(() => tween?.kill());
 

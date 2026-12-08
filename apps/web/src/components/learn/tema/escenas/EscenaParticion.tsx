@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarIdea,
@@ -171,11 +172,11 @@ export default function EscenaParticion(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
         <Show when={c === "invariante"}>
           <Dato
             nombre="¿Se cumple la frase?"
@@ -214,7 +215,7 @@ export default function EscenaParticion(props: { capitulo: Capitulo }) {
               {(v, k) => (
                 <button
                   type="button"
-                  aria-pressed={elegido() === k()}
+                  aria-pressed={elegido() === k() ? "true" : "false"}
                   aria-label={`Usar el ${v} de la posición ${k()} como pivote`}
                   class={`${elegido() === k() ? PRINCIPAL : BOTON} min-w-11 font-mono`}
                   onClick={() => elegir(k())}
@@ -313,7 +314,7 @@ function Cinta(props: {
         )}
       </For>
 
-      <Index each={zonas()}>
+      <For keyed={false} each={zonas()}>
         {(z) => (
           <rect
             x={xDe(z().desde) + 2}
@@ -326,7 +327,7 @@ function Cinta(props: {
             class={CLASE_ZONA[z().tipo]}
           />
         )}
-      </Index>
+      </For>
 
       <For each={ids()}>
         {(id) => {
@@ -379,7 +380,7 @@ function Cinta(props: {
         }}
       </For>
 
-      <Index each={paso().marcas}>
+      <For keyed={false} each={paso().marcas}>
         {(m) => (
           <Vuelo
             x={() => xDe(Math.min(m().pos, n() - 1)) + celda() / 2}
@@ -411,7 +412,7 @@ function Cinta(props: {
             </Show>
           </Vuelo>
         )}
-      </Index>
+      </For>
 
       <Show when={props.fila}>
         <text
@@ -470,7 +471,7 @@ function Leyenda(props: { paso: () => PasoParticion; estricto: boolean }) {
   const zonas = () => props.paso().zonas.filter((z) => CLASE_ZONA[z.tipo]);
   return (
     <ul class="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1 p-0 type-caption text-muted-foreground">
-      <Index each={zonas()}>
+      <For keyed={false} each={zonas()}>
         {(z) => (
           <li class="flex items-center gap-1.5">
             <svg
@@ -494,7 +495,7 @@ function Leyenda(props: { paso: () => PasoParticion; estricto: boolean }) {
             </span>
           </li>
         )}
-      </Index>
+      </For>
       <li>Borde grueso: el pivote</li>
     </ul>
   );

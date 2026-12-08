@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { generateHydrationScript } from "solid-js/web";
+import { generateHydrationScript } from "@solidjs/web";
 import { THEME_INIT } from "./src/ui/primitives/theme-init.mjs";
 import { ACCOUNT_INIT } from "./src/ui/primitives/account-init.mjs";
 

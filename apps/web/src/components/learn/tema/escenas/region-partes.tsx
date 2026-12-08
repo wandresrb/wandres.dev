@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createEffect, createMemo, on, onCleanup } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onCleanup } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import { gsap } from "gsap";
 import {
   TALLER,
@@ -232,17 +233,15 @@ export function Plano(props: {
   });
 
   createEffect(
-    on(
-      () => v().quitado,
-      (q) => {
-        if (!quitado || !q || reducido()) return;
-        gsap.fromTo(
-          quitado,
-          { opacity: 1 },
-          { opacity: 0.45, duration: 0.7, ease: "power2.out" },
-        );
-      },
-    ),
+    () => v().quitado,
+    (q) => {
+      if (!quitado || !q || reducido()) return;
+      gsap.fromTo(
+        quitado,
+        { opacity: 1 },
+        { opacity: 0.45, duration: 0.7, ease: "power2.out" },
+      );
+    },
   );
   onCleanup(() => quitado && gsap.killTweensOf(quitado));
 
@@ -302,7 +301,10 @@ export function Plano(props: {
           y2={py(v().ventana.y)}
           class="stroke-foreground/70"
         />
-        <Index each={marcasEje(v().ventana.x, Math.floor((ancho() - 60) / 40))}>
+        <For
+          keyed={false}
+          each={marcasEje(v().ventana.x, Math.floor((ancho() - 60) / 40))}
+        >
           {(k) => (
             <text
               x={px(k())}
@@ -313,8 +315,11 @@ export function Plano(props: {
               {k()}
             </text>
           )}
-        </Index>
-        <Index each={marcasEje(v().ventana.y, Math.floor((alto() - 80) / 34))}>
+        </For>
+        <For
+          keyed={false}
+          each={marcasEje(v().ventana.y, Math.floor((alto() - 80) / 34))}
+        >
           {(k) => (
             <text
               x={M.izq - 6}
@@ -325,7 +330,7 @@ export function Plano(props: {
               {k()}
             </text>
           )}
-        </Index>
+        </For>
         <text
           x={ancho() - M.der}
           y={py(0) + 34}
@@ -343,7 +348,7 @@ export function Plano(props: {
           {nombreY()}
         </text>
 
-        <Index each={v().rejilla ?? []}>
+        <For keyed={false} each={v().rejilla ?? []}>
           {(p) => (
             <circle
               cx={px(p()[0])}
@@ -352,9 +357,9 @@ export function Plano(props: {
               class="fill-foreground/70"
             />
           )}
-        </Index>
+        </For>
 
-        <Index each={rectas()}>
+        <For keyed={false} each={rectas()}>
           {(l) => (
             <line
               x1={px(l().tramo[0]![0])}
@@ -368,7 +373,7 @@ export function Plano(props: {
               class={trazoRecta(l().estado, l().dorada)}
             />
           )}
-        </Index>
+        </For>
 
         <Show when={contacto().length === 2}>
           <line
@@ -409,7 +414,7 @@ export function Plano(props: {
           )}
         </Show>
 
-        <Index each={colocados().pastillas}>
+        <For keyed={false} each={colocados().pastillas}>
           {(c) => (
             <g>
               <rect
@@ -435,9 +440,9 @@ export function Plano(props: {
               </text>
             </g>
           )}
-        </Index>
+        </For>
 
-        <Index each={v().marcas ?? []}>
+        <For keyed={false} each={v().marcas ?? []}>
           {(m, k) => (
             <Marca
               m={m}
@@ -446,7 +451,7 @@ export function Plano(props: {
               texto={() => colocados().textos[k]}
             />
           )}
-        </Index>
+        </For>
 
         <Show when={v().viajero}>
           <Vuelo

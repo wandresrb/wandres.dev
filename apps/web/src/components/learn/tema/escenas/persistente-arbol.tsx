@@ -1,16 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   describir,
   plano,
@@ -95,7 +93,7 @@ function Caja(props: {
   entra: boolean;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || !props.entra || reducido()) return;
     gsap.from(el, { opacity: 0, duration: 0.45, ease: "power2.out" });
   });
@@ -254,7 +252,7 @@ function Etiqueta(props: {
       <g
         role="button"
         tabindex={0}
-        aria-pressed={props.elegida()}
+        aria-pressed={props.elegida() ? "true" : "false"}
         aria-label={`Ver solo ${props.raiz.etiqueta}`}
         class="group cursor-pointer outline-none"
         onClick={() => props.tocar?.(props.raiz.etiqueta)}
@@ -292,7 +290,8 @@ function Marca(props: {
     return id === undefined ? undefined : props.meta().pos.get(id);
   };
   createEffect(
-    on(donde, (d) => {
+    () => donde(),
+    (d) => {
       if (!el || !d) {
         visto = false;
         return;
@@ -307,7 +306,7 @@ function Marca(props: {
           overwrite: true,
         });
       visto = true;
-    }),
+    },
   );
   const p = () => props.meta();
   return (
@@ -342,7 +341,8 @@ export function Arbol(props: {
   let ancho = meta().ancho;
 
   createEffect(
-    on(meta, (m) => {
+    () => meta(),
+    (m) => {
       const antes = pos();
       vuelo?.kill();
       if (m.ancho !== ancho) {
@@ -387,15 +387,18 @@ export function Arbol(props: {
             ),
           ),
       });
-    }),
+    },
   );
   createEffect(
-    on(f, (v) => {
+    () => f(),
+    (v) => {
       if (vista() && !v.raices.some((r) => r.etiqueta === vista()))
         setVista(undefined);
-    }),
+    },
   );
-  onMount(() => setListo(true));
+  onSettled(() => {
+    setListo(true);
+  });
   onCleanup(() => vuelo?.kill());
 
   const nodos = createMemo(() => new Map(f().nodos.map((n) => [n.id, n])));

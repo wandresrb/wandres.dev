@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarCancelan,
@@ -211,7 +212,7 @@ function Circulo(props: { capitulo: Exclude<Capitulo, "cancelan"> }) {
             );
           }}
         </For>
-        <Index each={paso().piezas}>
+        <For keyed={false} each={paso().piezas}>
           {(q) => {
             const cuantos = () => grupos().get(q().k);
             const foco = () => paso().activa === q().k;
@@ -248,7 +249,7 @@ function Circulo(props: { capitulo: Exclude<Capitulo, "cancelan"> }) {
               </Show>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <CampoDatos
@@ -367,7 +368,7 @@ function Cancelan() {
         viewBox={`0 0 ${lienzo()} ${ALTO_CANCELA}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().camino.slice(1)}>
+        <For keyed={false} each={paso().camino.slice(1)}>
           {(z, k) => {
             const desde = () => paso().camino[k]!;
             return (
@@ -380,7 +381,7 @@ function Cancelan() {
               />
             );
           }}
-        </Index>
+        </For>
         <circle
           cx={xDe(0)}
           cy={yDe(0)}

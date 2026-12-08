@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   Heap,
   familia,
@@ -208,14 +200,14 @@ function geometria(angosto: boolean, cupo: number): Geo {
 
 function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -264,7 +256,13 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
     libre,
     tiempo: 1200,
   });
-  createEffect(on(r.i, () => setTocado(undefined), { defer: true }));
+  createEffect(
+    () => r.i(),
+    () => {
+      setTocado(undefined);
+    },
+    { defer: true },
+  );
 
   const p = () => r.paso();
   const foto = () => p().foto;
@@ -709,8 +707,8 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={2}
-                inputMode="numeric"
+                maxlength={2}
+                inputmode="numeric"
                 autocomplete="off"
                 placeholder="4"
               />
@@ -760,7 +758,7 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
               {(s) => (
                 <button
                   type="button"
-                  aria-pressed={sentido() === s}
+                  aria-pressed={sentido() === s ? "true" : "false"}
                   class={sentido() === s ? PRINCIPAL : BOTON}
                   onClick={() => {
                     setSentido(s);

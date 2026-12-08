@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Match, Show, Switch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   LARGO_PATRON,
   leerPalabra,
@@ -100,7 +101,7 @@ function Encaje() {
         viewBox={`0 0 ${lienzo()} 104`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={letras(paso().p)}>
+        <For keyed={false} each={letras(paso().p)}>
           {(v, k) => (
             <Casilla
               x={xDe(k)}
@@ -110,9 +111,9 @@ function Encaje() {
               tono={k === paso().leidas ? "tenue" : undefined}
             />
           )}
-        </Index>
+        </For>
         <Vuelo x={() => xDe(paso().d)} y={() => 0}>
-          <Index each={letras(paso().p)}>
+          <For keyed={false} each={letras(paso().p)}>
             {(v, k) => (
               <Casilla
                 x={k * celda()}
@@ -122,7 +123,7 @@ function Encaje() {
                 tono={tono(k)}
               />
             )}
-          </Index>
+          </For>
         </Vuelo>
       </svg>
       <p class="m-0 type-caption text-muted-foreground">
@@ -269,7 +270,7 @@ function Prefijos(props: { tabla: boolean }) {
             final
           </text>
         </Show>
-        <Index each={letras(prefijo())}>
+        <For keyed={false} each={letras(prefijo())}>
           {(v, k) => (
             <Casilla
               x={xDe(k)}
@@ -279,8 +280,8 @@ function Prefijos(props: { tabla: boolean }) {
               tono={tonoCopia(k)}
             />
           )}
-        </Index>
-        <Index each={letras(paso().s)}>
+        </For>
+        <For keyed={false} each={letras(paso().s)}>
           {(v, k) => (
             <Casilla
               x={xDe(k)}
@@ -290,8 +291,8 @@ function Prefijos(props: { tabla: boolean }) {
               tono={k > paso().hasta ? "tenue" : undefined}
             />
           )}
-        </Index>
-        <Index each={letras(sufijo())}>
+        </For>
+        <For keyed={false} each={letras(sufijo())}>
           {(v, k) => (
             <Casilla
               x={xDe(inicioSufijo() + k)}
@@ -301,9 +302,9 @@ function Prefijos(props: { tabla: boolean }) {
               tono={tonoCopia(k)}
             />
           )}
-        </Index>
+        </For>
         <Show when={props.tabla}>
-          <Index each={letras(paso().s)}>
+          <For keyed={false} each={letras(paso().s)}>
             {(_, k) => (
               <text
                 x={xDe(k) + celda() / 2}
@@ -314,7 +315,7 @@ function Prefijos(props: { tabla: boolean }) {
                 {valor(k)}
               </text>
             )}
-          </Index>
+          </For>
         </Show>
       </svg>
       <Show when={props.tabla}>
@@ -409,7 +410,7 @@ function Calculo() {
         viewBox={`0 0 ${lienzo()} 172`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={letras(paso().p)}>
+        <For keyed={false} each={letras(paso().p)}>
           {(v, k) => (
             <>
               <text
@@ -439,9 +440,9 @@ function Calculo() {
               </text>
             </>
           )}
-        </Index>
+        </For>
         <Vuelo x={() => xDe(paso().s)} y={() => 0}>
-          <Index each={letras(paso().p)}>
+          <For keyed={false} each={letras(paso().p)}>
             {(v, k) => (
               <Show when={paso().s + k < m()}>
                 <Casilla
@@ -453,7 +454,7 @@ function Calculo() {
                 />
               </Show>
             )}
-          </Index>
+          </For>
         </Vuelo>
         <Show when={paso().marca}>
           <Vuelo x={() => xDe(paso().i) + celda() / 2} y={() => 0}>
@@ -548,7 +549,7 @@ function Cadena() {
         viewBox={`0 0 ${lienzo()} ${(m() + 1) * FILA_ALTO + 8}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().filas}>
+        <For keyed={false} each={paso().filas}>
           {(fila, q) => (
             <>
               <text
@@ -558,7 +559,7 @@ function Cadena() {
               >
                 {fila().largo}
               </text>
-              <Index each={letras(paso().p.slice(0, fila().largo))}>
+              <For keyed={false} each={letras(paso().p.slice(0, fila().largo))}>
                 {(v, k) => (
                   <Casilla
                     x={xDe(m() - fila().largo + k)}
@@ -577,7 +578,7 @@ function Cadena() {
                     }
                   />
                 )}
-              </Index>
+              </For>
               <Show when={fila().largo > 0 && !fila().encaja && !oculta(q)}>
                 <line
                   x1={xDe(m() - fila().largo)}
@@ -590,7 +591,7 @@ function Cadena() {
               </Show>
             </>
           )}
-        </Index>
+        </For>
       </svg>
       <p class="m-0 type-caption text-muted-foreground">
         A la izquierda, el largo de cada prefijo. Todos terminan en la misma

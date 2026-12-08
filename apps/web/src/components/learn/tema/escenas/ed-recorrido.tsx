@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  type Accessor,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onCleanup, type Accessor } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { BOTON, DISCRETO, usarControl } from "./comun";
 
 export interface Pregunta {
@@ -99,12 +91,10 @@ export function usarRecorrido<P extends PasoBase>(opciones: {
   };
   const poner = (nuevos: readonly P[]) => {
     parar();
-    batch(() => {
-      setPasos(nuevos);
-      setI(0);
-      setResueltos(new Set<number>());
-      setAviso("");
-    });
+    setPasos(nuevos);
+    setI(0);
+    setResueltos(new Set<number>());
+    setAviso("");
   };
   const agregar = (nuevos: readonly P[]) => {
     const desde = pasos().length;
@@ -137,9 +127,12 @@ export function usarRecorrido<P extends PasoBase>(opciones: {
       };
     },
   });
-  createEffect(() => {
-    if (espera()) clearTimeout(reloj);
-  });
+  createEffect(
+    () => espera(),
+    (e) => {
+      if (e) clearTimeout(reloj);
+    },
+  );
   onCleanup(() => clearTimeout(reloj));
 
   const teclas = (e: KeyboardEvent) => {

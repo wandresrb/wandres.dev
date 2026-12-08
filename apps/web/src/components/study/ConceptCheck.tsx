@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Alert, AlertDescription, AlertTitle } from "@ui/solid/alert";
 import { Button } from "@ui/solid/button";
 import { Status } from "@ui/solid/status";
@@ -8,7 +8,8 @@ import type {
   ProgressEventV2,
   RouteContext,
 } from "@lib/contract/index";
-import { createSignal, createMemo, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
+import { createSignal, createMemo } from "@lib/reactivo";
 import { studyDeviceId } from "@lib/study/device";
 import { useAccount } from "../../lib/account";
 import { studyStore, submitProgress } from "../../lib/study/study-store";

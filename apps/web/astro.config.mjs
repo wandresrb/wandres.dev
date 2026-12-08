@@ -57,7 +57,7 @@ export default defineConfig({
     solidJs({
       include: [
         /\/src\/[^?]*\.tsx(?:\?.*)?$/,
-        /(?:^|\/)lucide-solid\/dist\/source\/.*\.jsx(?:\?.*)?$/,
+        /(?:^|\/)@lucide\/solid\/dist\/source\/.*\.jsx(?:\?.*)?$/,
       ],
       exclude: [/\/node_modules\/[^?]*\.tsx/],
     }),
@@ -78,7 +78,7 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     ssr: {
-      noExternal: ["lucide-solid"],
+      noExternal: ["@lucide/solid"],
     },
   },
 });

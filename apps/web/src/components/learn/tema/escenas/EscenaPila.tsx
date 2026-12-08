@@ -1,17 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-  type Component,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { For, Show, createEffect, onSettled, type Component } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import { Dynamic } from "@solidjs/web";
 import {
   Pizarra,
   comprobarParentesis,
@@ -298,7 +289,8 @@ function Celda(props: {
   const x = () => props.geo().vector.x + props.c * props.geo().vector.celda;
 
   createEffect(
-    on(props.foto, (_f, antes) => {
+    () => props.foto(),
+    (_f, antes) => {
       const id = pieza()?.id;
       if (!texto || !antes || reducido() || !usada() || id === undefined)
         return;
@@ -309,7 +301,7 @@ function Celda(props: {
         { x: (previa - props.c) * props.geo().vector.celda },
         { x: 0, duration: 0.45, ease: "power2.inOut" },
       );
-    }),
+    },
   );
 
   const elegir = () => {
@@ -371,14 +363,14 @@ function Celda(props: {
 
 function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -790,7 +782,7 @@ function EscenaVectorPila(props: {
               {(d) => (
                 <button
                   type="button"
-                  aria-pressed={diseno() === d.id}
+                  aria-pressed={diseno() === d.id ? "true" : "false"}
                   class={diseno() === d.id ? PRINCIPAL : BOTON}
                   onClick={() => elegirDiseno(d.id)}
                 >
@@ -818,9 +810,9 @@ function EscenaVectorPila(props: {
               class={CAMPO}
               value={entrada()}
               onInput={(e) => setEntrada(e.currentTarget.value)}
-              maxLength={props.capitulo === "parentesis" ? 16 : 32}
+              maxlength={props.capitulo === "parentesis" ? 16 : 32}
               autocomplete="off"
-              spellcheck={false}
+              spellcheck="false"
               placeholder={
                 props.capitulo === "parentesis" ? "{[()]}" : "2 3 + 4 *"
               }
@@ -847,7 +839,7 @@ function EscenaVectorPila(props: {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={6}
+                maxlength={6}
                 autocomplete="off"
                 placeholder="42"
               />

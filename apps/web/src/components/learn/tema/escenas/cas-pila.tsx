@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { NodoFoto, PilaFoto } from "@lib/study/escenas/sin-bloqueo-foto";
 import { reducido } from "./comun";
 
@@ -98,22 +91,20 @@ export function Pila(props: { pila: () => PilaFoto; angosto: () => boolean }) {
   const [pos, setPos] = createSignal(meta());
   let vuelo: gsap.core.Tween | undefined;
   createEffect(
-    on(
-      meta,
-      (d) => {
-        vuelo?.kill();
-        if (reducido()) return void setPos(d);
-        const desde = pos();
-        const t = { v: 0 };
-        vuelo = gsap.to(t, {
-          v: 1,
-          duration: 0.55,
-          ease: "power2.inOut",
-          onUpdate: () => setPos(mezcla(desde, d, t.v)),
-        });
-      },
-      { defer: true },
-    ),
+    () => meta(),
+    (d) => {
+      vuelo?.kill();
+      if (reducido()) return void setPos(d);
+      const desde = pos();
+      const t = { v: 0 };
+      vuelo = gsap.to(t, {
+        v: 1,
+        duration: 0.55,
+        ease: "power2.inOut",
+        onUpdate: () => setPos(mezcla(desde, d, t.v)),
+      });
+    },
+    { defer: true },
   );
   onCleanup(() => vuelo?.kill());
 

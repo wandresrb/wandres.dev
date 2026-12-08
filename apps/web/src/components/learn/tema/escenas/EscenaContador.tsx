@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   binario,
@@ -217,7 +218,7 @@ function Serie() {
             </>
           )}
         </For>
-        <Index each={paso().columnas}>
+        <For keyed={false} each={paso().columnas}>
           {(c, j) => (
             <For each={[...c()]}>
               {(b) => (
@@ -236,7 +237,7 @@ function Serie() {
               )}
             </For>
           )}
-        </Index>
+        </For>
       </svg>
       <p class="m-0 type-caption text-muted-foreground">
         Cada columna es un incremento y cada casilla llena, un bit que cambió.

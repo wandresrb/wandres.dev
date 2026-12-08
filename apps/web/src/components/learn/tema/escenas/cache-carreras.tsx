@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  on,
-  onCleanup,
-  type Accessor,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, type Accessor } from "solid-js";
 import {
   CELDAS_POR_LINEA,
   LADO,
@@ -41,7 +34,8 @@ function Marca(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(props.sitio, (s, antes) => {
+    () => props.sitio(),
+    (s, antes) => {
       if (!el) return;
       if (!s) return void gsap.set(el, { opacity: 0 });
       if (!antes || reducido())
@@ -54,7 +48,7 @@ function Marca(props: {
         duration: 0.3,
         ease: "power2.inOut",
       });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (

@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   OBJETIVO_AZAR,
@@ -102,16 +95,16 @@ export default function EscenaCostoPoda(props: { capitulo: Capitulo }) {
   });
 
   let pintada: unknown;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = r.pasos();
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: r.pasos() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -122,12 +115,12 @@ export default function EscenaCostoPoda(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const enviar = (texto: string) => {
@@ -157,11 +150,11 @@ export default function EscenaCostoPoda(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <div

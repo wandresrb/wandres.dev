@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
-import { Dynamic } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import { Dynamic } from "@solidjs/web";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/costo-total";
 import { dec } from "@lib/study/escenas/streaming";
@@ -98,7 +99,7 @@ function Panel(p: {
         />
       </Show>
       <g data-cinta>
-        <Index each={p.valores()}>
+        <For keyed={false} each={p.valores()}>
           {(v, i) => (
             <Vuelo
               x={() => (p.paso().ordenado ? rango()[i]! : i) * col()}
@@ -115,7 +116,7 @@ function Panel(p: {
               </Show>
             </Vuelo>
           )}
-        </Index>
+        </For>
       </g>
     </g>
   );
@@ -317,7 +318,7 @@ function Paginas() {
         viewBox={`0 0 ${lienzo()} ${lado() * 10}`}
         class="mx-auto h-auto w-full max-w-md text-foreground"
       >
-        <Index each={Array.from({ length: 100 }, (_, k) => k)}>
+        <For keyed={false} each={Array.from({ length: 100 }, (_, k) => k)}>
           {(k) => {
             const lenta = () => (paso().muestra[k()] ?? 0) > 0;
             const x = () => x0() + (k() % 10) * lado();
@@ -348,7 +349,7 @@ function Paginas() {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <p class="m-0 type-caption text-muted-foreground">
@@ -477,7 +478,7 @@ function BarrasFallo(p: { paso: () => PasoFallo; ancho: () => number }) {
         máx. {dec(Math.max(...v().slice(0, p.paso().hasta)))}
       </text>
       <line x1={0} x2={p.ancho()} y1={base} y2={base} class="stroke-border" />
-      <Index each={v()}>
+      <For keyed={false} each={v()}>
         {(h, i) => (
           <Show when={i < p.paso().hasta}>
             <rect
@@ -493,7 +494,7 @@ function BarrasFallo(p: { paso: () => PasoFallo; ancho: () => number }) {
             />
           </Show>
         )}
-      </Index>
+      </For>
       <Show when={p.paso().frontera}>
         {(f) => (
           <line
@@ -583,7 +584,7 @@ function Fallos() {
           {(o) => (
             <button
               type="button"
-              aria-pressed={modo() === o.id}
+              aria-pressed={modo() === o.id ? "true" : "false"}
               class={modo() === o.id ? PRINCIPAL : BOTON}
               onClick={() => elegir(o.id)}
             >

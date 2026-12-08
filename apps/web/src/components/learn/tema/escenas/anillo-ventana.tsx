@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   maximoVentana,
   type FaseVentana,
@@ -44,7 +36,8 @@ function Marco(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on([props.x, props.w, props.visible], ([x, w, visible]) => {
+    () => [props.x(), props.w(), props.visible()] as const,
+    ([x, w, visible]) => {
       if (!el) return;
       const attr = { x, width: w };
       gsap.killTweensOf(el);
@@ -56,7 +49,7 @@ function Marco(props: {
           duration: 0.5,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(el ?? []));
   return (
@@ -138,13 +131,13 @@ export function AnilloVentana() {
     usar(valores, Math.min(k(), valores.length));
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const foco = () => (r.espera() ? undefined : visto().foco);
@@ -339,7 +332,7 @@ export function AnilloVentana() {
             {(n) => (
               <button
                 type="button"
-                aria-pressed={k() === n}
+                aria-pressed={k() === n ? "true" : "false"}
                 class={k() === n ? PRINCIPAL : BOTON}
                 onClick={() => usar(serie(), n)}
               >

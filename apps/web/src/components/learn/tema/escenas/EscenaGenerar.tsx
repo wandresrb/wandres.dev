@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import type { FotoFichas } from "@lib/study/escenas/cpp-fichas";
 import {
   CAPITULOS_GENERAR,

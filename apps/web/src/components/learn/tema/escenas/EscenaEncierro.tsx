@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  createMemo,
-  createSignal,
-  createUniqueId,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createUniqueId } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   EJEMPLO,
@@ -188,7 +182,7 @@ function Barras(props: { capitulo: "techo" | "suelo" }) {
           fill="none"
           class="stroke-border"
         />
-        <Index each={trozos()}>
+        <For keyed={false} each={trozos()}>
           {(t) => {
             const falla = () => paso().fallan?.[t().e] ?? false;
             const mejor = () => c === "suelo" && t().e === paso().mejor;
@@ -217,7 +211,7 @@ function Barras(props: { capitulo: "techo" | "suelo" }) {
               </g>
             );
           }}
-        </Index>
+        </For>
 
         <line
           x1={xTecho()}

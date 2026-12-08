@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   LETRAS,
@@ -222,7 +223,7 @@ export default function EscenaDecision(props: { capitulo: Capitulo }) {
             {(m) => (
               <button
                 type="button"
-                aria-pressed={metodo() === m}
+                aria-pressed={metodo() === m ? "true" : "false"}
                 class={metodo() === m ? PRINCIPAL : BOTON}
                 onClick={() => elegir(m)}
               >

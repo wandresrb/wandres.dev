@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For } from "solid-js";
 import { AchievementCard } from "@ui/solid/achievement-card";
 import type { Achievements } from "../../lib/achievements-schema";

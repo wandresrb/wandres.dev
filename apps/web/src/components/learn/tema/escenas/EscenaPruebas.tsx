@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   MESON_BUILD,
   RESULTADOS,
@@ -68,7 +61,8 @@ function Barra(props: {
   const letra = () => (props.angosto() ? "text-[12px]" : "text-[18px]");
   const salto = () => (props.angosto() ? 8 : 13);
   createEffect(
-    on(estado, (e, antes) => {
+    () => estado(),
+    (e, antes) => {
       if (!el || antes === e || reducido()) return;
       gsap.fromTo(
         el,
@@ -81,7 +75,7 @@ function Barra(props: {
           clearProps: "transform",
         },
       );
-    }),
+    },
   );
   return (
     <g class="grafo-grupo" data-estado={estado()}>
@@ -157,7 +151,7 @@ function Carriles(props: {
       viewBox={`0 0 ${ancho()} ${alto()}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={Array.from({ length: j() }, (_, n) => n)}>
+      <For keyed={false} each={Array.from({ length: j() }, (_, n) => n)}>
         {(n) => (
           <text
             x={(n() + 0.5) * carril()}
@@ -169,7 +163,7 @@ function Carriles(props: {
             núcleo {n() + 1}
           </text>
         )}
-      </Index>
+      </For>
       <For each={reservas()}>
         {(r) => (
           <rect
@@ -442,18 +436,21 @@ export default function EscenaPruebas(props: { capitulo: Capitulo | "libre" }) {
 
   const lograr = (id: string) =>
     setLogrados((antes) => (antes.has(id) ? antes : new Set([...antes, id])));
-  createEffect(() => {
-    if (!libre) return;
-    const { tareas, turnos } = propia();
-    if (tareas.some((t) => t.resultado === "TIMEOUT")) lograr("corte");
-    if (tareas.some((t) => t.motivo === "choque")) lograr("choque");
-    if (
-      !taller().suite &&
-      tareas.every((t) => !t.resultado || !esMalo(t.resultado))
-    )
-      lograr("verde");
-    if (taller().suite === "rapida" && turnos === 1) lograr("breve");
-  });
+  createEffect(
+    () => (libre ? { p: propia(), suite: taller().suite } : undefined),
+    (estado) => {
+      if (!estado) return;
+      const { tareas, turnos } = estado.p;
+      if (tareas.some((t) => t.resultado === "TIMEOUT")) lograr("corte");
+      if (tareas.some((t) => t.motivo === "choque")) lograr("choque");
+      if (
+        !estado.suite &&
+        tareas.every((t) => !t.resultado || !esMalo(t.resultado))
+      )
+        lograr("verde");
+      if (estado.suite === "rapida" && turnos === 1) lograr("breve");
+    },
+  );
 
   const cambiar = (c: Partial<Taller>) => setTaller({ ...taller(), ...c });
   const elegirNucleos = (n: number) => {
@@ -525,7 +522,7 @@ export default function EscenaPruebas(props: { capitulo: Capitulo | "libre" }) {
             <button
               type="button"
               role="switch"
-              aria-checked={taller().aparte}
+              aria-checked={taller().aparte ? "true" : "false"}
               class={taller().aparte ? PRINCIPAL : BOTON}
               onClick={() => cambiar({ aparte: !taller().aparte })}
             >
@@ -534,7 +531,7 @@ export default function EscenaPruebas(props: { capitulo: Capitulo | "libre" }) {
             <button
               type="button"
               role="switch"
-              aria-checked={taller().conTimeout}
+              aria-checked={taller().conTimeout ? "true" : "false"}
               class={taller().conTimeout ? PRINCIPAL : BOTON}
               onClick={() => cambiar({ conTimeout: !taller().conTimeout })}
             >

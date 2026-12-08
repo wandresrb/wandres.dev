@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/costo-total";
 import {
@@ -89,7 +90,7 @@ function Carrera() {
         </text>
       </Show>
       <g data-cinta>
-        <Index each={paso().a}>
+        <For keyed={false} each={paso().a}>
           {(v, id) => (
             <Vuelo
               x={() => x0() + p.c().orden.indexOf(id) * celda()}
@@ -115,9 +116,9 @@ function Carrera() {
               </text>
             </Vuelo>
           )}
-        </Index>
+        </For>
       </g>
-      <Index each={p.c().tramos}>
+      <For keyed={false} each={p.c().tramos}>
         {(t) => (
           <rect
             x={x0() + t()[0] * celda() + 1.5}
@@ -128,7 +129,7 @@ function Carrera() {
             class="fill-gold"
           />
         )}
-      </Index>
+      </For>
     </g>
   );
 

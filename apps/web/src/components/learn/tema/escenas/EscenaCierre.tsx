@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   aTexto,
   colocar,

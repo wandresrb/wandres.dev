@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   guionAcumuladas,
   guionBloques,
@@ -124,8 +125,20 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     tiempo: 1700,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(r.i, () => setTocado(undefined), { defer: true }));
-  createEffect(on([op, cero], () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => r.i(),
+    () => {
+      setTocado(undefined);
+    },
+    { defer: true },
+  );
+  createEffect(
+    () => [op(), cero()] as const,
+    () => {
+      r.poner(guion());
+    },
+    { defer: true },
+  );
 
   const elegir = (a: number, b: number) => {
     setRango([a, b]);

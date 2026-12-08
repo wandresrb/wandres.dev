@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
 import type { FilaEsqui } from "@lib/study/escenas/en-linea";
 import { Vuelo } from "./alg-pasos";
 
@@ -30,7 +30,7 @@ export function Cinta(props: {
       <text x={0} y={12} class="fill-muted-foreground text-[12px]">
         Peticiones, en orden
       </text>
-      <Index each={props.cinta()}>
+      <For keyed={false} each={props.cinta()}>
         {(v, k) => (
           <g class={k > props.pos() && v() !== undefined ? "opacity-60" : ""}>
             <rect
@@ -54,13 +54,13 @@ export function Cinta(props: {
             </text>
           </g>
         )}
-      </Index>
+      </For>
       <Show when={props.pos() >= 0}>
         <Vuelo x={() => centro(props.pos())} y={() => Y_PUNTERO}>
           <path d="M0 0 L6 8 L-6 8 Z" class="fill-gold" />
         </Vuelo>
       </Show>
-      <Index each={props.lineas()}>
+      <For keyed={false} each={props.lineas()}>
         {(l, j) => (
           <g>
             <Show when={props.conNombres?.()}>
@@ -72,7 +72,7 @@ export function Cinta(props: {
                 {l().corto}
               </text>
             </Show>
-            <Index each={l().marcas}>
+            <For keyed={false} each={l().marcas}>
               {(m, k) => (
                 <Show when={m() !== undefined}>
                   <text
@@ -85,10 +85,10 @@ export function Cinta(props: {
                   </text>
                 </Show>
               )}
-            </Index>
+            </For>
           </g>
         )}
-      </Index>
+      </For>
     </g>
   );
 }

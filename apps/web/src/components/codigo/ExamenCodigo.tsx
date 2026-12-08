@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  createSignal,
-  For,
-  Match,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { EditorView } from "@codemirror/view";
 import {
   ejecutar,
@@ -172,7 +165,7 @@ export default function ExamenCodigo(props: {
   const formato = (s: number) =>
     `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
-  onMount(() => {
+  onSettled(() => {
     base = `examen:${location.pathname}`;
     setCodigo(leer<string>(`${base}:codigo`, props.inicio));
     setEnvios(leer<Envio[]>(`${base}:envios`, []));
@@ -194,7 +187,7 @@ export default function ExamenCodigo(props: {
     };
     tic();
     const intervalo = setInterval(tic, 1000);
-    onCleanup(() => clearInterval(intervalo));
+    let observador: ResizeObserver | undefined;
 
     void import("./editor").then((m) => {
       if (!padre) return;
@@ -219,15 +212,16 @@ export default function ExamenCodigo(props: {
         lienzo,
         () => `clase:${location.pathname}:pizarra:${props.paso}`,
       );
-      const observador = new ResizeObserver(() => {
+      observador = new ResizeObserver(() => {
         if (lienzo!.clientWidth > 0) pizarra!.cargar();
       });
       observador.observe(lienzo);
-      onCleanup(() => {
-        observador.disconnect();
-        pizarra?.destruir();
-      });
     }
+    return () => {
+      clearInterval(intervalo);
+      observador?.disconnect();
+      pizarra?.destruir();
+    };
   });
   onCleanup(() => editor?.destroy());
 
@@ -301,15 +295,17 @@ export default function ExamenCodigo(props: {
 
   return (
     <section
-      ref={(el) => {
-        raiz = el;
+      ref={[
+        (el) => {
+          raiz = el;
+        },
         styled(() => ({
           "--examen-izq": `${anchoIzq()}%`,
           "--examen-abajo": `${altoAbajo()}px`,
-        }))(el);
-      }}
-      class="examen not-prose"
-      classList={{ "examen-ampliado": ampliado() }}
+        })),
+      ]}
+
+      class={["examen not-prose", { "examen-ampliado": ampliado() }]}
       aria-label="Examen"
     >
       <div class="examen-panel examen-izquierda">
@@ -321,7 +317,7 @@ export default function ExamenCodigo(props: {
           <button
             type="button"
             role="tab"
-            aria-selected={izquierda() === "enunciado"}
+            aria-selected={izquierda() === "enunciado" ? "true" : "false"}
             class={pestana(izquierda() === "enunciado")}
             onClick={() => setIzquierda("enunciado")}
           >
@@ -332,7 +328,7 @@ export default function ExamenCodigo(props: {
           <button
             type="button"
             role="tab"
-            aria-selected={izquierda() === "pizarra"}
+            aria-selected={izquierda() === "pizarra" ? "true" : "false"}
             class={pestana(izquierda() === "pizarra")}
             onClick={() => setIzquierda("pizarra")}
           >
@@ -343,7 +339,7 @@ export default function ExamenCodigo(props: {
           <button
             type="button"
             role="tab"
-            aria-selected={izquierda() === "envios"}
+            aria-selected={izquierda() === "envios" ? "true" : "false"}
             class={pestana(izquierda() === "envios")}
             onClick={() => setIzquierda("envios")}
           >
@@ -360,8 +356,7 @@ export default function ExamenCodigo(props: {
             <For each={props.etiquetas}>
               {(e) => (
                 <span
-                  class="examen-chip"
-                  classList={{ "font-mono": !e.includes(" ") }}
+                  class={["examen-chip", { "font-mono": !e.includes(" ") }]}
                 >
                   {e}
                 </span>
@@ -425,7 +420,7 @@ export default function ExamenCodigo(props: {
                   class="examen-icono focus-ring"
                   aria-label={h.nombre}
                   title={h.nombre}
-                  aria-pressed={herramienta() === h.id}
+                  aria-pressed={herramienta() === h.id ? "true" : "false"}
                   onClick={() => {
                     setHerramienta(h.id);
                     pizarra?.herramienta(h.id);
@@ -443,7 +438,7 @@ export default function ExamenCodigo(props: {
                   class="examen-color focus-ring"
                   aria-label={c.nombre}
                   title={c.nombre}
-                  aria-pressed={color() === c.id}
+                  aria-pressed={color() === c.id ? "true" : "false"}
                   ref={styled(() => ({ "--muestra": c.muestra }))}
                   onClick={() => {
                     setColor(c.id);
@@ -514,11 +509,13 @@ export default function ExamenCodigo(props: {
                           {e.hora}
                         </span>
                         <span
-                          class="ml-auto type-body-sm font-semibold"
-                          classList={{
-                            "text-success": pasadas === e.resultados.length,
-                            "text-destructive": pasadas < e.resultados.length,
-                          }}
+                          class={[
+                            "ml-auto type-body-sm font-semibold",
+                            {
+                              "text-success": pasadas === e.resultados.length,
+                              "text-destructive": pasadas < e.resultados.length,
+                            },
+                          ]}
                         >
                           {pasadas} de {e.resultados.length}
                         </span>
@@ -526,9 +523,7 @@ export default function ExamenCodigo(props: {
                       <ul class="examen-resultados">
                         <For each={props.pruebas}>
                           {(p, i) => (
-                            <li
-                              classList={{ "examen-mal": !e.resultados[i()] }}
-                            >
+                            <li class={{ "examen-mal": !e.resultados[i()] }}>
                               <Show
                                 when={e.resultados[i()]}
                                 fallback={
@@ -596,7 +591,7 @@ export default function ExamenCodigo(props: {
                 ampliado() ? "Mostrar el enunciado" : "Ampliar el código"
               }
               title={ampliado() ? "Mostrar el enunciado" : "Ampliar el código"}
-              aria-pressed={ampliado()}
+              aria-pressed={ampliado() ? "true" : "false"}
               onClick={() => setAmpliado(!ampliado())}
             >
               <MaximizeIcon aria-hidden="true" class="size-4" />
@@ -631,7 +626,7 @@ export default function ExamenCodigo(props: {
             <button
               type="button"
               role="tab"
-              aria-selected={abajo() === "salida"}
+              aria-selected={abajo() === "salida" ? "true" : "false"}
               class={pestana(abajo() === "salida")}
               onClick={() => setAbajo("salida")}
             >
@@ -642,7 +637,7 @@ export default function ExamenCodigo(props: {
             <button
               type="button"
               role="tab"
-              aria-selected={abajo() === "terminal"}
+              aria-selected={abajo() === "terminal" ? "true" : "false"}
               class={pestana(abajo() === "terminal")}
               onClick={() => setAbajo("terminal")}
             >
@@ -684,7 +679,7 @@ export default function ExamenCodigo(props: {
                                 <span>
                                   <span class="examen-azul">{m[1]}</span>
                                   <span
-                                    classList={{
+                                    class={{
                                       "examen-rojo": /^\s*\^/.test(m[2] ?? ""),
                                     }}
                                   >
@@ -694,7 +689,7 @@ export default function ExamenCodigo(props: {
                                 </span>
                               ) : (
                                 <span
-                                  classList={{
+                                  class={{
                                     "examen-rojo": l.startsWith("error"),
                                   }}
                                 >
@@ -779,11 +774,13 @@ export default function ExamenCodigo(props: {
                   <Match when={c().r.compila === true}>
                     <div class="flex items-baseline gap-3">
                       <p
-                        class="examen-veredicto"
-                        classList={{
-                          "text-success": coincide(),
-                          "text-destructive": !coincide(),
-                        }}
+                        class={[
+                          "examen-veredicto",
+                          {
+                            "text-success": coincide(),
+                            "text-destructive": !coincide(),
+                          },
+                        ]}
                       >
                         {coincide() ? "Coincide" : "No coincide"}
                       </p>
@@ -800,7 +797,7 @@ export default function ExamenCodigo(props: {
                       </div>
                       <For each={comparacion()}>
                         {(f) => (
-                          <div role="row" classList={{ "examen-mal": !f.bien }}>
+                          <div role="row" class={{ "examen-mal": !f.bien }}>
                             <span role="cell" class="examen-n">
                               {f.n}
                             </span>

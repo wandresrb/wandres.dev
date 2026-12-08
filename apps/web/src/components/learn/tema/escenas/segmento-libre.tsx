@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   ArbolSegmentos,
   OPERACIONES,
@@ -154,10 +155,10 @@ export function EscenaLibre() {
             Valor nuevo
             <input
               class={`${CAMPO} font-mono`}
-              inputMode="numeric"
+              inputmode="numeric"
               value={valor()}
               onInput={(e) => setValor(e.currentTarget.value)}
-              maxLength={3}
+              maxlength={3}
               autocomplete="off"
             />
           </label>

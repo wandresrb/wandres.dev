@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createMemo,
-  createSignal,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { leerBusqueda, leerPalabra } from "@lib/study/escenas/cadenas";
 import {
   LARGO_SUFIJOS,
@@ -71,7 +64,7 @@ function Sufijo(props: {
           {props.inicio}
         </text>
       </Show>
-      <Index each={letras(props.t().slice(props.inicio))}>
+      <For keyed={false} each={letras(props.t().slice(props.inicio))}>
         {(v, k) => (
           <Casilla
             x={props.x + k * props.celda()}
@@ -82,7 +75,7 @@ function Sufijo(props: {
             tono={props.tono(k)}
           />
         )}
-      </Index>
+      </For>
     </Vuelo>
   );
 }

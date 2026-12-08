@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type {
   Bandas,
   CeldaBanda,
@@ -45,42 +46,35 @@ function medir(b: Bandas) {
 function Pieza(props: { colocada: () => Colocada | undefined }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => props.colocada()?.hueco,
-      (d, antes) => {
-        if (!el || !d) return;
-        if (!antes) {
-          gsap.set(el, { x: d.x, y: d.y });
-          if (!reducido())
-            gsap.fromTo(
-              el,
-              { y: d.y - 18, opacity: 0 },
-              { y: d.y, opacity: 1, duration: 0.4, ease: "power3.out" },
-            );
-          return;
-        }
-        if (reducido())
-          return void gsap.set(el, { x: d.x, y: d.y, opacity: 1 });
-        gsap.killTweensOf(el);
-        gsap
-          .timeline()
-          .to(
+    () => props.colocada()?.hueco,
+    (d, antes) => {
+      if (!el || !d) return;
+      if (!antes) {
+        gsap.set(el, { x: d.x, y: d.y });
+        if (!reducido())
+          gsap.fromTo(
             el,
-            { x: d.x, opacity: 1, duration: 0.55, ease: "power2.inOut" },
-            0,
-          )
-          .to(
-            el,
-            {
-              y: Math.min(antes.y, d.y) - 18,
-              duration: 0.24,
-              ease: "power2.out",
-            },
-            0,
-          )
-          .to(el, { y: d.y, duration: 0.31, ease: "power2.in" }, 0.24);
-      },
-    ),
+            { y: d.y - 18, opacity: 0 },
+            { y: d.y, opacity: 1, duration: 0.4, ease: "power3.out" },
+          );
+        return;
+      }
+      if (reducido()) return void gsap.set(el, { x: d.x, y: d.y, opacity: 1 });
+      gsap.killTweensOf(el);
+      gsap
+        .timeline()
+        .to(el, { x: d.x, opacity: 1, duration: 0.55, ease: "power2.inOut" }, 0)
+        .to(
+          el,
+          {
+            y: Math.min(antes.y, d.y) - 18,
+            duration: 0.24,
+            ease: "power2.out",
+          },
+          0,
+        )
+        .to(el, { y: d.y, duration: 0.31, ease: "power2.in" }, 0.24);
+    },
   );
   const estilo = () =>
     ({

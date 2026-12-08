@@ -1,20 +1,17 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
 import {
   createContext,
   createEffect,
-  createMemo,
-  createSignal,
   createUniqueId,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
-  splitProps,
+  omit,
   useContext,
   type Accessor,
-  type JSX,
 } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { dataAttrs } from "../primitives/attrs";
 import { createControllable } from "../primitives/controllable";
 import { callHandler } from "../primitives/handlers";
@@ -83,7 +80,9 @@ export interface CommandProps extends Omit<
 }
 
 export function Command(props: CommandProps) {
-  const [local, rest] = splitProps(props, [
+  const local = props;
+  const rest = omit(
+    props,
     "class",
     "value",
     "defaultValue",
@@ -92,7 +91,7 @@ export function Command(props: CommandProps) {
     "shouldFilter",
     "loop",
     "onKeyDown",
-  ]);
+  );
   const [query, setQuery] = createSignal("");
   const [highlighted, setHighlighted] = createControllable<string | undefined>(
     () => local.value,
@@ -126,12 +125,13 @@ export function Command(props: CommandProps) {
   };
 
   createEffect(
-    on([query, visible], () => {
+    () => [query(), visible()] as const,
+    () => {
       const list = visible();
       if (!list.some((entry) => entry.value === highlighted())) {
         setHighlighted(list[0]?.value);
       }
-    }),
+    },
   );
 
   const move = (key: string) => {
@@ -161,7 +161,7 @@ export function Command(props: CommandProps) {
   };
 
   return (
-    <CommandContext.Provider value={state}>
+    <CommandContext value={state}>
       <div
         data-slot="command"
         class={cn(
@@ -174,7 +174,7 @@ export function Command(props: CommandProps) {
           callHandler(local.onKeyDown, event);
         }}
       />
-    </CommandContext.Provider>
+    </CommandContext>
   );
 }
 
@@ -186,13 +186,15 @@ export interface CommandDialogProps extends DialogProps {
 }
 
 export function CommandDialog(props: CommandDialogProps) {
-  const [local, rest] = splitProps(props, [
+  const local = props;
+  const rest = omit(
+    props,
     "title",
     "description",
     "class",
     "showCloseButton",
     "children",
-  ]);
+  );
   return (
     <Dialog {...rest}>
       <DialogContent
@@ -215,7 +217,8 @@ export function CommandDialog(props: CommandDialogProps) {
 }
 
 export function CommandInput(props: JSX.InputHTMLAttributes<HTMLInputElement>) {
-  const [local, rest] = splitProps(props, ["class", "onInput"]);
+  const local = props;
+  const rest = omit(props, "class", "onInput");
   const command = useCommand();
   return (
     <div data-slot="command-input-wrapper" class="p-1 pb-0">
@@ -232,7 +235,7 @@ export function CommandInput(props: JSX.InputHTMLAttributes<HTMLInputElement>) {
           }
           autocomplete="off"
           autocorrect="off"
-          spellcheck={false}
+          spellcheck="false"
           data-slot="command-input"
           class={cn(
             "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
@@ -254,7 +257,8 @@ export function CommandInput(props: JSX.InputHTMLAttributes<HTMLInputElement>) {
 }
 
 export function CommandList(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   const command = useCommand();
   return (
     <div
@@ -271,7 +275,8 @@ export function CommandList(props: JSX.HTMLAttributes<HTMLDivElement>) {
 }
 
 export function CommandEmpty(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   const command = useCommand();
   return (
     <Show when={command.entries().length > 0 && command.visible().length === 0}>
@@ -290,15 +295,17 @@ export interface CommandGroupProps extends JSX.HTMLAttributes<HTMLDivElement> {
 }
 
 export function CommandGroup(props: CommandGroupProps) {
-  const [local, rest] = splitProps(props, ["class", "heading", "children"]);
+  const local = props;
+  const rest = omit(props, "class", "heading", "children");
   const command = useCommand();
   const id = createUniqueId();
   let group!: HTMLDivElement;
   const [empty, setEmpty] = createSignal(false);
   createEffect(
-    on(command.visible, (list) => {
+    () => command.visible(),
+    (list) => {
       setEmpty(!list.some((entry) => group.contains(entry.el)));
-    }),
+    },
   );
   return (
     <div
@@ -324,7 +331,8 @@ export function CommandGroup(props: CommandGroupProps) {
 }
 
 export function CommandSeparator(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       role="separator"
@@ -347,7 +355,9 @@ export interface CommandItemProps extends Omit<
 }
 
 export function CommandItem(props: CommandItemProps) {
-  const [local, rest] = splitProps(props, [
+  const local = props;
+  const rest = omit(
+    props,
     "class",
     "children",
     "value",
@@ -357,7 +367,7 @@ export function CommandItem(props: CommandItemProps) {
     "onSelect",
     "onPointerMove",
     "onClick",
-  ]);
+  );
   const command = useCommand();
   let el!: HTMLDivElement;
   const itemScore = createMemo(() =>
@@ -365,26 +375,28 @@ export function CommandItem(props: CommandItemProps) {
       ? command.filter()(local.value, command.query(), local.keywords ?? [])
       : 1,
   );
-  onMount(() => {
+  onSettled(() => {
     const unregister = command.register({
       value: local.value,
       score: itemScore,
       disabled: () => local.disabled ?? false,
       el,
     });
-    onCleanup(unregister);
+    return unregister;
   });
   const selected = () => command.highlighted() === local.value;
   return (
     <div
-      ref={(node) => {
-        el = node;
-        styled(() => ({ order: -Math.round(itemScore() * 1000) }))(node);
-      }}
+      ref={[
+        (node) => {
+          el = node;
+        },
+        styled(() => ({ order: -Math.round(itemScore() * 1000) })),
+      ]}
       id={command.itemId(local.value)}
       role="option"
-      aria-selected={selected()}
-      aria-disabled={local.disabled || undefined}
+      aria-selected={selected() ? "true" : "false"}
+      aria-disabled={local.disabled ? "true" : undefined}
       data-slot="command-item"
       data-value={local.value}
       data-disabled={local.disabled ? "true" : undefined}
@@ -412,7 +424,8 @@ export function CommandItem(props: CommandItemProps) {
 }
 
 export function CommandShortcut(props: JSX.HTMLAttributes<HTMLSpanElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <span
       data-slot="command-shortcut"

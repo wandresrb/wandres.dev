@@ -1,13 +1,7 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import {
   claveArista,
   type Foto,
@@ -283,10 +277,10 @@ export function Vistas(props: {
       : props.vistas;
   const [elegida, setElegida] = createSignal<Vista>();
   createEffect(
-    on(
-      () => props.enfoque ?? props.vistas[0],
-      (v) => setElegida(v),
-    ),
+    () => props.enfoque ?? props.vistas[0],
+    (v) => {
+      setElegida(v);
+    },
   );
   const abierta = () =>
     props.vistas.includes(elegida() as Vista) ? elegida() : props.vistas[0];
@@ -370,7 +364,7 @@ export function Vistas(props: {
                 role="tab"
                 id={`grafo-tab-${v}`}
                 data-vista={v}
-                aria-selected={abierta() === v}
+                aria-selected={abierta() === v ? "true" : "false"}
                 tabindex={abierta() === v ? 0 : -1}
                 class="grafo-pestana focus-ring"
                 onClick={() => setElegida(v)}

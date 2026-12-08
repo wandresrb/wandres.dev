@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type { FotoTira } from "@lib/study/escenas/sucintas-foto";
 import { reducido } from "./comun";
 
@@ -68,14 +69,12 @@ function Cursor(props: {
 }) {
   let grupo: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.x(), props.y()] as const,
-      ([x, y], antes) => {
-        if (!grupo) return;
-        if (antes === undefined || reducido()) gsap.set(grupo, { x, y });
-        else gsap.to(grupo, { x, y, duration: 0.42, ease: "power3.inOut" });
-      },
-    ),
+    () => [props.x(), props.y()] as const,
+    ([x, y], antes) => {
+      if (!grupo) return;
+      if (antes === undefined || reducido()) gsap.set(grupo, { x, y });
+      else gsap.to(grupo, { x, y, duration: 0.42, ease: "power3.inOut" });
+    },
   );
   const ancla = () =>
     props.x() < 28

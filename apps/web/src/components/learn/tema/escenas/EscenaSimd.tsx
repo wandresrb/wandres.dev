@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CAPITULOS_SIMD, type CapituloSimd } from "@lib/study/escenas/cpp-simd";
 import { EscenaCeldas } from "./cpp-celdas";
 import { usarTraza } from "./cpp-traza";

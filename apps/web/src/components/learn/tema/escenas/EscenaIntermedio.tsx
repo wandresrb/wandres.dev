@@ -1,15 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onCleanup } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { gsap } from "gsap";
 import {
   leerAristas,
@@ -377,25 +368,23 @@ function Ficha(props: {
   let linea: gsap.core.Timeline | undefined;
   const texto = () => props.vuelo()?.texto ?? "";
   createEffect(
-    on(
-      props.vuelo,
-      (v) => {
-        linea?.kill();
-        if (!pieza) return;
-        const a = v && props.origen(v.desde);
-        const b = props.destino();
-        if (!a || !b || reducido()) {
-          gsap.set(pieza, { opacity: 0 });
-          return;
-        }
-        linea = gsap
-          .timeline({ delay: props.retraso })
-          .set(pieza, { x: a.x, y: a.y, opacity: 1 })
-          .to(pieza, { x: b.x, y: b.y, duration: 0.5, ease: "power2.inOut" })
-          .to(pieza, { opacity: 0, duration: 0.2 });
-      },
-      { defer: true },
-    ),
+    () => props.vuelo(),
+    (v) => {
+      linea?.kill();
+      if (!pieza) return;
+      const a = v && props.origen(v.desde);
+      const b = props.destino();
+      if (!a || !b || reducido()) {
+        gsap.set(pieza, { opacity: 0 });
+        return;
+      }
+      linea = gsap
+        .timeline({ delay: props.retraso })
+        .set(pieza, { x: a.x, y: a.y, opacity: 1 })
+        .to(pieza, { x: b.x, y: b.y, duration: 0.5, ease: "power2.inOut" })
+        .to(pieza, { opacity: 0, duration: 0.2 });
+    },
+    { defer: true },
   );
   onCleanup(() => linea?.kill());
   return (
@@ -446,14 +435,12 @@ function CeldaMatriz(props: {
     return p().filasFuera.includes(i) || p().columnasFuera.includes(j);
   };
   createEffect(
-    on(
-      texto,
-      () => {
-        if (!onda || reducido()) return;
-        gsap.fromTo(onda, { opacity: 0.8 }, { opacity: 0, duration: 0.7 });
-      },
-      { defer: true },
-    ),
+    () => texto(),
+    () => {
+      if (!onda || reducido()) return;
+      gsap.fromTo(onda, { opacity: 0.8 }, { opacity: 0, duration: 0.7 });
+    },
+    { defer: true },
   );
   onCleanup(() => onda && gsap.killTweensOf(onda));
   const elegir = () => props.alElegir?.([i, j]);
@@ -464,7 +451,7 @@ function CeldaMatriz(props: {
       role={props.alElegir ? "button" : undefined}
       tabindex={props.alElegir ? 0 : undefined}
       aria-label={props.alElegir ? nombre() : undefined}
-      aria-pressed={props.alElegir ? foco() : undefined}
+      aria-pressed={props.alElegir ? (foco() ? "true" : "false") : undefined}
       onClick={elegir}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -636,7 +623,7 @@ function Tablilla(props: {
             />
           </Vuelo>
         </g>
-        <Index each={indices()}>
+        <For keyed={false} each={indices()}>
           {(t) => (
             <>
               <text
@@ -666,7 +653,7 @@ function Tablilla(props: {
               </text>
             </>
           )}
-        </Index>
+        </For>
         <For each={indices()}>
           {(i) => (
             <For each={indices()}>
@@ -851,18 +838,14 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
   const elegirVariante = (id: string) => {
     const v = opciones?.opciones.find((o) => o.id === id);
     if (!v) return;
-    batch(() => {
-      setVariante(id);
-      setG(v.grafo);
-      setRejilla(v.rejilla);
-      lanzar();
-    });
+    setVariante(id);
+    setG(v.grafo);
+    setRejilla(v.rejilla);
+    lanzar();
   };
   const elegirCelda = (x: Celda) => {
-    batch(() => {
-      setCelda(x);
-      lanzar();
-    });
+    setCelda(x);
+    lanzar();
   };
   const enviar = (texto: string) => {
     const l = leerAristas(
@@ -871,20 +854,16 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
     );
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setG(l.grafo);
-      setRejilla(REJILLAS[texto]);
-      lanzar();
-    });
+    setG(l.grafo);
+    setRejilla(REJILLAS[texto]);
+    lanzar();
   };
   const enviarOrden = (texto: string) => {
     const l = leerOrden(texto, g().vertices.length);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setOrden(l.orden);
-      lanzar();
-    });
+    setOrden(l.orden);
+    lanzar();
   };
 
   const conK = c === "dos-casos" || c === "vuelta" || c === "cruz";
@@ -915,10 +894,8 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
           ]}
           valor={bucle}
           alElegir={(v) => {
-            batch(() => {
-              setBucle(v);
-              lanzar();
-            });
+            setBucle(v);
+            lanzar();
           }}
         />
       </Show>
@@ -931,10 +908,8 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
           ]}
           valor={sub}
           alElegir={(v) => {
-            batch(() => {
-              setSub(v);
-              lanzar();
-            });
+            setSub(v);
+            lanzar();
           }}
         />
       </Show>
@@ -944,20 +919,18 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
           opciones={vertices().map((v, t) => ({ id: String(t), nombre: v }))}
           valor={() => String(k())}
           alElegir={(v) => {
-            batch(() => {
-              setK(Number(v));
-              lanzar();
-            });
+            setK(Number(v));
+            lanzar();
           }}
         />
       </Show>
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <div

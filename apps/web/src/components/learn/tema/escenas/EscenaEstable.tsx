@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   igualesCruzados,
@@ -63,7 +64,7 @@ export default function EscenaEstable() {
         <span class="type-caption text-muted-foreground">Condición:</span>
         <button
           type="button"
-          aria-pressed={condicion() === ">"}
+          aria-pressed={condicion() === ">" ? "true" : "false"}
           class={condicion() === ">" ? PRINCIPAL : BOTON}
           onClick={() => elegir(">")}
         >
@@ -71,7 +72,7 @@ export default function EscenaEstable() {
         </button>
         <button
           type="button"
-          aria-pressed={condicion() === "≥"}
+          aria-pressed={condicion() === "≥" ? "true" : "false"}
           class={condicion() === "≥" ? PRINCIPAL : BOTON}
           onClick={() => elegir("≥")}
         >

@@ -1,16 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CODIGO,
   alturaDe,
@@ -169,7 +160,8 @@ function NodoVista(props: {
   const n = createMemo<NodoFoto | undefined>((prev) => props.nodo() ?? prev);
   const hay = () => Boolean(props.nodo());
   createEffect(
-    on(hay, (ahora, antes) => {
+    () => hay(),
+    (ahora, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (antes === undefined || reducido())
@@ -181,7 +173,7 @@ function NodoVista(props: {
           { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" },
         );
       else gsap.to(el, { opacity: 0, duration: 0.35 });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const roto = () => Boolean(n()?.perdido) || props.malo();
@@ -249,39 +241,37 @@ function Ficha(props: {
   let el: SVGGElement | undefined;
   let visto = false;
   createEffect(
-    on(
-      () => [props.destino(), props.y()] as const,
-      ([x, y]) => {
-        if (!el) return;
-        gsap.killTweensOf(el);
-        if (x === undefined) {
-          visto = false;
-          if (reducido()) gsap.set(el, { opacity: 0 });
-          else gsap.to(el, { opacity: 0, duration: 0.3 });
-          return;
-        }
-        if (reducido()) return void gsap.set(el, { x, y, opacity: 1 });
-        if (!visto) {
-          visto = true;
-          const o = props.origen();
-          if (o)
-            gsap.fromTo(
-              el,
-              { x: o.x, y: o.y, opacity: 1 },
-              { x, y, duration: MUEVE, ease: "power2.inOut" },
-            );
-          else gsap.set(el, { x, y, opacity: 1 });
-          return;
-        }
-        gsap.to(el, {
-          x,
-          y,
-          opacity: 1,
-          duration: MUEVE,
-          ease: "power2.inOut",
-        });
-      },
-    ),
+    () => [props.destino(), props.y()] as const,
+    ([x, y]) => {
+      if (!el) return;
+      gsap.killTweensOf(el);
+      if (x === undefined) {
+        visto = false;
+        if (reducido()) gsap.set(el, { opacity: 0 });
+        else gsap.to(el, { opacity: 0, duration: 0.3 });
+        return;
+      }
+      if (reducido()) return void gsap.set(el, { x, y, opacity: 1 });
+      if (!visto) {
+        visto = true;
+        const o = props.origen();
+        if (o)
+          gsap.fromTo(
+            el,
+            { x: o.x, y: o.y, opacity: 1 },
+            { x, y, duration: MUEVE, ease: "power2.inOut" },
+          );
+        else gsap.set(el, { x, y, opacity: 1 });
+        return;
+      }
+      gsap.to(el, {
+        x,
+        y,
+        opacity: 1,
+        duration: MUEVE,
+        ease: "power2.inOut",
+      });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -331,7 +321,8 @@ function Columna(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(props.caja, (c, antes) => {
+    () => props.caja(),
+    (c, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (!c) return void gsap.to(el, { opacity: 0, duration: 0.25 });
@@ -344,7 +335,7 @@ function Columna(props: {
           duration: MUEVE,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -371,7 +362,8 @@ function Viajero(props: {
     (prev) => props.clave() ?? prev,
   );
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (!d) return void gsap.set(el, { opacity: 0 });
@@ -384,7 +376,7 @@ function Viajero(props: {
           duration: 0.45,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -442,19 +434,17 @@ function Contorno(props: {
     rastro.setAttribute("stroke-dasharray", `${v.d} ${l.at(-1)! + 1}`);
   };
   createEffect(
-    on(
-      () => [props.indice(), largos()] as const,
-      ([i, l], antes) => {
-        if (i === undefined) return;
-        const d = l[i] ?? 0;
-        gsap.killTweensOf(v);
-        if (reducido() || antes?.[0] === undefined) {
-          v.d = d;
-          return pintar();
-        }
-        gsap.to(v, { d, duration: 0.7, ease: "sine.inOut", onUpdate: pintar });
-      },
-    ),
+    () => [props.indice(), largos()] as const,
+    ([i, l], antes) => {
+      if (i === undefined) return;
+      const d = l[i] ?? 0;
+      gsap.killTweensOf(v);
+      if (reducido() || antes?.[0] === undefined) {
+        v.d = d;
+        return pintar();
+      }
+      gsap.to(v, { d, duration: 0.7, ease: "sine.inOut", onUpdate: pintar });
+    },
   );
   onCleanup(() => gsap.killTweensOf(v));
   return (
@@ -720,41 +710,38 @@ export default function EscenaBst(props: { capitulo: Capitulo }) {
   };
 
   createEffect(
-    on(
-      () => [geo(), padreDe()] as const,
-      ([g, pa]) => {
-        linea?.kill();
-        const t = reducido() ? undefined : gsap.timeline({ onUpdate: pintar });
-        const mover = (p: Punto, d: Punto) => {
-          if (t) t.to(p, { ...d, duration: MUEVE, ease: "power2.inOut" }, 0);
-          else Object.assign(p, d);
-        };
-        const nuevos = new Set(g.destinos.keys());
-        for (const [id, d] of g.destinos) {
-          const p = pos.get(id);
-          if (!p || !presentes.has(id)) {
-            const inicio =
-              vista().subir && !p ? { x: d.x, y: g.rectaY } : { ...d };
-            pos.set(id, inicio);
-            if (vista().subir) mover(pos.get(id)!, d);
-          } else mover(p, d);
-        }
-        for (const [id, d] of g.destinos) {
-          const padre = pa.get(id);
-          const meta = (padre !== undefined && g.destinos.get(padre)) || d;
-          const a = anclas.get(id);
-          if (!a || !presentes.has(id)) {
-            const desde =
-              (padre !== undefined && pos.get(padre)) || pos.get(id)!;
-            anclas.set(id, { ...desde });
-            mover(anclas.get(id)!, meta);
-          } else mover(a, meta);
-        }
-        presentes = nuevos;
-        linea = t;
-        pintar();
-      },
-    ),
+    () => [geo(), padreDe()] as const,
+    ([g, pa]) => {
+      linea?.kill();
+      const t = reducido() ? undefined : gsap.timeline({ onUpdate: pintar });
+      const mover = (p: Punto, d: Punto) => {
+        if (t) t.to(p, { ...d, duration: MUEVE, ease: "power2.inOut" }, 0);
+        else Object.assign(p, d);
+      };
+      const nuevos = new Set(g.destinos.keys());
+      for (const [id, d] of g.destinos) {
+        const p = pos.get(id);
+        if (!p || !presentes.has(id)) {
+          const inicio =
+            vista().subir && !p ? { x: d.x, y: g.rectaY } : { ...d };
+          pos.set(id, inicio);
+          if (vista().subir) mover(pos.get(id)!, d);
+        } else mover(p, d);
+      }
+      for (const [id, d] of g.destinos) {
+        const padre = pa.get(id);
+        const meta = (padre !== undefined && g.destinos.get(padre)) || d;
+        const a = anclas.get(id);
+        if (!a || !presentes.has(id)) {
+          const desde = (padre !== undefined && pos.get(padre)) || pos.get(id)!;
+          anclas.set(id, { ...desde });
+          mover(anclas.get(id)!, meta);
+        } else mover(a, meta);
+      }
+      presentes = nuevos;
+      linea = t;
+      pintar();
+    },
   );
   onCleanup(() => linea?.kill());
 
@@ -849,7 +836,7 @@ export default function EscenaBst(props: { capitulo: Capitulo }) {
     if (!bst.ordenada()) lograr("roto");
     if (nuevos.some((p) => p.perdida)) lograr("perder");
   };
-  const reiniciar = () => batch(() => r.poner(armar()));
+  const reiniciar = () => r.poner(armar());
   const cambiarError = (clave: keyof Errores, activo: boolean) => {
     const e = libre
       ? { ...errores(), [clave]: activo }
@@ -861,13 +848,13 @@ export default function EscenaBst(props: { capitulo: Capitulo }) {
     else reiniciar();
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -1167,8 +1154,8 @@ export default function EscenaBst(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={2}
+                inputmode="numeric"
+                maxlength={2}
                 autocomplete="off"
                 placeholder="42"
               />

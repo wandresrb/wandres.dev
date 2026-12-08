@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   aporte,
   cifra,
@@ -256,7 +249,13 @@ function Conjuntos(props: { capitulo: Exclude<Capitulo, "medida"> }) {
                       ? `Elemento ${x}, etiqueta ${etiqueta()}, conjunto de tamaño ${tam()}`
                       : undefined
                   }
-                  aria-pressed={clicable() ? elegido() === x : undefined}
+                  aria-pressed={
+                    clicable()
+                      ? elegido() === x
+                        ? "true"
+                        : "false"
+                      : undefined
+                  }
                   onClick={() => tocar(x)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -430,16 +429,16 @@ function Medicion() {
   });
 
   let pintada: unknown;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = r.pasos();
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: r.pasos() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -450,12 +449,12 @@ function Medicion() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const k = () => paso().hasta - 1;

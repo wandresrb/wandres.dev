@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { splitProps, type JSX } from "solid-js";
+import { omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 const TONE = {
   neutral: "text-muted-foreground",
@@ -15,7 +16,8 @@ export interface StatusProps extends JSX.HTMLAttributes<HTMLParagraphElement> {
 }
 
 export function Status(props: StatusProps) {
-  const [local, rest] = splitProps(props, ["class", "tone"]);
+  const local = props;
+  const rest = omit(props, "class", "tone");
   return (
     <p
       role="status"

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CAPITULOS_CELDAS_ODR } from "@lib/study/escenas/cpp-enlace";
 import { EscenaCeldas } from "./cpp-celdas";
 import { usarTraza } from "./cpp-traza";

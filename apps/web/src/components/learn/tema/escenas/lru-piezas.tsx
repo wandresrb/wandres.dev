@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { Chequeo } from "@lib/study/escenas/cache-lru";
 import {
   DISCO,
@@ -341,9 +342,11 @@ export function Chequeos(props: { q: Chequeo }) {
 
 export function usarTasa(paso: () => number | undefined) {
   const [tasa, setTasa] = createSignal(paso() ?? 0);
-  createEffect(() => {
-    const t = paso();
-    if (t !== undefined) setTasa(t);
-  });
+  createEffect(
+    () => paso(),
+    (t) => {
+      if (t !== undefined) setTasa(t);
+    },
+  );
   return [tasa, setTasa] as const;
 }

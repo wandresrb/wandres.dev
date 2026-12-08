@@ -1,7 +1,7 @@
-/** @jsxImportSource solid-js */
-import { render } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { render, type JSX } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { JSX } from "solid-js";
+
 import { controlDe } from "@lib/study/clase-control";
 import EscenaBuffer from "./EscenaBuffer";
 import EscenaCategoria from "./EscenaCategoria";

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarEstante,
@@ -166,7 +167,7 @@ export default function EscenaEstante(props: { capitulo: Capitulo }) {
         >
           <button
             type="button"
-            aria-pressed={roto()}
+            aria-pressed={roto() ? "true" : "false"}
             class={roto() ? PRINCIPAL : BOTON}
             onClick={() => elegirError(true)}
           >
@@ -174,7 +175,7 @@ export default function EscenaEstante(props: { capitulo: Capitulo }) {
           </button>
           <button
             type="button"
-            aria-pressed={!roto()}
+            aria-pressed={!roto() ? "true" : "false"}
             class={roto() ? BOTON : PRINCIPAL}
             onClick={() => elegirError(false)}
           >
@@ -184,7 +185,7 @@ export default function EscenaEstante(props: { capitulo: Capitulo }) {
       </Show>
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -192,7 +193,7 @@ export default function EscenaEstante(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -287,7 +288,7 @@ export default function EscenaEstante(props: { capitulo: Capitulo }) {
           }}
         </For>
 
-        <Index each={paso().a}>
+        <For keyed={false} each={paso().a}>
           {(_, k) => (
             <text
               x={centro(k)}
@@ -298,7 +299,7 @@ export default function EscenaEstante(props: { capitulo: Capitulo }) {
               {k}
             </text>
           )}
-        </Index>
+        </For>
 
         <Show when={paso().pared < n()}>
           <Vuelo x={() => xDe(paso().pared)} y={() => 0}>

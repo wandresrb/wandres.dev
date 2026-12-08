@@ -1,16 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   Show,
   createContext,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
   useContext,
   type Accessor,
-  type JSX,
 } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { reducido } from "./comun";
 
 export const FPS = 30;
@@ -45,12 +43,12 @@ export function Secuencia(props: {
   const relativo = createMemo(() => padre() - props.desde);
   return (
     <Show when={relativo() >= 0 && relativo() < props.duracion}>
-      <Fotograma.Provider value={relativo}>{props.children}</Fotograma.Provider>
+      <Fotograma value={relativo}>{props.children}</Fotograma>
     </Show>
   );
 }
 
-export const Composicion = Fotograma.Provider;
+export const Composicion = Fotograma;
 
 export function usarFotogramas(
   duracion: number,
@@ -93,17 +91,17 @@ export function usarFotogramas(
     setFrame(f);
   };
 
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const vista = new IntersectionObserver(([e]) => {
       if (!e?.isIntersecting) pausar();
     });
     vista.observe(el);
-    onCleanup(() => {
+    return () => {
       vista.disconnect();
       cancelAnimationFrame(vuelta);
-    });
+    };
   });
 
   return { frame, sonando, sonar, pausar, ir };

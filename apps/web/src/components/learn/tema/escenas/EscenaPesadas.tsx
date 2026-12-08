@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   minimoPreguntas,
@@ -141,7 +142,7 @@ function Monedas(props: {
       viewBox={`0 0 ${props.W} ${filas() * CELDA}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={props.monedas}>
+      <For keyed={false} each={props.monedas}>
         {(m, k) => {
           const cx = () => (k % cols()) * ancho() + ancho() / 2;
           const cy = () => Math.floor(k / cols()) * CELDA + CELDA / 2;
@@ -185,7 +186,7 @@ function Monedas(props: {
             </Show>
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }

@@ -1,7 +1,7 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import astro from "eslint-plugin-astro";
-import solid from "eslint-plugin-solid/configs/typescript";
+import solid from "eslint-plugin-solid/configs/v2";
 import globals from "globals";
 
 const directiva =
@@ -86,6 +86,9 @@ export default tseslint.config(
     rules: {
       "no-unassigned-vars": "off",
       "solid/reactivity": "off",
+      "solid/prefer-structured-class": "off",
+      "solid/jsx-no-undef": ["error", { typescriptEnabled: true }],
+      "solid/no-unknown-namespaces": "off",
     },
   },
   {

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { buscar, porPosicion } from "@lib/study/escenas/crecimiento";
 import {
   OBJETIVO,
@@ -271,7 +272,7 @@ export function EscenaReloj() {
             {(m) => (
               <button
                 type="button"
-                aria-pressed={maquina() === m.veces}
+                aria-pressed={maquina() === m.veces ? "true" : "false"}
                 class={maquina() === m.veces ? PRINCIPAL : BOTON}
                 onClick={() => setMaquina(m.veces)}
               >

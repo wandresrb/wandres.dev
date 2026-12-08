@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createEffect, onSettled } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   guionAltura,
   guionEstructuras,
@@ -35,20 +36,25 @@ export default function EscenaAlturaBst(props: { capitulo: Capitulo }) {
     tiempo: 2200,
   });
 
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
 
   const medida = (): Medida =>
     r.espera() ? (r.pasos()[r.i() - 1] ?? r.paso()).medida : r.paso().medida;
-  createEffect(() => grafica()?.pintar(medida()));
+  createEffect(
+    () => ({ g: grafica(), m: medida() }),
+    ({ g, m }) => {
+      g?.pintar(m);
+    },
+  );
 
   const etiqueta = () => {
     const m = medida();

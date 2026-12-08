@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createEffect, For, onSettled, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { gsap as Gsap } from "gsap";
 import { pillVariants } from "@ui/variants/pill";
 import { evaluateStudyResponse, type StudyActivity } from "@lib/contract/study";
@@ -38,7 +39,7 @@ export default function TemaEjercicio(props: {
   let origen: DOMRect | undefined;
   const [enBarra, setEnBarra] = createSignal(false);
 
-  onMount(() => {
+  onSettled(() => {
     if (!reducido())
       void import("gsap").then((m) => {
         mover = m.gsap;
@@ -63,12 +64,14 @@ export default function TemaEjercicio(props: {
     });
   });
   createEffect(
-    on([result, busy], () => {
+    () => [result(), busy()] as const,
+    () => {
       avisar();
-    }),
+    },
   );
   createEffect(
-    on(result, (r) => {
+    () => result(),
+    (r) => {
       if (r?.outcome === "failed" && raiz)
         mover?.fromTo(
           raiz,
@@ -80,7 +83,7 @@ export default function TemaEjercicio(props: {
             clearProps: "transform",
           },
         );
-    }),
+    },
   );
   const entra = (el: HTMLElement) => {
     const desde = origen;

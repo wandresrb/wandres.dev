@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  on,
-  onCleanup,
-  untrack,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, untrack } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type {
   Bloques,
   Cifra,
@@ -139,18 +132,20 @@ export function TiraDeLetras(props: {
   );
 
   createEffect(
-    on([camara, inicio], ([c, x0]) => {
+    () => [camara(), inicio()] as const,
+    ([c, x0]) => {
       if (lamina) mover(lamina, x0 - c);
-    }),
+    },
   );
   createEffect(
-    on([xMarco, wMarco], ([x, w]) => {
+    () => [xMarco(), wMarco()] as const,
+    ([x, w]) => {
       if (marco) mover(marco, x);
       if (!borde) return;
       const attr = { width: w + 4 };
       if (reducido()) gsap.set(borde, { attr });
       else gsap.to(borde, { attr, duration: 0.45, ease: "power2.out" });
-    }),
+    },
   );
   onCleanup(() => {
     if (lamina) gsap.killTweensOf(lamina);
@@ -273,7 +268,8 @@ function PiezaCifra(props: {
   let txt: SVGTextElement | undefined;
   const nacer = untrack(props.x) ?? 0;
   createEffect(
-    on(props.x, (x, antes) => {
+    () => props.x(),
+    (x, antes) => {
       if (!el || x === undefined) return;
       if (antes === undefined) {
         if (!reducido())
@@ -285,38 +281,34 @@ function PiezaCifra(props: {
         return;
       }
       mover(el, x, 0.45);
-    }),
+    },
   );
   createEffect(
-    on(
-      () => props.cifra()?.sale,
-      (sale) => {
-        if (!el) return;
-        const fin = { y: sale ? 12 : 0, opacity: sale ? 0.4 : 1 };
-        if (reducido()) gsap.set(el, fin);
-        else gsap.to(el, { ...fin, duration: 0.3, ease: "power2.out" });
-      },
-      { defer: true },
-    ),
+    () => props.cifra()?.sale,
+    (sale) => {
+      if (!el) return;
+      const fin = { y: sale ? 12 : 0, opacity: sale ? 0.4 : 1 };
+      if (reducido()) gsap.set(el, fin);
+      else gsap.to(el, { ...fin, duration: 0.3, ease: "power2.out" });
+    },
+    { defer: true },
   );
   createEffect(
-    on(
-      () => props.cifra()?.c,
-      () => {
-        if (!txt || reducido()) return;
-        gsap.fromTo(
-          txt,
-          { scale: 1.18 },
-          {
-            scale: 1,
-            duration: 0.3,
-            ease: "back.out(2)",
-            transformOrigin: "50% 50%",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => props.cifra()?.c,
+    () => {
+      if (!txt || reducido()) return;
+      gsap.fromTo(
+        txt,
+        { scale: 1.18 },
+        {
+          scale: 1,
+          duration: 0.3,
+          ease: "back.out(2)",
+          transformOrigin: "50% 50%",
+        },
+      );
+    },
+    { defer: true },
   );
   const color = () =>
     props.cifra()?.sale || props.tono() === "mal"

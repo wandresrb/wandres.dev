@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CAB,
   FIN,
@@ -194,36 +186,34 @@ function Flecha(props: {
   };
 
   createEffect(
-    on(
-      () => props.ruta()?.join(" "),
-      () => {
-        const r = props.ruta();
-        gsap.killTweensOf(v);
-        grupo?.setAttribute("opacity", r ? "1" : "0");
-        if (!r) {
-          dibujada = false;
-          return;
-        }
-        if (!dibujada || reducido()) {
-          dibujada = true;
-          return fijar(r);
-        }
-        const [a, b, c, d, e, f, g, h] = r;
-        gsap.to(v, {
-          a,
-          b,
-          c,
-          d,
-          e,
-          f,
-          g,
-          h,
-          duration: MUEVE,
-          ease: "power2.inOut",
-          onUpdate: pintar,
-        });
-      },
-    ),
+    () => props.ruta()?.join(" "),
+    () => {
+      const r = props.ruta();
+      gsap.killTweensOf(v);
+      grupo?.setAttribute("opacity", r ? "1" : "0");
+      if (!r) {
+        dibujada = false;
+        return;
+      }
+      if (!dibujada || reducido()) {
+        dibujada = true;
+        return fijar(r);
+      }
+      const [a, b, c, d, e, f, g, h] = r;
+      gsap.to(v, {
+        a,
+        b,
+        c,
+        d,
+        e,
+        f,
+        g,
+        h,
+        duration: MUEVE,
+        ease: "power2.inOut",
+        onUpdate: pintar,
+      });
+    },
   );
   onCleanup(() => gsap.killTweensOf(v));
 
@@ -254,7 +244,8 @@ function NodoVista(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.caja, (c, antes) => {
+    () => props.caja(),
+    (c, antes) => {
       if (!el || !c) return;
       if (!antes || reducido()) {
         gsap.set(el, { x: c.x, y: c.y, opacity: 1 });
@@ -274,7 +265,7 @@ function NodoVista(props: {
         ease: "power2.inOut",
         overwrite: true,
       });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(el ?? {}));
   const w = () => props.caja()?.w ?? 80;
@@ -718,14 +709,14 @@ export function Escenario(props: {
 
 export function usarAngostoLru(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }

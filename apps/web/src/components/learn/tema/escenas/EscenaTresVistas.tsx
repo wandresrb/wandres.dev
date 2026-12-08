@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   luzDeArista,
   luzDeVertice,
@@ -172,8 +166,19 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     tiempo: 1700,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(r.i, () => setToque(undefined)));
-  createEffect(on(activo, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => r.i(),
+    () => {
+      setToque(undefined);
+    },
+  );
+  createEffect(
+    () => activo(),
+    () => {
+      r.poner(guion());
+    },
+    { defer: true },
+  );
 
   const visto = createMemo((): PasoGrafo => {
     const p = r.paso();

@@ -1,4 +1,5 @@
-import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { createEffect, onCleanup, onSettled } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 
 export type PresenceAttrs = {
   "data-open"?: "";
@@ -60,11 +61,16 @@ export function createPresence(
     });
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (open()) enter();
   });
   createEffect(
-    on(open, (isOpen) => (isOpen ? enter() : exit()), { defer: true }),
+    () => open(),
+    (isOpen) => {
+      if (isOpen) enter();
+      else exit();
+    },
+    { defer: true },
   );
   onCleanup(() => {
     generation++;

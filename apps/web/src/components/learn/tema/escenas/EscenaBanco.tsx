@@ -1,14 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CheckIcon, XIcon } from "@ui/solid/icons";
 import { styled } from "@ui/solid/style";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  untrack,
-} from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   ENTRADAS_ORACULO,
@@ -434,19 +428,21 @@ function Banco(props: { capitulo: "probar" | "banco" }) {
     r.cargar(pasoEspera(l.reservas));
   };
 
-  createEffect(() => {
-    const p = paso();
-    if (p.fase !== "fin") return;
-    const id = untrack(elegida);
-    if (!id) return;
-    const nueva = {
-      id,
-      pago: p.pago,
-      ops: p.ops,
-      acierta: p.pago === untrack(mejor).pago,
-    };
-    setTablero((t) => [...t.filter((x) => x.id !== id), nueva]);
-  });
+  createEffect(
+    () => paso(),
+    (p) => {
+      if (p.fase !== "fin") return;
+      const id = elegida();
+      if (!id) return;
+      const nueva = {
+        id,
+        pago: p.pago,
+        ops: p.ops,
+        acierta: p.pago === mejor().pago,
+      };
+      setTablero((t) => [...t.filter((x) => x.id !== id), nueva]);
+    },
+  );
 
   const lineas = (): LineaCodigo[] => {
     const e = elegida();
@@ -474,7 +470,7 @@ function Banco(props: { capitulo: "probar" | "banco" }) {
           {(e) => (
             <button
               type="button"
-              aria-pressed={elegida() === e}
+              aria-pressed={elegida() === e ? "true" : "false"}
               data-activa={elegida() === e ? "" : undefined}
               class="escena-estacion min-h-11 rounded-2xl px-3 py-2 text-left type-caption focus-ring"
               onClick={() => elegir(e)}
@@ -672,7 +668,7 @@ function Oraculo() {
           {(e) => (
             <button
               type="button"
-              aria-pressed={regla() === e}
+              aria-pressed={regla() === e ? "true" : "false"}
               data-activa={regla() === e ? "" : undefined}
               class="escena-estacion min-h-11 rounded-2xl px-3 py-2 text-left type-caption focus-ring"
               onClick={() => cargar(e, semilla())}

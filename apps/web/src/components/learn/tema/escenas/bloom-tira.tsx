@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on, onMount } from "solid-js";
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import {
   nombre,
   num,
@@ -73,7 +74,7 @@ function Flecha(props: {
 }) {
   let trazo: SVGPathElement | undefined;
   let cabeza: SVGPathElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!trazo || reducido()) return;
     const largo = trazo.getTotalLength();
     gsap.fromTo(
@@ -149,24 +150,22 @@ function Celda(props: {
   const bit = () => props.foto().bits[props.b]!;
   const caja = () => props.geo().caja(props.b);
   createEffect(
-    on(
-      () => bit()?.valor,
-      (v, antes) => {
-        if (!grupo || antes === undefined || v === antes || reducido()) return;
-        gsap.fromTo(
-          grupo,
-          { scale: 1.14 },
-          {
-            scale: 1,
-            delay: 0.3,
-            duration: 0.34,
-            ease: "back.out(3)",
-            transformOrigin: "50% 50%",
-            clearProps: "transform",
-          },
-        );
-      },
-    ),
+    () => bit()?.valor,
+    (v, antes) => {
+      if (!grupo || antes === undefined || v === antes || reducido()) return;
+      gsap.fromTo(
+        grupo,
+        { scale: 1.14 },
+        {
+          scale: 1,
+          delay: 0.3,
+          duration: 0.34,
+          ease: "back.out(3)",
+          transformOrigin: "50% 50%",
+          clearProps: "transform",
+        },
+      );
+    },
   );
   const uno = () => (bit()?.valor ?? 0) > 0;
   const pintado = () => Boolean(props.foto().pintar) && uno();
@@ -445,7 +444,7 @@ export function Tira(props: {
 
 function Palabra(props: { p: { texto: string; w: number; cx: number } }) {
   let g: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (g && !reducido())
       gsap.fromTo(
         g,
@@ -479,7 +478,7 @@ function Palabra(props: { p: { texto: string; w: number; cx: number } }) {
 
 function Sello(props: { x: number; w: number; texto: string; mal: boolean }) {
   let g: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (g && !reducido())
       gsap.fromTo(
         g,

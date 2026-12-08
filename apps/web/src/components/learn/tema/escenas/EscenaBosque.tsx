@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { aTexto, type Arista, type Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   CIUDADES,
@@ -165,19 +166,18 @@ export default function EscenaBosque(props: { capitulo: Capitulo }) {
       if (!l.ok) return setError(l.error);
       setError("");
       const d = paresDe(l.grafo, ordenar(l.grafo));
-      return batch(() => {
-        setG(l.grafo);
-        setDatos(d);
-        r.cargar(pasosDe(d));
-      });
+
+      setG(l.grafo);
+      setDatos(d);
+      r.cargar(pasosDe(d));
+
+      return;
     }
     const l = leerPares(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setDatos(l);
-      r.cargar(pasosDe(l));
-    });
+    setDatos(l);
+    r.cargar(pasosDe(l));
   };
   const buscarNodo = (id: string) => {
     const x = nombres().indexOf(id);
@@ -198,9 +198,8 @@ export default function EscenaBosque(props: { capitulo: Capitulo }) {
       p === x ? [] : [flecha(nom(x), nom(p))],
     ),
   }));
-  const prof = createMemo<number>(
-    (antes) => Math.max(c === "compresion" ? antes : 1, alturaMayor(r.pasos())),
-    1,
+  const prof = createMemo<number>((antes = 1) =>
+    Math.max(c === "compresion" ? antes : 1, alturaMayor(r.pasos())),
   );
 
   const vertice = (id: string) => {
@@ -272,12 +271,10 @@ export default function EscenaBosque(props: { capitulo: Capitulo }) {
             { id: "si", nombre: "Unión por rango" },
           ]}
           valor={() => (conRango() ? "si" : "no")}
-          alElegir={(v) =>
-            batch(() => {
-              setConRango(v === "si");
-              r.cargar(pasosDe(datos()));
-            })
-          }
+          alElegir={(v) => {
+            setConRango(v === "si");
+            r.cargar(pasosDe(datos()));
+          }}
         />
       </Show>
       <Show when={c === "compresion"}>
@@ -288,12 +285,10 @@ export default function EscenaBosque(props: { capitulo: Capitulo }) {
             { id: "no", nombre: "Dejarlo como está" },
           ]}
           valor={() => (comprime() ? "si" : "no")}
-          alElegir={(v) =>
-            batch(() => {
-              setComprime(v === "si");
-              r.cargar(pasosDe(datos()));
-            })
-          }
+          alElegir={(v) => {
+            setComprime(v === "si");
+            r.cargar(pasosDe(datos()));
+          }}
         />
       </Show>
       <div class="flex flex-wrap items-stretch gap-2">

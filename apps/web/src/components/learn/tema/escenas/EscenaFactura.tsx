@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   medirEleccion,
@@ -121,15 +113,16 @@ export default function EscenaFactura(props: { capitulo: Capitulo }) {
     ...(paso().log ? { log: true } : {}),
   }));
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, paso().clave !== pintada, !reducido());
-    pintada = paso().clave;
-  });
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: paso().clave }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -140,12 +133,12 @@ export default function EscenaFactura(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const elegir = (e: EntradaBucles) => {
@@ -221,7 +214,7 @@ export default function EscenaFactura(props: { capitulo: Capitulo }) {
             {(e) => (
               <button
                 type="button"
-                aria-pressed={entrada() === e.id}
+                aria-pressed={entrada() === e.id ? "true" : "false"}
                 class={entrada() === e.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(e.id)}
               >
@@ -240,11 +233,11 @@ export default function EscenaFactura(props: { capitulo: Capitulo }) {
       />
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show when={casilla()}>

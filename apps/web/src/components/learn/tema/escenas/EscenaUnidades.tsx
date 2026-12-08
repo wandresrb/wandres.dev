@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Match, Show, Switch, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   CELDAS,
@@ -596,7 +597,7 @@ function Parejas() {
           y={Y - 6}
           d="M0 4 L-6 -4 L6 -4 Z"
         />
-        <Index each={paso().a}>
+        <For keyed={false} each={paso().a}>
           {(v, k) => (
             <g>
               <rect
@@ -619,7 +620,7 @@ function Parejas() {
               </text>
             </g>
           )}
-        </Index>
+        </For>
         <Etiqueta
           valor={() => paso().menor}
           nombre="menor"

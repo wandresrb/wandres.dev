@@ -1,14 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  on,
-  type Accessor,
-  type JSX,
-} from "solid-js";
+import { For, Show, createEffect, type Accessor } from "solid-js";
+import { createMemo } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import {
   describir,
   id,
@@ -100,17 +94,15 @@ function Caja(props: {
     return v ? p().y(v.nivel) : 0;
   };
   createEffect(
-    on(
-      () => c()?.hash,
-      (_, antes) => {
-        if (!texto || antes === undefined || reducido()) return;
-        gsap.fromTo(
-          texto,
-          { opacity: 0, y: 7 },
-          { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
-        );
-      },
-    ),
+    () => c()?.hash,
+    (_, antes) => {
+      if (!texto || antes === undefined || reducido()) return;
+      gsap.fromTo(
+        texto,
+        { opacity: 0, y: 7 },
+        { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      );
+    },
   );
   const mal = () => c()?.tono === "mal";
   return (
@@ -309,7 +301,8 @@ function Marca(props: { f: Accessor<FotoM>; plano: Accessor<PlanoM> }) {
       : undefined;
   };
   createEffect(
-    on(donde, (d) => {
+    () => donde(),
+    (d) => {
       if (!el || !d) {
         visto = false;
         return;
@@ -324,7 +317,7 @@ function Marca(props: { f: Accessor<FotoM>; plano: Accessor<PlanoM> }) {
           overwrite: true,
         });
       visto = true;
-    }),
+    },
   );
   const p = () => props.plano();
   return (

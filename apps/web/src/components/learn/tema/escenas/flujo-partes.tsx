@@ -1,5 +1,7 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, type JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import type {
   Arista,
   Caja,
@@ -249,7 +251,7 @@ export function ReglaCortes(props: {
           stroke-width="1.5"
           class="stroke-border"
         />
-        <Index each={marcas()}>
+        <For keyed={false} each={marcas()}>
           {(m) => (
             <text
               x={x(m())}
@@ -260,8 +262,8 @@ export function ReglaCortes(props: {
               {m()}
             </text>
           )}
-        </Index>
-        <Index each={barras()}>
+        </For>
+        <For keyed={false} each={barras()}>
           {(b) => {
             const alto = () => 6 + ((BARRA_MAX - 6) * b()[1]) / mayor();
             return (
@@ -291,7 +293,7 @@ export function ReglaCortes(props: {
               </g>
             );
           }}
-        </Index>
+        </For>
         <Vuelo x={() => x(props.flujo())} y={() => 0}>
           <line
             y1={14}

@@ -1,16 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   RECURRENCIAS_ROTAS,
@@ -385,7 +375,7 @@ function Elegir<T extends { id: string; nombre: string }>(props: {
         {(o) => (
           <button
             type="button"
-            aria-pressed={props.actual() === o.id}
+            aria-pressed={props.actual() === o.id ? "true" : "false"}
             data-activa={props.actual() === o.id ? "" : undefined}
             class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 text-sm whitespace-nowrap focus-ring"
             onClick={() => props.elegir(o)}
@@ -781,11 +771,12 @@ function CapituloExponente() {
     hasta: paso().hasta,
   });
   createEffect(
-    on([grafica, () => r.pasos(), () => paso().hasta], ([g], antes) => {
+    () => [grafica(), (() => r.pasos())(), (() => paso().hasta)()] as const,
+    ([g], antes) => {
       g?.pintar(vista(), !antes || antes[1] !== r.pasos(), !reducido());
-    }),
+    },
   );
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     let vivo = true;
     const tema = new MutationObserver(() => grafica()?.retintar());
@@ -798,12 +789,12 @@ function CapituloExponente() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       tema.disconnect();
       tamano.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const enviar = (texto: string) => {
     const l = leerNumeros(texto, { min: 3, max: 8, largoMin: 1, largoMax: 1 });

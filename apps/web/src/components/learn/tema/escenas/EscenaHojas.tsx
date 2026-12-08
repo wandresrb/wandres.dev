@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createMemo,
-  createSignal,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   peorBinaria,
@@ -485,7 +478,7 @@ function Hojas(props: { capitulo: Capitulo }) {
         viewBox={`0 0 ${W()} ${yHojas() + 62}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={aristas()}>
+        <For keyed={false} each={aristas()}>
           {(a) => (
             <line
               x1={a().x1}
@@ -496,8 +489,8 @@ function Hojas(props: { capitulo: Capitulo }) {
               class="stroke-border"
             />
           )}
-        </Index>
-        <Index each={paso().reparto}>
+        </For>
+        <For keyed={false} each={paso().reparto}>
           {(c2, i) => {
             const x = () => xDe(paso().q, i);
             const y0 = () => yNivel(paso().q);
@@ -534,7 +527,7 @@ function Hojas(props: { capitulo: Capitulo }) {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
       <p class="m-0 type-caption text-muted-foreground">
         Cada punto es un resultado. Una columna con más de uno es una hoja que
@@ -616,7 +609,10 @@ function Ordenar() {
         <text x={0} y={14} class="fill-muted-foreground text-[12px]">
           Cada tramo duplica las historias
         </text>
-        <Index each={Array.from({ length: paso().cota }, (_, k) => k)}>
+        <For
+          keyed={false}
+          each={Array.from({ length: paso().cota }, (_, k) => k)}
+        >
           {(k) => (
             <rect
               x={k() * tramo()}
@@ -627,7 +623,7 @@ function Ordenar() {
               class={`transition-colors duration-200 ${k() < paso().q ? (k() === paso().q - 1 ? "fill-gold" : "fill-foreground/40") : "fill-foreground/10"}`}
             />
           )}
-        </Index>
+        </For>
         <text x={0} y={72} class="fill-muted-foreground font-mono text-[12px]">
           0
         </text>
@@ -708,7 +704,7 @@ function Modelo() {
         viewBox={`0 0 ${W()} ${FILA * 4 + 8}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={filas()}>
+        <For keyed={false} each={filas()}>
           {(f, k) => (
             <Show when={k < paso().vistos}>
               <g>
@@ -733,7 +729,7 @@ function Modelo() {
               </g>
             </Show>
           )}
-        </Index>
+        </For>
         <line
           x1={paso().medida.cota * escala()}
           x2={paso().medida.cota * escala()}

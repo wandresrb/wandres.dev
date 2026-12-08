@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   evaluar,
   medir,
@@ -122,22 +123,27 @@ export function EscenaMano() {
   const n = CLAVES.length;
 
   createEffect(
-    on(r.paso, (p) => {
+    () => r.paso(),
+    (p) => {
       if (p.recta && !r.espera()) setMia(p.recta);
-    }),
+    },
   );
   createEffect(
-    on(r.espera, (hay) => {
+    () => r.espera(),
+    (hay) => {
       const p = r.paso();
       if (!hay && p.recta) setMia(p.recta);
-    }),
+    },
   );
-  createEffect(() => {
-    if (arrastre() && medicion().e <= RETO_MANO)
-      setLogrados((antes) =>
-        antes.has("mano") ? antes : new Set([...antes, "mano"]),
-      );
-  });
+  createEffect(
+    () => arrastre() && medicion().e <= RETO_MANO,
+    (logrado) => {
+      if (logrado)
+        setLogrados((antes) =>
+          antes.has("mano") ? antes : new Set([...antes, "mano"]),
+        );
+    },
+  );
 
   const foto = createMemo(() => {
     const m = medicion();

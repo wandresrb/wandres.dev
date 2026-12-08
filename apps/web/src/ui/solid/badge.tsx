@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { splitProps, type JSX } from "solid-js";
+import { omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { badgeVariants, type BadgeVariantsProps } from "../variants/badge";
 
 export { badgeVariants };
@@ -9,7 +10,8 @@ export interface BadgeProps
   extends JSX.HTMLAttributes<HTMLSpanElement>, BadgeVariantsProps {}
 
 export function Badge(props: BadgeProps) {
-  const [local, rest] = splitProps(props, ["class", "variant"]);
+  const local = props;
+  const rest = omit(props, "class", "variant");
   return (
     <span
       data-slot="badge"

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For } from "solid-js";
 import type { LineaCodigo } from "@lib/study/escenas/recursion";
 import { BOTON, PRINCIPAL } from "./comun";
@@ -21,7 +21,7 @@ export function Selector<T extends string>(props: {
           {(o) => (
             <button
               type="button"
-              aria-pressed={props.valor() === o.id}
+              aria-pressed={props.valor() === o.id ? "true" : "false"}
               class={props.valor() === o.id ? PRINCIPAL : BOTON}
               onClick={() => props.alElegir(o.id)}
             >

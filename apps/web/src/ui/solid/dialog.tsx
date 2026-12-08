@@ -1,16 +1,15 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
 import {
   createContext,
-  createSignal,
   createUniqueId,
-  onCleanup,
-  onMount,
+  onSettled,
   Show,
-  splitProps,
+  omit,
   useContext,
-  type JSX,
 } from "solid-js";
+import { createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { createControllable } from "../primitives/controllable";
 import { callHandler } from "../primitives/handlers";
 import { createModal, type Modal } from "../primitives/modal";
@@ -65,7 +64,7 @@ export function Dialog(props: DialogProps) {
   const [hasTitle, setHasTitle] = createSignal(false);
   const [hasDescription, setHasDescription] = createSignal(false);
   return (
-    <DialogContext.Provider
+    <DialogContext
       value={{
         open,
         setOpen,
@@ -79,7 +78,7 @@ export function Dialog(props: DialogProps) {
       }}
     >
       {props.children}
-    </DialogContext.Provider>
+    </DialogContext>
   );
 }
 
@@ -87,13 +86,14 @@ export function DialogTrigger(
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ) {
   const dialog = useDialog();
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const local = props;
+  const rest = omit(props, "onClick");
   return (
     <button
       type="button"
       data-slot="dialog-trigger"
       aria-haspopup="dialog"
-      aria-expanded={dialog.open()}
+      aria-expanded={dialog.open() ? "true" : "false"}
       {...rest}
       onClick={(event) => {
         dialog.setOpen(true);
@@ -107,7 +107,8 @@ export function DialogClose(
   props: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 ) {
   const dialog = useDialog();
-  const [local, rest] = splitProps(props, ["onClick"]);
+  const local = props;
+  const rest = omit(props, "onClick");
   return (
     <button
       type="button"
@@ -127,7 +128,8 @@ export function DialogPortal(props: { children?: JSX.Element }) {
 
 export function DialogOverlay(props: JSX.HTMLAttributes<HTMLDivElement>) {
   const dialog = useDialog();
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="dialog-overlay"
@@ -147,11 +149,8 @@ export interface DialogContentProps extends JSX.HTMLAttributes<HTMLDivElement> {
 
 export function DialogContent(props: DialogContentProps) {
   const dialog = useDialog();
-  const [local, rest] = splitProps(props, [
-    "class",
-    "children",
-    "showCloseButton",
-  ]);
+  const local = props;
+  const rest = omit(props, "class", "children", "showCloseButton");
   return (
     <dialog
       ref={dialog.modal.ref}
@@ -191,7 +190,8 @@ export function DialogContent(props: DialogContentProps) {
 }
 
 export function DialogHeader(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="dialog-header"
@@ -207,11 +207,8 @@ export interface DialogFooterProps extends JSX.HTMLAttributes<HTMLDivElement> {
 
 export function DialogFooter(props: DialogFooterProps) {
   const dialog = useDialog();
-  const [local, rest] = splitProps(props, [
-    "class",
-    "children",
-    "showCloseButton",
-  ]);
+  const local = props;
+  const rest = omit(props, "class", "children", "showCloseButton");
   return (
     <div
       data-slot="dialog-footer"
@@ -233,10 +230,11 @@ export function DialogFooter(props: DialogFooterProps) {
 
 export function DialogTitle(props: JSX.HTMLAttributes<HTMLHeadingElement>) {
   const dialog = useDialog();
-  const [local, rest] = splitProps(props, ["class"]);
-  onMount(() => {
+  const local = props;
+  const rest = omit(props, "class");
+  onSettled(() => {
     dialog.setHasTitle(true);
-    onCleanup(() => dialog.setHasTitle(false));
+    return () => dialog.setHasTitle(false);
   });
   return (
     <h2
@@ -252,10 +250,11 @@ export function DialogDescription(
   props: JSX.HTMLAttributes<HTMLParagraphElement>,
 ) {
   const dialog = useDialog();
-  const [local, rest] = splitProps(props, ["class"]);
-  onMount(() => {
+  const local = props;
+  const rest = omit(props, "class");
+  onSettled(() => {
     dialog.setHasDescription(true);
-    onCleanup(() => dialog.setHasDescription(false));
+    return () => dialog.setHasDescription(false);
   });
   return (
     <p

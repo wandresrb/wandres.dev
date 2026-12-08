@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   ascendente,
@@ -274,7 +275,7 @@ export default function EscenaAdversario(props: { capitulo: Capitulo }) {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={regla() === o.id}
+                aria-pressed={regla() === o.id ? "true" : "false"}
                 class={regla() === o.id ? PRINCIPAL : BOTON}
                 onClick={() => elegirRegla(o.id)}
               >
@@ -286,11 +287,11 @@ export default function EscenaAdversario(props: { capitulo: Capitulo }) {
       </Show>
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -303,7 +304,7 @@ export default function EscenaAdversario(props: { capitulo: Capitulo }) {
           <text x={0} y={12} class="fill-muted-foreground text-[12px]">
             La entrada, posición por posición
           </text>
-          <Index each={paso().cinta}>
+          <For keyed={false} each={paso().cinta}>
             {(v, k) => {
               const viva = () => paso().vivas.includes(k);
               const mira = () => paso().mira.includes(k);
@@ -330,7 +331,7 @@ export default function EscenaAdversario(props: { capitulo: Capitulo }) {
                 </g>
               );
             }}
-          </Index>
+          </For>
         </Show>
 
         <text x={0} y={yFilas() - 8} class="fill-muted-foreground text-[12px]">
@@ -358,7 +359,7 @@ export default function EscenaAdversario(props: { capitulo: Capitulo }) {
           />
         </Show>
 
-        <Index each={filasVistas()}>
+        <For keyed={false} each={filasVistas()}>
           {(f, i) => {
             const m = () => f().hi - f().lo + 1;
             return (
@@ -413,7 +414,7 @@ export default function EscenaAdversario(props: { capitulo: Capitulo }) {
               </g>
             );
           }}
-        </Index>
+        </For>
 
         <Show when={actual()?.pivote !== undefined}>
           <Vuelo
@@ -444,7 +445,7 @@ export default function EscenaAdversario(props: { capitulo: Capitulo }) {
       <Show when={c === "semilla"}>
         <button
           type="button"
-          aria-pressed={otra()}
+          aria-pressed={otra() ? "true" : "false"}
           class={otra() ? PRINCIPAL : BOTON}
           onClick={alternarOtra}
         >

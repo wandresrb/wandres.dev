@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   PREGUNTAS,
   PROBLEMAS,
@@ -115,7 +116,7 @@ export default function EscenaDiagnosticoEstrategia(props: {
             {(id) => (
               <button
                 type="button"
-                aria-pressed={problema() === id}
+                aria-pressed={problema() === id ? "true" : "false"}
                 data-activa={problema() === id ? "" : undefined}
                 class="escena-estacion min-h-11 rounded-2xl px-3 py-2 text-left type-caption focus-ring"
                 onClick={() => elegirProblema(id)}
@@ -216,7 +217,13 @@ export default function EscenaDiagnosticoEstrategia(props: {
                   aria-label={
                     elegible() ? `Apostar por ${SALIDAS[s]}` : undefined
                   }
-                  aria-pressed={elegible() ? apuesta() === s : undefined}
+                  aria-pressed={
+                    elegible()
+                      ? apuesta() === s
+                        ? "true"
+                        : "false"
+                      : undefined
+                  }
                   onClick={apostar}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {

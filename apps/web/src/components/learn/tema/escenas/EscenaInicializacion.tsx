@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   FORMAS,
   TIPOS,

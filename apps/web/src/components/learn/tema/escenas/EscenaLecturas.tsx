@@ -1,16 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   aTexto,
@@ -238,14 +228,15 @@ function Crecer() {
     };
   });
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, densidad() !== pintada, !reducido());
-    pintada = densidad();
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: densidad() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -256,12 +247,12 @@ function Crecer() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const lineas = () =>
     CODIGO_CRECER.map((texto, k) => ({
@@ -358,7 +349,7 @@ function Casillas(props: {
   celda: () => number;
 }) {
   return (
-    <Index each={Array.from({ length: props.cuantas() })}>
+    <For keyed={false} each={Array.from({ length: props.cuantas() })}>
       {(_, k) => (
         <g>
           <rect
@@ -380,7 +371,7 @@ function Casillas(props: {
           </text>
         </g>
       )}
-    </Index>
+    </For>
   );
 }
 

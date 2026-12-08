@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { aTexto, type Arista, type Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   CIUDADES,
@@ -98,11 +99,9 @@ export default function EscenaKruskal(props: { capitulo: Capitulo }) {
     const l = leerGrafo(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setG(l.grafo);
-      setMias(arbolMinimo(l.grafo));
-      r.cargar(pasosDe(l.grafo));
-    });
+    setG(l.grafo);
+    setMias(arbolMinimo(l.grafo));
+    r.cargar(pasosDe(l.grafo));
   };
   const alternar = (x: Arista) =>
     setMias((m) => (m.includes(x) ? m.filter((y) => y !== x) : [...m, x]));
@@ -160,12 +159,10 @@ export default function EscenaKruskal(props: { capitulo: Capitulo }) {
             { id: "correcto", nombre: "Ninguno" },
           ]}
           valor={modo}
-          alElegir={(v) =>
-            batch(() => {
-              setModo(v);
-              r.cargar(pasosDe(g()));
-            })
-          }
+          alElegir={(v) => {
+            setModo(v);
+            r.cargar(pasosDe(g()));
+          }}
         />
       </Show>
       <Show

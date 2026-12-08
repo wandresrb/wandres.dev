@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   DATOS_PEDIDO,
   guionEjemplo,
@@ -199,9 +200,12 @@ function EscenaPedido() {
     if (!s.delete(id)) s.add(id);
     setDatos(s);
   };
-  createEffect(() => {
-    if (r.espera() && entrega().cumple) r.responder("cumple");
-  });
+  createEffect(
+    () => r.espera() && entrega().cumple,
+    (cumple) => {
+      if (cumple) r.responder("cumple");
+    },
+  );
   const pedido = () => {
     const partes = DATOS_PEDIDO.filter((d) => datos().has(d.id)).map(
       (d) => d.texto,

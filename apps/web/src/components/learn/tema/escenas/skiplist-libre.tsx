@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { PasoSkip } from "@lib/study/escenas/skiplist-foto";
 import {
   INICIALES,
@@ -143,7 +144,7 @@ export function EscenaLibre() {
               value={entrada()}
               inputmode="numeric"
               autocomplete="off"
-              maxLength={3}
+              maxlength={3}
               placeholder="25"
               onInput={(e) => setEntrada(e.currentTarget.value)}
             />

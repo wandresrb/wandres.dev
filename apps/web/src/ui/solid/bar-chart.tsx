@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { For, Show, splitProps } from "solid-js";
+import { For, Show, omit } from "solid-js";
 import { formatNumber } from "../primitives/chart";
 import { ChartFrame, type ChartProps } from "./chart";
 import { styled } from "./style";
@@ -18,13 +18,8 @@ export interface BarChartProps extends Omit<ChartProps, "table"> {
 }
 
 export function BarChart(props: BarChartProps) {
-  const [local, rest] = splitProps(props, [
-    "class",
-    "data",
-    "highlight",
-    "columns",
-    "format",
-  ]);
+  const local = props;
+  const rest = omit(props, "class", "data", "highlight", "columns", "format");
   const format = (value: number) => (local.format ?? formatNumber)(value);
   const marked = () => local.highlight ?? local.data.length - 1;
   const top = () => Math.max(0, ...local.data.map((datum) => datum.value)) || 1;

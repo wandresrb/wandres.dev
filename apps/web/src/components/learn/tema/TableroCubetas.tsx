@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { createSignal, For, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 
 export default function TableroCubetas(props: {
   m: number;

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { PasoTabla } from "@lib/study/escenas/sondeo";
 import { racimos } from "@lib/study/escenas/sondeo";
 import {
@@ -153,7 +154,7 @@ export function EscenaLibre() {
               class={`${CAMPO} font-mono`}
               value={entrada()}
               onInput={(e) => setEntrada(e.currentTarget.value)}
-              maxLength={9}
+              maxlength={9}
               autocomplete="off"
               placeholder="23 o gato"
             />

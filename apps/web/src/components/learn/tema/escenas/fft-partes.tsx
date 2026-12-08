@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, on, onCleanup, untrack, type JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect, onCleanup, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { gsap } from "gsap";
 import { reducido } from "./comun";
 
@@ -119,30 +120,27 @@ export function PiezaPolar(props: {
     linea?.setAttribute("y2", String(y));
   };
   createEffect(
-    on(
-      () =>
-        [props.giros, props.radio, props.cx, props.cy, props.desde] as const,
-      ([g, r], antes) => {
-        gsap.killTweensOf(pos);
-        if ((!antes && !props.desde) || reducido()) {
-          pos.g = g;
-          pos.r = r;
-          colocar();
-          return;
-        }
-        if (props.desde) {
-          pos.g = props.desde.giros;
-          pos.r = props.desde.radio;
-        }
-        gsap.to(pos, {
-          g,
-          r,
-          duration: 0.8,
-          ease: "power2.inOut",
-          onUpdate: colocar,
-        });
-      },
-    ),
+    () => [props.giros, props.radio, props.cx, props.cy, props.desde] as const,
+    ([g, r], antes) => {
+      gsap.killTweensOf(pos);
+      if ((!antes && !props.desde) || reducido()) {
+        pos.g = g;
+        pos.r = r;
+        colocar();
+        return;
+      }
+      if (props.desde) {
+        pos.g = props.desde.giros;
+        pos.r = props.desde.radio;
+      }
+      gsap.to(pos, {
+        g,
+        r,
+        duration: 0.8,
+        ease: "power2.inOut",
+        onUpdate: colocar,
+      });
+    },
   );
   onCleanup(() => gsap.killTweensOf(pos));
   const inicio = untrack(xy);

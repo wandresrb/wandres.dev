@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Match, Show, Switch, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   alternarArista,
@@ -303,7 +304,7 @@ function Area(props: { paso: () => PasoReinicio }) {
         >
           Ancho: cuántos recorridos
         </text>
-        <Index each={props.paso().piezas}>
+        <For keyed={false} each={props.paso().piezas}>
           {(p, k) => {
             const alto = () => p().porRecorrido * sy();
             const visible = () => k < props.paso().muros;
@@ -341,7 +342,7 @@ function Area(props: { paso: () => PasoReinicio }) {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
     </div>
   );

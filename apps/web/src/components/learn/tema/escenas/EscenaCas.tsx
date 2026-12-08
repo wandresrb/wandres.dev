@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   codigoDe,
   type Foto,
@@ -96,9 +97,16 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     plan.otraVez();
     setHechos(new Set<string>());
   };
-  createEffect(on(juego, empezar, { defer: true }));
   createEffect(
-    on(plan.maquina, (m) => {
+    () => juego(),
+    () => {
+      empezar();
+    },
+    { defer: true },
+  );
+  createEffect(
+    () => plan.maquina(),
+    (m) => {
       const modo = plan.modo();
       const j = juego();
       if (!m || !modo || !j || !m.traza) return;
@@ -108,14 +116,20 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
         r.responder(j.modos.every((x) => nuevos.has(x.id)) ? "hecho" : "falta");
       } else if (!m.vivos().length && j.modos.length === 1)
         r.responder("falta");
-    }),
+    },
   );
 
   const [ajuste, setAjuste] = createSignal<{
     v: number;
     parte: Partial<PasoCas>;
   }>();
-  createEffect(on(r.paso, () => setAjuste(undefined), { defer: true }));
+  createEffect(
+    () => r.paso(),
+    () => {
+      setAjuste(undefined);
+    },
+    { defer: true },
+  );
   const vista = createMemo((): PasoCas => ({
     ...r.paso(),
     ...ajuste()?.parte,

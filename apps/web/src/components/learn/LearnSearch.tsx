@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  createSignal,
-  lazy,
-  onCleanup,
-  onMount,
-  Show,
-  Suspense,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { lazy, onSettled, Show, Loading } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 
 import { useAccount } from "../../lib/account";
 
@@ -32,7 +26,7 @@ export default function LearnSearch(props: Props) {
       .then((module) => module.loadStudySearch(props.indexUrl))
       .catch(() => {});
 
-  onMount(() => {
+  onSettled(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
@@ -40,7 +34,7 @@ export default function LearnSearch(props: Props) {
       }
     };
     document.addEventListener("keydown", onKey);
-    onCleanup(() => document.removeEventListener("keydown", onKey));
+    return () => document.removeEventListener("keydown", onKey);
   });
 
   return (
@@ -51,7 +45,7 @@ export default function LearnSearch(props: Props) {
         aria-label="Buscar"
         aria-keyshortcuts="Meta+K Control+K"
         aria-haspopup="dialog"
-        aria-expanded={open()}
+        aria-expanded={open() ? "true" : "false"}
         class={
           "flex h-10 items-center gap-2 rounded-full px-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring " +
           (props.class ?? "")
@@ -80,14 +74,14 @@ export default function LearnSearch(props: Props) {
         </kbd>
       </button>
       <Show when={open()}>
-        <Suspense>
+        <Loading>
           <LearnSearchPalette
             indexUrl={props.indexUrl}
             signedIn={account() !== undefined}
             open={open()}
             changeOpen={changeOpen}
           />
-        </Suspense>
+        </Loading>
       </Show>
     </>
   );

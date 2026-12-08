@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, batch, createMemo, createSignal, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { gsap } from "gsap";
 import {
   LECCION,
@@ -207,7 +208,7 @@ function Torre(props: {
   let el: SVGGElement | undefined;
   const ancho = () => (props.g.col() - 6) / 2;
   const salto = () => (props.cmp.desde - props.c) * props.g.col();
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido())
       gsap.from(el, { x: salto(), duration: 0.55, ease: "power2.inOut" });
   });
@@ -489,10 +490,8 @@ function Tabla(props: { capitulo: Exclude<Capitulo, "fila"> }) {
     const l = leerMochila(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setEntrada(l.entrada);
-      r.cargar(traza(l.entrada));
-    });
+    setEntrada(l.entrada);
+    r.cargar(traza(l.entrada));
   };
   const lineas = () =>
     CODIGOS[props.capitulo].map((l) => ({
@@ -616,10 +615,8 @@ function Fila() {
     const l = leerMochila(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setEntrada(l.entrada);
-      r.cargar(trazarFila(l.entrada, direccion()));
-    });
+    setEntrada(l.entrada);
+    r.cargar(trazarFila(l.entrada, direccion()));
   };
   const lineas = () =>
     codigoFila(direccion()).map((l) => ({
@@ -759,10 +756,8 @@ function Fila() {
         ]}
         valor={direccion}
         alElegir={(d) => {
-          batch(() => {
-            setDireccion(d);
-            r.cargar(trazarFila(entrada(), d));
-          });
+          setDireccion(d);
+          r.cargar(trazarFila(entrada(), d));
         }}
       />
 

@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   leerValor,
   type Errores,
@@ -299,13 +291,13 @@ function Anillo(props: { capitulo: CapituloRing }) {
     r.poner(guionPolitica(p));
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const estaciones = () => {
@@ -477,7 +469,7 @@ function Anillo(props: { capitulo: CapituloRing }) {
             {(d) => (
               <button
                 type="button"
-                aria-pressed={diseno() === d.id}
+                aria-pressed={diseno() === d.id ? "true" : "false"}
                 class={diseno() === d.id ? PRINCIPAL : BOTON}
                 onClick={() => elegirDiseno(d.id)}
               >
@@ -494,7 +486,7 @@ function Anillo(props: { capitulo: CapituloRing }) {
             {(p) => (
               <button
                 type="button"
-                aria-pressed={politica() === p.id}
+                aria-pressed={politica() === p.id ? "true" : "false"}
                 class={politica() === p.id ? PRINCIPAL : BOTON}
                 onClick={() => elegirPolitica(p.id)}
               >
@@ -550,7 +542,7 @@ function Anillo(props: { capitulo: CapituloRing }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={6}
+                maxlength={6}
                 autocomplete="off"
                 placeholder={String(siguiente())}
               />

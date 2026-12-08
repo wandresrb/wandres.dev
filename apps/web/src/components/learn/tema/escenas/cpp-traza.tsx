@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-  type Accessor,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, onCleanup, onSettled, type Accessor } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { PasoTraza, Prediccion } from "@lib/study/escenas/cpp-traza";
 import { DISCRETO, Lateral, usarControl } from "./comun";
 
@@ -101,14 +94,14 @@ export function usarTraza<F>(o: {
     if (corriendo()) programar();
   };
 
-  onMount(() => {
+  onSettled(() => {
     const raiz = o.ancla();
     if (!raiz) return;
     const medir = () => setAngosto(raiz.clientWidth < ANGOSTO);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   onCleanup(() => clearTimeout(reloj));
 

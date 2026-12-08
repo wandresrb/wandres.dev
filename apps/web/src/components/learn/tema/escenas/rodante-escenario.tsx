@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Show } from "solid-js";
 import type { PasoRodante } from "@lib/study/escenas/rodante-tipos";
 import { Datos, Lienzo, Tabla } from "./crecimiento-piezas";

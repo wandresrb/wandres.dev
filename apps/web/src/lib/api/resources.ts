@@ -3,12 +3,10 @@ import {
   createEffect,
   createRoot,
   createSignal,
-  onCleanup,
-  onMount,
-  sharedConfig,
-  untrack,
+  onSettled,
+  runWithOwner,
 } from "solid-js";
-import { isServer } from "solid-js/web";
+import { isServer } from "@solidjs/web";
 import { publishedAccount } from "../account";
 import { achievementsSchema, type Achievements } from "../achievements-schema";
 import { apiFetch } from "./client";
@@ -63,10 +61,8 @@ function shared<T>(
   let seeded: ApiResult<T> | undefined;
   const resource = () => {
     if (!read) {
-      const context = sharedConfig.context;
-      delete sharedConfig.context;
-      try {
-        read = createRoot(() => {
+      read = runWithOwner(null, () =>
+        createRoot(() => {
           const [result, setResult] = createSignal<ApiResult<T> | undefined>(
             seeded,
           );
@@ -77,25 +73,24 @@ function shared<T>(
             reset?.();
             setResult(undefined);
           });
-          createEffect(() => {
-            if (!active()) return;
-            tick();
-            if (skip) {
-              skip = false;
-              return;
-            }
-            const id = ++request;
-            const previous = untrack(result);
-            void settle(() => load(previous), previous).then((next) => {
-              if (id === request) setResult(() => next);
-            });
-          });
+          createEffect(
+            () => (active() ? tick() : undefined),
+            (vuelta) => {
+              if (vuelta === undefined) return;
+              if (skip) {
+                skip = false;
+                return;
+              }
+              const id = ++request;
+              const previous = result();
+              void settle(() => load(previous), previous).then((next) => {
+                if (id === request) setResult(() => next);
+              });
+            },
+          );
           return result;
-        });
-      } finally {
-        if (context) sharedConfig.context = context;
-        else delete sharedConfig.context;
-      }
+        }),
+      );
     }
     return read();
   };
@@ -152,9 +147,14 @@ export function startApi() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refresh();
   });
-  createRoot(() => {
-    createEffect(() => onCleanup(subscribeLive(reloadApi)));
-  });
+  runWithOwner(null, () =>
+    createRoot(() => {
+      createEffect(
+        () => undefined,
+        () => subscribeLive(reloadApi),
+      );
+    }),
+  );
 }
 
 export function combineStatus(
@@ -167,7 +167,7 @@ export function combineStatus(
 
 export function useApi<T>(resource: () => ApiResult<T> | undefined) {
   const [mounted, setMounted] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     startApi();
     setMounted(true);
   });

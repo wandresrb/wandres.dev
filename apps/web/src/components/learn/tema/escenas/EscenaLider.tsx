@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   DIGO_1,
@@ -204,7 +205,8 @@ export default function EscenaLider(props: { capitulo: Capitulo }) {
                 >
                   dice siempre {e === 0 ? 1 : 0}
                 </text>
-                <Index
+                <For
+                  keyed={false}
                   each={Array.from({ length: paso().errores[e] }, (_, k) => k)}
                 >
                   {(k) => (
@@ -217,7 +219,7 @@ export default function EscenaLider(props: { capitulo: Capitulo }) {
                       class="fill-destructive/70"
                     />
                   )}
-                </Index>
+                </For>
               </g>
             );
           }}
@@ -253,7 +255,7 @@ export default function EscenaLider(props: { capitulo: Capitulo }) {
         <text x={0} y={Y_CINTA + 49} class="fill-muted-foreground text-[13px]">
           Real
         </text>
-        <Index each={Array.from({ length: paso().T }, (_, t) => t)}>
+        <For keyed={false} each={Array.from({ length: paso().T }, (_, t) => t)}>
           {(t) => {
             const h = () => paso().historia[t()];
             const ahora = () => t() === paso().ronda && paso().fase !== "fin";
@@ -299,7 +301,7 @@ export default function EscenaLider(props: { capitulo: Capitulo }) {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <CampoDatos

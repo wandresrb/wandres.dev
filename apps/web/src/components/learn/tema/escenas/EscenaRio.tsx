@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CAPACIDAD,
   leerFlujo,
@@ -247,7 +248,7 @@ export default function EscenaRio(props: { capitulo: Capitulo }) {
           stroke-width="2"
           class={`transition-colors duration-200 ${llena() ? "stroke-foreground" : "stroke-border"}`}
         />
-        <Index each={paso().memoria}>
+        <For keyed={false} each={paso().memoria}>
           {(v, i) => (
             <g>
               <rect
@@ -281,7 +282,7 @@ export default function EscenaRio(props: { capitulo: Capitulo }) {
               </Show>
             </g>
           )}
-        </Index>
+        </For>
         <Show when={filasFuera()}>
           <text
             x={MARGEN}
@@ -291,7 +292,7 @@ export default function EscenaRio(props: { capitulo: Capitulo }) {
             Sin casilla
           </text>
         </Show>
-        <Index each={paso().fuera}>
+        <For keyed={false} each={paso().fuera}>
           {(v, i) => (
             <g>
               <rect
@@ -316,7 +317,7 @@ export default function EscenaRio(props: { capitulo: Capitulo }) {
               </text>
             </g>
           )}
-        </Index>
+        </For>
         <Puntos rutas={rutas} i={r.i} />
       </svg>
 

@@ -1,17 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CODIGO,
   leerClave,
@@ -232,43 +222,41 @@ export default function EscenaRotacion(props: { capitulo: Capitulo }) {
   };
 
   createEffect(
-    on(
-      () => [geo(), foto()] as const,
-      ([g]) => {
-        linea?.kill();
-        const duration = vista().lento ? LENTO : MUEVE;
-        const t = reducido() ? undefined : gsap.timeline({ onUpdate: pintar });
-        const mover = (p: Punto, d: Punto) => {
-          if (t) t.to(p, { ...d, duration, ease: "power2.inOut" }, 0);
-          else Object.assign(p, d);
-        };
-        for (const [id, d] of g.destinos) {
-          const p = pos.get(id);
-          if (!p || !presentes.has(id)) pos.set(id, { ...d });
-          else mover(p, d);
+    () => [geo(), foto()] as const,
+    ([g]) => {
+      linea?.kill();
+      const duration = vista().lento ? LENTO : MUEVE;
+      const t = reducido() ? undefined : gsap.timeline({ onUpdate: pintar });
+      const mover = (p: Punto, d: Punto) => {
+        if (t) t.to(p, { ...d, duration, ease: "power2.inOut" }, 0);
+        else Object.assign(p, d);
+      };
+      for (const [id, d] of g.destinos) {
+        const p = pos.get(id);
+        if (!p || !presentes.has(id)) pos.set(id, { ...d });
+        else mover(p, d);
+      }
+      const metas = new Map<string, Punto>();
+      for (const llave of llaves()) {
+        const hijo = hijoDe(llave);
+        const desde =
+          llave === RAIZ ? origenRaiz(g) : g.destinos.get(padreId(llave));
+        if (desde)
+          metas.set(llave, (hijo !== null && g.destinos.get(hijo)) || desde);
+      }
+      for (const [llave, d] of metas) {
+        const p = puntas.get(llave);
+        if (p) mover(p, d);
+        else {
+          const a = llave === RAIZ ? d : pos.get(padreId(llave))!;
+          puntas.set(llave, { ...a });
+          mover(puntas.get(llave)!, d);
         }
-        const metas = new Map<string, Punto>();
-        for (const llave of llaves()) {
-          const hijo = hijoDe(llave);
-          const desde =
-            llave === RAIZ ? origenRaiz(g) : g.destinos.get(padreId(llave));
-          if (desde)
-            metas.set(llave, (hijo !== null && g.destinos.get(hijo)) || desde);
-        }
-        for (const [llave, d] of metas) {
-          const p = puntas.get(llave);
-          if (p) mover(p, d);
-          else {
-            const a = llave === RAIZ ? d : pos.get(padreId(llave))!;
-            puntas.set(llave, { ...a });
-            mover(puntas.get(llave)!, d);
-          }
-        }
-        presentes = new Set(g.destinos.keys());
-        linea = t;
-        pintar();
-      },
-    ),
+      }
+      presentes = new Set(g.destinos.keys());
+      linea = t;
+      pintar();
+    },
   );
   onCleanup(() => linea?.kill());
 
@@ -323,7 +311,7 @@ export default function EscenaRotacion(props: { capitulo: Capitulo }) {
     if (habiaRotos && !equilibra() && avl.rotos().length === 0) lograr("mano");
     revisar();
   };
-  const reiniciar = () => batch(() => r.poner(armar()));
+  const reiniciar = () => r.poner(armar());
   const cambiarError = (clave: keyof Errores, activo: boolean) => {
     const e = libre
       ? { ...errores(), [clave]: activo }
@@ -339,13 +327,13 @@ export default function EscenaRotacion(props: { capitulo: Capitulo }) {
     avl.equilibra = activo;
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -574,7 +562,7 @@ export default function EscenaRotacion(props: { capitulo: Capitulo }) {
           aria-label="Mínimo de nodos para cada altura"
           class="grid grid-cols-9 gap-1"
         >
-          <Index each={[0, 1, 2, 3, 4, 5, 6, 7, 8]}>
+          <For keyed={false} each={[0, 1, 2, 3, 4, 5, 6, 7, 8]}>
             {(h) => {
               const conocida = () => h() <= (vista().tablaN ?? -1);
               return (
@@ -595,7 +583,7 @@ export default function EscenaRotacion(props: { capitulo: Capitulo }) {
                 </div>
               );
             }}
-          </Index>
+          </For>
         </div>
       </Show>
 
@@ -634,8 +622,8 @@ export default function EscenaRotacion(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={2}
+                inputmode="numeric"
+                maxlength={2}
                 autocomplete="off"
                 placeholder="42"
               />

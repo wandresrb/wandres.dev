@@ -1,7 +1,8 @@
-/** @jsxImportSource solid-js */
-import { render } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { render, type JSX } from "@solidjs/web";
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { JSX } from "solid-js";
+
 import { controlDe } from "@lib/study/clase-control";
 import {
   CAPITULOS_ENLACE,
@@ -840,6 +841,7 @@ describe("EscenaFrontera", () => {
     const { cuerpo } = montar(() => <EscenaFrontera capitulo="libre" />);
     pulsar(cuerpo, "Compilar main");
     controlDe("p")!.siguiente();
+    flush();
     expect(cuerpo.querySelector('[role="status"]')?.textContent).toContain(
       "[module.interface]",
     );

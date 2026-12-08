@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   BUILD_NINJA,
   estadosDe,
@@ -224,7 +225,7 @@ export default function EscenaNinja(props: { capitulo: Capitulo | "libre" }) {
               <button
                 type="button"
                 role="radio"
-                aria-checked={j() === n}
+                aria-checked={j() === n ? "true" : "false"}
                 class={j() === n ? PRINCIPAL : BOTON}
                 onClick={() => elegirNucleos(n)}
               >

@@ -1,13 +1,7 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createSignal,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   leerBits,
@@ -96,7 +90,7 @@ function Rejilla(props: {
       viewBox={`0 0 ${props.W} ${altoCeldas() + (props.altoPie ?? 0)}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={props.celdas}>
+      <For keyed={false} each={props.celdas}>
         {(c, k) => {
           const dibujo = (
             <>
@@ -131,7 +125,7 @@ function Rejilla(props: {
             </Show>
           );
         }}
-      </Index>
+      </For>
       <Show when={props.marca !== undefined}>
         <Vuelo
           x={() => xDe(props.marca ?? 0) + ancho() - 4}
@@ -394,7 +388,7 @@ function Recorrido(props: { capitulo: Capitulo }) {
             {(e) => (
               <button
                 type="button"
-                aria-pressed={estrategia() === e.id}
+                aria-pressed={estrategia() === e.id ? "true" : "false"}
                 class={estrategia() === e.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(e.id)}
               >

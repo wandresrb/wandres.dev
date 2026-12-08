@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
-import {
-  Match,
-  Switch,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Match, Switch, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import type { Arista, Grafo } from "@lib/study/escenas/alg-grafo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { miles } from "@lib/study/escenas/bfs";
@@ -328,19 +320,16 @@ function Metodo() {
   const paso = r.paso;
   const aMano = () => modo() === "a-mano";
 
-  const cargar = (d: Grafo, m: Modo) =>
-    batch(() => {
-      setPropio([ORIGEN]);
-      r.cargar(correr(d, m));
-    });
+  const cargar = (d: Grafo, m: Modo) => {
+    setPropio([ORIGEN]);
+    r.cargar(correr(d, m));
+  };
   const enviar = (texto: string) => {
     const l = leerRed(texto);
     if (!l.ok) return setError(l.error);
-    batch(() => {
-      setError("");
-      setG(l.grafo);
-      cargar(l.grafo, modo());
-    });
+    setError("");
+    setG(l.grafo);
+    cargar(l.grafo, modo());
   };
   const elegible = (v: string) => {
     if (paso().fase === "fin") return false;
@@ -358,11 +347,9 @@ function Metodo() {
     if (v !== DESTINO) return setPropio(nuevo);
     const mas = avanzarMano(g(), paso(), nuevo);
     const todos = [...r.pasos().slice(0, r.i() + 1), ...mas];
-    batch(() => {
-      setPropio([ORIGEN]);
-      r.cargar(todos);
-      r.irA(todos.length - 1);
-    });
+    setPropio([ORIGEN]);
+    r.cargar(todos);
+    r.irA(todos.length - 1);
   };
   const lineas = () =>
     codigoFord(modo() !== "sin-regreso").map((l) => ({
@@ -381,12 +368,10 @@ function Metodo() {
           { id: "a-mano", nombre: "Lo elijo yo" },
         ]}
         valor={modo}
-        alElegir={(m) =>
-          batch(() => {
-            setModo(m);
-            cargar(g(), m);
-          })
-        }
+        alElegir={(m) => {
+          setModo(m);
+          cargar(g(), m);
+        }}
       />
       <div class="flex flex-wrap items-stretch gap-2">
         <Dato
@@ -464,15 +449,15 @@ function Costo() {
     hasta: paso().hasta,
   }));
   let pintada: unknown;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = r.pasos();
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: r.pasos() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -483,12 +468,12 @@ function Costo() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const enviar = (texto: string) => {
     const l = leerNumeros(texto, {

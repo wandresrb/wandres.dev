@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  on,
-} from "solid-js";
+import { For, Show, createEffect, createUniqueId } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CAMBIOS,
   configurar,
@@ -184,23 +176,21 @@ const describir = (v: Vista) =>
 function Compuerta(props: { g: () => Colocada; m: () => Medidas }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(
-      () => props.g().p?.activa,
-      (activa, antes) => {
-        if (!el || !activa || antes === undefined || reducido()) return;
-        gsap.fromTo(
-          el,
-          { scale: 1.06 },
-          {
-            scale: 1,
-            duration: 0.35,
-            ease: "back.out(2)",
-            transformOrigin: "50% 50%",
-            clearProps: "transform",
-          },
-        );
-      },
-    ),
+    () => props.g().p?.activa,
+    (activa, antes) => {
+      if (!el || !activa || antes === undefined || reducido()) return;
+      gsap.fromTo(
+        el,
+        { scale: 1.06 },
+        {
+          scale: 1,
+          duration: 0.35,
+          ease: "back.out(2)",
+          transformOrigin: "50% 50%",
+          clearProps: "transform",
+        },
+      );
+    },
   );
   const m = () => props.m();
   const p = () => props.g().p;
@@ -283,7 +273,7 @@ function Caja(props: { c: () => Puesta; m: () => Medidas }) {
             {p().c?.nota}
           </text>
         </Show>
-        <Index each={filas()}>
+        <For keyed={false} each={filas()}>
           {(f, k) => (
             <text
               x={p().x + 12 + Math.floor(k / porColumna()) * anchoColumna()}
@@ -295,7 +285,7 @@ function Caja(props: { c: () => Puesta; m: () => Medidas }) {
               {f().texto}
             </text>
           )}
-        </Index>
+        </For>
       </Show>
     </g>
   );
@@ -339,8 +329,12 @@ function Tablero(props: {
           />
         )}
       </For>
-      <Index each={geo().cajas}>{(c) => <Caja c={c} m={m} />}</Index>
-      <Index each={geo().puertas}>{(g) => <Compuerta g={g} m={m} />}</Index>
+      <For keyed={false} each={geo().cajas}>
+        {(c) => <Caja c={c} m={m} />}
+      </For>
+      <For keyed={false} each={geo().puertas}>
+        {(g) => <Compuerta g={g} m={m} />}
+      </For>
     </svg>
   );
 }

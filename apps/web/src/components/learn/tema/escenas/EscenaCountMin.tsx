@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CELDAS,
   leerConsultas,
@@ -213,7 +214,7 @@ export default function EscenaCountMin(props: { capitulo: Capitulo }) {
             lienzo={lienzo}
           />
         </Show>
-        <Index each={Array.from({ length: CELDAS })}>
+        <For keyed={false} each={Array.from({ length: CELDAS })}>
           {(_, i) => (
             <text
               x={xDe(i) + celda() / 2}
@@ -224,8 +225,8 @@ export default function EscenaCountMin(props: { capitulo: Capitulo }) {
               {i}
             </text>
           )}
-        </Index>
-        <Index each={paso().tabla}>
+        </For>
+        <For keyed={false} each={paso().tabla}>
           {(fila, f) => (
             <g>
               <Show when={filas() > 1}>
@@ -238,7 +239,7 @@ export default function EscenaCountMin(props: { capitulo: Capitulo }) {
                   fila {f}
                 </text>
               </Show>
-              <Index each={fila()}>
+              <For keyed={false} each={fila()}>
                 {(v, i) => (
                   <g>
                     <rect
@@ -272,14 +273,14 @@ export default function EscenaCountMin(props: { capitulo: Capitulo }) {
                     </Show>
                   </g>
                 )}
-              </Index>
+              </For>
             </g>
           )}
-        </Index>
+        </For>
         <Show when={c === "una-fila"}>
-          <Index each={paso().ocupantes[0]}>
+          <For keyed={false} each={paso().ocupantes[0]}>
             {(pila, i) => (
-              <Index each={pila()}>
+              <For keyed={false} each={pila()}>
                 {(v, k) => (
                   <g>
                     <rect
@@ -304,9 +305,9 @@ export default function EscenaCountMin(props: { capitulo: Capitulo }) {
                     </Show>
                   </g>
                 )}
-              </Index>
+              </For>
             )}
-          </Index>
+          </For>
         </Show>
         <Show when={!conConsultas}>
           <Puntos rutas={rutas} i={r.i} />

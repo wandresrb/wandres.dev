@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { Foto } from "@lib/study/escenas/tries";
 import { Trie, trieCon } from "@lib/study/escenas/tries";
 import {
@@ -185,10 +186,10 @@ export function EscenaLibre() {
             class={CAMPO}
             value={texto()}
             onInput={(e) => escribir(e.currentTarget.value)}
-            maxLength={LARGO}
+            maxlength={LARGO}
             autocomplete="off"
             autocapitalize="off"
-            spellcheck={false}
+            spellcheck="false"
             placeholder="sal"
           />
         </label>

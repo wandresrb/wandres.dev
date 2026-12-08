@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type { Foto } from "@lib/study/escenas/invariantes";
 import {
   guionContrato,
@@ -43,14 +44,15 @@ function Lampara(props: { nombre: string; texto: string; luz: () => Luz }) {
 function Tira(props: { titulo: string; foto: () => Foto | undefined }) {
   let el: HTMLDivElement | undefined;
   createEffect(
-    on(props.foto, (f) => {
+    () => props.foto(),
+    (f) => {
       if (el && f && !reducido())
         gsap.fromTo(
           el,
           { opacity: 0.3, x: -10 },
           { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" },
         );
-    }),
+    },
   );
   return (
     <div ref={el} class="flex min-h-20 flex-col gap-1.5">
