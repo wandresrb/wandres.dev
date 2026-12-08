@@ -50,7 +50,7 @@ Lo que creaba `r2.sh` ya está aquí: `wandres-buildcache-*` en `storage.tf`.
 ## Token
 
 Un solo token de cuenta, `wandres-ci`, para OpenTofu y los deploys en GitHub. Se guarda en Proton Pass
-(vault `developer`) y en el secreto `CLOUDFLARE_API_TOKEN` de los environments `staging`, `production`, `infra-plan` e `infra-produccion` de GitHub. Sus permisos:
+(vault `developer`) y en el secreto `CLOUDFLARE_API_TOKEN` de los environments `production`, `infra-plan` e `infra-produccion` de GitHub. Sus permisos:
 
 | Nivel              | Permiso             | Acceso | Para                                                                                                  |
 | ------------------ | ------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
