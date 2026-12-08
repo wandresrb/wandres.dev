@@ -1,6 +1,5 @@
 # Monitoreo de los SLOs de la spec 0005 (§3 y §13). El diseño completo está en la issue 28 de este
-# proyecto: aquí solo va lo que Cloudflare ofrece como recurso. Empieza por staging; producción se
-# agrega con otra clave en local.monitored_services cuando staging lleve un mes sin falsas alarmas.
+# proyecto: aquí solo va lo que Cloudflare ofrece como recurso.
 #
 # Lo que no está aquí y por qué:
 # - Workers no tiene alertas de tasa de error ni de latencia (las «Advanced Error Rate» son de
@@ -11,18 +10,18 @@
 locals {
   # Un health check por servicio y entorno. `path` debe responder sin sesión y sin efectos.
   monitored_services = {
-    "staging-web" = {
-      address     = "main-wandres-dev.wandresrb.workers.dev"
+    "web" = {
+      address     = "wandres.dev"
       path        = "/"
       codes       = ["2xx"]
-      description = "Staging: la web (wandres-dev) sirve la portada."
+      description = "La web (wandres-dev) sirve la portada."
     }
     # Hasta que la API tenga /api/health (con una lectura de D1), se usa la ruta pública más barata.
-    "staging-api" = {
-      address     = "main-wandres-dev.wandresrb.workers.dev"
+    "api" = {
+      address     = "wandres.dev"
       path        = "/api/auth/.well-known/openid-configuration"
       codes       = ["2xx"]
-      description = "Staging: la API (wandres-dev) publica su configuración de OpenID."
+      description = "La API (wandres-dev) publica su configuración de OpenID."
     }
   }
 }
@@ -62,8 +61,8 @@ resource "cloudflare_notification_policy" "health_checks" {
   count = var.health_checks_enabled ? 1 : 0
 
   account_id  = var.account_id
-  name        = "wandres: health checks de staging"
-  description = "Un servicio de staging deja de responder o se recupera (issue 28)."
+  name        = "wandres: health checks"
+  description = "Un servicio deja de responder o se recupera (issue 28)."
   alert_type  = "health_check_status_notification"
   enabled     = true
 

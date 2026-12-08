@@ -12,7 +12,7 @@ import { sqliteD1 } from "./support/sqlite-d1";
 
 const key = Buffer.from(new Uint8Array(32).fill(7)).toString("base64");
 const env = {
-  GITHUB_APP_SLUG: "wandres-dev-preview",
+  GITHUB_APP_SLUG: "wandres-dev",
   GITHUB_APP_CLIENT_ID: "Iv1.test",
   GITHUB_APP_CLIENT_SECRET: "secret",
   GITHUB_TOKEN_KEY: key,
@@ -100,7 +100,7 @@ test("sin autorización responde 409 con las URLs de instalación y autorizació
     authorizeUrl: string;
   };
   expect(body.installUrl).toStartWith(
-    "https://github.com/apps/wandres-dev-preview/installations/new?state=",
+    "https://github.com/apps/wandres-dev/installations/new?state=",
   );
   expect(body.authorizeUrl).toContain("client_id=Iv1.test");
   const state = decodeURIComponent(

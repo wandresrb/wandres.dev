@@ -1,5 +1,5 @@
 # Web Analytics con auto-install: Cloudflare inyecta el beacon (sin cookies) en el HTML que sirve
-# wandres.dev. Las previews (workers.dev) no se miden.
+# wandres.dev.
 resource "cloudflare_web_analytics_site" "site" {
   account_id   = var.account_id
   zone_tag     = var.zone_id

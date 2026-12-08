@@ -11,10 +11,6 @@ import { MASTERY_RULE } from "../src/api/mastery-rule";
 
 type Target = { name: string; config: string };
 const PROD: Target = { name: "wandres-prod", config: "apps/web/wrangler.toml" };
-const PREVIEW: Target = {
-  name: "wandres-preview",
-  config: "apps/web/wrangler.preview-migrations.toml",
-};
 
 function wrangler(
   target: Target,
@@ -90,16 +86,14 @@ function remote(target: Target, writes: string[]): Database {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const target = args.includes("--preview") ? PREVIEW : PROD;
+  const target = PROD;
   const versionIndex = args.indexOf("--version");
   const versionHash = versionIndex >= 0 ? args[versionIndex + 1] : undefined;
   if (versionHash !== undefined && !/^[a-f0-9]{64}$/.test(versionHash)) {
     console.error("--version pide un hash de 64 hex");
     process.exit(2);
   }
-  console.log(
-    `D1 ${target.name} (remota, con datos reales; la D1 de preview la comparten todas las previews)`,
-  );
+  console.log(`D1 ${target.name} (remota, con datos reales)`);
   const writes: string[] = [];
   const db = remote(target, writes);
   const all = await trios(

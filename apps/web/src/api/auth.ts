@@ -6,8 +6,6 @@ import { magicLinkMessage, type EmailBinding } from "./email";
 
 export interface AuthEnv {
   BETTER_AUTH_URL?: string;
-  BETTER_AUTH_PREVIEW_HOST_SUFFIX?: string;
-  WEB_PREVIEW_HOST_SUFFIX?: string;
   BETTER_AUTH_SECRET: string;
   NATIVE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -69,45 +67,9 @@ export function cookieChange(
   }
   return change;
 }
-export function authOrigin(e: AuthEnv, requestUrl: string): string {
+export function authOrigin(e: AuthEnv): string {
   if (e.BETTER_AUTH_URL) return e.BETTER_AUTH_URL;
-  const url = new URL(requestUrl);
-  const suffix = e.BETTER_AUTH_PREVIEW_HOST_SUFFIX;
-  if (suffix && url.protocol === "https:" && url.hostname.endsWith(suffix))
-    return url.origin;
-  throw new Error(
-    "auth origin: set BETTER_AUTH_URL or a matching preview host",
-  );
-}
-export function webOrigin(e: AuthEnv, apiOrigin: string): string {
-  const url = new URL(apiOrigin);
-  const suffix = e.BETTER_AUTH_PREVIEW_HOST_SUFFIX;
-  const web = e.WEB_PREVIEW_HOST_SUFFIX;
-  if (e.BETTER_AUTH_URL || !suffix || !web || !url.hostname.endsWith(suffix))
-    return apiOrigin;
-  url.hostname = url.hostname.slice(0, -suffix.length) + web;
-  return url.origin;
-}
-export function isPreviewWebOrigin(
-  e: AuthEnv,
-  apiOrigin: string,
-  from: string | null,
-): from is string {
-  const web = e.WEB_PREVIEW_HOST_SUFFIX;
-  if (!from || !web || webOrigin(e, apiOrigin) === apiOrigin) return false;
-  let url: URL;
-  try {
-    url = new URL(from);
-  } catch {
-    return false;
-  }
-  const label = url.hostname.slice(0, -web.length);
-  return (
-    url.protocol === "https:" &&
-    url.origin === from &&
-    url.hostname.endsWith(web) &&
-    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
-  );
+  throw new Error("auth origin: set BETTER_AUTH_URL");
 }
 export function authOptions(
   e: AuthEnv,
@@ -115,18 +77,12 @@ export function authOptions(
   origin: string,
 ) {
   const resource = origin + "/api";
-  const web = webOrigin(e, origin);
   return {
     appName: "wandres",
     baseURL: origin,
     secret: e.BETTER_AUTH_SECRET,
     database,
-    trustedOrigins: [
-      ...new Set([origin, web]),
-      ...(web === origin || !e.WEB_PREVIEW_HOST_SUFFIX
-        ? []
-        : [`https://*${e.WEB_PREVIEW_HOST_SUFFIX}`]),
-    ],
+    trustedOrigins: [origin],
     emailAndPassword: { enabled: false },
     session: {
       expiresIn: SESSION_DAYS * 24 * 60 * 60,
@@ -190,8 +146,8 @@ export function authOptions(
       }),
       jwt(),
       oauthProvider({
-        loginPage: `${web}/sign-in`,
-        consentPage: `${web}/consent`,
+        loginPage: `${origin}/sign-in`,
+        consentPage: `${origin}/consent`,
         scopes: [
           "openid",
           "profile",

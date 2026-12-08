@@ -1,12 +1,6 @@
 import { achievementsRequest, syncAchievements } from "../achievements";
 import { studyTopicsRequest } from "../study-topics";
-import {
-  authOrigin,
-  createAuth,
-  getSession,
-  isPreviewWebOrigin,
-  withSetCookies,
-} from "../auth";
+import { authOrigin, createAuth, getSession, withSetCookies } from "../auth";
 import { runtimeEnv } from "../env";
 import { LIVE_HEADER, learningRequest, readJson } from "../learning";
 import { validateStudyExercise } from "../exercise-validator";
@@ -40,7 +34,7 @@ const bearerScope = (path: string, method: string) =>
           : "progress:write";
 export async function handleApi(request: Request, path: string) {
   const e = runtimeEnv();
-  const origin = authOrigin(e, request.url);
+  const origin = authOrigin(e);
   const auth = createAuth(
     e,
     e.DB as unknown as Parameters<typeof createAuth>[1],
@@ -69,11 +63,7 @@ export async function handleApi(request: Request, path: string) {
   } else {
     try {
       const from = request.headers.get("origin");
-      if (
-        (request.method !== "GET" || path === "live") &&
-        from !== origin &&
-        !isPreviewWebOrigin(e, origin, from)
-      )
+      if ((request.method !== "GET" || path === "live") && from !== origin)
         return json({ error: "origin" }, 403);
       const read = await getSession(auth, request.headers);
       userId = read.session?.user.id;

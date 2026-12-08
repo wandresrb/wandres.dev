@@ -7,8 +7,3 @@ output "turnstile_site_key" {
   description = "PUBLIC_TURNSTILE_SITE_KEY del build de la web."
   value       = cloudflare_turnstile_widget.sign_in.sitekey
 }
-
-output "turnstile_preview_site_key" {
-  description = "PUBLIC_TURNSTILE_SITE_KEY de los builds de preview."
-  value       = cloudflare_turnstile_widget.sign_in_preview.sitekey
-}

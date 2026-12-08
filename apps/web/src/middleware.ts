@@ -22,7 +22,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     import("@api/env"),
   ]);
   const e = runtimeEnv();
-  const origin = auth.authOrigin(e, context.request.url);
+  const origin = auth.authOrigin(e);
   let instance = auths.get(origin);
   if (!instance) {
     instance = auth.createAuth(

@@ -4,8 +4,7 @@
 locals {
   # Bases que ya existían cuando OpenTofu tomó la infraestructura (2026-10-12): se importan.
   existing_d1 = {
-    prod    = "ef9dbf7d-0599-44bb-b9a3-61fba531c89f"
-    preview = "53dbf28a-db49-466f-b5d2-52014f2729b5"
+    prod = "ef9dbf7d-0599-44bb-b9a3-61fba531c89f"
   }
 }
 
@@ -16,10 +15,6 @@ resource "cloudflare_d1_database" "api" {
   # Como están hoy: sin réplicas de lectura.
   read_replication = {
     mode = "disabled"
-  }
-
-  lifecycle {
-    prevent_destroy = true
   }
 }
 
@@ -43,10 +38,6 @@ resource "cloudflare_r2_bucket" "buildcache" {
   for_each   = local.environments
   account_id = var.account_id
   name       = "wandres-buildcache-${each.key}"
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 import {
