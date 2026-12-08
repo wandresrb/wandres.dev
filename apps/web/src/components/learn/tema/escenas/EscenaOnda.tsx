@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createMemo,
-  createSignal,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   alternarArista,
   altoDeCapas,
@@ -197,7 +190,7 @@ function Frente() {
         número en la esquina es la distancia.
       </p>
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={capas()}>
+        <For keyed={false} each={capas()}>
           {(c, k) => (
             <Dato
               nombre={`Capa ${k}`}
@@ -205,7 +198,7 @@ function Frente() {
               activa={!paso().fin && k === paso().capa}
             />
           )}
-        </Index>
+        </For>
         <Show when={paso().sinAlcanzar.length}>
           <Dato nombre="Sin tocar" valor={paso().sinAlcanzar.join(", ")} />
         </Show>
@@ -563,7 +556,7 @@ function Tamanos(props: { valores: () => readonly number[]; total: number }) {
       preserveAspectRatio="xMinYMid meet"
       class="block h-[72px] w-full text-foreground"
     >
-      <Index each={props.valores()}>
+      <For keyed={false} each={props.valores()}>
         {(v, k) => (
           <g>
             <rect
@@ -584,7 +577,7 @@ function Tamanos(props: { valores: () => readonly number[]; total: number }) {
             </text>
           </g>
         )}
-      </Index>
+      </For>
     </svg>
   );
 }

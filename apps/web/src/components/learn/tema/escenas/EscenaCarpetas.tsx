@@ -1,13 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CARPETA_HONDA,
   CARPETA_INICIAL,
@@ -101,25 +95,22 @@ export default function EscenaCarpetas(props: { capitulo: Capitulo }) {
   };
 
   createEffect(
-    on(
-      () => paso().vuelo,
-      (v) => {
-        if (!chip || !v || reducido()) return;
-        gsap.killTweensOf(chip);
-        gsap.fromTo(
-          chip,
-          { x: xDe(v.desde), y: yDe(v.desde) + altoC() / 2, opacity: 1 },
-          {
-            x: xDe(v.hasta),
-            y: yDe(v.hasta) + altoC() / 2,
-            duration: 0.55,
-            ease: "power2.inOut",
-            onComplete: () =>
-              void gsap.to(chip!, { opacity: 0, duration: 0.15 }),
-          },
-        );
-      },
-    ),
+    () => paso().vuelo,
+    (v) => {
+      if (!chip || !v || reducido()) return;
+      gsap.killTweensOf(chip);
+      gsap.fromTo(
+        chip,
+        { x: xDe(v.desde), y: yDe(v.desde) + altoC() / 2, opacity: 1 },
+        {
+          x: xDe(v.hasta),
+          y: yDe(v.hasta) + altoC() / 2,
+          duration: 0.55,
+          ease: "power2.inOut",
+          onComplete: () => void gsap.to(chip!, { opacity: 0, duration: 0.15 }),
+        },
+      );
+    },
   );
 
   const linea = (): number | undefined => {
@@ -214,7 +205,7 @@ export default function EscenaCarpetas(props: { capitulo: Capitulo }) {
               <g
                 role="button"
                 tabindex="0"
-                aria-pressed={elegida() === c.id}
+                aria-pressed={elegida() === c.id ? "true" : "false"}
                 aria-label={`Carpeta ${c.id}, ${c.archivos} archivos sueltos`}
                 class="cursor-pointer focus-ring"
                 transform={`translate(${xDe(c.id) - anchoC() / 2} ${yDe(c.id)})`}

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createMemo } from "@lib/reactivo";
 import {
   guionEjemplo,
   guionPerfil,

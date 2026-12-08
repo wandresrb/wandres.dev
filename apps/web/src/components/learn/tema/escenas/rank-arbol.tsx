@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type { FotoArbol, NodoF } from "@lib/study/escenas/sucintas-foto";
 import { reducido } from "./comun";
 
@@ -49,14 +50,12 @@ export function describirArbol(f: FotoArbol) {
 function Ficha(props: { x: number; y: number }) {
   let c: SVGCircleElement | undefined;
   createEffect(
-    on(
-      () => [props.x, props.y] as const,
-      ([x, y], antes) => {
-        if (!c) return;
-        if (antes === undefined || reducido()) gsap.set(c, { x, y });
-        else gsap.to(c, { x, y, duration: 0.42, ease: "power3.inOut" });
-      },
-    ),
+    () => [props.x, props.y] as const,
+    ([x, y], antes) => {
+      if (!c) return;
+      if (antes === undefined || reducido()) gsap.set(c, { x, y });
+      else gsap.to(c, { x, y, duration: 0.42, ease: "power3.inOut" });
+    },
   );
   return (
     <circle

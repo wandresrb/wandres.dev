@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   LARGOS,
   trazarFranja,
@@ -90,11 +82,12 @@ function Grafica(props: { conMyers: boolean }) {
         ],
   });
   createEffect(
-    on([grafica, paso], ([g]) => {
+    () => [grafica(), paso()] as const,
+    ([g]) => {
       g?.pintar(vista(), true, !reducido());
-    }),
+    },
   );
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     let vivo = true;
     const tema = new MutationObserver(() => grafica()?.retintar());
@@ -107,12 +100,12 @@ function Grafica(props: { conMyers: boolean }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       tema.disconnect();
       tamano.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const fila = () => paso().filas[paso().hasta - 1]!;
 

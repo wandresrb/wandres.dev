@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { CORTAS } from "@lib/study/escenas/indices-aprendidos-guiones-rompe";
 import {
   MAX_CLAVES,
@@ -78,7 +79,7 @@ export function EscenaLibre() {
             class={CAMPO}
             value={texto()}
             autocomplete="off"
-            spellcheck={false}
+            spellcheck="false"
             onInput={(v) => leer(v.currentTarget.value)}
           />
         </label>
@@ -163,7 +164,7 @@ export function EscenaLibre() {
             <input
               class={CAMPO}
               value={buscar()}
-              inputMode="numeric"
+              inputmode="numeric"
               autocomplete="off"
               onInput={(v) => setBuscar(v.currentTarget.value)}
             />

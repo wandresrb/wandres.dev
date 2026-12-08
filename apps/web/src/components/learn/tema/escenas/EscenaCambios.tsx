@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   BUSQUEDAS,
@@ -297,7 +298,7 @@ function Mapa() {
           {(o) => (
             <button
               type="button"
-              aria-pressed={paso().inicio === o.id}
+              aria-pressed={paso().inicio === o.id ? "true" : "false"}
               data-activa={paso().inicio === o.id ? "" : undefined}
               class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 type-label focus-ring"
               onClick={() =>
@@ -335,7 +336,7 @@ function Mapa() {
                 {(c) => (
                   <button
                     type="button"
-                    aria-pressed={elegida(c)}
+                    aria-pressed={elegida(c) ? "true" : "false"}
                     aria-label={
                       r.espera()
                         ? `${c.inserciones} inserciones y ${c.busquedas} búsquedas`

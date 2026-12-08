@@ -1,11 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { miles } from "@lib/study/escenas/bfs";
 import { trazarCosto, type TipoCosto } from "@lib/study/escenas/dijkstra";
 import { Lateral, reducido } from "./comun";
@@ -46,14 +41,15 @@ export default function EscenaDensidad() {
     };
   });
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, tipo() !== pintada, !reducido());
-    pintada = tipo();
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: tipo() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -64,12 +60,12 @@ export default function EscenaDensidad() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const lineas = () =>
     CODIGO.map((texto, k) => ({ texto, activa: !r.espera() && k >= 2 }));

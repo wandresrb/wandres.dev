@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createUniqueId } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   debugDe,
   mensajes,
@@ -56,7 +57,7 @@ export default function ProbarParse(props: {
             type="text"
             value={texto()}
             onInput={(e) => setTexto(e.currentTarget.value)}
-            spellcheck={false}
+            spellcheck="false"
             autocomplete="off"
             autocapitalize="off"
             class="probar-parse-entrada focus-ring"
@@ -89,7 +90,7 @@ export default function ProbarParse(props: {
             <button
               type="button"
               class="probar-parse-ejemplo focus-ring"
-              aria-pressed={texto() === e}
+              aria-pressed={texto() === e ? "true" : "false"}
               onClick={() => setTexto(e)}
             >
               {e === "" ? "vacío" : literal(e)}

@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   EJE_TOTAL,
   N_POSICION,
@@ -53,17 +46,22 @@ const CODIGO_TOTAL = [
 function Lienzo(props: { medida: () => Medida; etiqueta: () => string }) {
   let el: HTMLDivElement | undefined;
   const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(props.medida()));
+  createEffect(
+    () => ({ g: grafica(), m: props.medida() }),
+    ({ g, m }) => {
+      g?.pintar(m);
+    },
+  );
   return (
     <div
       ref={el}
@@ -214,7 +212,7 @@ function EscenaPosicion() {
               {(o) => (
                 <button
                   type="button"
-                  aria-pressed={op() === o}
+                  aria-pressed={op() === o ? "true" : "false"}
                   class={op() === o ? PRINCIPAL : BOTON}
                   onClick={() => setOp(o)}
                 >
@@ -324,7 +322,7 @@ function EscenaTotal() {
               {(p) => (
                 <button
                   type="button"
-                  aria-pressed={plan() === p.plan}
+                  aria-pressed={plan() === p.plan ? "true" : "false"}
                   class={plan() === p.plan ? PRINCIPAL : BOTON}
                   onClick={() => setPlan(p.plan)}
                 >

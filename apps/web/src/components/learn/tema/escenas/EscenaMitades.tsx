@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   cifra,
@@ -305,7 +306,7 @@ function CapituloArbol(props: { capitulo: Capitulo }) {
           <span class="type-caption text-muted-foreground">Condición:</span>
           <button
             type="button"
-            aria-pressed={condicion() === "<"}
+            aria-pressed={condicion() === "<" ? "true" : "false"}
             class={condicion() === "<" ? PRINCIPAL : BOTON}
             onClick={() => elegir("<")}
           >
@@ -313,7 +314,7 @@ function CapituloArbol(props: { capitulo: Capitulo }) {
           </button>
           <button
             type="button"
-            aria-pressed={condicion() === "≤"}
+            aria-pressed={condicion() === "≤" ? "true" : "false"}
             class={condicion() === "≤" ? PRINCIPAL : BOTON}
             onClick={() => elegir("≤")}
           >
@@ -503,7 +504,7 @@ function CapituloNiveles(props: { conEntradas: boolean }) {
             {(e) => (
               <button
                 type="button"
-                aria-pressed={elegida() === e.nombre}
+                aria-pressed={elegida() === e.nombre ? "true" : "false"}
                 data-activa={elegida() === e.nombre ? "" : undefined}
                 class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 text-sm whitespace-nowrap focus-ring"
                 onClick={() => {

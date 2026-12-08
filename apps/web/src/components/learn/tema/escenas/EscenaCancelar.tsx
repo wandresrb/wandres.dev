@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   cifra,
@@ -117,7 +118,7 @@ export default function EscenaCancelar() {
         viewBox={`0 0 ${lienzo()} ${alto()}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={["amort.", "real", "+ Φ", "− Φ"]}>
+        <For keyed={false} each={["amort.", "real", "+ Φ", "− Φ"]}>
           {(t, k) => (
             <text
               x={col(k)}
@@ -128,8 +129,8 @@ export default function EscenaCancelar() {
               {t()}
             </text>
           )}
-        </Index>
-        <Index each={paso().asientos}>
+        </For>
+        <For keyed={false} each={paso().asientos}>
           {(a, k) => (
             <>
               <text
@@ -180,7 +181,7 @@ export default function EscenaCancelar() {
               </Show>
             </>
           )}
-        </Index>
+        </For>
         <Show when={conSuma()}>
           <line
             x1={0}

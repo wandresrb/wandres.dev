@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  Match,
-  Show,
-  Switch,
-  createMemo,
-  createSignal,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Match, Show, Switch, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   colocar,
   colocarRejilla,
@@ -271,7 +265,9 @@ function Cadena() {
     () => trazarCadena(),
   );
   const paso = r.paso;
-  onMount(() => r.cargar(trazarCadena(medirRecursion)));
+  onSettled(() => {
+    r.cargar(trazarCadena(medirRecursion));
+  });
   return (
     <div ref={raiz} onKeyDown={r.teclas} class={CLASE_RAIZ}>
       <div class="flex flex-wrap items-stretch gap-2">

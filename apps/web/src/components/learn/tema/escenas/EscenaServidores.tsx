@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   garantia,
@@ -202,7 +203,7 @@ export default function EscenaServidores(props: { capitulo: Capitulo }) {
             stroke-width="1.5"
             class="stroke-border"
           />
-          <Index each={paso().cargas}>
+          <For keyed={false} each={paso().cargas}>
             {(carga, s) => (
               <g>
                 <text
@@ -223,7 +224,7 @@ export default function EscenaServidores(props: { capitulo: Capitulo }) {
                 </text>
               </g>
             )}
-          </Index>
+          </For>
           <For each={paso().tareas}>
             {(t, i) => {
               const p = () => piezas()[i()]!;

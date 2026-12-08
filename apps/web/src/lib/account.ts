@@ -1,4 +1,4 @@
-import { createSignal, onMount } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 import { clearAccountHint, readAccountHint } from "./account-hint";
 
 const [account, setAccount] = createSignal<string | undefined>(
@@ -20,6 +20,8 @@ export function forgetAccount() {
 
 export function useAccount(): () => string | undefined {
   const [mounted, setMounted] = createSignal(false);
-  onMount(() => setMounted(true));
+  onSettled(() => {
+    setMounted(true);
+  });
   return () => (mounted() ? account() : undefined);
 }

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { createSignal, For, onMount, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, onSettled, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { Achievements } from "../../lib/achievements-schema";
 import { ActivityCalendar } from "@ui/solid/activity-calendar";
 import { Button } from "@ui/solid/button";
@@ -12,7 +13,9 @@ export default function ConstancyCard(props: {
   const [zone, setZone] = createSignal("UTC"),
     [busy, setBusy] = createSignal(false),
     [editing, setEditing] = createSignal(false);
-  onMount(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  onSettled(() => {
+    setZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
   const state = () => props.constancy;
   async function save() {
     setBusy(true);

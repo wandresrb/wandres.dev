@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { casSuelto } from "@lib/study/escenas/sin-bloqueo-casos";
 import type {
   Cambio,
@@ -64,20 +65,24 @@ export function Comparador(props: { cambio: () => Cambio }) {
     abierto() || c().acierta === undefined ? "¿=?" : c().acierta ? "=" : "≠";
   const cambiar = (parte: Partial<Cambio>) =>
     setMios({ ...c(), acierta: undefined, ...parte });
-  createEffect(on(props.cambio, () => setMios(undefined), { defer: true }));
   createEffect(
-    on(
-      () => c().acierta,
-      (acierta) => {
-        if (acierta && raiz && ficha)
-          volar(raiz, ficha, {
-            de: "nuevo",
-            a: "memoria",
-            texto: String(c().nuevo),
-          });
-      },
-      { defer: true },
-    ),
+    () => props.cambio(),
+    () => {
+      setMios(undefined);
+    },
+    { defer: true },
+  );
+  createEffect(
+    () => c().acierta,
+    (acierta) => {
+      if (acierta && raiz && ficha)
+        volar(raiz, ficha, {
+          de: "nuevo",
+          a: "memoria",
+          texto: String(c().nuevo),
+        });
+    },
+    { defer: true },
   );
   return (
     <div ref={raiz} class="relative my-auto flex flex-col gap-3">
@@ -188,7 +193,13 @@ export function VistaMalla(props: {
     pruebas: number;
     halladas: number;
   }>();
-  createEffect(on(props.malla, () => setAzar(undefined), { defer: true }));
+  createEffect(
+    () => props.malla(),
+    () => {
+      setAzar(undefined);
+    },
+    { defer: true },
+  );
   const probar = () => {
     const semilla = (azar()?.semilla ?? 0) + 1;
     setAzar({ semilla, ...m().probar!(semilla) });

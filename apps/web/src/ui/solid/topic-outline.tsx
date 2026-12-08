@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { For, Show, splitProps, type JSX } from "solid-js";
+import { For, Show, omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export type TopicOutlineStatus = "done" | "here";
 
@@ -29,7 +30,8 @@ const STATUS: Record<TopicOutlineStatus, [string, string]> = {
 };
 
 export function TopicOutline(props: TopicOutlineProps) {
-  const [local, rest] = splitProps(props, ["class", "topic", "parts"]);
+  const local = props;
+  const rest = omit(props, "class", "topic", "parts");
   return (
     <div data-slot="topic-outline" class={cn(local.class)} {...rest}>
       <a

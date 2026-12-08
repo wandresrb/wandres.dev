@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   ingenua,
   leerTexto,
@@ -126,9 +127,9 @@ export function EscenaRodanteLibre() {
               class={CAMPO}
               value={texto()}
               onInput={(e) => setTexto(e.currentTarget.value)}
-              maxLength={MAX_TEXTO}
+              maxlength={MAX_TEXTO}
               autocomplete="off"
-              spellcheck={false}
+              spellcheck="false"
             />
           </label>
           <label class="flex min-w-24 flex-1 flex-col gap-1 type-caption">
@@ -137,9 +138,9 @@ export function EscenaRodanteLibre() {
               class={CAMPO}
               value={patron()}
               onInput={(e) => setPatron(e.currentTarget.value)}
-              maxLength={MAX_PATRON}
+              maxlength={MAX_PATRON}
               autocomplete="off"
-              spellcheck={false}
+              spellcheck="false"
             />
           </label>
           <button type="submit" class={PRINCIPAL}>

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import type { JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import type { JSX } from "@solidjs/web";
 import { usarControl } from "./comun";
 
 export const RAIZ = "escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5";

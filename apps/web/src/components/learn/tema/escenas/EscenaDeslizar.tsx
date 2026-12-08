@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   leerBusqueda,
   trazarKmp,
@@ -255,7 +256,7 @@ export default function EscenaDeslizar(props: { capitulo: Capitulo }) {
             {(v) => (
               <button
                 type="button"
-                aria-pressed={variante() === v.id}
+                aria-pressed={variante() === v.id ? "true" : "false"}
                 class={variante() === v.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(v.id)}
               >
@@ -272,7 +273,7 @@ export default function EscenaDeslizar(props: { capitulo: Capitulo }) {
         viewBox={`0 0 ${lienzo()} ${ALTO}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={letras(paso().t)}>
+        <For keyed={false} each={letras(paso().t)}>
           {(v, k) => (
             <>
               <Show when={!estrecho() || k % 5 === 0}>
@@ -294,7 +295,7 @@ export default function EscenaDeslizar(props: { capitulo: Capitulo }) {
               />
             </>
           )}
-        </Index>
+        </For>
 
         <For each={paso().apariciones}>
           {(s) => (
@@ -308,7 +309,7 @@ export default function EscenaDeslizar(props: { capitulo: Capitulo }) {
         </For>
 
         <Vuelo x={() => xDe(paso().s)} y={() => 0}>
-          <Index each={letras(paso().p)}>
+          <For keyed={false} each={letras(paso().p)}>
             {(v, k) => (
               <Show when={paso().s + k < n()}>
                 <Casilla
@@ -330,7 +331,7 @@ export default function EscenaDeslizar(props: { capitulo: Capitulo }) {
                 </Show>
               </Show>
             )}
-          </Index>
+          </For>
         </Vuelo>
 
         <Show when={comparando()}>
@@ -361,7 +362,7 @@ export default function EscenaDeslizar(props: { capitulo: Capitulo }) {
         <Show
           when={c === "potencial"}
           fallback={
-            <Index each={paso().lecturas}>
+            <For keyed={false} each={paso().lecturas}>
               {(v, k) => (
                 <Show when={v() > 0}>
                   <rect
@@ -382,7 +383,7 @@ export default function EscenaDeslizar(props: { capitulo: Capitulo }) {
                   </text>
                 </Show>
               )}
-            </Index>
+            </For>
           }
         >
           <text

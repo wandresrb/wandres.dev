@@ -1,16 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  untrack,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, untrack } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   EJEMPLO,
   NOMBRES_SERVIDOR,
@@ -113,21 +104,19 @@ function Viga(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.angulo(), props.cx()] as const,
-      ([rotation, cx], antes) => {
-        if (!el) return;
-        const svgOrigin = `${cx} ${props.cy}`;
-        if (!antes || reducido()) gsap.set(el, { rotation, svgOrigin });
-        else
-          gsap.to(el, {
-            rotation,
-            svgOrigin,
-            duration: 0.45,
-            ease: "power2.inOut",
-          });
-      },
-    ),
+    () => [props.angulo(), props.cx()] as const,
+    ([rotation, cx], antes) => {
+      if (!el) return;
+      const svgOrigin = `${cx} ${props.cy}`;
+      if (!antes || reducido()) gsap.set(el, { rotation, svgOrigin });
+      else
+        gsap.to(el, {
+          rotation,
+          svgOrigin,
+          duration: 0.45,
+          ease: "power2.inOut",
+        });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -284,7 +273,7 @@ export default function EscenaExpertos(props: { capitulo: Capitulo }) {
         viewBox={`0 0 ${W()} ${c === "ronda" ? Y_CASA : ALTO}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={Array.from({ length: paso().T }, (_, t) => t)}>
+        <For keyed={false} each={Array.from({ length: paso().T }, (_, t) => t)}>
           {(t) => {
             const paso_ = () => Math.min(34, W() / paso().T);
             const h = () => paso().historia[t()];
@@ -313,7 +302,7 @@ export default function EscenaExpertos(props: { capitulo: Capitulo }) {
               </g>
             );
           }}
-        </Index>
+        </For>
 
         <For each={Array.from({ length: n() }, (_, e) => e)}>
           {(e) => {

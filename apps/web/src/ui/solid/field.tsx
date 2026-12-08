@@ -1,6 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { createMemo, For, Show, splitProps, type JSX } from "solid-js";
+import { For, Show, omit } from "solid-js";
+import { createMemo } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { fieldVariants, type FieldVariantsProps } from "../variants/field";
 import { Label } from "./label";
 import { Separator } from "./separator";
@@ -10,7 +12,8 @@ type Props = JSX.HTMLAttributes<HTMLDivElement>;
 export function FieldSet(
   props: JSX.FieldsetHTMLAttributes<HTMLFieldSetElement>,
 ) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <fieldset
       data-slot="field-set"
@@ -28,7 +31,8 @@ export interface FieldLegendProps extends JSX.HTMLAttributes<HTMLLegendElement> 
 }
 
 export function FieldLegend(props: FieldLegendProps) {
-  const [local, rest] = splitProps(props, ["class", "variant"]);
+  const local = props;
+  const rest = omit(props, "class", "variant");
   return (
     <legend
       data-slot="field-legend"
@@ -43,7 +47,8 @@ export function FieldLegend(props: FieldLegendProps) {
 }
 
 export function FieldGroup(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="field-group"
@@ -59,7 +64,8 @@ export function FieldGroup(props: Props) {
 export interface FieldProps extends Props, FieldVariantsProps {}
 
 export function Field(props: FieldProps) {
-  const [local, rest] = splitProps(props, ["class", "orientation"]);
+  const local = props;
+  const rest = omit(props, "class", "orientation");
   return (
     <div
       role="group"
@@ -72,7 +78,8 @@ export function Field(props: FieldProps) {
 }
 
 export function FieldContent(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="field-content"
@@ -86,7 +93,8 @@ export function FieldContent(props: Props) {
 }
 
 export function FieldLabel(props: JSX.LabelHTMLAttributes<HTMLLabelElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <Label
       data-slot="field-label"
@@ -101,7 +109,8 @@ export function FieldLabel(props: JSX.LabelHTMLAttributes<HTMLLabelElement>) {
 }
 
 export function FieldTitle(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="field-label"
@@ -117,7 +126,8 @@ export function FieldTitle(props: Props) {
 export function FieldDescription(
   props: JSX.HTMLAttributes<HTMLParagraphElement>,
 ) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <p
       data-slot="field-description"
@@ -133,7 +143,8 @@ export function FieldDescription(
 }
 
 export function FieldSeparator(props: Props) {
-  const [local, rest] = splitProps(props, ["class", "children"]);
+  const local = props;
+  const rest = omit(props, "class", "children");
   return (
     <div
       data-slot="field-separator"
@@ -162,7 +173,8 @@ export interface FieldErrorProps extends Props {
 }
 
 export function FieldError(props: FieldErrorProps) {
-  const [local, rest] = splitProps(props, ["class", "children", "errors"]);
+  const local = props;
+  const rest = omit(props, "class", "children", "errors");
   const messages = createMemo(() => {
     const unique = new Map<string, true>();
     for (const error of local.errors ?? []) {

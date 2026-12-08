@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   gauss,
   monedas,
@@ -102,12 +94,13 @@ function Cuadro(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       if (!antes || reducido()) gsap.set(el, { x: d.x, y: d.y });
       else
         gsap.to(el, { x: d.x, y: d.y, duration: 0.75, ease: "power2.inOut" });
-    }),
+    },
   );
   return (
     <rect
@@ -214,13 +207,13 @@ export function EscenaMonedas() {
     raiz: () => raiz,
     inicial: monedas,
   });
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medirme = () => setAngosto(raiz!.clientWidth < 620);
     medirme();
     const observador = new ResizeObserver(medirme);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   const ancho = () => (angosto() ? ANGOSTO_M : ANCHO_M);
   const w = () => ancho() / 8;
@@ -234,7 +227,8 @@ export function EscenaMonedas() {
 
   let capa: SVGGElement | undefined;
   createEffect(
-    on(r.i, (i, antes) => {
+    () => r.i(),
+    (i, antes) => {
       const vuelos = p().vuelos;
       if (!vuelos || !capa || reducido() || (antes ?? -1) >= i) return;
       const fichas = [...capa.children];
@@ -253,7 +247,7 @@ export function EscenaMonedas() {
           },
         );
       });
-    }),
+    },
   );
 
   const lineas = () =>

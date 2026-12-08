@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import type { PasoReparto } from "@lib/study/escenas/quicksort";
 import {
@@ -103,16 +95,20 @@ export default function EscenaCuantas(props: { capitulo: Capitulo }) {
   });
 
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = `${entrada()}:${semilla()}:${n()}`;
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => ({
+      g: grafica(),
+      m: medida(),
+      clave: `${entrada()}:${semilla()}:${n()}`,
+    }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -123,12 +119,12 @@ export default function EscenaCuantas(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const elegir = (id: EntradaConstante) => {
@@ -165,7 +161,7 @@ export default function EscenaCuantas(props: { capitulo: Capitulo }) {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={entrada() === o.id}
+                aria-pressed={entrada() === o.id ? "true" : "false"}
                 class={entrada() === o.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(o.id)}
               >
@@ -193,7 +189,7 @@ export default function EscenaCuantas(props: { capitulo: Capitulo }) {
       />
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -201,7 +197,7 @@ export default function EscenaCuantas(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show when={c === "consultas"}>

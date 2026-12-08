@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Match, Show, Switch, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { Arista, Caja, Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   DESTINO,
@@ -101,21 +102,17 @@ function Capacidad() {
     const nuevo = mio().includes(v)
       ? mio().filter((x) => x !== v)
       : [...mio(), v];
-    batch(() => {
-      setMio(nuevo);
-      anotar(nuevo, g());
-    });
+    setMio(nuevo);
+    anotar(nuevo, g());
   };
   const enviar = (texto: string) => {
     const l = leerRed(texto);
     if (!l.ok) return setError(l.error);
-    batch(() => {
-      setError("");
-      setG(l.grafo);
-      setMio([ORIGEN]);
-      setMenor(undefined);
-      r.cargar(trazarCapacidad(l.grafo));
-    });
+    setError("");
+    setG(l.grafo);
+    setMio([ORIGEN]);
+    setMenor(undefined);
+    r.cargar(trazarCapacidad(l.grafo));
   };
   const arista = (x: Arista): EstadoArista => ({
     rotulo: String(x.peso),
@@ -203,12 +200,10 @@ function Cota() {
   const enviar = (texto: string) => {
     const l = leerRed(texto);
     if (!l.ok) return setError(l.error);
-    batch(() => {
-      setError("");
-      setG(l.grafo);
-      setLado(l.grafo.vertices.filter((v) => v !== DESTINO));
-      r.cargar(trazarCota(l.grafo));
-    });
+    setError("");
+    setG(l.grafo);
+    setLado(l.grafo.vertices.filter((v) => v !== DESTINO));
+    r.cargar(trazarCota(l.grafo));
   };
   const tocar = (v: string) =>
     setLado(
@@ -293,11 +288,9 @@ function Certificado() {
   const enviar = (texto: string) => {
     const l = leerRed(texto);
     if (!l.ok) return setError(l.error);
-    batch(() => {
-      setError("");
-      setG(l.grafo);
-      r.cargar(trazarCertificado(l.grafo));
-    });
+    setError("");
+    setG(l.grafo);
+    r.cargar(trazarCertificado(l.grafo));
   };
   const arista = (x: Arista): EstadoArista => {
     if (paso().foco === x) return { tono: "foco", resaltada: true };

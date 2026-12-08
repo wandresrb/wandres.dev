@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { Tarea } from "@lib/study/escenas/meson-grafo";
 import {
   ARCHIVOS_ORDEN,

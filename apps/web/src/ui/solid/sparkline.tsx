@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { splitProps } from "solid-js";
+import { omit } from "solid-js";
 import { ChartFrame, type ChartProps } from "./chart";
 import { styled } from "./style";
 
@@ -9,7 +9,8 @@ export interface SparklineProps extends ChartProps {
 }
 
 export function Sparkline(props: SparklineProps) {
-  const [local, rest] = splitProps(props, ["class", "values"]);
+  const local = props;
+  const rest = omit(props, "class", "values");
   const points = () => {
     const values = local.values;
     const low = Math.min(...values);

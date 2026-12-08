@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarDigitos,
@@ -127,7 +128,7 @@ export default function EscenaDigitos(props: { capitulo: Capitulo }) {
             {(v) => (
               <button
                 type="button"
-                aria-pressed={variante() === v.id}
+                aria-pressed={variante() === v.id ? "true" : "false"}
                 class={variante() === v.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(v.id)}
               >
@@ -230,7 +231,7 @@ function Tablero(props: {
       viewBox={`0 0 ${lienzo()} ${alto()}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={Array.from({ length: 10 })}>
+      <For keyed={false} each={Array.from({ length: 10 })}>
         {(_, b) => (
           <g>
             <rect
@@ -252,7 +253,7 @@ function Tablero(props: {
             </text>
           </g>
         )}
-      </Index>
+      </For>
       <For each={ids()}>
         {(id) => (
           <FichaNumero
@@ -303,7 +304,7 @@ function FichaNumero(props: {
         dominant-baseline="central"
         class={`fill-current font-mono ${props.letra() < 15 ? "text-[12px]" : "text-[15px]"}`}
       >
-        <Index each={cifras()}>
+        <For keyed={false} each={cifras()}>
           {(c, k) => (
             <tspan
               class={
@@ -315,7 +316,7 @@ function FichaNumero(props: {
               {c()}
             </tspan>
           )}
-        </Index>
+        </For>
       </text>
       <Show when={props.leyendo()}>
         <rect

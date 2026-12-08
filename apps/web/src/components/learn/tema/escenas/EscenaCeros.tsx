@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   contarBorrar,
@@ -216,7 +217,7 @@ function Borrar(props: { trampa: boolean }) {
       <Show when={props.trampa}>
         <button
           type="button"
-          aria-pressed={mezclar()}
+          aria-pressed={mezclar() ? "true" : "false"}
           class={`${BOTON} self-start`}
           onClick={() => setMezclar(!mezclar())}
         >
@@ -320,7 +321,7 @@ function Compactar() {
         viewBox={`0 0 ${lienzo()} ${ALTO}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().celdas}>
+        <For keyed={false} each={paso().celdas}>
           {(v, k) => (
             <g>
               <rect
@@ -348,7 +349,7 @@ function Compactar() {
               </text>
             </g>
           )}
-        </Index>
+        </For>
         <Show when={viaja() !== undefined}>
           <Vuelo
             x={() =>

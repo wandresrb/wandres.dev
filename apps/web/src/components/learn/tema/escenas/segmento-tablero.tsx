@@ -1,16 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type {
   Barra,
   Celda,
@@ -76,14 +74,14 @@ function plano(f: Foto, angosto: boolean): Plano {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -108,7 +106,7 @@ function Pieza(props: {
   tocar?: ((id: string) => void) | undefined;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido())
       gsap.from(el, {
         opacity: 0,
@@ -300,7 +298,7 @@ function Viajero(props: {
   fin: () => void;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el) return;
     gsap.fromTo(
       el,
@@ -352,27 +350,21 @@ export function Tablero(props: {
   const mapa = createMemo(
     () => new Map(props.foto().barras.map((b) => [b.id, b])),
   );
-  const ids = createMemo(
-    () => props.foto().barras.map((b) => b.id),
-    undefined,
-    {
-      equals: (a, b) => a.length === b.length && a.every((x, k) => x === b[k]),
-    },
-  );
+  const ids = createMemo(() => props.foto().barras.map((b) => b.id), {
+    equals: (a, b) => a.length === b.length && a.every((x, k) => x === b[k]),
+  });
   const [tirando, setTirando] = createSignal<readonly [number, number]>();
   const [viajes, setViajes] = createSignal<readonly (Vuelo & { n: number })[]>(
     [],
   );
   let cuenta = 0;
   createEffect(
-    on(
-      props.foto,
-      (f) => {
-        if (reducido()) return;
-        setViajes((f.vuelos ?? []).map((v) => ({ ...v, n: ++cuenta })));
-      },
-      { defer: true },
-    ),
+    () => props.foto(),
+    (f) => {
+      if (reducido()) return;
+      setViajes((f.vuelos ?? []).map((v) => ({ ...v, n: ++cuenta })));
+    },
+    { defer: true },
   );
 
   const rango = () => tirando() ?? props.foto().rango;

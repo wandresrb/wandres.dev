@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { buscar, reproducir, type Vuelo } from "@lib/study/escenas/sin-bloqueo";
 import {
   fotografiar,
@@ -55,11 +47,10 @@ export function usarPlan(juego: () => Juego | undefined) {
     },
     deshacer: () => setTraza(traza().slice(0, -1)),
     otraVez: () => setTraza(""),
-    cambiar: (id: string) =>
-      batch(() => {
-        setModoId(id);
-        setTraza("");
-      }),
+    cambiar: (id: string) => {
+      setModoId(id);
+      setTraza("");
+    },
     mostrar: () => {
       const c = caso();
       const meta = modo()?.meta;
@@ -323,14 +314,12 @@ export function Tablero(props: {
   let raiz: HTMLDivElement | undefined;
   let ficha: HTMLSpanElement | undefined;
   createEffect(
-    on(
-      () => props.foto().n,
-      (n, antes) => {
-        const v = props.foto().vuelo;
-        if (raiz && ficha && v && antes !== undefined && n === antes + 1)
-          volar(raiz, ficha, v);
-      },
-    ),
+    () => props.foto().n,
+    (n, antes) => {
+      const v = props.foto().vuelo;
+      if (raiz && ficha && v && antes !== undefined && n === antes + 1)
+        volar(raiz, ficha, v);
+    },
   );
   const hilos = () => props.foto().hilos;
   const dos = () => hilos().length > 1;
@@ -355,13 +344,13 @@ export function Tablero(props: {
                 : "grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]"
             }`}
           >
-            <Index each={hilos().slice(0, 1)}>
+            <For keyed={false} each={hilos().slice(0, 1)}>
               {(h) => <Columna h={h()} plan={plan()} i={0} largo={largo()} />}
-            </Index>
+            </For>
             <Memoria foto={props.foto} angosto={() => false} />
-            <Index each={hilos().slice(1)}>
+            <For keyed={false} each={hilos().slice(1)}>
               {(h) => <Columna h={h()} plan={plan()} i={1} largo={largo()} />}
-            </Index>
+            </For>
           </div>
         }
       >
@@ -378,7 +367,9 @@ export function Tablero(props: {
           </Show>
           <Reparto foto={props.foto} plan={plan()} />
           <div class={`grid gap-2 ${dos() ? "grid-cols-2" : ""}`}>
-            <Index each={hilos()}>{(h) => <CuerpoHilo h={h()} />}</Index>
+            <For keyed={false} each={hilos()}>
+              {(h) => <CuerpoHilo h={h()} />}
+            </For>
           </div>
         </div>
       </Show>
@@ -424,11 +415,11 @@ export function Interruptor(props: {
       <Show when={props.rotulo}>
         <span class="type-caption text-muted-foreground">{props.rotulo}</span>
       </Show>
-      <Index each={props.opciones}>
+      <For keyed={false} each={props.opciones}>
         {(o) => (
           <button
             type="button"
-            aria-pressed={o().id === props.actual}
+            aria-pressed={o().id === props.actual ? "true" : "false"}
             class={o().id === props.actual ? PRINCIPAL : BOTON}
             onClick={() => props.elegir(o().id)}
           >
@@ -436,7 +427,7 @@ export function Interruptor(props: {
             {o().hecho ? " ✓" : ""}
           </button>
         )}
-      </Index>
+      </For>
     </div>
   );
 }

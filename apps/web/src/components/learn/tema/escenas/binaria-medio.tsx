@@ -1,13 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-} from "solid-js";
+import { Show, createEffect, onCleanup } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { suma32 } from "@lib/study/escenas/busqueda-en-orden";
 import {
   PISO,
@@ -87,22 +81,20 @@ export function EscenaMedio() {
   const cy = 192;
 
   createEffect(
-    on(
-      () => visto().aguja,
-      (v) => {
-        if (!aguja) return;
-        const g = grados(v);
-        if (reducido())
-          return void gsap.set(aguja, { rotation: g, svgOrigin: "0 0" });
-        gsap.to(aguja, {
-          rotation: g,
-          svgOrigin: "0 0",
-          duration: 1,
-          ease: "power2.inOut",
-          overwrite: true,
-        });
-      },
-    ),
+    () => visto().aguja,
+    (v) => {
+      if (!aguja) return;
+      const g = grados(v);
+      if (reducido())
+        return void gsap.set(aguja, { rotation: g, svgOrigin: "0 0" });
+      gsap.to(aguja, {
+        rotation: g,
+        svgOrigin: "0 0",
+        duration: 1,
+        ease: "power2.inOut",
+        overwrite: true,
+      });
+    },
   );
   onCleanup(() => aguja && gsap.killTweensOf(aguja));
 
@@ -293,7 +285,7 @@ export function EscenaMedio() {
           </label>
           <button
             type="button"
-            aria-pressed={segura()}
+            aria-pressed={segura() ? "true" : "false"}
             class={`${BOTON} self-start`}
             onClick={() => setSegura(!segura())}
           >

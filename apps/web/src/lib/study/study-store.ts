@@ -1,6 +1,7 @@
-import { createSignal } from "solid-js";
+import { createStore, reconcile } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { publishedAccount } from "../account";
-import { createStore, reconcile } from "solid-js/store";
+
 import {
   type LearningPosition,
   type ProgressEventV2,
@@ -38,7 +39,7 @@ function publish() {
   setEventRows(
     reconcile(
       rows.map((row) => ({ ...row })),
-      { key: "id" },
+      "id",
     ),
   );
   setMessage(

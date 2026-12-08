@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   ENTRADA_LECCION,
   JUICIOS,
@@ -153,10 +146,13 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
   const paso = r.paso;
   const oculto = () => Boolean(r.espera());
 
-  createEffect(() => {
-    if (paso().fase !== "fin" || corridas().has(version())) return;
-    setCorridas(new Set([...corridas(), version()]));
-  });
+  createEffect(
+    () => (paso().fase === "fin" ? version() : undefined),
+    (v) => {
+      if (v === undefined) return;
+      setCorridas((antes) => (antes.has(v) ? antes : new Set([...antes, v])));
+    },
+  );
 
   const nodoActual = createMemo(() =>
     paso().nodos.find((n) => n.id === paso().actual),
@@ -189,17 +185,14 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     const e = c === "refuerzo" ? ordenada(l.entrada) : l.entrada;
-    batch(() => {
-      setEntrada(e);
-      setCorridas(new Set<VersionPoda>());
-      r.cargar(pasosDe(c, e, version()));
-    });
+    setEntrada(e);
+    setCorridas(new Set<VersionPoda>());
+    r.cargar(pasosDe(c, e, version()));
   };
-  const elegir = (v: VersionPoda) =>
-    batch(() => {
-      setVersion(v);
-      r.cargar(pasosDe(c, entrada(), v));
-    });
+  const elegir = (v: VersionPoda) => {
+    setVersion(v);
+    r.cargar(pasosDe(c, entrada(), v));
+  };
   const lineas = () =>
     codigo(version()).map((l) => ({
       texto: l.texto,
@@ -239,7 +232,7 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
           viewBox={`0 0 ${ancho()} ${ALTO_MEDIDA}`}
           class="block h-auto w-full text-foreground"
         >
-          <Index each={paso().numeros}>
+          <For keyed={false} each={paso().numeros}>
             {(v, k) => {
               const elegido = () => elegidas().has(k);
               return (
@@ -268,7 +261,7 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
                 </g>
               );
             }}
-          </Index>
+          </For>
           <rect
             x={MARGEN}
             y={Y_BARRA}

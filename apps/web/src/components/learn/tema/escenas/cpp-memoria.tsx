@@ -1,7 +1,9 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on, type JSX } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import {
   MAX_BYTES,
   curva,
@@ -20,22 +22,20 @@ import { LateralTraza, type Traza } from "./cpp-traza";
 export function Mover(props: { x: number; y: number; children: JSX.Element }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.x, props.y] as const,
-      ([x, y], antes) => {
-        if (!el) return;
-        if (reducido()) gsap.set(el, { x, y, opacity: 1 });
-        else if (!antes) {
-          gsap.set(el, { x, y });
-          gsap.from(el, {
-            opacity: 0,
-            y: y - 12,
-            duration: 0.35,
-            ease: "power3.out",
-          });
-        } else gsap.to(el, { x, y, duration: 0.45, ease: "power2.inOut" });
-      },
-    ),
+    () => [props.x, props.y] as const,
+    ([x, y], antes) => {
+      if (!el) return;
+      if (reducido()) gsap.set(el, { x, y, opacity: 1 });
+      else if (!antes) {
+        gsap.set(el, { x, y });
+        gsap.from(el, {
+          opacity: 0,
+          y: y - 12,
+          duration: 0.35,
+          ease: "power3.out",
+        });
+      } else gsap.to(el, { x, y, duration: 0.45, ease: "power2.inOut" });
+    },
   );
   return <g ref={el}>{props.children}</g>;
 }
@@ -384,10 +384,12 @@ export const altoDe = (fotos: readonly FotoMemoria[], angosto: boolean) =>
 
 export function Consola(props: { lineas: () => readonly string[] }) {
   let lista: HTMLOListElement | undefined;
-  createEffect(() => {
-    props.lineas();
-    if (lista) lista.scrollTop = lista.scrollHeight;
-  });
+  createEffect(
+    () => props.lineas(),
+    () => {
+      if (lista) lista.scrollTop = lista.scrollHeight;
+    },
+  );
   return (
     <ol
       ref={lista}

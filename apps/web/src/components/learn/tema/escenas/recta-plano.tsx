@@ -1,16 +1,15 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
   createUniqueId,
-  on,
   onCleanup,
   untrack,
-  type JSX,
 } from "solid-js";
+import { createMemo } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { evaluar, type Recta } from "@lib/study/escenas/indices-aprendidos";
 import type { FotoR, Tono } from "@lib/study/escenas/indices-aprendidos-foto";
 import { num } from "@lib/study/escenas/persistente-foto";
@@ -99,22 +98,21 @@ function Punto(props: {
   let el: SVGGElement | undefined;
   const inicio = { x: props.x(), y: props.y() };
   createEffect(
-    on(
-      () => ({ x: props.x(), y: props.y() }),
-      (d, antes) => {
-        if (!el) return;
-        if (!antes || reducido()) return void gsap.set(el, d);
-        if (antes.x !== d.x || antes.y !== d.y) gsap.to(el, { ...d, ...MUEVE });
-      },
-    ),
+    () => ({ x: props.x(), y: props.y() }),
+    (d, antes) => {
+      if (!el) return;
+      if (!antes || reducido()) return void gsap.set(el, d);
+      if (antes.x !== d.x || antes.y !== d.y) gsap.to(el, { ...d, ...MUEVE });
+    },
   );
   createEffect(
-    on(props.visible, (v, antes) => {
+    () => props.visible(),
+    (v, antes) => {
       if (!el) return;
       const objetivo = { opacity: v ? 1 : 0, scale: v ? 1 : 0.2 };
       if (antes === undefined || reducido()) return void gsap.set(el, objetivo);
       gsap.to(el, { ...objetivo, duration: 0.3, ease: "back.out(2)" });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const t = () => props.tono();
@@ -180,14 +178,15 @@ function RectaMovil(props: {
     rotulo?.setAttribute("opacity", String(p.banda));
   };
   createEffect(
-    on(fin, (d, antes) => {
+    () => fin(),
+    (d, antes) => {
       if (!antes || reducido() || props.directo?.()) {
         gsap.killTweensOf(p);
         Object.assign(p, d);
         return pintar();
       }
       gsap.to(p, { ...d, ...MUEVE, overwrite: true, onUpdate: pintar });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(p));
   return (
@@ -233,14 +232,15 @@ function Rayo(props: { g: () => Geo; f: () => FotoR }) {
   });
   let el: SVGPathElement | undefined;
   createEffect(
-    on(ruta, (d) => {
+    () => ruta(),
+    (d) => {
       if (!el || !d || reducido()) return;
       gsap.fromTo(
         el,
         { strokeDashoffset: 1 },
         { strokeDashoffset: 0, duration: 0.7, ease: "power1.inOut" },
       );
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const paquete = createMemo(() => {
@@ -315,14 +315,12 @@ function Celda(props: {
   let el: SVGGElement | undefined;
   const inicio = untrack(() => props.g().lugar(props.k()));
   createEffect(
-    on(
-      () => props.g().lugar(props.k()),
-      (d, antes) => {
-        if (!el) return;
-        if (!antes || reducido()) return void gsap.set(el, d);
-        if (antes.x !== d.x || antes.y !== d.y) gsap.to(el, { ...d, ...MUEVE });
-      },
-    ),
+    () => props.g().lugar(props.k()),
+    (d, antes) => {
+      if (!el) return;
+      if (!antes || reducido()) return void gsap.set(el, d);
+      if (antes.x !== d.x || antes.y !== d.y) gsap.to(el, { ...d, ...MUEVE });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const w = () => props.g().celdaW - 3;

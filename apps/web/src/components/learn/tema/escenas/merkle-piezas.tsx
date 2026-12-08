@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { corto, sha256 } from "@lib/study/escenas/merkle";
 import type { BloqueF, FotoGit } from "@lib/study/escenas/merkle-foto";
 
@@ -185,7 +186,7 @@ export function ProbarHash() {
         <input
           class="min-h-11 min-w-0 rounded-xl border border-(--glass-border) bg-(--glass) px-3 text-foreground focus-ring"
           value={texto()}
-          maxLength={40}
+          maxlength={40}
           autocomplete="off"
           onInput={(e) => setTexto(e.currentTarget.value)}
         />

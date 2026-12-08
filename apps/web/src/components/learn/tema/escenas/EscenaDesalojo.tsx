@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   leerPeticiones,
@@ -131,9 +132,8 @@ function Pieza(props: {
 }) {
   const i = () => props.fila().paginas.indexOf(props.pagina);
   const dentro = () => i() >= 0;
-  const x = createMemo<number>(
-    (antes) => (dentro() ? props.xDe(i()) : antes),
-    props.xDe(0),
+  const x = createMemo<number>((antes = props.xDe(0)) =>
+    dentro() ? props.xDe(i()) : antes,
   );
   const y = () => (dentro() ? props.y() : props.y() + 26);
   const teclas = (e: KeyboardEvent) => {
@@ -280,11 +280,11 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -302,7 +302,7 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
           resaltar={() => paso().resaltar}
           conNombres={varias}
         />
-        <Index each={paso().filas}>
+        <For keyed={false} each={paso().filas}>
           {(f, j) => (
             <g>
               <text
@@ -312,7 +312,7 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
               >
                 {titulo(f())}
               </text>
-              <Index each={Array.from({ length: paso().k })}>
+              <For keyed={false} each={Array.from({ length: paso().k })}>
                 {(_, i) => (
                   <rect
                     x={xCaja(i)}
@@ -325,7 +325,7 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
                     class="fill-transparent stroke-border"
                   />
                 )}
-              </Index>
+              </For>
               <Show when={paso().orden && j === 0}>
                 <text
                   x={xCaja(0)}
@@ -336,7 +336,7 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
                 </text>
               </Show>
               <Show when={f().notas}>
-                <Index each={f().paginas}>
+                <For keyed={false} each={f().paginas}>
                   {(p, i) => (
                     <text
                       x={xCaja(i) + lado() / 2}
@@ -347,7 +347,7 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
                       {f().notas?.[p()]}
                     </text>
                   )}
-                </Index>
+                </For>
               </Show>
               <For each={paso().todas}>
                 {(pagina) => (
@@ -364,7 +364,7 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
               </For>
             </g>
           )}
-        </Index>
+        </For>
       </svg>
 
       <p class="m-0 type-caption text-muted-foreground">
@@ -391,7 +391,7 @@ export default function EscenaDesalojo(props: { capitulo: Capitulo }) {
       <Show when={c === "adversario"}>
         <button
           type="button"
-          aria-pressed={conLru()}
+          aria-pressed={conLru() ? "true" : "false"}
           class={conLru() ? PRINCIPAL : BOTON}
           onClick={alternarLru}
         >

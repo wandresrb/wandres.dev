@@ -1,16 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   untrack,
-  type JSX,
 } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { gsap } from "gsap";
 import type { PasoDeEscena, Pregunta } from "@lib/study/escenas/alg-pregunta";
 import { BOTON, DISCRETO, reducido, usarControl } from "./comun";
@@ -221,7 +219,7 @@ export function CampoDatos(props: {
             value={texto()}
             onInput={(e) => setTexto(e.currentTarget.value)}
             autocomplete="off"
-            spellcheck={false}
+            spellcheck="false"
           />
         </label>
         <button type="submit" class={BOTON}>
@@ -265,7 +263,7 @@ export function usarSinPasos(ancla: () => HTMLElement | undefined) {
 
 export function usarAncho(raiz: () => HTMLElement | undefined, inicial = 720) {
   const [ancho, setAncho] = createSignal(inicial);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAncho(Math.max(240, el.clientWidth));
@@ -276,7 +274,7 @@ export function usarAncho(raiz: () => HTMLElement | undefined, inicial = 720) {
     );
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return ancho;
 }
@@ -289,14 +287,12 @@ export function Vuelo(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.x(), props.y()] as const,
-      ([x, y], antes) => {
-        if (!el) return;
-        if (!antes || reducido()) gsap.set(el, { x, y });
-        else gsap.to(el, { x, y, duration: 0.45, ease: "power2.inOut" });
-      },
-    ),
+    () => [props.x(), props.y()] as const,
+    ([x, y], antes) => {
+      if (!el) return;
+      if (!antes || reducido()) gsap.set(el, { x, y });
+      else gsap.to(el, { x, y, duration: 0.45, ease: "power2.inOut" });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const inicio = untrack(() => `translate(${props.x()} ${props.y()})`);

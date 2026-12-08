@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CheckIcon, XIcon } from "@ui/solid/icons";
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   FRASES,
@@ -72,7 +73,7 @@ export default function EscenaFrases() {
           {(f, k) => (
             <button
               type="button"
-              aria-pressed={elegida() === k()}
+              aria-pressed={elegida() === k() ? "true" : "false"}
               data-activa={elegida() === k() ? "" : undefined}
               class="escena-estacion min-h-11 rounded-2xl px-4 py-2 text-left font-mono text-sm focus-ring"
               onClick={() => setElegida(k())}

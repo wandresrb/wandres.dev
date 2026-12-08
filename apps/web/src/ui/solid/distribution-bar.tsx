@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { For, splitProps } from "solid-js";
+import { For, omit } from "solid-js";
 import { formatNumber } from "../primitives/chart";
 import { ChartLegend, type ChartProps } from "./chart";
 import { styled } from "./style";
@@ -23,7 +23,8 @@ function cssColor(segment: DistributionSegment, index: number): string {
 }
 
 export function DistributionBar(props: DistributionBarProps) {
-  const [local, rest] = splitProps(props, ["class", "segments", "aria-label"]);
+  const local = props;
+  const rest = omit(props, "class", "segments", "aria-label");
   const total = () =>
     local.segments.reduce((sum, segment) => sum + segment.value, 0);
   return (

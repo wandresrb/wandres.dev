@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   familiaTrampa,
@@ -255,13 +248,15 @@ function Techo() {
     };
   });
   let pintada = -1;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    g.pintar(medida(), version() !== pintada, !reducido());
-    pintada = version();
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: version() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -272,12 +267,12 @@ function Techo() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const enviar = (texto: string) => {
     const l = leerNumeros(texto, {

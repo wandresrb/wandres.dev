@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   CODIGO_ACERCARSE,
@@ -122,7 +115,7 @@ function Ficha(props: {
   alto: number;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido())
       gsap.from(el, { y: -26, opacity: 0, duration: 0.35, ease: "power2.out" });
   });
@@ -465,25 +458,22 @@ export default function EscenaPilaDeLlamadas(props: { capitulo: Capitulo }) {
   const indice = (id: number) => paso().marcos.findIndex((m) => m.id === id);
 
   createEffect(
-    on(
-      () => paso().vuelo,
-      (v) => {
-        if (!chip || !v || reducido()) return;
-        const destino = yDe(indice(v.hasta)) + altoMarco() / 2;
-        gsap.killTweensOf(chip);
-        gsap.fromTo(
-          chip,
-          { x: lienzo() - 44, y: destino - altoMarco() - HUECO, opacity: 1 },
-          {
-            y: destino,
-            duration: 0.5,
-            ease: "power2.in",
-            onComplete: () =>
-              void gsap.to(chip!, { opacity: 0, duration: 0.15 }),
-          },
-        );
-      },
-    ),
+    () => paso().vuelo,
+    (v) => {
+      if (!chip || !v || reducido()) return;
+      const destino = yDe(indice(v.hasta)) + altoMarco() / 2;
+      gsap.killTweensOf(chip);
+      gsap.fromTo(
+        chip,
+        { x: lienzo() - 44, y: destino - altoMarco() - HUECO, opacity: 1 },
+        {
+          y: destino,
+          duration: 0.5,
+          ease: "power2.in",
+          onComplete: () => void gsap.to(chip!, { opacity: 0, duration: 0.15 }),
+        },
+      );
+    },
   );
 
   const enviar = (texto: string) => {

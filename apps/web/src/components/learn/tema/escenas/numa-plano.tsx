@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  on,
-  onCleanup,
-  type Accessor,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, type Accessor } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import {
   ANCHO_PRECIO,
   NOMBRE_ESTADO,
@@ -355,35 +348,33 @@ export function Plano(props: {
   };
 
   createEffect(
-    on(
-      props.adelante,
-      () => {
-        if (!capa || reducido()) return;
-        const fichas = capa.querySelectorAll<SVGGElement>("[data-ficha]");
-        gsap.killTweensOf(fichas);
-        props.foto().viajes.forEach((v, k) => {
-          const el = fichas[k];
-          if (!el) return;
-          const ruta = rutaDe(pl(), props.foto(), v);
-          const largo = (a: Xy, b: Xy) => Math.hypot(b.x - a.x, b.y - a.y);
-          const total = ruta
-            .slice(1)
-            .reduce((s, p, i) => s + largo(ruta[i]!, p), 0);
-          const t = gsap.timeline();
-          t.set(el, { x: ruta[0]!.x, y: ruta[0]!.y, opacity: 1 });
-          ruta.slice(1).forEach((p, i) => {
-            t.to(el, {
-              x: p.x,
-              y: p.y,
-              duration: (VELOCIDAD * largo(ruta[i]!, p)) / total,
-              ease: "none",
-            });
+    () => props.adelante(),
+    () => {
+      if (!capa || reducido()) return;
+      const fichas = capa.querySelectorAll<SVGGElement>("[data-ficha]");
+      gsap.killTweensOf(fichas);
+      props.foto().viajes.forEach((v, k) => {
+        const el = fichas[k];
+        if (!el) return;
+        const ruta = rutaDe(pl(), props.foto(), v);
+        const largo = (a: Xy, b: Xy) => Math.hypot(b.x - a.x, b.y - a.y);
+        const total = ruta
+          .slice(1)
+          .reduce((s, p, i) => s + largo(ruta[i]!, p), 0);
+        const t = gsap.timeline();
+        t.set(el, { x: ruta[0]!.x, y: ruta[0]!.y, opacity: 1 });
+        ruta.slice(1).forEach((p, i) => {
+          t.to(el, {
+            x: p.x,
+            y: p.y,
+            duration: (VELOCIDAD * largo(ruta[i]!, p)) / total,
+            ease: "none",
           });
-          t.to(el, { opacity: 0, duration: 0.2 });
         });
-      },
-      { defer: true },
-    ),
+        t.to(el, { opacity: 0, duration: 0.2 });
+      });
+    },
+    { defer: true },
   );
   onCleanup(() => {
     if (capa) gsap.killTweensOf(capa.querySelectorAll("[data-ficha]"));

@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type { Campo, Fila } from "@lib/study/escenas/invariantes-mesa";
 import {
   guionMesa,
@@ -17,14 +18,15 @@ function Estado(props: {
 }) {
   let el: HTMLDivElement | undefined;
   createEffect(
-    on(props.campos, () => {
+    () => props.campos(),
+    () => {
       if (el && !reducido())
         gsap.fromTo(
           el,
           { opacity: 0.35, y: 6 },
           { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
         );
-    }),
+    },
   );
   return (
     <div

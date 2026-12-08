@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { topicExperience } from "../../lib/study/topic-experiences";
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { useAccount } from "../../lib/account";
 import type { StudyTopic, StudyActivity } from "@lib/contract/study";
 import { studyStore, submitStudy } from "../../lib/study/study-store";

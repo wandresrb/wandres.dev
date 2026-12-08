@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   GUIONES_TABLERO,
   type Caja,
@@ -107,28 +108,26 @@ function Tablero(props: {
 
   let dibujo: SVGSVGElement | undefined;
   createEffect(
-    on(
-      () => props.cajas().map((c) => `${c.valor}|${c.estado}`),
-      (ahora, antes) => {
-        if (!antes || !dibujo || reducido()) return;
-        const cambiadas = [...dibujo.querySelectorAll(".cpp-caja")].filter(
-          (_, k) => ahora[k] !== antes[k],
+    () => props.cajas().map((c) => `${c.valor}|${c.estado}`),
+    (ahora, antes) => {
+      if (!antes || !dibujo || reducido()) return;
+      const cambiadas = [...dibujo.querySelectorAll(".cpp-caja")].filter(
+        (_, k) => ahora[k] !== antes[k],
+      );
+      if (cambiadas.length)
+        gsap.fromTo(
+          cambiadas,
+          { opacity: 0.35, y: 8 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.45,
+            ease: "power2.out",
+            stagger: 0.05,
+            clearProps: "transform,opacity",
+          },
         );
-        if (cambiadas.length)
-          gsap.fromTo(
-            cambiadas,
-            { opacity: 0.35, y: 8 },
-            {
-              opacity: 1,
-              y: 0,
-              duration: 0.45,
-              ease: "power2.out",
-              stagger: 0.05,
-              clearProps: "transform,opacity",
-            },
-          );
-      },
-    ),
+    },
   );
 
   return (
@@ -228,7 +227,8 @@ const ESTADOS: Readonly<Record<Caja["estado"], string>> = {
 };
 
 export default function EscenaCompilador(props: { capitulo: CapituloTablero }) {
-  const [pasos] = createSignal(GUIONES_TABLERO[props.capitulo]());
+  const pasosFijos = GUIONES_TABLERO[props.capitulo]();
+  const pasos = () => pasosFijos;
   const [aviso, setAviso] = createSignal("");
   let raiz: HTMLDivElement | undefined;
   const angosto = usarAngosto(() => raiz);

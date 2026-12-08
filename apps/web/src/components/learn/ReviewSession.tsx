@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  createMemo,
-  createSignal,
-  For,
-  onMount,
-  Show,
-  untrack,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { pillVariants } from "@ui/variants/pill";
 import CodigoEnLinea, { Enunciado } from "./tema/CodigoEnLinea";
 import { evaluateStudyResponse } from "@lib/contract/study";
@@ -63,7 +57,7 @@ export default function ReviewSession(props: SessionProps) {
     );
   const current = createMemo(() => pinned() ?? available()[0]);
   const currentId = createMemo(() => current()?.itemId);
-  onMount(() => {
+  onSettled(() => {
     publishAccount(props.userId);
   });
   return (

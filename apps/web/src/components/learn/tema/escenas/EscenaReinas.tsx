@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   aPasoMano,
@@ -220,11 +221,11 @@ export default function EscenaReinas(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={datos()}>
+        <For keyed={false} each={datos()}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <div
@@ -244,7 +245,7 @@ export default function EscenaReinas(props: { capitulo: Capitulo }) {
           height={lado() + 2}
           class="max-w-full shrink-0 text-foreground"
         >
-          <Index each={filas()}>
+          <For keyed={false} each={filas()}>
             {(k) => (
               <>
                 <text
@@ -266,10 +267,10 @@ export default function EscenaReinas(props: { capitulo: Capitulo }) {
                 </text>
               </>
             )}
-          </Index>
-          <Index each={filas()}>
+          </For>
+          <For keyed={false} each={filas()}>
             {(fila) => (
-              <Index each={filas()}>
+              <For keyed={false} each={filas()}>
                 {(col) => {
                   const mira = () =>
                     !r.espera() &&
@@ -321,11 +322,11 @@ export default function EscenaReinas(props: { capitulo: Capitulo }) {
                     </g>
                   );
                 }}
-              </Index>
+              </For>
             )}
-          </Index>
+          </For>
           <Show when={mostrarAtaques()}>
-            <Index each={paso().choques}>
+            <For keyed={false} each={paso().choques}>
               {(h) => (
                 <line
                   x1={xDe(h().atacante[1])}
@@ -337,9 +338,9 @@ export default function EscenaReinas(props: { capitulo: Capitulo }) {
                   class="pointer-events-none stroke-destructive"
                 />
               )}
-            </Index>
+            </For>
           </Show>
-          <Index each={paso().fantasmas}>
+          <For keyed={false} each={paso().fantasmas}>
             {(q) => (
               <path
                 d={CORONA}
@@ -349,8 +350,8 @@ export default function EscenaReinas(props: { capitulo: Capitulo }) {
                 class="pointer-events-none fill-none stroke-destructive"
               />
             )}
-          </Index>
-          <Index each={filas()}>
+          </For>
+          <For keyed={false} each={filas()}>
             {(fila) => {
               let ultima = 0;
               const col = () => {
@@ -379,7 +380,7 @@ export default function EscenaReinas(props: { capitulo: Capitulo }) {
                 </Vuelo>
               );
             }}
-          </Index>
+          </For>
         </svg>
 
         <div ref={marco} class="flex w-full min-w-0 flex-1 flex-col gap-3">
@@ -522,7 +523,7 @@ function Franja(props: {
       viewBox={`0 0 ${props.ancho()} ${alto()}`}
       class="block h-auto w-full text-foreground"
     >
-      <Index each={niveles()}>
+      <For keyed={false} each={niveles()}>
         {(nivel) => (
           <Show when={nivel() <= props.nivel()}>
             <g>
@@ -542,7 +543,7 @@ function Franja(props: {
                 height={ALTO_FRANJA}
                 class="fill-muted-foreground/40"
               />
-              <Index each={divisiones(nivel())}>
+              <For keyed={false} each={divisiones(nivel())}>
                 {(x) => (
                   <line
                     x1={x()}
@@ -553,12 +554,12 @@ function Franja(props: {
                     class="stroke-background"
                   />
                 )}
-              </Index>
+              </For>
             </g>
           </Show>
         )}
-      </Index>
-      <Index each={hechos()}>
+      </For>
+      <For keyed={false} each={hechos()}>
         {(m) => {
           const corte = () => m().tipo === "cortado" || m().tipo === "perdido";
           const t = () => tramo(m().ruta);
@@ -576,7 +577,7 @@ function Franja(props: {
             />
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }

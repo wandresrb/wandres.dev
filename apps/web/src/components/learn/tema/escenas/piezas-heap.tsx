@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { createEffect, on, onCleanup } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
 import { reducido } from "./comun";
 
 export interface Caja {
@@ -30,7 +30,8 @@ export function Ficha(props: {
   let alza: SVGGElement | undefined;
   let viva = false;
   createEffect(
-    on(props.lugar, (d, antes) => {
+    () => props.lugar(),
+    (d, antes) => {
       if (!el || !alza) return;
       if (!d) {
         viva = false;
@@ -68,7 +69,7 @@ export function Ficha(props: {
           },
         );
       viva = true;
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf([el, alza]));
   const caja = () => props.lugar() ?? { x: 0, y: 0, w: 40, h: 40 };

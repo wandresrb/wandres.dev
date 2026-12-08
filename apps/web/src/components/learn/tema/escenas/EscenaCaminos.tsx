@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   aTexto,
   colocar,
@@ -203,10 +195,11 @@ function Lista() {
   const [tocado, setTocado] = createSignal<string>();
   const [tocada, setTocada] = createSignal<Arista>();
   createEffect(
-    on(r.i, () => {
+    () => r.i(),
+    () => {
       setTocado(undefined);
       setTocada(undefined);
-    }),
+    },
   );
   const u = () => tocado() ?? (tocada() ? undefined : paso().u);
   const par = (): readonly [string, string] | undefined => {

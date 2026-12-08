@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   P_CHICO,
   leerClaves,
@@ -116,11 +117,11 @@ export default function EscenaFamilia(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -144,7 +145,7 @@ export default function EscenaFamilia(props: { capitulo: Capitulo }) {
         <text x={2} y={MARGEN_Y + 12} class="fill-muted-foreground text-[13px]">
           {enPares() ? "s" : "a"}
         </text>
-        <Index each={marcas}>
+        <For keyed={false} each={marcas}>
           {(m) => (
             <text
               x={x0() + (m() + 0.5) * cuadro()}
@@ -155,7 +156,7 @@ export default function EscenaFamilia(props: { capitulo: Capitulo }) {
               {m()}
             </text>
           )}
-        </Index>
+        </For>
         <Show when={paso().columna !== undefined}>
           <rect
             x={x0() + paso().columna! * cuadro() - 1}
@@ -169,7 +170,7 @@ export default function EscenaFamilia(props: { capitulo: Capitulo }) {
         </Show>
         <g transform={`translate(${x0()} ${MARGEN_Y}) scale(${escala()})`}>
           <Show when={enPares()}>
-            <Index each={Array.from({ length: LADO })}>
+            <For keyed={false} each={Array.from({ length: LADO })}>
               {(_, k) => (
                 <rect
                   x={k * U + 2}
@@ -182,9 +183,9 @@ export default function EscenaFamilia(props: { capitulo: Capitulo }) {
                   class="fill-transparent stroke-muted-foreground"
                 />
               )}
-            </Index>
+            </For>
           </Show>
-          <Index each={paso().celdas}>
+          <For keyed={false} each={paso().celdas}>
             {(q) => (
               <Vuelo x={() => xDe(q())} y={() => yDe(q())}>
                 <rect
@@ -198,7 +199,7 @@ export default function EscenaFamilia(props: { capitulo: Capitulo }) {
                 />
               </Vuelo>
             )}
-          </Index>
+          </For>
           <Show when={celdaFoco()}>
             <Vuelo x={() => xDe(celdaFoco()!)} y={() => yDe(celdaFoco()!)}>
               <rect

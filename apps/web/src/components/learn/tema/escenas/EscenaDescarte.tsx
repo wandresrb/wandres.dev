@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarAmbos,
@@ -190,11 +191,11 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
         <Show when={c === "invariante"}>
           <Dato
             nombre="¿Sigue en el rango?"
@@ -228,7 +229,7 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
         >
           <button
             type="button"
-            aria-pressed={!ambos()}
+            aria-pressed={!ambos() ? "true" : "false"}
             class={ambos() ? BOTON : PRINCIPAL}
             onClick={() => alternarLados(false)}
           >
@@ -236,7 +237,7 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
           </button>
           <button
             type="button"
-            aria-pressed={ambos()}
+            aria-pressed={ambos() ? "true" : "false"}
             class={ambos() ? PRINCIPAL : BOTON}
             onClick={() => alternarLados(true)}
           >
@@ -254,7 +255,7 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
             {(q) => (
               <button
                 type="button"
-                aria-pressed={k() === q}
+                aria-pressed={k() === q ? "true" : "false"}
                 aria-label={`Buscar el ${q}.º menor`}
                 class={`${k() === q ? PRINCIPAL : BOTON} min-w-11 font-mono`}
                 onClick={() => elegir(q)}

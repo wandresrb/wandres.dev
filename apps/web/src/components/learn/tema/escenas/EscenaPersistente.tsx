@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { PasoP } from "@lib/study/escenas/persistente-foto";
 import {
   guionCamino,
@@ -54,7 +55,13 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     etiqueta: (): string | undefined => r.paso().etiqueta,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(error, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => error(),
+    () => {
+      r.poner(guion());
+    },
+    { defer: true },
+  );
   const etiquetaMedida = () => {
     const m = r.paso().medida;
     if (!m) return "";

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createEffect, onSettled } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   LECTURAS,
   guionGuardar,
@@ -54,17 +55,22 @@ export function InvarianteGuardar() {
       .join(" ")}`;
   };
   const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(medida()));
+  createEffect(
+    () => ({ g: grafica(), m: medida() }),
+    ({ g, m }) => {
+      g?.pintar(m);
+    },
+  );
 
   return (
     <div

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { suma } from "@lib/study/escenas/invariantes";
 import {
   SEMILLA_INICIAL,
@@ -84,7 +85,7 @@ export function InvariantePrueba() {
           {(f) => (
             <button
               type="button"
-              aria-pressed={fallo() === f.id}
+              aria-pressed={fallo() === f.id ? "true" : "false"}
               class={fallo() === f.id ? PRINCIPAL : BOTON}
               onClick={() => lanzar(semilla(), f.id)}
             >
@@ -97,8 +98,8 @@ export function InvariantePrueba() {
           <input
             class={CAMPO}
             value={semilla()}
-            inputMode="numeric"
-            maxLength={4}
+            inputmode="numeric"
+            maxlength={4}
             autocomplete="off"
             onChange={(e) => {
               const n = Number.parseInt(e.currentTarget.value, 10);

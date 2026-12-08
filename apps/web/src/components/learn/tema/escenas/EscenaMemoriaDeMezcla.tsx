@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createUniqueId } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   leerListas,
   lista,

@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { For, Show, splitProps, type JSX } from "solid-js";
+import { For, Show, omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { formatNumber } from "../primitives/chart";
 import { styled } from "./style";
 
@@ -15,12 +16,8 @@ export interface ChartProps extends JSX.HTMLAttributes<HTMLDivElement> {
 }
 
 export function ChartFrame(props: ChartProps & { table?: ChartTableData }) {
-  const [local, rest] = splitProps(props, [
-    "class",
-    "aria-label",
-    "table",
-    "children",
-  ]);
+  const local = props;
+  const rest = omit(props, "class", "aria-label", "table", "children");
   return (
     <div data-slot="chart" class={cn("relative", local.class)} {...rest}>
       <div
@@ -84,7 +81,8 @@ export interface ChartLegendProps extends JSX.HTMLAttributes<HTMLUListElement> {
 }
 
 export function ChartLegend(props: ChartLegendProps) {
-  const [local, rest] = splitProps(props, ["class", "items"]);
+  const local = props;
+  const rest = omit(props, "class", "items");
   return (
     <ul
       data-slot="chart-legend"

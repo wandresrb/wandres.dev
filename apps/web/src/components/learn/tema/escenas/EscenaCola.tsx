@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   EscenaCola as Cola,
   guionCaso,
@@ -633,13 +627,13 @@ export default function EscenaCola(props: { capitulo: Capitulo }) {
     r.poner(inicial());
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const estaciones = () => {
@@ -864,7 +858,7 @@ export default function EscenaCola(props: { capitulo: Capitulo }) {
         <div class="flex flex-wrap gap-2 border-t border-border pt-4">
           <button
             type="button"
-            aria-pressed={limite() === undefined}
+            aria-pressed={limite() === undefined ? "true" : "false"}
             class={limite() === undefined ? PRINCIPAL : BOTON}
             onClick={() => elegirLimite(undefined)}
           >
@@ -872,7 +866,7 @@ export default function EscenaCola(props: { capitulo: Capitulo }) {
           </button>
           <button
             type="button"
-            aria-pressed={limite() === 4}
+            aria-pressed={limite() === 4 ? "true" : "false"}
             class={limite() === 4 ? PRINCIPAL : BOTON}
             onClick={() => elegirLimite(4)}
           >
@@ -888,7 +882,7 @@ export default function EscenaCola(props: { capitulo: Capitulo }) {
               {(k) => (
                 <button
                   type="button"
-                  aria-pressed={caso() === k.id}
+                  aria-pressed={caso() === k.id ? "true" : "false"}
                   class={caso() === k.id ? PRINCIPAL : BOTON}
                   onClick={() => elegirCaso(k.id)}
                 >
@@ -924,7 +918,7 @@ export default function EscenaCola(props: { capitulo: Capitulo }) {
               {(o) => (
                 <button
                   type="button"
-                  aria-pressed={rep() === o.id}
+                  aria-pressed={rep() === o.id ? "true" : "false"}
                   class={rep() === o.id ? PRINCIPAL : BOTON}
                   onClick={() => cambiar(o.id)}
                 >
@@ -946,7 +940,7 @@ export default function EscenaCola(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={6}
+                maxlength={6}
                 autocomplete="off"
                 placeholder="42"
               />

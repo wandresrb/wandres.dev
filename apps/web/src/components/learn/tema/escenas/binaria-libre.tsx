@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   maximoDeVueltas,
   pasosBusqueda,
@@ -148,8 +149,8 @@ export function EscenaLibre() {
               class={CAMPO}
               value={valor()}
               onInput={(e) => setValor(e.currentTarget.value)}
-              inputMode="numeric"
-              maxLength={3}
+              inputmode="numeric"
+              maxlength={3}
               autocomplete="off"
             />
           </label>

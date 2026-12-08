@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { Arista, Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   DESTINO,
@@ -80,21 +81,17 @@ function Reglas() {
     if (!libreAhora()) return;
     const nuevo = sumarUno(mano(), x);
     const rv = revisar(g(), nuevo);
-    batch(() => {
-      setMano(nuevo);
-      if (rv.valido) setMejor(Math.max(mejor(), rv.llega));
-    });
+    setMano(nuevo);
+    if (rv.valido) setMejor(Math.max(mejor(), rv.llega));
   };
   const enviar = (texto: string) => {
     const l = leerRed(texto);
     if (!l.ok) return setError(l.error);
-    batch(() => {
-      setError("");
-      setG(l.grafo);
-      setMano({});
-      setMejor(0);
-      r.cargar(trazarReglas(l.grafo));
-    });
+    setError("");
+    setG(l.grafo);
+    setMano({});
+    setMejor(0);
+    r.cargar(trazarReglas(l.grafo));
   };
   const oculto = () => Boolean(r.espera());
   const arista = (x: Arista): EstadoArista =>
@@ -195,12 +192,10 @@ function Voraz() {
   const enviar = (texto: string) => {
     const l = leerRed(texto);
     if (!l.ok) return setError(l.error);
-    batch(() => {
-      setError("");
-      setG(l.grafo);
-      setMano(residualDe(l.grafo));
-      r.cargar(trazarVoraz(l.grafo));
-    });
+    setError("");
+    setG(l.grafo);
+    setMano(residualDe(l.grafo));
+    r.cargar(trazarVoraz(l.grafo));
   };
   const arista = (x: Arista): EstadoArista => {
     const p = paso();

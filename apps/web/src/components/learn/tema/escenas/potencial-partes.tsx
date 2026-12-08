@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
 import {
   cifra,
   type Asiento,
@@ -88,7 +88,7 @@ export function FilaCeldas(props: {
   const y = () => props.y ?? 0;
   const geo = () => geoFila(props.celdas().length, props.lienzo());
   return (
-    <Index each={props.celdas()}>
+    <For keyed={false} each={props.celdas()}>
       {(c, k) => {
         const cx = () => geo().x(k) + geo().w / 2;
         return (
@@ -141,7 +141,7 @@ export function FilaCeldas(props: {
           </g>
         );
       }}
-    </Index>
+    </For>
   );
 }
 
@@ -206,7 +206,7 @@ export function Libro(props: {
           class="stroke-muted-foreground"
         />
       </Show>
-      <Index each={hechos()}>
+      <For keyed={false} each={hechos()}>
         {(a, k) => {
           const actual = () => k === props.hechas() - 1;
           const desde = () => base() - altura(a().real);
@@ -242,7 +242,7 @@ export function Libro(props: {
             </g>
           );
         }}
-      </Index>
+      </For>
       <Show when={hechos().at(-1)} keyed>
         {(a) => (
           <text

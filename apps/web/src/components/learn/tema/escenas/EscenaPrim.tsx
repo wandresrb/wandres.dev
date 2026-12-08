@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, batch, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { aTexto, type Arista, type Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   CIUDADES,
@@ -114,19 +115,15 @@ export default function EscenaPrim(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     const o = l.grafo.vertices[0]!;
-    batch(() => {
-      setG(l.grafo);
-      setS(o);
-      r.cargar(pasosDe(l.grafo, o));
-    });
+    setG(l.grafo);
+    setS(o);
+    r.cargar(pasosDe(l.grafo, o));
   };
   const tocar = (v: string) => {
     const pasos = pasosDe(g(), v, false);
-    batch(() => {
-      setS(v);
-      r.cargar(pasos);
-      if (caminos) r.irA(pasos.length - 1);
-    });
+    setS(v);
+    r.cargar(pasos);
+    if (caminos) r.irA(pasos.length - 1);
   };
   const volver = () => r.cargar(pasosDe(g(), s()));
 
@@ -197,12 +194,10 @@ export default function EscenaPrim(props: { capitulo: Capitulo }) {
             { id: "prim", nombre: "La más barata que sale del árbol" },
           ]}
           valor={eleccion}
-          alElegir={(v) =>
-            batch(() => {
-              setEleccion(v);
-              volver();
-            })
-          }
+          alElegir={(v) => {
+            setEleccion(v);
+            volver();
+          }}
         />
       </Show>
       <Show when={c === "perezoso"}>
@@ -214,12 +209,10 @@ export default function EscenaPrim(props: { capitulo: Capitulo }) {
             { id: "sin-comprobar", nombre: "Meter otra y no comprobar" },
           ]}
           valor={modo}
-          alElegir={(v) =>
-            batch(() => {
-              setModo(v);
-              volver();
-            })
-          }
+          alElegir={(v) => {
+            setModo(v);
+            volver();
+          }}
         />
       </Show>
 

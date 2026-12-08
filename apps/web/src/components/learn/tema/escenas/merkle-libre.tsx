@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { Bancada } from "@lib/study/escenas/merkle-libre";
 import type { PasoM } from "@lib/study/escenas/merkle-foto";
 import { BOTON, Lateral, PRINCIPAL } from "./comun";
@@ -100,7 +101,7 @@ export function EscenaLibre() {
               class={CAMPO}
               value={texto()}
               autocomplete="off"
-              maxLength={6}
+              maxlength={6}
               placeholder="sal"
               onInput={(e) => setTexto(e.currentTarget.value)}
             />

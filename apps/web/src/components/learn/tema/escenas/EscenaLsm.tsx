@@ -1,12 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   guionCompactar,
   guionEscribir,
@@ -75,7 +69,13 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     tiempo: 1700,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(error, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => error(),
+    () => {
+      r.poner(guion());
+    },
+    { defer: true },
+  );
 
   const alFinal = () => r.i() === r.pasos().length - 1;
   const [politica, setPolitica] = createSignal<Politica>("niveles");

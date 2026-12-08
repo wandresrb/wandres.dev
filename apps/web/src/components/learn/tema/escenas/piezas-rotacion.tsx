@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { Show, createEffect, createMemo, on, onCleanup } from "solid-js";
+import { Show, createEffect, onCleanup } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import { signo, type NodoAvl } from "@lib/study/escenas/avl";
 import { reducido } from "./comun";
 
@@ -39,7 +40,8 @@ export function NodoVista(props: {
   const n = createMemo<NodoAvl | undefined>((prev) => props.nodo() ?? prev);
   const hay = () => Boolean(props.nodo());
   createEffect(
-    on(hay, (ahora, antes) => {
+    () => hay(),
+    (ahora, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (antes === undefined || reducido())
@@ -51,16 +53,17 @@ export function NodoVista(props: {
           { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" },
         );
       else gsap.to(el, { opacity: 0, duration: 0.3 });
-    }),
+    },
   );
   const dibujo = () => triangulo(n()?.alt ?? 0, props.paso());
   createEffect(
-    on(dibujo, (d, antes) => {
+    () => dibujo(),
+    (d, antes) => {
       if (!forma) return;
       if (antes === undefined || reducido())
         return void forma.setAttribute("d", d);
       gsap.to(forma, { attr: { d }, duration: 0.5, ease: "power2.out" });
-    }),
+    },
   );
   onCleanup(() => {
     if (el) gsap.killTweensOf(el);
@@ -230,17 +233,15 @@ export function Ficha(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.x(), props.y()] as const,
-      ([x, y], antes) => {
-        if (!el) return;
-        gsap.killTweensOf(el);
-        if (x === undefined) return void gsap.set(el, { opacity: 0 });
-        if (reducido() || antes?.[0] === undefined)
-          return void gsap.set(el, { x, y, opacity: 1 });
-        gsap.to(el, { x, y, opacity: 1, duration: 0.6, ease: "power2.inOut" });
-      },
-    ),
+    () => [props.x(), props.y()] as const,
+    ([x, y], antes) => {
+      if (!el) return;
+      gsap.killTweensOf(el);
+      if (x === undefined) return void gsap.set(el, { opacity: 0 });
+      if (reducido() || antes?.[0] === undefined)
+        return void gsap.set(el, { x, y, opacity: 1 });
+      gsap.to(el, { x, y, opacity: 1, duration: 0.6, ease: "power2.inOut" });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const izq = () => -props.ancho() / 2;
@@ -286,7 +287,8 @@ export function Viajero(props: {
     (prev) => props.clave() ?? prev,
   );
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (!d) return void gsap.set(el, { opacity: 0 });
@@ -299,7 +301,7 @@ export function Viajero(props: {
           duration: 0.45,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (

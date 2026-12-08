@@ -1,11 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import type { LucideProps } from "lucide-solid";
-import { splitProps } from "solid-js";
+import type { LucideProps } from "@lucide/solid";
+import { omit } from "solid-js";
 import { LoaderCircleIcon } from "./icons";
 
 export function Spinner(props: LucideProps) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <LoaderCircleIcon
       data-slot="spinner"

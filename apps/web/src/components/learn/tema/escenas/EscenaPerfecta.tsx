@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   CLAVES_PERFECTA,
   P_PERFECTA,
@@ -220,7 +221,7 @@ function Niveles(props: { capitulo: Exclude<Capitulo, "cuadrado"> }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -228,7 +229,7 @@ function Niveles(props: { capitulo: Exclude<Capitulo, "cuadrado"> }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -240,7 +241,7 @@ function Niveles(props: { capitulo: Exclude<Capitulo, "cuadrado"> }) {
         viewBox={`0 0 ${lienzo()} ${alto()}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().filas}>
+        <For keyed={false} each={paso().filas}>
           {(f) => {
             const y0 = () => yDe().get(f().i) ?? 0;
             const lado = () => ladoDe(f());
@@ -278,7 +279,10 @@ function Niveles(props: { capitulo: Exclude<Capitulo, "cuadrado"> }) {
                   }
                 >
                   <Show when={conCuadro()}>
-                    <Index each={Array.from({ length: lado() * lado() })}>
+                    <For
+                      keyed={false}
+                      each={Array.from({ length: lado() * lado() })}
+                    >
                       {(_, j) => {
                         const col = () => j % lado();
                         const hilera = () => Math.floor(j / lado());
@@ -311,7 +315,7 @@ function Niveles(props: { capitulo: Exclude<Capitulo, "cuadrado"> }) {
                           </g>
                         );
                       }}
-                    </Index>
+                    </For>
                   </Show>
                   <text
                     x={IZQUIERDA + lado() * CELDA + 8}
@@ -357,7 +361,7 @@ function Niveles(props: { capitulo: Exclude<Capitulo, "cuadrado"> }) {
               </g>
             );
           }}
-        </Index>
+        </For>
         <For each={todas()}>
           {(k) => {
             const lugar = () => lugares().get(k);
@@ -506,11 +510,11 @@ function PrimerIntento() {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -519,7 +523,7 @@ function PrimerIntento() {
         viewBox={`0 0 ${lienzo()} ${alto()}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().cubetas}>
+        <For keyed={false} each={paso().cubetas}>
           {(q, j) => {
             const x = () => x0() + (j % cols()) * celda();
             const y = () => 2 + Math.floor(j / cols()) * celda();
@@ -551,7 +555,7 @@ function PrimerIntento() {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <p class="m-0 type-caption text-muted-foreground">

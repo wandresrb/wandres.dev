@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { batch, createSignal, For, Index, onMount, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, onSettled, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 
 type Gsap = (typeof import("gsap"))["gsap"];
 
@@ -41,8 +42,10 @@ export default function LessonDemo() {
   let array!: HTMLDivElement;
   let gsap: Gsap | undefined;
 
-  onMount(async () => {
-    gsap = (await import("gsap")).gsap;
+  onSettled(() => {
+    void import("gsap").then((m) => {
+      gsap = m.gsap;
+    });
   });
 
   const cells = (block: "old" | "new") =>
@@ -62,11 +65,9 @@ export default function LessonDemo() {
   };
 
   const reset = () => {
-    batch(() => {
-      setLen(START.len);
-      setCap(START.cap);
-      setCopies(0);
-    });
+    setLen(START.len);
+    setCap(START.cap);
+    setCopies(0);
     if (gsap && !reducedMotion())
       gsap.from(cells("new"), {
         opacity: 0,
@@ -79,17 +80,13 @@ export default function LessonDemo() {
 
   const grow = () => {
     const n = len();
-    batch(() => {
-      setOldCap(cap());
-      setCap(cap() * 2);
-      setCopies(copies() + n);
-    });
+    setOldCap(cap());
+    setCap(cap() * 2);
+    setCopies(copies() + n);
     const finish = () => {
-      batch(() => {
-        setOldCap(null);
-        setLen(n + 1);
-        setBusy(false);
-      });
+      setOldCap(null);
+      setLen(n + 1);
+      setBusy(false);
       pop(n);
     };
     if (!gsap || reducedMotion()) return finish();
@@ -142,14 +139,14 @@ export default function LessonDemo() {
         <Show when={oldCap()}>
           {(size) => (
             <div class="lesson-block" data-block="old" aria-hidden="true">
-              <Index each={Array.from({ length: size() })}>
+              <For keyed={false} each={Array.from({ length: size() })}>
                 {(_, i) => <i data-filled>{i + 1}</i>}
-              </Index>
+              </For>
             </div>
           )}
         </Show>
         <div class="lesson-block" data-block="new" aria-hidden="true">
-          <Index each={Array.from({ length: cap() })}>
+          <For keyed={false} each={Array.from({ length: cap() })}>
             {(_, i) => (
               <i
                 data-filled={i < len() || undefined}
@@ -158,7 +155,7 @@ export default function LessonDemo() {
                 {i < len() ? i + 1 : ""}
               </i>
             )}
-          </Index>
+          </For>
         </div>
       </div>
       <div class="lesson-control" data-lesson-enter>
@@ -182,7 +179,7 @@ export default function LessonDemo() {
               <button
                 type="button"
                 class="focus-ring"
-                aria-pressed={answer() === option.id}
+                aria-pressed={answer() === option.id ? "true" : "false"}
                 data-wrong={!option.right || undefined}
                 onClick={() => setAnswer(option.id)}
               >

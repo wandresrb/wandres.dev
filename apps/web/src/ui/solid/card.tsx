@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { splitProps, type JSX } from "solid-js";
+import { omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 type Props = JSX.HTMLAttributes<HTMLDivElement>;
 
@@ -9,7 +10,8 @@ export interface CardProps extends Props {
 }
 
 export function Card(props: CardProps) {
-  const [local, rest] = splitProps(props, ["class", "size"]);
+  const local = props;
+  const rest = omit(props, "class", "size");
   return (
     <div
       data-slot="card"
@@ -24,7 +26,8 @@ export function Card(props: CardProps) {
 }
 
 export function CardHeader(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="card-header"
@@ -38,7 +41,8 @@ export function CardHeader(props: Props) {
 }
 
 export function CardTitle(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="card-title"
@@ -52,7 +56,8 @@ export function CardTitle(props: Props) {
 }
 
 export function CardDescription(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="card-description"
@@ -63,7 +68,8 @@ export function CardDescription(props: Props) {
 }
 
 export function CardAction(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="card-action"
@@ -77,7 +83,8 @@ export function CardAction(props: Props) {
 }
 
 export function CardContent(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="card-content"
@@ -88,7 +95,8 @@ export function CardContent(props: Props) {
 }
 
 export function CardFooter(props: Props) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="card-footer"

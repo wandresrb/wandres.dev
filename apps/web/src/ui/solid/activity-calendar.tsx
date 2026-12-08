@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { For, splitProps } from "solid-js";
+import { For, omit } from "solid-js";
 import {
   activityRange,
   activityWeeks,
@@ -34,7 +34,9 @@ const LEVELS = [
 const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 
 export function ActivityCalendar(props: ActivityCalendarProps) {
-  const [local, rest] = splitProps(props, [
+  const local = props;
+  const rest = omit(
+    props,
     "class",
     "days",
     "end",
@@ -42,7 +44,7 @@ export function ActivityCalendar(props: ActivityCalendarProps) {
     "today",
     "levelLabels",
     "aria-label",
-  ]);
+  );
   const weeks = () => local.weeks ?? 12;
   const range = () => activityRange(local.days, local.end, weeks());
   const summary = () => {

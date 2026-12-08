@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  batch,
-  createMemo,
-  createSignal,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   EMPIEZA_ANTES,
@@ -190,16 +183,13 @@ function Recorrido(props: { capitulo: Recorrible }) {
     const l = leerPedidos(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setPedidos(l.pedidos);
-      r.cargar(trazarDe(props.capitulo, l.pedidos, regla()));
-    });
+    setPedidos(l.pedidos);
+    r.cargar(trazarDe(props.capitulo, l.pedidos, regla()));
   };
-  const elegirRegla = (nueva: ReglaSala) =>
-    batch(() => {
-      setRegla(nueva);
-      r.cargar(trazarDe(props.capitulo, pedidos(), nueva));
-    });
+  const elegirRegla = (nueva: ReglaSala) => {
+    setRegla(nueva);
+    r.cargar(trazarDe(props.capitulo, pedidos(), nueva));
+  };
   const lineas = () =>
     config.codigo.map((l) => ({
       texto: l.texto,
@@ -345,15 +335,13 @@ function Mano() {
     const l = leerPedidos(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setPedidos(l.pedidos);
-      setSala([]);
-      setMal(undefined);
-      setChoque(undefined);
-      setMarca(0);
-      setLinea("");
-      setRelato("Sala vacía. Acepta todos los que puedas.");
-    });
+    setPedidos(l.pedidos);
+    setSala([]);
+    setMal(undefined);
+    setChoque(undefined);
+    setMarca(0);
+    setLinea("");
+    setRelato("Sala vacía. Acepta todos los que puedas.");
   };
   const lineas = () =>
     CODIGO_MANO.map((l) => ({
@@ -389,7 +377,7 @@ function Mano() {
           {(p) => (
             <button
               type="button"
-              aria-pressed={sala().includes(p.id)}
+              aria-pressed={sala().includes(p.id) ? "true" : "false"}
               aria-label={`Pedido ${p.id}, de ${p.inicio} a ${p.fin}`}
               class={sala().includes(p.id) ? PRINCIPAL : BOTON}
               onClick={() => alternar(p.id)}
@@ -471,10 +459,8 @@ function Costo() {
     if (!l.ok) return setError(l.error);
     setError("");
     const nuevas = medirSala(l.valores[0]!);
-    batch(() => {
-      setFilas(nuevas);
-      r.cargar(pasosCostoSala(nuevas));
-    });
+    setFilas(nuevas);
+    r.cargar(pasosCostoSala(nuevas));
   };
   return (
     <div ref={raiz} onKeyDown={r.teclas} class={CLASE_RAIZ}>

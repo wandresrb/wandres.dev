@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   CASOS_RONDAS,
@@ -142,7 +143,7 @@ function Histograma(props: {
       viewBox={`0 0 ${W()} ${base() + INFERIOR}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={p().cubetas}>
+      <For keyed={false} each={p().cubetas}>
         {(c, k) => (
           <rect
             x={k * bin() + 1}
@@ -153,7 +154,7 @@ function Histograma(props: {
             class={`transition-all duration-300 ${dorada(k) ? "fill-gold" : "fill-foreground/35"}`}
           />
         )}
-      </Index>
+      </For>
       <line
         x1={0}
         x2={W()}
@@ -161,7 +162,7 @@ function Histograma(props: {
         y2={base() + 0.5}
         class="stroke-border"
       />
-      <Index each={p().etiquetas}>
+      <For keyed={false} each={p().etiquetas}>
         {(t, k) => (
           <Show when={t()}>
             <text
@@ -174,8 +175,8 @@ function Histograma(props: {
             </text>
           </Show>
         )}
-      </Index>
-      <Index each={p().marcas}>
+      </For>
+      <For keyed={false} each={p().marcas}>
         {(m) => {
           const largo = () => m().etiqueta.length * 7.4;
           const x = () =>
@@ -204,7 +205,7 @@ function Histograma(props: {
             </g>
           );
         }}
-      </Index>
+      </For>
       <Show when={ultima() !== undefined}>
         <Vuelo
           x={() => (ultima()! + 0.5) * bin()}
@@ -417,7 +418,7 @@ export default function EscenaCorridas(props: { capitulo: Capitulo }) {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={elegida() === o.id}
+                aria-pressed={elegida() === o.id ? "true" : "false"}
                 class={elegida() === o.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(o.id)}
               >
@@ -429,14 +430,14 @@ export default function EscenaCorridas(props: { capitulo: Capitulo }) {
       </Show>
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
-      <Index each={paso().paneles}>
+      <For keyed={false} each={paso().paneles}>
         {(panel) => (
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -458,7 +459,7 @@ export default function EscenaCorridas(props: { capitulo: Capitulo }) {
             </Show>
           </div>
         )}
-      </Index>
+      </For>
 
       <Show when={conControl()}>
         <Control

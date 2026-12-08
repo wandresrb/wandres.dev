@@ -1,16 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CheckIcon, XIcon } from "@ui/solid/icons";
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   TOTAL_CLAVES,
   medir,
@@ -279,7 +271,8 @@ export default function EscenaCosto() {
 
   let anterior: Muestra | undefined;
   createEffect(
-    on([muestra, escenario, ancho], ([s]) => {
+    () => [muestra(), escenario(), ancho()] as const,
+    ([s]) => {
       const antes = anterior;
       anterior = s;
       const destino = s ? colocar(s, ancho()) : undefined;
@@ -334,21 +327,20 @@ export default function EscenaCosto() {
           );
         } else gsap.to(el, { attr, opacity: 1, duration: 0.2 });
       });
-    }),
+    },
   );
 
-  createEffect(on([escenario, fila], () => undefined, { defer: true }));
   let clavePintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const v = vista();
-    const clave = `${escenario()}/${fila()}`;
-    g.pintar(v, clave !== clavePintada, !reducido());
-    clavePintada = clave;
-  });
+  createEffect(
+    () => ({ g: grafica(), v: vista(), clave: `${escenario()}/${fila()}` }),
+    ({ g, v, clave }) => {
+      if (!g) return;
+      g.pintar(v, clave !== clavePintada, !reducido());
+      clavePintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz || !lienzo) return;
     const medirme = () => {
       setAncho(raiz!.clientWidth < 620 ? ANGOSTO : ANCHO);
@@ -363,13 +355,13 @@ export default function EscenaCosto() {
     void import("./grafica-costo").then(({ crearGrafica }) => {
       if (vivo) setGrafica(crearGrafica(lienzo!, mover));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
       parar();
-    });
+    };
   });
 
   const lineas = () =>
@@ -437,7 +429,7 @@ export default function EscenaCosto() {
           {(e) => (
             <button
               type="button"
-              aria-pressed={escenario() === e.id}
+              aria-pressed={escenario() === e.id ? "true" : "false"}
               class={escenario() === e.id ? PRINCIPAL : BOTON}
               onClick={() => cambiar(e.id)}
             >
@@ -558,7 +550,7 @@ export default function EscenaCosto() {
                   <th scope="row" class="px-3 py-2 font-normal">
                     <button
                       type="button"
-                      aria-pressed={fila() === f.id}
+                      aria-pressed={fila() === f.id ? "true" : "false"}
                       class="costo-elegir focus-ring type-label text-foreground"
                       onClick={() => setFila(f.id)}
                     >

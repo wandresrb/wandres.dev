@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import {
   Red,
   luzDeArista,

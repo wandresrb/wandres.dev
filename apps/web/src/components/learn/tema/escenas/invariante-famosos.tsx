@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Match, Switch, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Switch } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { FAMOSOS, type Famoso } from "@lib/study/escenas/invariantes-tablas";
 import { BOTON, Lateral } from "./comun";
 import { Decir, usarRecorrido } from "./ed-recorrido";
@@ -152,7 +153,7 @@ function Tarjeta(props: { f: Famoso }) {
       <p class="m-0 type-caption text-muted-foreground">{props.f.luego}</p>
       <button
         type="button"
-        aria-pressed={rota()}
+        aria-pressed={rota() ? "true" : "false"}
         class={`${BOTON} self-start`}
         onClick={() => setRota(!rota())}
       >

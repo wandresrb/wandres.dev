@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   LECCION,
   POR_KILO,
@@ -177,10 +178,8 @@ function Recorrido(props: { capitulo: Exclude<Capitulo, "mano"> }) {
     const l = leerMochila(texto, config.limites);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setEntrada(l.entrada);
-      volver(l.entrada);
-    });
+    setEntrada(l.entrada);
+    volver(l.entrada);
   };
   const lineas = () =>
     config.codigo.map((l) => ({
@@ -250,10 +249,8 @@ function Recorrido(props: { capitulo: Exclude<Capitulo, "mano"> }) {
           }))}
           valor={regla}
           alElegir={(v) => {
-            batch(() => {
-              setRegla(v);
-              volver(entrada(), v);
-            });
+            setRegla(v);
+            volver(entrada(), v);
           }}
         />
       </Show>
@@ -337,15 +334,14 @@ function Mano() {
         : `Valor ${valor()} con ${peso()} kilos. Quedan ${quedan()}. ¿Se puede más?`,
     );
   };
-  const reiniciar = (e = entrada()) =>
-    batch(() => {
-      setEntrada(e);
-      setDentro([]);
-      setHechas(new Set([0]));
-      setLinea("");
-      setRechazado(undefined);
-      setRelato("Mochila vacía. Prueba otra combinación.");
-    });
+  const reiniciar = (e = entrada()) => {
+    setEntrada(e);
+    setDentro([]);
+    setHechas(new Set([0]));
+    setLinea("");
+    setRechazado(undefined);
+    setRelato("Mochila vacía. Prueba otra combinación.");
+  };
   const enviar = (texto: string) => {
     const l = leerMochila(texto, { objetosMax: 4 });
     if (!l.ok) return setError(l.error);
@@ -388,7 +384,7 @@ function Mano() {
           {(k) => (
             <button
               type="button"
-              aria-pressed={dentro().includes(k)}
+              aria-pressed={dentro().includes(k) ? "true" : "false"}
               class={dentro().includes(k) ? PRINCIPAL : BOTON}
               onClick={() => alternar(k)}
             >

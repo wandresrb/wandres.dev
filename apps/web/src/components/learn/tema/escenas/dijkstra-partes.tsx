@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import {
   colocar,
   colocarRejilla,
@@ -306,7 +307,7 @@ export function Regla(props: {
             </g>
           )}
         </For>
-        <Index each={vista()?.saltos ?? []}>
+        <For keyed={false} each={vista()?.saltos ?? []}>
           {(s) => (
             <ArcoSalto
               salto={s}
@@ -315,7 +316,7 @@ export function Regla(props: {
               ancho={ancho()}
             />
           )}
-        </Index>
+        </For>
         <For each={[...todas().keys()]}>
           {(clave) => {
             const base = todas().get(clave)!;

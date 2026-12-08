@@ -16,7 +16,8 @@ const astroConfig = getViteConfig({
   test: {
     environment: "happy-dom",
     include: ["src/**/*.ui.test.tsx"],
-    server: { deps: { inline: [/solid-js/] } },
+    setupFiles: ["src/ui-test-setup.ts"],
+    server: { deps: { inline: [/solid-js/, /@solidjs/] } },
   },
   resolve: { conditions: ["browser", "development"] },
 });

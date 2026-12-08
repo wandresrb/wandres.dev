@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, on, onCleanup } from "solid-js";
+import { For, Show, createEffect, onCleanup } from "solid-js";
 import { reducido } from "./comun";
 
 export interface Lugar {
@@ -40,7 +40,8 @@ export function Ficha(props: {
   let viva = false;
 
   createEffect(
-    on(props.lugar, (d) => {
+    () => props.lugar(),
+    (d) => {
       if (!el || !caja || !rotulo) return;
       if (!d) {
         viva = false;
@@ -64,7 +65,7 @@ export function Ficha(props: {
       gsap.to(el, { ...t, x: d.x, y: d.y, opacity: opacidad, delay });
       gsap.to(caja, { ...t, attr: forma, delay });
       gsap.to(rotulo, { ...t, x: d.w / 2, y: d.h / 2, delay });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf([el, caja, rotulo]));
 
@@ -213,7 +214,8 @@ export function Marca(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       if (!d) return void gsap.set(el, { opacity: 0 });
       if (!antes || reducido()) gsap.set(el, { x: d.x, y: d.y, opacity: 1 });
@@ -225,7 +227,7 @@ export function Marca(props: {
           duration: DURACION,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   return (
     <g ref={el} opacity="0">

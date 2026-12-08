@@ -1,16 +1,15 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type { Amplificaciones, Politica } from "@lib/study/escenas/lsm-medidas";
 import { LAPIDA, describirLsm } from "@lib/study/escenas/lsm-foto";
 import type {
@@ -172,23 +171,21 @@ function Pieza(props: {
   });
   const pos = () => props.g().ficha.get(props.id);
   const inicio = pos();
-  onMount(() => {
+  onSettled(() => {
     if (!el || !inicio) return;
     gsap.set(el, { x: inicio.x, y: inicio.y });
     if (!reducido())
       gsap.from(el, { opacity: 0, duration: 0.35, clearProps: "opacity" });
   });
   createEffect(
-    on(
-      () => pos(),
-      (q) => {
-        if (!el || !q) return;
-        gsap.killTweensOf(el, "x,y");
-        if (reducido()) gsap.set(el, q);
-        else gsap.to(el, { ...q, duration: DURA, ease: "power2.inOut" });
-      },
-      { defer: true },
-    ),
+    () => pos(),
+    (q) => {
+      if (!el || !q) return;
+      gsap.killTweensOf(el, "x,y");
+      if (reducido()) gsap.set(el, q);
+      else gsap.to(el, { ...q, duration: DURA, ease: "power2.inOut" });
+    },
+    { defer: true },
   );
   onCleanup(() => {
     if (el) gsap.killTweensOf(el);
@@ -229,7 +226,6 @@ export function TableroLsm(props: {
   const g = createMemo(() => geo(props.foto(), props.angosto()));
   const piezas = createMemo(
     () => props.foto().filas.flatMap((r) => r.fichas.map((p) => p.id)),
-    undefined,
     { equals: (a, b) => a.join() === b.join() },
   );
   const zonas = () => [...g().zonaY.entries()];

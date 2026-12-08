@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  batch,
-  createMemo,
-  createSignal,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   leerAristas,
@@ -153,10 +145,8 @@ function Decide() {
     const l = leerAristas(texto, LEER);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setG(l.grafo);
-      r.cargar(trazarElegir(l.grafo, l.grafo.vertices[0]!));
-    });
+    setG(l.grafo);
+    r.cargar(trazarElegir(l.grafo, l.grafo.vertices[0]!));
   };
   return (
     <div
@@ -193,7 +183,7 @@ function Decide() {
         aria-label="Los cuatro algoritmos, del más barato al más general"
         class="m-0 flex list-none flex-col gap-2 p-0"
       >
-        <Index each={paso().filas}>
+        <For keyed={false} each={paso().filas}>
           {(f, k) => (
             <Peldano
               fila={f}
@@ -206,7 +196,7 @@ function Decide() {
               }
             />
           )}
-        </Index>
+        </For>
       </ol>
       <p class="m-0 type-caption text-muted-foreground">
         Cada algoritmo corre de verdad sobre este grafo, desde {g().vertices[0]}
@@ -343,10 +333,8 @@ function Cuentas() {
     if (!l.ok) return setError(l.error);
     const [V, E] = l.valores as [number, number];
     setError("");
-    batch(() => {
-      setPar([V, E]);
-      r.cargar(trazarCuentas(V, E));
-    });
+    setPar([V, E]);
+    r.cargar(trazarCuentas(V, E));
   };
   const veces = () => {
     const [V, E] = par();

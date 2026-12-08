@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   CAPITULOS_CASOS,
   type CapituloCasos as Capitulo,

@@ -1,16 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   TablaHash,
   guion,
@@ -176,7 +168,8 @@ function Ficha(props: {
   let el: SVGGElement | undefined;
   let vuelo: gsap.core.Timeline | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       if (!antes) {
         gsap.set(el, { x: d.x, y: d.y });
@@ -218,7 +211,7 @@ function Ficha(props: {
             0.6,
           );
       }
-    }),
+    },
   );
   const estilo = () =>
     ({
@@ -427,7 +420,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
     setResueltos(new Set<number>());
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => {
       setAngosto(raiz!.clientWidth < 620);
@@ -435,7 +428,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   onCleanup(() => clearTimeout(reloj));
 
@@ -638,7 +631,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
                 class={`${CAMPO} font-mono`}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={9}
+                maxlength={9}
                 autocomplete="off"
                 placeholder="23 o gato"
               />

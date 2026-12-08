@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 
 export type TonoCasilla = "foco" | "elegible" | "mal" | "tenue" | undefined;
 

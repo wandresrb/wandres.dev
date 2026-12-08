@@ -1,16 +1,8 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   atraccion,
   racimos,
@@ -95,7 +87,8 @@ function Ficha(props: {
       `translate(${(pos.r * Math.cos(pos.a)).toFixed(2)} ${(pos.r * Math.sin(pos.a)).toFixed(2)})`,
     );
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       gsap.killTweensOf(pos);
       if (!antes) {
@@ -128,7 +121,7 @@ function Ficha(props: {
         ease: "power2.inOut",
         onUpdate: aplicar,
       });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(pos));
   const w = () => props.destino()?.w ?? 40;
@@ -553,14 +546,14 @@ export function Tiras(props: {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }

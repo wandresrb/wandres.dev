@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   claveReexporte,
   resolver,
@@ -44,7 +45,7 @@ export default function CaraPublica(props: {
     <button
       type="button"
       class="cp-pub focus-ring"
-      aria-pressed={!!publicos()[p.clave]}
+      aria-pressed={publicos()[p.clave] ? "true" : "false"}
       aria-label={`pub en ${p.que}`}
       onClick={() => alternar(p.clave)}
     >
@@ -95,7 +96,9 @@ export default function CaraPublica(props: {
                 <button
                   type="button"
                   class="cp-reexporte focus-ring"
-                  aria-pressed={!!publicos()[claveReexporte(r)]}
+                  aria-pressed={
+                    publicos()[claveReexporte(r)] ? "true" : "false"
+                  }
                   aria-label={`Escribir pub use ${r.modulo}::${r.item}`}
                   onClick={() => alternar(claveReexporte(r))}
                 >

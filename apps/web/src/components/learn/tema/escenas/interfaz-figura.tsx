@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on, onCleanup } from "solid-js";
+import { For, Show, createEffect, onCleanup } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import {
   LOTES_COLUMNAS,
   LOTES_FILAS,
@@ -33,10 +34,9 @@ export function Casillas(props: { foto: FotoPar; lado?: Lado | undefined }) {
     });
     return m;
   });
-  const ids = createMemo<number[]>(
-    (antes) => [...new Set([...antes, ...lugares().keys()])],
-    [],
-  );
+  const ids = createMemo<number[]>((antes: number[] = []) => [
+    ...new Set([...antes, ...lugares().keys()]),
+  ]);
   const descripcion = () => {
     const vals = props.foto.celdas.flatMap((c) => (c ? [c.valor] : []));
     return `Casilleros seguidos, de la 0 a la ${props.foto.celdas.length - 1}: ${vals.join(", ")}.`;
@@ -155,10 +155,9 @@ export function Mapa(props: { foto: FotoPar; lado?: Lado | undefined }) {
     for (const n of props.foto.notas) m.set(n.id, n);
     return m;
   });
-  const ids = createMemo<number[]>(
-    (antes) => [...new Set([...antes, ...notas().keys()])],
-    [],
-  );
+  const ids = createMemo<number[]>((antes: number[] = []) => [
+    ...new Set([...antes, ...notas().keys()]),
+  ]);
   const lotes = Array.from(
     { length: LOTES_COLUMNAS * LOTES_FILAS },
     (_, k) => k,
@@ -284,22 +283,20 @@ export function Caja(props: {
   let entra: HTMLSpanElement | undefined;
   let sale: HTMLSpanElement | undefined;
   createEffect(
-    on(
-      () => props.peticion,
-      (p) => {
-        if (!p || !entra || !sale || reducido()) return;
-        gsap.fromTo(
-          entra,
-          { x: -36, opacity: 0 },
-          { x: 0, opacity: 1, duration: 0.4, ease: "power2.out" },
-        );
-        gsap.fromTo(
-          sale,
-          { x: -36, opacity: 0 },
-          { x: 0, opacity: 1, duration: 0.4, delay: 0.45, ease: "power2.out" },
-        );
-      },
-    ),
+    () => props.peticion,
+    (p) => {
+      if (!p || !entra || !sale || reducido()) return;
+      gsap.fromTo(
+        entra,
+        { x: -36, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.4, ease: "power2.out" },
+      );
+      gsap.fromTo(
+        sale,
+        { x: -36, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.4, delay: 0.45, ease: "power2.out" },
+      );
+    },
   );
   onCleanup(() => gsap.killTweensOf([entra, sale]));
   const foco = (v: number) =>

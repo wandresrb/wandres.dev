@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal } from "@lib/reactivo";
 import {
   BALAS,
   CAPITULOS_HIVE,

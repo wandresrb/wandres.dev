@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/costo-total";
 import { dec } from "@lib/study/escenas/streaming";
@@ -172,7 +173,7 @@ function Recorrido() {
         >
           Árbol: 20 líneas sueltas
         </text>
-        <Index each={claveEn}>
+        <For keyed={false} each={claveEn}>
           {(c, h) => {
             const col = () => h % columnas();
             const fila = () => Math.floor(h / columnas());
@@ -189,14 +190,14 @@ function Recorrido() {
               />
             );
           }}
-        </Index>
+        </For>
         <polyline
           points={camino()}
           fill="none"
           stroke-width="2"
           class="stroke-gold"
         />
-        <Index each={claveEn}>
+        <For keyed={false} each={claveEn}>
           {(c, h) => {
             const col = () => h % columnas();
             const fila = () => Math.floor(h / columnas());
@@ -224,7 +225,7 @@ function Recorrido() {
               </text>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <p class="m-0 type-caption text-muted-foreground">
@@ -319,7 +320,7 @@ function Medida() {
           {(o) => (
             <button
               type="button"
-              aria-pressed={modo() === o.id}
+              aria-pressed={modo() === o.id ? "true" : "false"}
               class={modo() === o.id ? PRINCIPAL : BOTON}
               onClick={() => elegir(o.id)}
             >

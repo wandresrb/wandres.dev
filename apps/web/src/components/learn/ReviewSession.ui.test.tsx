@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { render } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewDue, ReviewItemState } from "@lib/contract/index";
 import type { StudyActivity } from "@lib/contract/study";

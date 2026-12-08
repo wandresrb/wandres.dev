@@ -1,16 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Match, Show, Switch, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   BYTES,
   ESPERADO,
@@ -100,7 +91,8 @@ function Recorrido(props: {
   const ultima = () =>
     props.etapas.reduce((u, e, k) => (e.estado === "ausente" ? u : k), -1);
   createEffect(
-    on(ultima, (_, antes) => {
+    () => ultima(),
+    (_, antes) => {
       if (!ficha || antes === undefined || reducido()) return;
       gsap.fromTo(
         ficha,
@@ -113,7 +105,7 @@ function Recorrido(props: {
           clearProps: "transform",
         },
       );
-    }),
+    },
   );
   return (
     <svg
@@ -122,7 +114,7 @@ function Recorrido(props: {
       viewBox={`0 0 ${m().ancho} ${alto()}`}
       class="my-auto h-auto w-full text-foreground"
     >
-      <Index each={props.etapas}>
+      <For keyed={false} each={props.etapas}>
         {(e, k) => (
           <g class="grafo-grupo" data-estado={e().estado}>
             <Show when={k < ETAPAS.length - 1}>
@@ -161,7 +153,7 @@ function Recorrido(props: {
             </text>
           </g>
         )}
-      </Index>
+      </For>
       <Show when={ultima() >= 0}>
         <circle
           ref={ficha}
@@ -306,7 +298,7 @@ function Arbol(props: {
       >
         subprojects/
       </text>
-      <Index each={props.paso().carpetas}>
+      <For keyed={false} each={props.paso().carpetas}>
         {(c, k) => (
           <g class="grafo-grupo" data-estado="listo">
             <rect
@@ -328,7 +320,7 @@ function Arbol(props: {
             </text>
           </g>
         )}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -347,7 +339,7 @@ function Bytes(props: {
         aria-label="Bytes del archivo descargado"
         class="grid grid-cols-6 gap-1"
       >
-        <Index each={props.bytes()}>
+        <For keyed={false} each={props.bytes()}>
           {(b, k) => (
             <button
               type="button"
@@ -360,7 +352,7 @@ function Bytes(props: {
               {b().toString(16).padStart(2, "0")}
             </button>
           )}
-        </Index>
+        </For>
       </div>
       <dl
         aria-live="polite"
@@ -406,7 +398,7 @@ function Interruptores(props: {
             <button
               type="button"
               role="radio"
-              aria-checked={props.caso().modo === m}
+              aria-checked={props.caso().modo === m ? "true" : "false"}
               disabled={!props.activo}
               class={props.caso().modo === m ? PRINCIPAL : BOTON}
               onClick={() => props.alCambiar({ modo: m })}
@@ -422,7 +414,7 @@ function Interruptores(props: {
             <button
               type="button"
               role="switch"
-              aria-checked={props.caso()[clave]}
+              aria-checked={props.caso()[clave] ? "true" : "false"}
               disabled={!props.activo}
               class={props.caso()[clave] ? PRINCIPAL : BOTON}
               onClick={() => props.alCambiar({ [clave]: !props.caso()[clave] })}
@@ -672,16 +664,21 @@ function EscenaModos(props: {
   const recorrido = createMemo(() => recorrer(actual()));
   const mostrar = () => props.libre || paso().mostrar;
   const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
-  createEffect(() => {
-    if (!props.libre) return;
-    const c = caso();
-    const { fin } = recorrido();
-    if (fin === "descargado" && c.sistema) lograr("forzar");
-    if ((fin === "extraido" || fin === "descargado") && c.modo === "nodownload")
-      lograr("sinred");
-    if (fin === "sin-reserva") lograr("reserva");
-    if (fin === "hash") lograr("hash");
-  });
+  createEffect(
+    () => (props.libre ? { c: caso(), fin: recorrido().fin } : undefined),
+    (estado) => {
+      if (!estado) return;
+      const { c, fin } = estado;
+      if (fin === "descargado" && c.sistema) lograr("forzar");
+      if (
+        (fin === "extraido" || fin === "descargado") &&
+        c.modo === "nodownload"
+      )
+        lograr("sinred");
+      if (fin === "sin-reserva") lograr("reserva");
+      if (fin === "hash") lograr("hash");
+    },
+  );
   const comprobar = () => {
     const p = espera();
     if (!p) return;
@@ -811,7 +808,8 @@ function Lamina(props: {
       .columnas()
       .flatMap((c) => c.piezas.map((p) => `${c.id}/${p.id}:${p.estado}`));
   createEffect(
-    on(firma, (ahora, antes) => {
+    () => firma(),
+    (ahora, antes) => {
       if (!caja || !antes || reducido()) return;
       const nuevos = ahora.filter((f) => !antes.includes(f));
       for (const f of nuevos) {
@@ -830,7 +828,7 @@ function Lamina(props: {
           },
         );
       }
-    }),
+    },
   );
   return (
     <div

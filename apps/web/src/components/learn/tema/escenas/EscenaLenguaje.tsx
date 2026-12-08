@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  on,
-} from "solid-js";
+import { For, Show, createEffect, createUniqueId } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   INICIAL,
   RETOS,
@@ -170,24 +162,22 @@ function Cajas(props: {
       : { alto: alto(), valores: [], variables: [] };
   });
   createEffect(
-    on(
-      () => props.evento()?.nuevos,
-      (nuevos) => {
-        if (!svg || !nuevos?.length || reducido()) return;
-        gsap.fromTo(
-          svg.querySelectorAll("[data-nuevo] .lengua-caja"),
-          { scale: 1.06 },
-          {
-            scale: 1,
-            duration: 0.35,
-            ease: "back.out(2)",
-            transformOrigin: "50% 50%",
-            clearProps: "transform",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => props.evento()?.nuevos,
+    (nuevos) => {
+      if (!svg || !nuevos?.length || reducido()) return;
+      gsap.fromTo(
+        svg.querySelectorAll("[data-nuevo] .lengua-caja"),
+        { scale: 1.06 },
+        {
+          scale: 1,
+          duration: 0.35,
+          ease: "back.out(2)",
+          transformOrigin: "50% 50%",
+          clearProps: "transform",
+        },
+      );
+    },
+    { defer: true },
   );
   return (
     <svg
@@ -230,7 +220,7 @@ function Cajas(props: {
           />
         )}
       </For>
-      <Index each={geo().variables}>
+      <For keyed={false} each={geo().variables}>
         {(v) => (
           <g>
             <rect
@@ -252,8 +242,8 @@ function Cajas(props: {
             </text>
           </g>
         )}
-      </Index>
-      <Index each={geo().valores}>
+      </For>
+      <For keyed={false} each={geo().valores}>
         {(v) => (
           <g class="lengua-valor" data-nuevo={v().nuevo ? "" : undefined}>
             <rect
@@ -271,7 +261,7 @@ function Cajas(props: {
             >
               {v().v.tipo}
             </text>
-            <Index each={v().lineas}>
+            <For keyed={false} each={v().lineas}>
               {(l, k) => (
                 <text
                   x={m().valX + 12}
@@ -281,10 +271,10 @@ function Cajas(props: {
                   {l()}
                 </text>
               )}
-            </Index>
+            </For>
           </g>
         )}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -460,7 +450,7 @@ export default function EscenaLenguaje(props: {
           </label>
           <textarea
             id={`${props.capitulo}-fuente`}
-            spellcheck={false}
+            spellcheck="false"
             rows={7}
             class="lengua-editor w-full rounded-xl p-3 font-mono text-sm focus-ring"
             value={texto()}

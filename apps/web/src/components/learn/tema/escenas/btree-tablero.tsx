@@ -1,15 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type {
   BloqueFoto,
   ClaveFoto,
@@ -159,31 +158,29 @@ function Bloque(props: {
   );
   const caja = () => props.plano().caja.get(props.id);
   const nueva = caja();
-  onMount(() => {
+  onSettled(() => {
     if (!g || !nueva) return;
     gsap.set(g, { x: nueva.x, y: nueva.y });
     if (!reducido())
       gsap.from(g, { opacity: 0, duration: 0.3, clearProps: "opacity" });
   });
   createEffect(
-    on(
-      () => caja(),
-      (c) => {
-        if (!c) return;
-        mover(g, c.x, c.y);
-        if (marco) {
-          gsap.killTweensOf(marco);
-          if (reducido()) gsap.set(marco, { attr: { width: c.w } });
-          else
-            gsap.to(marco, {
-              attr: { width: c.w },
-              duration: DURA,
-              ease: "power2.inOut",
-            });
-        }
-      },
-      { defer: true },
-    ),
+    () => caja(),
+    (c) => {
+      if (!c) return;
+      mover(g, c.x, c.y);
+      if (marco) {
+        gsap.killTweensOf(marco);
+        if (reducido()) gsap.set(marco, { attr: { width: c.w } });
+        else
+          gsap.to(marco, {
+            attr: { width: c.w },
+            duration: DURA,
+            ease: "power2.inOut",
+          });
+      }
+    },
+    { defer: true },
   );
   onCleanup(() => {
     if (g) gsap.killTweensOf(g);
@@ -262,18 +259,18 @@ function Clave(props: {
   });
   const pos = () => props.plano().clave.get(props.id);
   const inicio = pos();
-  onMount(() => {
+  onSettled(() => {
     if (!g || !inicio) return;
     gsap.set(g, { x: inicio.x, y: inicio.y });
     if (!reducido())
       gsap.from(g, { opacity: 0, duration: 0.35, clearProps: "opacity" });
   });
   createEffect(
-    on(
-      () => pos(),
-      (p) => p && mover(g, p.x, p.y),
-      { defer: true },
-    ),
+    () => pos(),
+    (p) => {
+      if (p) mover(g, p.x, p.y);
+    },
+    { defer: true },
   );
   onCleanup(() => {
     if (g) gsap.killTweensOf(g);
@@ -356,21 +353,19 @@ function Enlace(props: {
     };
   };
   const inicio = destino();
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido())
       gsap.from(el, { opacity: 0, duration: 0.35, clearProps: "opacity" });
   });
   createEffect(
-    on(
-      destino,
-      (d) => {
-        if (!el || !d) return;
-        gsap.killTweensOf(el);
-        if (reducido()) gsap.set(el, { attr: d });
-        else gsap.to(el, { attr: d, duration: DURA, ease: "power2.inOut" });
-      },
-      { defer: true },
-    ),
+    () => destino(),
+    (d) => {
+      if (!el || !d) return;
+      gsap.killTweensOf(el);
+      if (reducido()) gsap.set(el, { attr: d });
+      else gsap.to(el, { attr: d, duration: DURA, ease: "power2.inOut" });
+    },
+    { defer: true },
   );
   onCleanup(() => {
     if (el) gsap.killTweensOf(el);
@@ -451,13 +446,11 @@ export function TableroB(props: {
   const bloques = createMemo(() => props.foto().bloques.map((b) => b.id));
   const claves = createMemo(
     () => props.foto().bloques.flatMap((b) => b.claves.map((c) => c.id)),
-    undefined,
     { equals: (a, b) => a.join() === b.join() },
   );
   const lineas = createMemo(
     () =>
       props.foto().bloques.flatMap((b) => b.hijos.map((a) => `${b.id}-${a}`)),
-    undefined,
     { equals: (a, b) => a.join() === b.join() },
   );
   const lineaDe = (id: string): LineaFoto => {

@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import { Vuelo, usarAncho } from "./alg-pasos";
 
 const ALTO_COLA = 86;

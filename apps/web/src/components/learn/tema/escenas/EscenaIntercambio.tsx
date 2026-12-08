@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   EMPIEZA_ANTES,
   MAS_CORTA,
@@ -181,26 +182,21 @@ export default function EscenaIntercambio(props: { capitulo: Capitulo }) {
     const l = leerPedidos(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setPedidos(l.pedidos);
-      setEleccion(0);
-      r.cargar(trazar(l.pedidos, 0, regla()));
-    });
+    setPedidos(l.pedidos);
+    setEleccion(0);
+    r.cargar(trazar(l.pedidos, 0, regla()));
   };
-  const elegirS = (k: number) =>
-    batch(() => {
-      setEleccion(k);
-      r.cargar(trazar(pedidos(), k, regla()));
-    });
+  const elegirS = (k: number) => {
+    setEleccion(k);
+    r.cargar(trazar(pedidos(), k, regla()));
+  };
   const elegirRegla = (nueva: ReglaRota) => {
     const datos = REGLAS_ROTA.some((g) => INICIALES[g] === pedidos())
       ? INICIALES[nueva]
       : pedidos();
-    batch(() => {
-      setRegla(nueva);
-      setPedidos(datos);
-      r.cargar(trazar(datos, 0, nueva));
-    });
+    setRegla(nueva);
+    setPedidos(datos);
+    r.cargar(trazar(datos, 0, nueva));
   };
   const lineas = () =>
     (rota ? CODIGO_ROTA : CODIGO_CANJE).map((l) => ({

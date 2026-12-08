@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { setScheme } from "@ui/primitives/theme";
 import {
   Dialog,
@@ -24,16 +24,15 @@ import {
 import { PROGRESS, REVIEW } from "@lib/app-paths";
 import {
   createEffect,
-  createMemo,
-  createSignal,
   createUniqueId,
   For,
   Match,
-  onMount,
+  onSettled,
   Show,
   Switch,
-  type JSX,
 } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import RouteMark from "./RouteMark";
 import { decodeMark } from "./routes";
 import {
@@ -190,7 +189,7 @@ export default function LearnSearchPalette(props: {
       setStatus("error");
     }
   }
-  onMount(() => {
+  onSettled(() => {
     setDark(isDark());
     void load();
   });
@@ -334,10 +333,12 @@ export default function LearnSearchPalette(props: {
     if (row.stays) input.focus();
     else props.changeOpen(false);
   }
-  createEffect(() => {
-    const id = rowId(activeIndex());
-    list?.querySelector(`[id="${id}"]`)?.scrollIntoView({ block: "nearest" });
-  });
+  createEffect(
+    () => rowId(activeIndex()),
+    (id) => {
+      list?.querySelector(`[id="${id}"]`)?.scrollIntoView({ block: "nearest" });
+    },
+  );
 
   const onKeyDown: JSX.EventHandler<HTMLInputElement, KeyboardEvent> = (e) => {
     const total = flat().length;
@@ -418,7 +419,7 @@ export default function LearnSearchPalette(props: {
             }
             autocomplete="off"
             autocorrect="off"
-            spellcheck={false}
+            spellcheck="false"
             placeholder={placeholder()}
             class="h-11 min-w-0 flex-auto bg-transparent text-[17px] leading-[1.4] text-foreground outline-none placeholder:text-muted-foreground"
             value={query()}
@@ -448,7 +449,7 @@ export default function LearnSearchPalette(props: {
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab() === item.key}
+                aria-selected={tab() === item.key ? "true" : "false"}
                 class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm leading-none text-muted-foreground transition-colors hover:bg-foreground/4 hover:text-foreground focus-ring aria-selected:bg-foreground/8 aria-selected:font-semibold aria-selected:text-foreground"
                 onClick={() => pick(item.key)}
               >
@@ -552,28 +553,36 @@ export default function LearnSearchPalette(props: {
                             <div
                               role="option"
                               id={rowId(i())}
-                              aria-selected={on()}
-                              class="flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-[15px] leading-snug aria-selected:bg-foreground/6"
-                              classList={{
-                                "text-sm text-muted-foreground":
-                                  row.icon === "more",
-                              }}
+                              aria-selected={on() ? "true" : "false"}
+
+                              class={[
+                                "flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-[15px] leading-snug aria-selected:bg-foreground/6",
+                                {
+                                  "text-sm text-muted-foreground":
+                                    row.icon === "more",
+                                },
+                              ]}
                               onPointerMove={() => setActive(i())}
                               onClick={() => choose(i())}
                             >
                               <span
                                 aria-hidden="true"
-                                class="flex w-4.5 flex-none justify-center text-muted-foreground"
-                                classList={{ "text-foreground": on() }}
+
+                                class={[
+                                  "flex w-4.5 flex-none justify-center text-muted-foreground",
+                                  { "text-foreground": on() },
+                                ]}
                               >
                                 <RowIcon row={row} dark={dark()} />
                               </span>
                               <span
-                                class="min-w-0 flex-auto truncate"
-                                classList={{
-                                  "underline underline-offset-3 decoration-muted-foreground/45":
-                                    row.icon === "more",
-                                }}
+                                class={[
+                                  "min-w-0 flex-auto truncate",
+                                  {
+                                    "underline underline-offset-3 decoration-muted-foreground/45":
+                                      row.icon === "more",
+                                  },
+                                ]}
                               >
                                 <Show when={range()} fallback={row.label}>
                                   {(at) => (

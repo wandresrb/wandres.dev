@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { NodoFoto, PasoP } from "@lib/study/escenas/persistente-foto";
 import {
   Laboratorio,
@@ -111,7 +112,7 @@ export function EscenaLibre() {
               value={clave()}
               inputmode="numeric"
               autocomplete="off"
-              maxLength={2}
+              maxlength={2}
               placeholder="6"
               onInput={(e) => setClave(e.currentTarget.value)}
             />
@@ -123,7 +124,7 @@ export function EscenaLibre() {
               value={valor()}
               inputmode="numeric"
               autocomplete="off"
-              maxLength={3}
+              maxlength={3}
               placeholder="20"
               onInput={(e) => setValor(e.currentTarget.value)}
             />

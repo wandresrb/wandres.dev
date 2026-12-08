@@ -1,16 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
-  createMemo,
-  createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   lugar,
   parada,
@@ -125,7 +123,9 @@ function Via(props: {
   animar: boolean;
 }) {
   let linea: SVGLineElement | undefined;
-  onMount(() => linea && coser(linea, props.animar));
+  onSettled(() => {
+    if (linea) coser(linea, props.animar);
+  });
   const e = () => props.enlace();
   const tono = () => e()?.tono ?? "normal";
   const x1 = () => {
@@ -180,7 +180,9 @@ function Rastro(props: {
   animar: boolean;
 }) {
   let linea: SVGLineElement | undefined;
-  onMount(() => linea && coser(linea, props.animar));
+  onSettled(() => {
+    if (linea) coser(linea, props.animar);
+  });
   const t = () => props.tramo();
   const baja = () => {
     const v = t();
@@ -219,7 +221,7 @@ function Parada(props: {
   desde: () => number;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || !props.animar || reducido()) return;
     gsap.from(el, {
       y: props.desde() - props.y(),
@@ -354,7 +356,8 @@ function Marcador(props: {
     return t ? { x: props.meta(idDe(t.en)), y: props.y(t.nivel) } : undefined;
   };
   createEffect(
-    on(donde, (d) => {
+    () => donde(),
+    (d) => {
       if (!el || !d) {
         visto = false;
         return;
@@ -369,7 +372,7 @@ function Marcador(props: {
           overwrite: true,
         });
       visto = true;
-    }),
+    },
   );
   const m = 6;
   const p = () => props.plano();
@@ -526,33 +529,33 @@ export function Vias(props: {
   let vuelo: gsap.core.Tween | undefined;
 
   createEffect(
-    on(
-      meta,
-      (m) => {
-        const antes = xs();
-        vuelo?.kill();
-        const quietas = [...m].every(([k, x]) => antes.get(k) === x);
-        if (quietas || reducido()) return void setXs(m);
-        const t = { v: 0 };
-        vuelo = gsap.to(t, {
-          v: 1,
-          duration: 0.5,
-          ease: "power2.inOut",
-          onUpdate: () =>
-            setXs(
-              new Map(
-                [...m].map(([k, x]) => {
-                  const de = antes.get(k) ?? x;
-                  return [k, de + (x - de) * t.v];
-                }),
-              ),
+    () => meta(),
+    (m) => {
+      const antes = xs();
+      vuelo?.kill();
+      const quietas = [...m].every(([k, x]) => antes.get(k) === x);
+      if (quietas || reducido()) return void setXs(m);
+      const t = { v: 0 };
+      vuelo = gsap.to(t, {
+        v: 1,
+        duration: 0.5,
+        ease: "power2.inOut",
+        onUpdate: () =>
+          setXs(
+            new Map(
+              [...m].map(([k, x]) => {
+                const de = antes.get(k) ?? x;
+                return [k, de + (x - de) * t.v];
+              }),
             ),
-        });
-      },
-      { defer: true },
-    ),
+          ),
+      });
+    },
+    { defer: true },
   );
-  onMount(() => setListo(true));
+  onSettled(() => {
+    setListo(true);
+  });
   onCleanup(() => vuelo?.kill());
 
   const x = (id: string) => xs().get(id) ?? meta().get(id) ?? 0;

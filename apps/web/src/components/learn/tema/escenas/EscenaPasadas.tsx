@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onCleanup } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { gsap } from "gsap";
 import {
   leerAristas,
@@ -477,25 +469,23 @@ function Viaje(props: {
   let linea: gsap.core.Timeline | undefined;
   const texto = () => props.oferta()?.texto ?? "";
   createEffect(
-    on(
-      props.oferta,
-      (o) => {
-        linea?.kill();
-        if (!pieza) return;
-        if (!o || reducido()) {
-          gsap.set(pieza, { opacity: 0 });
-          return;
-        }
-        const x = o.desde.x + (o.hasta.x - o.desde.x) * 0.72;
-        const y = o.desde.y + (o.hasta.y - o.desde.y) * 0.72;
-        linea = gsap
-          .timeline()
-          .set(pieza, { x: o.desde.x, y: o.desde.y, opacity: 1 })
-          .to(pieza, { x, y, duration: 0.55, ease: "power2.inOut" })
-          .to(pieza, { opacity: 0, duration: 0.25, delay: 0.35 });
-      },
-      { defer: true },
-    ),
+    () => props.oferta(),
+    (o) => {
+      linea?.kill();
+      if (!pieza) return;
+      if (!o || reducido()) {
+        gsap.set(pieza, { opacity: 0 });
+        return;
+      }
+      const x = o.desde.x + (o.hasta.x - o.desde.x) * 0.72;
+      const y = o.desde.y + (o.hasta.y - o.desde.y) * 0.72;
+      linea = gsap
+        .timeline()
+        .set(pieza, { x: o.desde.x, y: o.desde.y, opacity: 1 })
+        .to(pieza, { x, y, duration: 0.55, ease: "power2.inOut" })
+        .to(pieza, { opacity: 0, duration: 0.25, delay: 0.35 });
+    },
+    { defer: true },
   );
   onCleanup(() => linea?.kill());
   return (
@@ -640,24 +630,20 @@ export default function EscenaPasadas(props: { capitulo: Capitulo }) {
   const cumpleTodo = () => paso().filas.every((f) => f.cumple);
 
   const elegirVariante = (v: string) => {
-    batch(() => {
-      setVariante(v);
-      const grafo = grafoDe(c, v);
-      setG(grafo);
-      setCeldas(celdasDe(c, v));
-      setOrigen(c === "divisas" ? "USD" : grafo.vertices[0]!);
-      lanzar();
-    });
+    setVariante(v);
+    const grafo = grafoDe(c, v);
+    setG(grafo);
+    setCeldas(celdasDe(c, v));
+    setOrigen(c === "divisas" ? "USD" : grafo.vertices[0]!);
+    lanzar();
   };
   const enviar = (texto: string) => {
     const l = leerAristas(texto, LEER);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setG(l.grafo);
-      setOrigen(l.grafo.vertices[0]!);
-      lanzar();
-    });
+    setG(l.grafo);
+    setOrigen(l.grafo.vertices[0]!);
+    lanzar();
   };
 
   return (
@@ -685,10 +671,8 @@ export default function EscenaPasadas(props: { capitulo: Capitulo }) {
           ]}
           valor={() => (conComprobar() ? "si" : "no")}
           alElegir={(v) => {
-            batch(() => {
-              setConComprobar(v === "si");
-              lanzar();
-            });
+            setConComprobar(v === "si");
+            lanzar();
           }}
         />
       </Show>
@@ -736,10 +720,8 @@ export default function EscenaPasadas(props: { capitulo: Capitulo }) {
           {...(c === "libre"
             ? {
                 alElegirVertice: (v: string) => {
-                  batch(() => {
-                    setOrigen(v);
-                    lanzar();
-                  });
+                  setOrigen(v);
+                  lanzar();
                 },
               }
             : {})}

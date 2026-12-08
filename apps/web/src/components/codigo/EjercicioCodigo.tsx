@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, onCleanup, onSettled, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type { EditorView } from "@codemirror/view";
 import { pillVariants } from "@ui/variants/pill";
 import { revisar, type Regla } from "@lib/codigo/analisis";
@@ -32,7 +33,7 @@ function Bloque(props: {
   montar: (padre: HTMLElement) => void;
 }) {
   let padre: HTMLDivElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (padre) props.montar(padre);
   });
   return (
@@ -159,7 +160,7 @@ export default function EjercicioCodigo(props: {
         <button
           type="button"
           class={pillVariants({ tone: "glass-secondary", size: "sm" })}
-          aria-expanded={verSolucion()}
+          aria-expanded={verSolucion() ? "true" : "false"}
           onClick={() => setVerSolucion((v) => !v)}
         >
           {verSolucion() ? "Ocultar la solución" : "Ver una solución"}
@@ -169,19 +170,24 @@ export default function EjercicioCodigo(props: {
         <Show when={resultado()} keyed>
           {(r) => (
             <div
-              class="flex gap-3 rounded-xl border p-4 type-body-sm"
-              classList={{
-                "border-success/40 bg-success/10": r.bien,
-                "border-warning/40 bg-warning/10": !r.bien,
-              }}
+              class={[
+                "flex gap-3 rounded-xl border p-4 type-body-sm",
+                {
+                  "border-success/40 bg-success/10": r.bien,
+                  "border-warning/40 bg-warning/10": !r.bien,
+                },
+              ]}
             >
               <span
                 aria-hidden="true"
-                class="mt-0.5 font-heading font-bold"
-                classList={{
-                  "text-success": r.bien,
-                  "text-warning": !r.bien,
-                }}
+
+                class={[
+                  "mt-0.5 font-heading font-bold",
+                  {
+                    "text-success": r.bien,
+                    "text-warning": !r.bien,
+                  },
+                ]}
               >
                 {r.bien ? "✓" : "→"}
               </span>

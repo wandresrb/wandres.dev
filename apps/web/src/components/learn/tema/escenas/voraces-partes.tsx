@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import type { Bloque, Pedido, TorreVista } from "@lib/study/escenas/voraces";
 import { Vuelo } from "./alg-pasos";
 
@@ -395,7 +396,7 @@ export function Torres(props: {
   lienzo: () => number;
   etiqueta: () => string;
 }) {
-  const ids = createMemo(() => props.torres().map((t) => t.id), undefined, {
+  const ids = createMemo(() => props.torres().map((t) => t.id), {
     equals: (a, b) => a.join() === b.join(),
   });
   const n = () => ids().length;

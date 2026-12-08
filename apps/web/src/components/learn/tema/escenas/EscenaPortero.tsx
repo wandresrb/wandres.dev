@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarPortero,
@@ -152,7 +153,7 @@ export default function EscenaPortero(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -160,7 +161,7 @@ export default function EscenaPortero(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -300,7 +301,7 @@ export default function EscenaPortero(props: { capitulo: Capitulo }) {
             {(v) => (
               <button
                 type="button"
-                aria-pressed={k() === v}
+                aria-pressed={k() === v ? "true" : "false"}
                 class={k() === v ? PRINCIPAL : BOTON}
                 onClick={() => elegirK(v)}
               >
@@ -313,7 +314,7 @@ export default function EscenaPortero(props: { capitulo: Capitulo }) {
           <div role="group" aria-label="Qué heap" class="flex flex-wrap gap-2">
             <button
               type="button"
-              aria-pressed={maximo()}
+              aria-pressed={maximo() ? "true" : "false"}
               class={maximo() ? PRINCIPAL : BOTON}
               onClick={() => elegirTipo(true)}
             >
@@ -321,7 +322,7 @@ export default function EscenaPortero(props: { capitulo: Capitulo }) {
             </button>
             <button
               type="button"
-              aria-pressed={!maximo()}
+              aria-pressed={!maximo() ? "true" : "false"}
               class={maximo() ? BOTON : PRINCIPAL}
               onClick={() => elegirTipo(false)}
             >

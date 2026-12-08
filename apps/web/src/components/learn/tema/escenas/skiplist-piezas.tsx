@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, onMount } from "solid-js";
+import { For, Show, onSettled } from "solid-js";
 import {
   lugar,
   type Comparativa as Datos,
@@ -28,7 +28,7 @@ export function describir(f: Foto) {
 
 function Moneda(props: { cara: boolean }) {
   let el: HTMLSpanElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || reducido()) return;
     gsap.fromTo(
       el,

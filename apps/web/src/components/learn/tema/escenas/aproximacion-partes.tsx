@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For } from "solid-js";
 import { numero } from "@lib/study/escenas/aproximacion";
 import { usarAncho } from "./alg-pasos";
 
@@ -43,7 +43,7 @@ export function Regla(props: {
         viewBox={`0 0 ${ancho()} ${props.carriles().length * FILA}`}
         class="block h-auto w-full text-foreground"
       >
-        <Index each={props.carriles()}>
+        <For keyed={false} each={props.carriles()}>
           {(c, k) => {
             const y = k * FILA;
             const w = () => (c().valor ?? 0) * unidad();
@@ -76,7 +76,7 @@ export function Regla(props: {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
     </div>
   );

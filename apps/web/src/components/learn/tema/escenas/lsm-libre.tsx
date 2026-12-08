@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { Lsm } from "@lib/study/escenas/lsm";
 import { fotoLsm, lineas, type PasoLsm } from "@lib/study/escenas/lsm-foto";
 import {
@@ -186,7 +187,7 @@ export function EscenaLibre() {
             Clave
             <input
               class={CAMPO}
-              maxLength={1}
+              maxlength={1}
               autocomplete="off"
               value={clave()}
               onInput={(e) => setClave(e.currentTarget.value)}
@@ -196,8 +197,8 @@ export function EscenaLibre() {
             Valor
             <input
               class={CAMPO}
-              inputMode="numeric"
-              maxLength={1}
+              inputmode="numeric"
+              maxlength={1}
               autocomplete="off"
               value={valor()}
               onInput={(e) => setValor(e.currentTarget.value)}

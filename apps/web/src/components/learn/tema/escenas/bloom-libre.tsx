@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerPalabra } from "@lib/study/escenas/filtros-de-bloom";
 import type { PasoBloom } from "@lib/study/escenas/filtros-de-bloom-foto";
 import {
@@ -130,7 +131,7 @@ export function EscenaLibre() {
               class={CAMPO}
               value={entrada()}
               onInput={(e) => setEntrada(e.currentTarget.value)}
-              maxLength={10}
+              maxlength={10}
               autocomplete="off"
               placeholder="gato"
             />

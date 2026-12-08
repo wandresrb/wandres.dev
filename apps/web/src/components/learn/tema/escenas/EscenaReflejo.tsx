@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal } from "@lib/reactivo";
 import type { FotoFichas } from "@lib/study/escenas/cpp-fichas";
 import {
   CAPITULOS_REFLEXION,

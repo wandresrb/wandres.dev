@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { reparto } from "@lib/study/escenas/costo-hash";
 import { BOTON, Lateral, usarControl } from "./comun";
 import {
@@ -345,7 +346,7 @@ export default function EscenaCarga() {
     }),
   });
 
-  onMount(() => {
+  onSettled(() => {
     sonar(CAPITULOS[0].hasta);
   });
 

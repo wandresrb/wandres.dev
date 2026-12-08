@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal } from "@lib/reactivo";
 import type { PasoCeldas } from "@lib/study/escenas/cpp-celdas";
 import {
   ALGORITMOS,

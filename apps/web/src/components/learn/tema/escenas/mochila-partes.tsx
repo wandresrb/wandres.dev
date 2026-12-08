@@ -1,5 +1,7 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, onMount, type JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, onSettled } from "solid-js";
+import { createMemo } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { gsap } from "gsap";
 import {
   pesoDe,
@@ -28,7 +30,7 @@ const ALTO_MOCHILA = ALTO_PIEZA + 2 * HOLGURA;
 
 export function Aparece(props: { children: JSX.Element }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido()) gsap.from(el, { opacity: 0, duration: 0.35 });
   });
   return <g ref={el}>{props.children}</g>;

@@ -1,22 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import type { Pagina, Tira, Torres } from "@lib/study/escenas/b-tree-foto";
 import { mil } from "@lib/study/escenas/b-tree-foto";
 import { reducido } from "./comun";
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () =>
@@ -28,7 +20,7 @@ export function usarAngosto(raiz: () => HTMLElement | undefined) {
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -40,17 +32,15 @@ export function ContadorDisco(props: {
 }) {
   let numero: HTMLSpanElement | undefined;
   createEffect(
-    on(
-      () => props.valor,
-      (v, antes) => {
-        if (!numero || reducido() || antes === undefined || v <= antes) return;
-        gsap.fromTo(
-          numero,
-          { scale: 1.28 },
-          { scale: 1, duration: 0.4, ease: "back.out(2)" },
-        );
-      },
-    ),
+    () => props.valor,
+    (v, antes) => {
+      if (!numero || reducido() || antes === undefined || v <= antes) return;
+      gsap.fromTo(
+        numero,
+        { scale: 1.28 },
+        { scale: 1, duration: 0.4, ease: "back.out(2)" },
+      );
+    },
   );
   return (
     <div
@@ -90,13 +80,15 @@ export function TiraVista(props: { t: Tira; angosto: boolean }) {
     x: (i % columnas()) * lado() + 1,
     y: Math.floor(i / columnas()) * lado() + 1,
   });
-  createEffect(() => {
-    const i = props.t.actual;
-    if (!cabezal || i === undefined) return;
-    if (reducido()) gsap.set(cabezal, lugar(i));
-    else
-      gsap.to(cabezal, { ...lugar(i), duration: 0.45, ease: "power2.inOut" });
-  });
+  createEffect(
+    () => props.t.actual,
+    (i) => {
+      if (!cabezal || i === undefined) return;
+      if (reducido()) gsap.set(cabezal, lugar(i));
+      else
+        gsap.to(cabezal, { ...lugar(i), duration: 0.45, ease: "power2.inOut" });
+    },
+  );
   return (
     <figure class="m-0 my-auto flex flex-col gap-2">
       <svg

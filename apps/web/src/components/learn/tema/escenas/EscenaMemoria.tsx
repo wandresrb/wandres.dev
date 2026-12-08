@@ -1,16 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   FUERA_MAXIMO,
   LECTURAS,
@@ -223,31 +214,29 @@ function Celda(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => {
-        const l = props.lugar();
-        return l && { x: l.x, y: l.y };
-      },
-      (d, antes) => {
-        if (!el || !d) return;
-        if (!antes || reducido()) {
-          gsap.set(el, { x: d.x, y: d.y });
-          if (!antes && !reducido())
-            gsap.fromTo(
-              el,
-              { opacity: 0 },
-              { opacity: 1, duration: 0.3, ease: "power2.out" },
-            );
-        } else
-          gsap.to(el, {
-            x: d.x,
-            y: d.y,
-            opacity: 1,
-            duration: 0.5,
-            ease: "power2.inOut",
-          });
-      },
-    ),
+    () => {
+      const l = props.lugar();
+      return l && { x: l.x, y: l.y };
+    },
+    (d, antes) => {
+      if (!el || !d) return;
+      if (!antes || reducido()) {
+        gsap.set(el, { x: d.x, y: d.y });
+        if (!antes && !reducido())
+          gsap.fromTo(
+            el,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.3, ease: "power2.out" },
+          );
+      } else
+        gsap.to(el, {
+          x: d.x,
+          y: d.y,
+          opacity: 1,
+          duration: 0.5,
+          ease: "power2.inOut",
+        });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const p = () => props.lugar()?.pieza;
@@ -324,7 +313,7 @@ function Celda(props: {
             </Show>
             <Show when={p()?.letras}>
               {(letras) => (
-                <Index each={[...letras()]}>
+                <For keyed={false} each={[...letras()]}>
                   {(letra, k) => {
                     const u = () => w() / letras().length;
                     return (
@@ -362,7 +351,7 @@ function Celda(props: {
                       </>
                     );
                   }}
-                </Index>
+                </For>
               )}
             </Show>
             <Show when={p()?.valor}>
@@ -479,7 +468,7 @@ function Arco(props: { salto: Salto; de: Lugar; a: Lugar; angosto: boolean }) {
         ? "gold"
         : "muted";
   const orden = /^l(\d+)$/.exec(props.salto.id)?.[1];
-  onMount(() => {
+  onSettled(() => {
     if (!linea || !punto || !props.salto.vivo || reducido()) return;
     const largo = linea.getTotalLength();
     const dibujo = { t: 0 };
@@ -632,26 +621,24 @@ function Imagen(props: {
 
   let tira: SVGGElement | undefined;
   createEffect(
-    on(
-      () => r().aplanada,
-      (ahora, antes) => {
-        if (!tira || !ahora || antes !== false || reducido()) return;
-        const piezas = [...tira.querySelectorAll<SVGGElement>("[data-pixel]")];
-        piezas.forEach((el, p) => {
-          const f = Math.floor(p / columnas);
-          const de = enTabla(f, p % columnas);
-          const a = enTira(p);
-          gsap.from(el, {
-            x: de.x - a.x,
-            y: de.y - a.y,
-            opacity: 0,
-            duration: 0.55,
-            delay: p * 0.035,
-            ease: "power2.inOut",
-          });
+    () => r().aplanada,
+    (ahora, antes) => {
+      if (!tira || !ahora || antes !== false || reducido()) return;
+      const piezas = [...tira.querySelectorAll<SVGGElement>("[data-pixel]")];
+      piezas.forEach((el, p) => {
+        const f = Math.floor(p / columnas);
+        const de = enTabla(f, p % columnas);
+        const a = enTira(p);
+        gsap.from(el, {
+          x: de.x - a.x,
+          y: de.y - a.y,
+          opacity: 0,
+          duration: 0.55,
+          delay: p * 0.035,
+          ease: "power2.inOut",
         });
-      },
-    ),
+      });
+    },
   );
 
   const direccion = () => {
@@ -982,13 +969,13 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
     r.poner(inicial());
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -1077,8 +1064,8 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entradaBase()}
                 onInput={(e) => setEntradaBase(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={5}
+                inputmode="numeric"
+                maxlength={5}
                 autocomplete="off"
               />
             </label>
@@ -1088,8 +1075,8 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entradaI()}
                 onInput={(e) => setEntradaI(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={6}
+                inputmode="numeric"
+                maxlength={6}
                 autocomplete="off"
               />
             </label>
@@ -1121,8 +1108,8 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entradaFuera()}
                 onInput={(e) => setEntradaFuera(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={3}
+                inputmode="numeric"
+                maxlength={3}
                 autocomplete="off"
               />
             </label>
@@ -1132,7 +1119,7 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 {(l) => (
                   <button
                     type="button"
-                    aria-pressed={lenguaje() === l}
+                    aria-pressed={lenguaje() === l ? "true" : "false"}
                     class={lenguaje() === l ? PRINCIPAL : BOTON}
                     onClick={() => setLenguaje(l)}
                   >

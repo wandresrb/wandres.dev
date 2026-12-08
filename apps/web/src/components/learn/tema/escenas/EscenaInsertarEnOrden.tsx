@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarCorrimiento,
@@ -272,7 +273,7 @@ function Direccion() {
           {(m) => (
             <button
               type="button"
-              aria-pressed={modo() === m.id}
+              aria-pressed={modo() === m.id ? "true" : "false"}
               class={modo() === m.id ? PRINCIPAL : BOTON}
               onClick={() => elegir(m.id)}
             >

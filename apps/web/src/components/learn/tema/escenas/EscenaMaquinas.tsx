@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Match, Show, Switch, createEffect } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { gsap } from "gsap";
 import {
   AARCH64_INI,
@@ -209,7 +201,8 @@ function LienzoMaquinas(props: {
 
   let dibujo: SVGSVGElement | undefined;
   createEffect(
-    on(roto, (r) => {
+    () => roto(),
+    (r) => {
       if (!r || !dibujo || reducido()) return;
       gsap.fromTo(
         dibujo.querySelector('[data-estado="roto"] .maq-nodo'),
@@ -221,7 +214,7 @@ function LienzoMaquinas(props: {
           clearProps: "transform",
         },
       );
-    }),
+    },
   );
 
   return (
@@ -348,7 +341,8 @@ function LienzoMaquinas(props: {
 }
 
 function Maquinas() {
-  const [pasos] = createSignal(guionMaquinas());
+  const pasosFijos = guionMaquinas();
+  const pasos = () => pasosFijos;
   const [aviso, setAviso] = createSignal("");
   let raiz: HTMLDivElement | undefined;
   const angosto = usarAngosto(() => raiz);
@@ -410,7 +404,8 @@ function Maquinas() {
 }
 
 function Archivo() {
-  const [pasos] = createSignal(guionArchivo());
+  const pasosFijos = guionArchivo();
+  const pasos = () => pasosFijos;
   const [aviso, setAviso] = createSignal("");
   let raiz: HTMLDivElement | undefined;
   const angosto = usarAngosto(() => raiz);
@@ -514,26 +509,24 @@ function Tablero(props: {
   const de = (zona: string) => props.tarjetas().filter((t) => t.zona === zona);
   const activa = () => props.tarjetas().find((t) => t.estado === "activa");
   createEffect(
-    on(
-      () => {
-        const a = activa();
-        return a ? `${a.id}@${a.zona ?? ""}` : "";
-      },
-      (clave) => {
-        if (!clave || !caja || reducido()) return;
-        gsap.fromTo(
-          caja.querySelector('[data-estado="activa"]'),
-          { y: -10, opacity: 0.4 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.35,
-            ease: "power2.out",
-            clearProps: "transform,opacity",
-          },
-        );
-      },
-    ),
+    () => {
+      const a = activa();
+      return a ? `${a.id}@${a.zona ?? ""}` : "";
+    },
+    (clave) => {
+      if (!clave || !caja || reducido()) return;
+      gsap.fromTo(
+        caja.querySelector('[data-estado="activa"]'),
+        { y: -10, opacity: 0.4 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.35,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        },
+      );
+    },
   );
   const Carta = (c: { t: Tarjeta }) => (
     <li
@@ -617,9 +610,8 @@ const TABLEROS = {
 export type CapituloTablero = keyof typeof TABLEROS;
 
 function ParteTablero(props: { capitulo: CapituloTablero }) {
-  const [pasos] = createSignal<readonly PasoZonas[]>(
-    TABLEROS[props.capitulo](),
-  );
+  const pasosFijos: readonly PasoZonas[] = TABLEROS[props.capitulo]();
+  const pasos = () => pasosFijos;
   const [aviso, setAviso] = createSignal("");
   let raiz: HTMLDivElement | undefined;
   const angosto = usarAngosto(() => raiz);
@@ -779,7 +771,7 @@ function Libre() {
             {(s) => (
               <button
                 type="button"
-                aria-pressed={config()[s.clave]}
+                aria-pressed={config()[s.clave] ? "true" : "false"}
                 disabled={s.clave === "wrapper" && !config().cruzado}
                 class={config()[s.clave] ? PRINCIPAL : BOTON}
                 onClick={() => alternar(s.clave)}

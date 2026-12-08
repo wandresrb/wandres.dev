@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   PREDICADOS,
@@ -451,7 +452,7 @@ function CapituloErrores() {
           {(e) => (
             <button
               type="button"
-              aria-pressed={variante() === e.id}
+              aria-pressed={variante() === e.id ? "true" : "false"}
               data-activa={variante() === e.id ? "" : undefined}
               class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 font-mono text-sm whitespace-nowrap focus-ring"
               onClick={() => elegir(e)}
@@ -528,7 +529,7 @@ function CapituloMonotonia() {
           {(p) => (
             <button
               type="button"
-              aria-pressed={id() === p.id}
+              aria-pressed={id() === p.id ? "true" : "false"}
               data-activa={id() === p.id ? "" : undefined}
               class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 font-mono text-sm whitespace-nowrap focus-ring"
               onClick={() => elegir(p.id)}

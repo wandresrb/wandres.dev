@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { ArbolB } from "@lib/study/escenas/b-tree";
 import { fotoDe, lineas, type PasoB } from "@lib/study/escenas/b-tree-foto";
 import { BUSCAR, pasosBusqueda } from "@lib/study/escenas/b-tree-guiones";
@@ -151,8 +152,8 @@ export function EscenaLibre() {
             Clave
             <input
               class={CAMPO}
-              inputMode="numeric"
-              maxLength={2}
+              inputmode="numeric"
+              maxlength={2}
               autocomplete="off"
               value={texto()}
               onInput={(e) => setTexto(e.currentTarget.value)}

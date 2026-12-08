@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo } from "@lib/reactivo";
 import { colocar } from "@lib/study/escenas/alg-grafo";
 import {
   FAMILIA,
@@ -182,7 +183,7 @@ export function EscenarioSuma(props: {
         fallback={
           <Show when={paso().fase === "resultado" || paso().fase === "masa"}>
             <Show when={!props.oculto()}>
-              <Index each={barras()}>
+              <For keyed={false} each={barras()}>
                 {(b, k) => {
                   const y = () => Y_ABAJO + k * (ALTO_BARRA + 22);
                   return (
@@ -205,7 +206,7 @@ export function EscenarioSuma(props: {
                     </g>
                   );
                 }}
-              </Index>
+              </For>
             </Show>
           </Show>
         }
@@ -314,7 +315,7 @@ export function EscenarioPesos(props: {
       viewBox={`0 0 ${props.ancho()} ${alto()}`}
       class="block h-auto w-full text-foreground"
     >
-      <Index each={cadenas()}>
+      <For keyed={false} each={cadenas()}>
         {(item) => {
           const c = () => item().c;
           const puntos = () =>
@@ -363,7 +364,7 @@ export function EscenarioPesos(props: {
               <g
                 class={`transition-opacity delay-200 duration-300 ${hecha(c()) ? "" : "opacity-0"}`}
               >
-                <Index each={nodos().slice(1)}>
+                <For keyed={false} each={nodos().slice(1)}>
                   {(v, k) => {
                     const dibujo = () =>
                       tramo(
@@ -391,9 +392,9 @@ export function EscenarioPesos(props: {
                       </g>
                     );
                   }}
-                </Index>
+                </For>
               </g>
-              <Index each={c().interiores}>
+              <For keyed={false} each={c().interiores}>
                 {(v, k) => (
                   <Vuelo
                     x={() => (hecha(c()) ? puntos()[k + 1]!.x : lugar(c().a).x)}
@@ -415,12 +416,12 @@ export function EscenarioPesos(props: {
                     </text>
                   </Vuelo>
                 )}
-              </Index>
+              </For>
             </g>
           );
         }}
-      </Index>
-      <Index each={g().vertices}>
+      </For>
+      <For keyed={false} each={g().vertices}>
         {(nombre, k) => {
           const d = () => paso().alcance[k];
           return (
@@ -463,7 +464,7 @@ export function EscenarioPesos(props: {
             </g>
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -664,7 +665,7 @@ export function EscenarioFamilia(props: {
       >
         {unidas() ? "P = NP" : "P"}
       </text>
-      <Index each={FAMILIA.fuera}>
+      <For keyed={false} each={FAMILIA.fuera}>
         {(nombre, k) => (
           <text
             x={MARCO + 16 + (k * (props.ancho() - 2 * MARCO - 26)) / 3}
@@ -674,9 +675,9 @@ export function EscenarioFamilia(props: {
             {nombre()}
           </text>
         )}
-      </Index>
+      </For>
 
-      <Index each={FAMILIA.flechas}>
+      <For keyed={false} each={FAMILIA.flechas}>
         {(f) => {
           const [a, b] = f();
           const [p, q] = [de(a), de(b)];
@@ -713,9 +714,9 @@ export function EscenarioFamilia(props: {
             </g>
           );
         }}
-      </Index>
+      </For>
 
-      <Index each={FAMILIA.problemas}>
+      <For keyed={false} each={FAMILIA.problemas}>
         {(p) => {
           const elegir = () => props.alElegir(p().id);
           const nuevo = () => paso().nuevos.includes(p().id);
@@ -763,7 +764,7 @@ export function EscenarioFamilia(props: {
             </g>
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }

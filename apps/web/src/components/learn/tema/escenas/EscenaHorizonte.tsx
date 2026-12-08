@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import { type JSX, Dynamic } from "@solidjs/web";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/costo-total";
 import { dec } from "@lib/study/escenas/streaming";
@@ -165,7 +166,7 @@ function Suma() {
           stroke-width="1.5"
           class="escena-cubeta"
         />
-        <Index each={PIEZAS}>
+        <For keyed={false} each={PIEZAS}>
           {(pz, k) => (
             <Show when={k < paso().piezas}>
               <rect
@@ -177,7 +178,7 @@ function Suma() {
               />
             </Show>
           )}
-        </Index>
+        </For>
       </g>
     );
   };
@@ -345,7 +346,7 @@ function Plano(props: { paso: () => PasoPlano; ancho: () => number }) {
       </Show>
       <Show when={p().cursor !== undefined}>
         <g data-cinta>
-          <Index each={[0, 1]}>
+          <For keyed={false} each={[0, 1]}>
             {(k) => (
               <Vuelo
                 x={() => xDe(p().cursor!)}
@@ -357,7 +358,7 @@ function Plano(props: { paso: () => PasoPlano; ancho: () => number }) {
                 />
               </Vuelo>
             )}
-          </Index>
+          </For>
         </g>
       </Show>
     </svg>
@@ -743,7 +744,7 @@ function Resumen() {
         >
           <button
             type="button"
-            aria-pressed={factura() === false}
+            aria-pressed={factura() === false ? "true" : "false"}
             class={factura() === false ? PRINCIPAL : BOTON}
             onClick={() => setFactura(false)}
           >
@@ -751,7 +752,7 @@ function Resumen() {
           </button>
           <button
             type="button"
-            aria-pressed={factura() === true}
+            aria-pressed={factura() === true ? "true" : "false"}
             class={factura() === true ? PRINCIPAL : BOTON}
             onClick={() => setFactura(true)}
           >

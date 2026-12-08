@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   PRECIOS,
@@ -284,7 +285,7 @@ function Escalera() {
 
       <button
         type="button"
-        aria-pressed={guardar()}
+        aria-pressed={guardar() ? "true" : "false"}
         class={`${BOTON} self-start`}
         onClick={alternar}
       >
@@ -337,7 +338,7 @@ function Tramos(props: {
       <text x={0} y={props.y + 13} class="fill-muted-foreground text-[12px]">
         {props.rotulo}
       </text>
-      <Index each={piezas()}>
+      <For keyed={false} each={piezas()}>
         {(p) => (
           <g>
             <rect
@@ -364,7 +365,7 @@ function Tramos(props: {
             </text>
           </g>
         )}
-      </Index>
+      </For>
     </g>
   );
 }
@@ -452,11 +453,11 @@ function Barra() {
               >
                 Largo
               </th>
-              <Index each={paso().precios}>
+              <For keyed={false} each={paso().precios}>
                 {(_, k) => (
                   <td class="text-center text-muted-foreground">{k + 1}</td>
                 )}
-              </Index>
+              </For>
             </tr>
             <tr>
               <th
@@ -465,9 +466,9 @@ function Barra() {
               >
                 Precio
               </th>
-              <Index each={paso().precios}>
+              <For keyed={false} each={paso().precios}>
                 {(v) => <td class="text-center">{v()}</td>}
-              </Index>
+              </For>
             </tr>
             <tr>
               <th
@@ -476,7 +477,7 @@ function Barra() {
               >
                 Mejor
               </th>
-              <Index each={paso().precios}>
+              <For keyed={false} each={paso().precios}>
                 {(_, k) => (
                   <td
                     data-activa={paso().k === k + 1 ? "" : undefined}
@@ -485,7 +486,7 @@ function Barra() {
                     {paso().r[k + 1] ?? "·"}
                   </td>
                 )}
-              </Index>
+              </For>
             </tr>
           </tbody>
         </table>

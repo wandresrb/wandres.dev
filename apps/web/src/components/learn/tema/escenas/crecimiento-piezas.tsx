@@ -1,13 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createSignal } from "@lib/reactivo";
 import type {
   FilaBarra,
   Tarjeta,
@@ -140,17 +134,22 @@ export function Lienzo(props: {
 }) {
   let el: HTMLDivElement | undefined;
   const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(props.medida()));
+  createEffect(
+    () => ({ g: grafica(), m: props.medida() }),
+    ({ g, m }) => {
+      g?.pintar(m);
+    },
+  );
   return (
     <div
       ref={el}

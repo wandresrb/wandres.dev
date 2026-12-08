@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import { type JSX, Dynamic } from "@solidjs/web";
 import {
   CANDIDATAS,
   CODIGO_ARROBAS,

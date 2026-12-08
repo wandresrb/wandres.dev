@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import {
   altoCeldas,
   describirCeldas,
@@ -198,12 +191,13 @@ function Barras(props: {
   let lienzo: HTMLDivElement | undefined;
   const [grafica, setGrafica] =
     createSignal<ReturnType<typeof crearGraficaBarras>>();
-  createEffect(() => {
-    const g = grafica();
-    if (g)
-      g.pintar({ lista: props.lista(), todas: props.todas() }, !reducido());
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), lista: props.lista(), todas: props.todas() }),
+    ({ g, lista, todas }) => {
+      if (g) g.pintar({ lista, todas }, !reducido());
+    },
+  );
+  onSettled(() => {
     let vivo = true;
     const observador = new ResizeObserver(() => grafica()?.medir());
     observador.observe(lienzo!);
@@ -215,12 +209,12 @@ function Barras(props: {
     void import("./grafica-cpp").then(({ crearGraficaBarras }) => {
       if (vivo) setGrafica(crearGraficaBarras(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   return (
     <div

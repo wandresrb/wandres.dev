@@ -1,14 +1,7 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, onCleanup } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import { gsap } from "gsap";
 import {
   aristaEntre,
@@ -213,23 +206,21 @@ function DibujoVertice(props: {
   let onda: SVGCircleElement | undefined;
   const tono = () => props.estado().tono ?? "normal";
   createEffect(
-    on(
-      () => Boolean(props.estado().resaltado),
-      (ahora, antes) => {
-        if (!ahora || antes || !onda || reducido()) return;
-        gsap.fromTo(
-          onda,
-          { attr: { r: RADIO }, opacity: 0.7 },
-          {
-            attr: { r: RADIO * 2.2 },
-            opacity: 0,
-            duration: 0.8,
-            ease: "power2.out",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => Boolean(props.estado().resaltado),
+    (ahora, antes) => {
+      if (!ahora || antes || !onda || reducido()) return;
+      gsap.fromTo(
+        onda,
+        { attr: { r: RADIO }, opacity: 0.7 },
+        {
+          attr: { r: RADIO * 2.2 },
+          opacity: 0,
+          duration: 0.8,
+          ease: "power2.out",
+        },
+      );
+    },
+    { defer: true },
   );
   onCleanup(() => onda && gsap.killTweensOf(onda));
   const elegir = () => props.alElegir?.();
@@ -329,7 +320,8 @@ export function DibujoGrafo(props: {
   let vuelo: gsap.core.Tween | undefined;
   let anchoAntes = ancho();
   createEffect(
-    on(meta, (nueva, antes) => {
+    () => meta(),
+    (nueva, antes) => {
       vuelo?.kill();
       const resize = anchoAntes !== ancho();
       anchoAntes = ancho();
@@ -358,7 +350,7 @@ export function DibujoGrafo(props: {
           );
         },
       });
-    }),
+    },
   );
   onCleanup(() => vuelo?.kill());
 

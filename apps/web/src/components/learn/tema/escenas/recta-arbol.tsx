@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For } from "solid-js";
 import type { ArbolF } from "@lib/study/escenas/indices-aprendidos-foto";
 import { num } from "@lib/study/escenas/persistente-foto";

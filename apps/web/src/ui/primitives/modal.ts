@@ -18,11 +18,14 @@ export function createModal(options: ModalOptions): Modal {
   let dialog: HTMLDialogElement | undefined;
   const presence = createPresence(options.open, () => dialog?.close());
 
-  createEffect(() => {
-    if (!dialog || !options.open() || dialog.open) return;
-    if (options.modal?.() === false) dialog.show();
-    else dialog.showModal();
-  });
+  createEffect(
+    () => (options.open() ? options.modal?.() !== false : undefined),
+    (modal) => {
+      if (modal === undefined || !dialog || dialog.open) return;
+      if (modal) dialog.showModal();
+      else dialog.show();
+    },
+  );
 
   return {
     attrs: presence.attrs,

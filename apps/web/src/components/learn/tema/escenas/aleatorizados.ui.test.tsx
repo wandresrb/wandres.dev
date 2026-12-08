@@ -1,6 +1,5 @@
-/** @jsxImportSource solid-js */
-import { render } from "solid-js/web";
-import type { JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { render, type JSX } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EscenaAdversario, {
   type Capitulo as CapAdversario,

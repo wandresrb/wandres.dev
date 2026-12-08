@@ -1,16 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createEffect, onSettled } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   conEspacios,
@@ -74,14 +64,15 @@ function usarGrafica(
   const [grafica, setGrafica] =
     createSignal<ReturnType<typeof crearGraficaMedida>>();
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, clave() !== pintada, !reducido());
-    pintada = clave();
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: clave() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
+  onSettled(() => {
     const nodo = lienzo();
     if (!nodo) return;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -92,12 +83,12 @@ function usarGrafica(
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 }
 
@@ -503,7 +494,7 @@ function Barras(props: {
       viewBox={`0 0 ${lienzo()} ${ALTO_BARRAS}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={paso().factores}>
+      <For keyed={false} each={paso().factores}>
         {(f, k) => (
           <g>
             <rect
@@ -526,7 +517,7 @@ function Barras(props: {
             </Show>
           </g>
         )}
-      </Index>
+      </For>
       <Show when={!props.tapada()}>
         <line
           x1={0}
@@ -683,7 +674,7 @@ function Regla(props: { paso: () => PasoPromesa; ancho: () => number }) {
         stroke-width="1.5"
         class="stroke-border"
       />
-      <Index each={MARCAS}>
+      <For keyed={false} each={MARCAS}>
         {(m, k) => (
           <g>
             <line
@@ -704,7 +695,7 @@ function Regla(props: { paso: () => PasoPromesa; ancho: () => number }) {
             </text>
           </g>
         )}
-      </Index>
+      </For>
       <line
         x1={xPiso()}
         x2={xPiso()}

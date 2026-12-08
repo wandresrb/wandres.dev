@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Match, Show, Switch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import type { Arista, Caja } from "@lib/study/escenas/alg-grafo";
 import {
@@ -111,7 +112,7 @@ function Recta(props: {
         >
           más caro →
         </text>
-        <Index each={props.rutas()}>
+        <For keyed={false} each={props.rutas()}>
           {(ruta, k) => {
             const y = () => yFila(k);
             const paso = () => salto(props.largos()[k] ?? 1);
@@ -137,7 +138,7 @@ function Recta(props: {
                     {cuantos()} aristas
                   </text>
                 </Show>
-                <Index each={ruta().tramos}>
+                <For keyed={false} each={ruta().tramos}>
                   {(w, i) => {
                     const desde = () => x(parada(ruta(), i));
                     const hasta = () => x(parada(ruta(), i) + w());
@@ -188,7 +189,7 @@ function Recta(props: {
                       </g>
                     );
                   }}
-                </Index>
+                </For>
                 <Vuelo
                   x={() => x(ruta().total)}
                   y={() => y() + CABEZA + 16 + cuantos() * paso()}
@@ -214,7 +215,7 @@ function Recta(props: {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
     </div>
   );

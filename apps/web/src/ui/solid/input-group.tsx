@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { splitProps, type JSX } from "solid-js";
+import { omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { callHandler } from "../primitives/handlers";
 import {
   inputGroupAddonVariants,
@@ -13,7 +14,8 @@ import { Input } from "./input";
 import { Textarea } from "./textarea";
 
 export function InputGroup(props: JSX.HTMLAttributes<HTMLDivElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <div
       data-slot="input-group"
@@ -31,7 +33,8 @@ export interface InputGroupAddonProps
   extends JSX.HTMLAttributes<HTMLDivElement>, InputGroupAddonVariantsProps {}
 
 export function InputGroupAddon(props: InputGroupAddonProps) {
-  const [local, rest] = splitProps(props, ["class", "align", "onClick"]);
+  const local = props;
+  const rest = omit(props, "class", "align", "onClick");
   return (
     <div
       role="group"
@@ -53,7 +56,8 @@ export interface InputGroupButtonProps
   extends Omit<ButtonProps, "size">, InputGroupButtonVariantsProps {}
 
 export function InputGroupButton(props: InputGroupButtonProps) {
-  const [local, rest] = splitProps(props, ["class", "size", "variant"]);
+  const local = props;
+  const rest = omit(props, "class", "size", "variant");
   return (
     <Button
       data-size={local.size ?? "xs"}
@@ -65,7 +69,8 @@ export function InputGroupButton(props: InputGroupButtonProps) {
 }
 
 export function InputGroupText(props: JSX.HTMLAttributes<HTMLSpanElement>) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <span
       class={cn(
@@ -80,7 +85,8 @@ export function InputGroupText(props: JSX.HTMLAttributes<HTMLSpanElement>) {
 export function InputGroupInput(
   props: JSX.InputHTMLAttributes<HTMLInputElement>,
 ) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <Input
       data-slot="input-group-control"
@@ -96,7 +102,8 @@ export function InputGroupInput(
 export function InputGroupTextarea(
   props: JSX.TextareaHTMLAttributes<HTMLTextAreaElement>,
 ) {
-  const [local, rest] = splitProps(props, ["class"]);
+  const local = props;
+  const rest = omit(props, "class");
   return (
     <Textarea
       data-slot="input-group-control"

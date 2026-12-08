@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal, type Component } from "solid-js";
-import { Dynamic } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, type Component } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
+import { Dynamic } from "@solidjs/web";
 import { CLASES, type ClaseId } from "@lib/study/escenas/crecimiento";
 import {
   guionBarras,
@@ -266,7 +267,7 @@ function EscenaGrafica(props: { capitulo: CapituloGrafica }) {
               {(c) => (
                 <button
                   type="button"
-                  aria-pressed={focoCurva() === c.id}
+                  aria-pressed={focoCurva() === c.id ? "true" : "false"}
                   class={focoCurva() === c.id ? PRINCIPAL : BOTON}
                   onClick={() => setFocoCurva(c.id)}
                 >

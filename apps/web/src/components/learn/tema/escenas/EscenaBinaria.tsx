@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createMemo, createSignal } from "@lib/reactivo";
 import {
   Adivinanza,
   type PasoCinta,
@@ -263,8 +264,8 @@ function EscenaCinta(props: { capitulo: CapituloCinta }) {
             <input
               class="min-h-11 w-20 rounded-xl border border-(--glass-border) bg-(--glass) px-3 font-mono text-foreground focus-ring"
               value={x()}
-              inputMode="numeric"
-              maxLength={2}
+              inputmode="numeric"
+              maxlength={2}
               autocomplete="off"
               onInput={(e) => {
                 setX(e.currentTarget.value);

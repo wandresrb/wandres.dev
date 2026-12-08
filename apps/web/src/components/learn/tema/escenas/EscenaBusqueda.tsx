@@ -1,5 +1,7 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal, type JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
+import { createSignal } from "@lib/reactivo";
+import type { JSX } from "@solidjs/web";
 import {
   DESENLACES,
   ESTADOS,

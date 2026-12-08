@@ -1,6 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { cn } from "cn";
-import { Show, splitProps, type JSX } from "solid-js";
+import { Show, omit } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { TECH, techIcon, type TechId, type TechMark } from "../primitives/tech";
 
 export type { TechId };
@@ -11,12 +12,8 @@ export interface TechIconProps extends JSX.SvgSVGAttributes<SVGSVGElement> {
 }
 
 export function TechIcon(props: TechIconProps) {
-  const [local, rest] = splitProps(props, [
-    "name",
-    "labelled",
-    "class",
-    "aria-label",
-  ]);
+  const local = props;
+  const rest = omit(props, "name", "labelled", "class", "aria-label");
   const mark = (): TechMark => TECH[local.name];
   const label = () =>
     local["aria-label"] ?? (local.labelled ? mark().title : undefined);

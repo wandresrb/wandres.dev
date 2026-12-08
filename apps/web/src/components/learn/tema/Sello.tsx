@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createUniqueId, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createUniqueId, onSettled } from "solid-js";
 import { reducido } from "./escenas/comun";
 
 export default function Sello(props: { bien: boolean }) {
@@ -8,7 +8,7 @@ export default function Sello(props: { bien: boolean }) {
   let aro: SVGCircleElement | undefined;
   let ruido: SVGFEDisplacementMapElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     if (reducido() || !trazo || !aro || !ruido) return;
     const largo = trazo.getTotalLength();
     void import("gsap").then(({ gsap }) => {
