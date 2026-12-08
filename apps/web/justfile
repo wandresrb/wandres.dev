@@ -30,7 +30,7 @@ flag nombre valor entorno="local":
 # Staging: en `main` migra la D1 de staging; en otra rama falla si trae migraciones. Publica la vista previa de la rama.
 desplegar-staging: build
     bun scripts/d1-guard-preview.ts wrangler.preview-migrations.toml DB
-    bunx wrangler preview --name "${CI_COMMIT_BRANCH:-$(git branch --show-current)}"
+    bunx wrangler preview --name "${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-$(git branch --show-current)}}"
 
 # Producción: aplica las migraciones pendientes y despliega wandres.dev.
 desplegar-produccion: build
@@ -118,9 +118,9 @@ revertir-produccion version="":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -n "{{ version }}" ]; then
-      bunx wrangler rollback "{{ version }}" --message "Rollback manual desde ${CI_PIPELINE_URL:-local}" --yes
+      bunx wrangler rollback "{{ version }}" --message "Rollback manual desde ${EJECUCION_URL:-local}" --yes
     else
-      bunx wrangler rollback --message "Rollback manual desde ${CI_PIPELINE_URL:-local}" --yes
+      bunx wrangler rollback --message "Rollback manual desde ${EJECUCION_URL:-local}" --yes
     fi
 
 # Corre los tests del lenguaje del ejercicio con la solución, el inicio y cada equivocada.
@@ -214,16 +214,13 @@ validar-parte runner:
     just parte "{{ justfile_directory() }}/afectados/{{ runner }}.txt" | {{ justfile_directory() }}/scripts/ejercicios/validar-lote.sh
 
 # Paralelismo por lenguaje: WANDRES_PARALELO_RUST (4), WANDRES_PARALELO_CPP (2), WANDRES_PARALELO_<LENGUAJE> (2).
-pipeline-hijo:
+matriz:
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/ejercicios/lib.sh
     cd "$raiz"
-    echo "stages: [validar]"
-    hay=
     for lista in {{ justfile_directory() }}/afectados/*.txt; do
       [ -s "$lista" ] || continue
-      hay=1
       runner=$(basename "$lista" .txt)
       src=$(runner_dir "$runner")
       lenguaje=$(jq -r .lenguaje "$src/profile.json")
@@ -235,38 +232,12 @@ pipeline-hijo:
       nodos=${!var:-$por_defecto}
       total=$(wc -l < "$lista" | tr -d ' ')
       if [ "$nodos" -gt "$total" ]; then nodos=$total; fi
-      echo
-      echo "validar-$runner:"
-      echo "  stage: validar"
-      echo "  rules: [{when: always}]"
-      echo "  image: $(runner_imagen "$runner")"
-      echo "  interruptible: true"
-      echo "  timeout: ${WANDRES_TIMEOUT_VALIDAR:-45m}"
-      if [ "$nodos" -gt 1 ]; then echo "  parallel: $nodos"; fi
-      echo "  needs:"
-      echo "    - pipeline: \$PARENT_PIPELINE_ID"
-      echo "      job: detectar"
-      echo "      artifacts: true"
-      echo "  variables:"
-      echo "    WANDRES_RUNNERS_CACHE: \$CI_PROJECT_DIR/.cache/runners"
-      case $lenguaje in
-        rust) echo "    CARGO_TARGET_DIR: \$CI_PROJECT_DIR/.cache/target" ;;
-        cpp)
-          echo "    CXX: ccache g++"
-          echo "    CCACHE_DIR: \$CI_PROJECT_DIR/.cache/ccache"
-          echo "    CCACHE_NOHASHDIR: \"1\""
-          ;;
-      esac
-      echo "  cache:"
-      echo "    key: $runner-\$CI_NODE_INDEX"
-      echo "    paths: [.cache/]"
-      echo "  script:"
-      echo "    - cd apps/web"
-      echo "    - just validar-parte $runner"
-    done
-    if [ -z "$hay" ]; then
-      printf '\nsin-cambios:\n  stage: validar\n  rules: [{when: always}]\n  image: busybox\n  script:\n    - echo "ningún ejercicio cambió"\n'
-    fi
+      for nodo in $(seq 1 "$nodos"); do
+        jq -nc --arg runner "$runner" --arg imagen "$(runner_imagen "$runner")" --arg lenguaje "$lenguaje" \
+          --argjson nodo "$nodo" --argjson total "$nodos" \
+          '{runner: $runner, imagen: $imagen, lenguaje: $lenguaje, nodo: $nodo, total: $total}'
+      done
+    done | jq -sc .
 
 # Valida todos los ejercicios en paralelo y cuenta el resultado.
 validar-todos:

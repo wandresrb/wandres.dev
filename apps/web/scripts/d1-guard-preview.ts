@@ -18,7 +18,7 @@ export function previewDecision(
   }
   return {
     ok: false,
-    message: `la rama ${branch || "(sin CI_COMMIT_BRANCH)"} trae migraciones que staging aún no tiene: ${pendientes.join(", ")}. Solo \`main\` migra la D1 de staging, que comparten todas las vistas previas; prueba la migración en local (\`bun run dev\`) y se aplicará en staging al mergear.`,
+    message: `la rama ${branch || "(sin GITHUB_REF_NAME)"} trae migraciones que staging aún no tiene: ${pendientes.join(", ")}. Solo \`main\` migra la D1 de staging, que comparten todas las vistas previas; prueba la migración en local (\`bun run dev\`) y se aplicará en staging al mergear.`,
   };
 }
 
@@ -28,7 +28,7 @@ if (import.meta.main) {
     console.error("uso: bun d1-guard-preview.ts <config> <BINDING>...");
     process.exit(1);
   }
-  const branch = process.env.CI_COMMIT_BRANCH;
+  const branch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME;
   for (const binding of bindings) {
     if (branch === "main") {
       await $`bunx wrangler d1 migrations apply ${binding} --remote --config ${config}`;

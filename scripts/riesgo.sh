@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-base="${1:-${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}}"
+base="${1:-}"
 [ -n "$base" ] || { echo "riesgo: falta la base del diff"; exit 1; }
 
 git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --quiet --depth=200 origin "$base"
 
-alto='^(\.gitlab-ci\.yml$|justfile$|scripts/riesgo\.sh$|(.*/)?\.gitlab-ci\.yml$|(.*/)?justfile$'\
+alto='^(\.github/workflows/|\.github/dependabot\.yml$|justfile$|scripts/riesgo\.sh$|(.*/)?justfile$'\
 '|apps/web/(wrangler[^/]*\.toml|migrations/|openapi\.yaml|src/api/contract/|src/api/auth|src/api/routes/auth|src/pages/api/auth/|src/lib/auth|scripts/(auth-|d1-guard|oauth-))'\
 '|apps/web/src/curriculum/versiones\.json$'\
 '|apps/web/(scripts/ejercicios/|src/curriculum/runners\.yaml$)'\
@@ -30,16 +30,15 @@ echo "Archivos de riesgo alto:"
 grep -Ei "$alto" <<<"$archivos" | sed 's/^/  /' || true
 echo "riesgo: $nivel"
 
-if [ -z "${CI_MERGE_REQUEST_IID:-}" ] || [ -z "${CI_JOB_TOKEN:-}" ]; then
+if [ -z "${PR_NUMBER:-}" ] || [ -z "${GH_TOKEN:-}" ]; then
   exit 0
 fi
 
-url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests/$CI_MERGE_REQUEST_IID"
-codigo=$(curl --silent --output /dev/null --write-out '%{http_code}' --request PUT \
-  --header "JOB-TOKEN: $CI_JOB_TOKEN" \
-  --data-urlencode "labels=riesgo::$nivel" "$url")
-if [ "$codigo" = 200 ]; then
-  echo "etiqueta riesgo::$nivel puesta en el MR"
+for otro in bajo medio alto; do
+  [ "$otro" = "$nivel" ] || gh pr edit "$PR_NUMBER" --remove-label "riesgo:$otro" > /dev/null 2>&1 || true
+done
+if gh pr edit "$PR_NUMBER" --add-label "riesgo:$nivel" > /dev/null; then
+  echo "etiqueta riesgo:$nivel puesta en el PR"
 else
-  echo "no se pudo poner la etiqueta (HTTP $codigo): CI_JOB_TOKEN no puede editar el MR; el nivel queda solo en este log"
+  echo "no se pudo poner la etiqueta riesgo:$nivel; el nivel queda solo en este log"
 fi

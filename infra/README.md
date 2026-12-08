@@ -49,8 +49,8 @@ Lo que creaba `r2.sh` ya está aquí: `wandres-buildcache-*` en `storage.tf`.
 
 ## Token
 
-OpenTofu ya no usa este token en GitLab: tiene el suyo (ver «Token de infra», en «CI»). Un solo token de cuenta, `wandres-ci`, para OpenTofu en GitHub. Se guarda en Proton Pass
-(vault `developer`) y en el secreto `CLOUDFLARE_API_TOKEN` de los environments `production` y `staging` de GitHub. Sus permisos:
+Un solo token de cuenta, `wandres-ci`, para OpenTofu y los deploys en GitHub. Se guarda en Proton Pass
+(vault `developer`) y en el secreto `CLOUDFLARE_API_TOKEN` de los environments `staging`, `production`, `infra-plan` e `infra-produccion` de GitHub. Sus permisos:
 
 | Nivel              | Permiso             | Acceso | Para                                                                                                  |
 | ------------------ | ------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
@@ -133,71 +133,61 @@ Los secretos y variables de despliegue viven en environments limitados a ramas o
 
 ## CI
 
-El CI de GitLab (`.gitlab-ci.yml`) corre OpenTofu con la imagen oficial `ghcr.io/opentofu/opentofu`, fijada por versión
-y digest; la versión tiene que coincidir con `.opentofu-version` (`just validar` lo comprueba). Los jobs solo llaman a
-las recetas de `justfile`, que también se corren en local. Nadie corre `apply` fuera del job `aplicar`, y el merge no
-aplica. Hasta esta migración lo hacía `.github/workflows/infra.yml` del monorepo, con los mismos pasos.
+`.github/workflows/infra.yml` corre OpenTofu con la imagen oficial `ghcr.io/opentofu/opentofu`, fijada por versión y
+digest; la versión tiene que coincidir con `.opentofu-version` (`just validar` lo comprueba). Los jobs solo llaman a las
+recetas de `justfile`, que también se corren en local. Nadie corre `apply` fuera del job `aplicar`.
 
-| Job       | Cuándo                     | Qué hace                                                                                                   |
-| --------- | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `validar` | MR y `main`                | `just validar`: `fmt -check`, `init -backend=false` y `validate`, sin credenciales ni estado                |
-| `plan`    | MR y `main`                | `just plan`: `init` con el estado y `plan -out=infra.tfplan`. Deja como artefacto el plan (cifrado), `plan.txt` (su salida legible) y `plan.exitcode` |
-| `aplicar` | `main`, a mano             | `just aplicar`: aplica **ese** plan guardado del mismo pipeline. Si el plan no tenía cambios, no hace nada  |
+| Job       | Cuándo                         | Qué hace                                                                                                   |
+| --------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `validar` | PR y `main`, si cambió `infra/` | `just validar`: `fmt -check`, `init -backend=false` y `validate`, sin credenciales ni estado                |
+| `plan`    | `main`                         | `just plan`: `init` con el estado y `plan -out=infra.tfplan`. Deja como artefacto el plan (cifrado) y `plan.exitcode`; la salida legible va al resumen del job |
+| `aplicar` | `main`, con aprobación          | `just aplicar`: aplica **ese** plan guardado del mismo run. Solo existe si el plan tiene cambios            |
 
-`plan` y `aplicar` usan el environment `production`; `plan` con `action: prepare`, así que no cuenta como despliegue.
-`aplicar` tiene `resource_group: infra` (un apply a la vez, además del lock del backend).
-
-**Las variables son protegidas**, así que solo llegan a pipelines de ramas protegidas (`main`). En un MR desde una rama
-sin proteger, `plan` dice que faltan y sale bien, sin fallar el pipeline: el plan real se lee en el pipeline de `main`
-después del merge, y `aplicar` se lanza desde ese mismo pipeline. Es a propósito: un MR puede cambiar el CI y leer
-cualquier variable que le llegue.
+**Los PRs no reciben secretos.** `plan` usa el environment `infra-plan` y `aplicar` el environment `infra-produccion`,
+los dos limitados a `main`. Es a propósito: un PR puede cambiar el workflow y leer cualquier secreto que le llegue. El
+plan real se lee en el run de `main` después del merge, y `aplicar` espera ahí la aprobación.
 
 Prácticas que sigue:
 
-- **Plan revisado antes de aplicar.** El plan Free no tiene environments protegidos ni aprobaciones de despliegue,
-  así que la aprobación es leer `plan.txt` (artefacto «plan de OpenTofu» del job `plan`) antes de lanzar `aplicar`,
-  como recomienda [OpenTofu](https://opentofu.org/docs/intro/core-workflow/). Solo quien puede hacer merge a `main`
-  puede lanzar un job manual de `main`.
+- **Plan revisado antes de aplicar.** `infra-produccion` exige un revisor: se lee el plan en el resumen del job `plan`
+  y después se aprueba `aplicar`, como recomienda [OpenTofu](https://opentofu.org/docs/intro/core-workflow/).
 - **El apply aplica el plan guardado,** nunca un `apply -auto-approve` sin plan. Si el estado cambió desde el plan,
-  OpenTofu lo rechaza por viejo; se relanza el pipeline.
+  OpenTofu lo rechaza por viejo; se relanza el run.
+- **Un apply a la vez:** `concurrency: infra`, además del lock del backend.
 - **Versiones fijas:** OpenTofu en `.opentofu-version` y en la imagen; el proveedor y sus hashes en
   `.terraform.lock.hcl`, con `-lockfile=readonly`.
 - **Secretos:**
-  - Las variables son protegidas y enmascaradas. Las recetas no imprimen el token ni la llave S3 derivada.
-  - El estado y los planes van cifrados con la passphrase, también el `infra.tfplan` del artefacto. Los artefactos
-    solo los ven quienes tienen rol Developer o más (`artifacts:access: developer`) y vencen en una semana.
+  - Las recetas no imprimen el token ni la llave S3 derivada, y GitHub enmascara los secretos en los logs.
+  - El repo es público: los logs, los resúmenes y los artefactos también. El estado y los planes van cifrados con la
+    passphrase, también el `infra.tfplan` del artefacto, que vence en una semana. `plan.txt` no se sube; su contenido
+    va al resumen con los valores sensibles ya ocultos por OpenTofu.
   - Cloudflare no acepta tokens federados por OIDC, así que el token es de larga vida: tiene vencimiento y permisos
     mínimos.
 
 ### Token
 
-OpenTofu usa el `CLOUDFLARE_API_TOKEN` del grupo (`wandres-ci`), el mismo de los deploys, igual que el workflow de
-GitHub. Ya tiene los permisos que piden los `.tf`: D1, Workers R2 Storage, Turnstile y Account Settings en la cuenta, y
-Email Routing Rules y Zone en `wandres.dev`. Las llaves S3 del estado se derivan de ese token
-(`/accounts/<cuenta>/tokens/verify` y su SHA-256).
+OpenTofu usa el token `wandres-ci`, el mismo de los deploys. Ya tiene los permisos que piden los `.tf`: D1, Workers R2
+Storage, Turnstile y Account Settings en la cuenta, y Email Routing Rules y Zone en `wandres.dev`. Las llaves S3 del
+estado se derivan de ese token (`/accounts/<cuenta>/tokens/verify` y su SHA-256).
 
-### Variables (solo falta una, la crea William)
+### Secretos
 
-| Variable                     | Dónde                         | Qué es                                                                 |
-| ---------------------------- | ----------------------------- | ---------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`       | grupo `wandres.dev`, ya existe | el token `wandres-ci`                                                 |
-| `TOFU_STATE_PASSPHRASE`      | proyecto `infra`              | la passphrase del estado                                               |
-| `CLOUDFLARE_ACCOUNT_ID`      | grupo `wandres.dev`, ya existe | la cuenta (no es secreta)                                             |
+| Secreto                 | Environments                    | Qué es                                   |
+| ----------------------- | ------------------------------- | ---------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | `infra-plan`, `infra-produccion` | el token `wandres-ci`                    |
+| `CLOUDFLARE_ACCOUNT_ID` | `infra-plan`, `infra-produccion` | la cuenta (no es secreta)                |
+| `TOFU_STATE_PASSPHRASE` | `infra-plan`, `infra-produccion` | la passphrase del estado                 |
 
-**`TOFU_STATE_PASSPHRASE` tiene que ser la misma que se usó en GitHub** (secreto `TOFU_STATE_PASSPHRASE` del
-environment `production`, copia en Proton Pass `wandres.dev tofu-state`). El estado de `wandres-tofu-state` está
-cifrado con ella: con otra, `tofu init` y `plan` no lo pueden leer.
+**`TOFU_STATE_PASSPHRASE` tiene que ser la de siempre** (copia en Proton Pass `wandres.dev tofu-state`). El estado de
+`wandres-tofu-state` está cifrado con ella: con otra, `tofu init` y `plan` no lo pueden leer.
 
-Cada valor se lee de stdin sin eco, así no queda en el historial del shell. Desde la raíz del clon de `infra`:
+`gh secret set` lee el valor de stdin sin eco, así no queda en el historial del shell:
 
 ```sh
-read -rs valor && printf '%s' "$valor" | glab variable set TOFU_STATE_PASSPHRASE --masked --protected --raw; unset valor
-glab variable list
+gh secret set TOFU_STATE_PASSPHRASE --env infra-plan
+gh secret set TOFU_STATE_PASSPHRASE --env infra-produccion
+gh secret list --env infra-plan
 ```
-
-`--raw` evita que GitLab expanda un `$` del valor. Para enmascarar, GitLab pide al menos 8 caracteres y un formato
-concreto; si rechaza `--masked` por la passphrase, no se guarda sin enmascarar: cambiarla exige volver a cifrar el
-estado y se decide aparte. `glab variable list` muestra los nombres y las banderas, nunca los valores.
 
 ## Cambios
 
