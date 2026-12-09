@@ -24,7 +24,7 @@ git commit -m "prueba"   # pasa
 
 `.github/workflows/web.yml` corre en cada PR y en `main`, solo si cambió `apps/web/`:
 
-- PR: `check`, `test`, `auditoria`, `invalida`, `versiones` y `detectar`. `detectar` arma una matriz con los ejercicios afectados por runner y `validar` los valida en paralelo dentro de la imagen de cada runner (`WANDRES_PARALELO_<LENGUAJE>` nodos por lenguaje).
+- PR: `lint` (con caché de eslint y prettier), `tipos`, `test (lib|ui|api)`, `auditoria`, `invalida`, `versiones` y `detectar`. `detectar` arma una matriz con los ejercicios afectados por runner y `validar` los valida en paralelo dentro de la imagen de cada runner (`WANDRES_PARALELO_<LENGUAJE>` nodos por lenguaje).
 - `main`: `desplegar-produccion` espera la aprobación del environment `production` y le sigue `humo-produccion`.
 
 Los secretos (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ASTRO_KEY`) y la variable `PUBLIC_TURNSTILE_SITE_KEY` viven en el environment `production` de GitHub. Los PRs no los reciben.

@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: web-${{ github.event.pull_request.number || github.ref }}
+  group: web-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -40,17 +40,20 @@ jobs:
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2> /dev/null; then
             echo "web=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE" HEAD | grep -Eq '^(apps/web/|\.github/workflows/web\.yml$)'; then
+            exit 0
+          fi
+          cambiados=$(git diff --name-only "$BASE" HEAD)
+          if grep -Eq '^(apps/web/|\.github/workflows/web\.yml$)' <<< "$cambiados"; then
             echo "web=true" >> "$GITHUB_OUTPUT"
           else
             echo "web=false" >> "$GITHUB_OUTPUT"
           fi
 
-  check:
+  lint:
     needs: cambios
     if: needs.cambios.outputs.web == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,13 +66,42 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
       - run: bun install --frozen-lockfile
-      - run: just check
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/
+          key: lint-${{ hashFiles('apps/web/bun.lock', 'apps/web/eslint.config.*', 'apps/web/.prettierrc*') }}-${{ github.sha }}
+          restore-keys: lint-${{ hashFiles('apps/web/bun.lock', 'apps/web/eslint.config.*', 'apps/web/.prettierrc*') }}-
+      - run: just lint
+
+  tipos:
+    needs: cambios
+    if: needs.cambios.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+      - run: bun install --frozen-lockfile
+      - run: just tipos
 
   test:
     needs: cambios
     if: needs.cambios.outputs.web == 'true'
+    name: test (${{ matrix.suite }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [lib, ui, api]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,7 +114,8 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
       - run: bun install --frozen-lockfile
-      - run: just test
+      - run: just test-${{ matrix.suite }}
+
 
   auditoria:
     needs: cambios
@@ -210,7 +243,7 @@ jobs:
       - run: just validar-parte "${{ matrix.runner }}"
 
   desplegar-produccion:
-    needs: [check, test]
+    needs: [lint, tipos, test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
