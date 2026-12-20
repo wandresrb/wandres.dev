@@ -26,7 +26,7 @@ export default defineConfig({
         id: "ef9dbf7d-0599-44bb-b9a3-61fba531c89f",
       }),
       HYPERDRIVE: bindings.hyperdrive({
-        id: "00000000000000000000000000000000",
+        id: "10c9d90cd24548ca9ec721d17e96d092",
         dev: {
           connectionString: "postgres://wandres:wandres@127.0.0.1:5432/wandres",
         },
