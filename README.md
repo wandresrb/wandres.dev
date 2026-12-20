@@ -1,37 +1,48 @@
-# wandres.dev
+# Web
 
-| Carpeta            | Qué es                                                                 |
-| ------------------ | ---------------------------------------------------------------------- |
-| `apps/web/`        | Sitio de Astro (incluye el curriculum en `src/curriculum/`)            |
-| `infra/`           | OpenTofu de Cloudflare                                                 |
+## Hooks locales
 
-Cada carpeta tiene su `justfile`. El CI vive en `.github/workflows/`:
+`just hooks` instala `pre-commit` y `pre-push` en el directorio de hooks de git. Se instalan en el `.git` común, así que valen para todos los worktrees del clon (y fallan en las ramas que aún no tengan estas recetas). Para probarlos solo en un worktree: `git -c core.hooksPath=<carpeta con pre-commit y pre-push> commit`. No usan husky ni dependencias nuevas: cada hook solo llama a una receta de `just`.
 
-| Workflow           | Cuándo corre                                    | Qué hace                                                          |
-| ------------------ | ----------------------------------------------- | ----------------------------------------------------------------- |
-| `ci.yml`           | Cada PR                                         | Clasifica el riesgo del PR y lo deja como etiqueta `riesgo:<nivel>` |
-| `web.yml`          | PR y `main`, si cambió `apps/web/`              | Lint, tipos, tests, auditoría, ejercicios afectados y despliegue  |
-| `web-revertir.yml` | A mano                                          | `wrangler rollback` de producción                                 |
-| `infra.yml`        | PR y `main`, si cambió `infra/`                 | `fmt`/`validate`, `plan` y, con aprobación, `apply`               |
+- `just hook-commit` (pre-commit, unos segundos): `prettier --check` y `eslint` de los archivos staged, y `gitleaks git --staged` para secretos. Necesita gitleaks (versión probada 8.30.1): `brew install gitleaks`. Si falta, el hook falla con ese aviso; no baja binarios.
+- `just hook-push` (pre-push): baja los datos de curriculum, corre los tipos y después `just test` completo, porque filtrar los tests por lo tocado es frágil. Si `astro check` se cae por el módulo nativo (@emnapi), usa `tsc --noEmit` y lo avisa. Como `tsc` no entiende los `.astro`, ignora esos imports y solo cuenta los errores de archivos cambiados frente a `origin/main`.
 
-La detección de secretos la hacen el *secret scanning* con *push protection* de GitHub y el hook local de
-gitleaks (`just --justfile apps/web/justfile hooks`). El análisis estático lo hace CodeQL.
+Para saltarse un hook en una emergencia: `git commit --no-verify` o `git push --no-verify`. CI repite todo.
 
-Producción (`wandres.dev` y `tofu apply`) se despliega solo desde `main` y pasa por un *environment* de GitHub
-que pide aprobación.
+Cómo comprobar que bloquea:
 
-## Contribuir
+```sh
+printf 'export const x   =   1\n' > src/lib/roto.ts
+git add src/lib/roto.ts
+git commit -m "prueba"   # falla: prettier marca src/lib/roto.ts
+bunx prettier --write src/lib/roto.ts
+git add src/lib/roto.ts
+git commit -m "prueba"   # pasa
+```
 
-Lee [CONTRIBUTING.md](CONTRIBUTING.md). Los fallos de seguridad se reportan como dice [SECURITY.md](SECURITY.md).
+## Despliegue
 
-## Licencia
+`.github/workflows/web.yml` corre en cada PR y en `main`, solo si cambió `apps/web/`:
 
-- **Código** (todo el repo salvo lo de abajo): [GNU AGPL-3.0](LICENSE). Si modificas el código y lo ofreces como
-  servicio en red, tienes que publicar tus cambios con la misma licencia.
-- **Contenido** (`apps/web/src/content/`, las lecciones): [CC BY-SA 4.0](apps/web/src/content/LICENSE). Puedes
-  copiarlo y adaptarlo, citando a wandres.dev y compartiendo tus versiones con la misma licencia.
+- PR: `check`, `test`, `auditoria`, `invalida`, `versiones` y `detectar`. `detectar` arma una matriz con los ejercicios afectados por runner y `validar` los valida en paralelo dentro de la imagen de cada runner (`WANDRES_PARALELO_<LENGUAJE>` nodos por lenguaje).
+- `main`: `desplegar-produccion` espera la aprobación del environment `production` y le sigue `humo-produccion`.
 
-Las lecciones se generaron con Claude (Anthropic) bajo la dirección, selección y revisión de William Rodríguez.
+Los secretos (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ASTRO_KEY`) y la variable `PUBLIC_TURNSTILE_SITE_KEY` viven en el environment `production` de GitHub. Los PRs no los reciben.
 
-Algunas dependencias tienen licencias propias que no son de código abierto: [GSAP](https://gsap.com/standard-license)
-y [Remotion](https://www.remotion.dev/license) (gratis para personas y equipos de hasta 3 personas).
+## Humo y rollback
+
+Después de cada deploy corre un humo: solo peticiones GET, sin credenciales. `humo-produccion` va tras `desplegar-produccion`. Para probarlo en local:
+
+```sh
+just humo <url>
+```
+
+Necesita `curl` y `jq`. Si falla, el job falla y el workflow avisa.
+
+### Revertir producción
+
+1. Mira las versiones con `pnpm exec cf workers versions list --worker wandres-dev` (o el panel de Cloudflare).
+2. Vuelve a una con `just revertir-produccion <version-id>`.
+3. Verifica con `just humo https://wandres.dev`.
+
+Un rollback no revierte migraciones de D1 ni secretos: si el deploy trajo una migración, valora su compatibilidad hacia atrás antes de revertir.
