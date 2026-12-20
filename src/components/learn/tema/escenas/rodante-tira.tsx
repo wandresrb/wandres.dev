@@ -1,11 +1,10 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
   createMemo,
-  on,
   onCleanup,
   untrack,
 } from "solid-js";
@@ -77,7 +76,10 @@ function Letra(props: {
           props.tono === "mal" || props.tono === "sale" ? "4 3" : undefined
         }
         data-elegible={props.tocar ? "" : undefined}
-        class={`transition-colors duration-200 ${props.tono ? COLOR[props.tono] : "escena-cubeta"}`}
+        class={[
+          "transition-colors duration-200",
+          props.tono ? COLOR[props.tono] : "escena-cubeta",
+        ]}
       />
       <text
         x={props.x + props.w / 2}
@@ -139,18 +141,20 @@ export function TiraDeLetras(props: {
   );
 
   createEffect(
-    on([camara, inicio], ([c, x0]) => {
+    () => [camara(), inicio()] as const,
+    ([c, x0]) => {
       if (lamina) mover(lamina, x0 - c);
-    }),
+    },
   );
   createEffect(
-    on([xMarco, wMarco], ([x, w]) => {
+    () => [xMarco(), wMarco()] as const,
+    ([x, w]) => {
       if (marco) mover(marco, x);
       if (!borde) return;
       const attr = { width: w + 4 };
       if (reducido()) gsap.set(borde, { attr });
       else gsap.to(borde, { attr, duration: 0.45, ease: "power2.out" });
-    }),
+    },
   );
   onCleanup(() => {
     if (lamina) gsap.killTweensOf(lamina);
@@ -252,7 +256,10 @@ export function TiraEnFilas(props: { tira: () => Tira }) {
       <For each={[...t().letras]}>
         {(l, k) => (
           <li
-            class={`grid h-9 place-items-center rounded-lg font-mono font-semibold transition-colors duration-200 ${clase(k())}`}
+            class={[
+              "grid h-9 place-items-center rounded-lg font-mono font-semibold transition-colors duration-200",
+              clase(k()),
+            ]}
           >
             {l}
           </li>
@@ -273,7 +280,8 @@ function PiezaCifra(props: {
   let txt: SVGTextElement | undefined;
   const nacer = untrack(props.x) ?? 0;
   createEffect(
-    on(props.x, (x, antes) => {
+    () => props.x(),
+    (x, antes) => {
       if (!el || x === undefined) return;
       if (antes === undefined) {
         if (!reducido())
@@ -285,38 +293,34 @@ function PiezaCifra(props: {
         return;
       }
       mover(el, x, 0.45);
-    }),
+    },
   );
   createEffect(
-    on(
-      () => props.cifra()?.sale,
-      (sale) => {
-        if (!el) return;
-        const fin = { y: sale ? 12 : 0, opacity: sale ? 0.4 : 1 };
-        if (reducido()) gsap.set(el, fin);
-        else gsap.to(el, { ...fin, duration: 0.3, ease: "power2.out" });
-      },
-      { defer: true },
-    ),
+    () => props.cifra()?.sale,
+    (sale) => {
+      if (!el) return;
+      const fin = { y: sale ? 12 : 0, opacity: sale ? 0.4 : 1 };
+      if (reducido()) gsap.set(el, fin);
+      else gsap.to(el, { ...fin, duration: 0.3, ease: "power2.out" });
+    },
+    { defer: true },
   );
   createEffect(
-    on(
-      () => props.cifra()?.c,
-      () => {
-        if (!txt || reducido()) return;
-        gsap.fromTo(
-          txt,
-          { scale: 1.18 },
-          {
-            scale: 1,
-            duration: 0.3,
-            ease: "back.out(2)",
-            transformOrigin: "50% 50%",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => props.cifra()?.c,
+    () => {
+      if (!txt || reducido()) return;
+      gsap.fromTo(
+        txt,
+        { scale: 1.18 },
+        {
+          scale: 1,
+          duration: 0.3,
+          ease: "back.out(2)",
+          transformOrigin: "50% 50%",
+        },
+      );
+    },
+    { defer: true },
   );
   const color = () =>
     props.cifra()?.sale || props.tono() === "mal"
@@ -331,7 +335,10 @@ function PiezaCifra(props: {
         y={props.y()}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono font-semibold transition-colors duration-200 ${color()}`}
+        class={[
+          "font-mono font-semibold transition-colors duration-200",
+          color(),
+        ]}
         ref={txt}
         font-size={String(props.w() * 1.3)}
       >
@@ -416,7 +423,10 @@ export function Heroe(props: {
                   y={y()}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`font-mono text-[34px] font-semibold ${meta.igual ? "fill-gold-text" : "fill-muted-foreground"}`}
+                  class={[
+                    "font-mono text-[34px] font-semibold",
+                    meta.igual ? "fill-gold-text" : "fill-muted-foreground",
+                  ]}
                 >
                   {meta.igual ? "=" : "≠"}
                 </text>
@@ -456,7 +466,7 @@ export function Estaciones(props: { lista: readonly Estacion[] }) {
           ? "grid-cols-2"
           : "";
   return (
-    <ol class={`m-0 grid list-none gap-1.5 p-0 sm:gap-2 ${columnas()}`}>
+    <ol class={["m-0 grid list-none gap-1.5 p-0 sm:gap-2", columnas()]}>
       <For each={props.lista}>
         {(e) => (
           <li
@@ -465,7 +475,10 @@ export function Estaciones(props: { lista: readonly Estacion[] }) {
           >
             <span class="type-caption text-muted-foreground">{e.nombre}</span>
             <span
-              class={`font-mono text-sm font-semibold ${props.lista.length < 4 ? "sm:text-base" : ""}`}
+              class={[
+                "font-mono text-sm font-semibold",
+                props.lista.length < 4 ? "sm:text-base" : "",
+              ]}
             >
               {e.cuenta}
             </span>
@@ -483,11 +496,12 @@ export function Filas(props: { filas: readonly Fila[] }) {
         {(f) => (
           <li
             data-activa={f.tono === "oro" || f.tono === "bien" ? "" : undefined}
-            class={`flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 rounded-xl px-3 py-1.5 font-mono text-sm ${
+            class={[
+              "flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 rounded-xl px-3 py-1.5 font-mono text-sm",
               f.tono === "mal"
                 ? "bg-destructive/10 text-destructive"
-                : "escena-estacion"
-            }`}
+                : "escena-estacion",
+            ]}
           >
             <span class="min-w-0 font-semibold break-all">{f.clave}</span>
             <span class="min-w-0 break-all">
@@ -522,13 +536,14 @@ export function TablaRejilla(props: { rejilla: Rejilla }) {
               <For each={f.celdas}>
                 {(c) => (
                   <td
-                    class={`rounded-lg px-0.5 py-1.5 break-all transition-colors duration-200 ${
+                    class={[
+                      "rounded-lg px-0.5 py-1.5 break-all transition-colors duration-200",
                       c.tono === "oro"
                         ? "bg-gold/25 font-semibold ring-1 ring-gold"
                         : c.tono === "tenue"
                           ? "text-muted-foreground"
-                          : "bg-(--glass-strong)"
-                    }`}
+                          : "bg-(--glass-strong)",
+                    ]}
                   >
                     {c.t}
                   </td>
@@ -553,11 +568,12 @@ export function TirasDeTrozos(props: { bloques: readonly Bloques[] }) {
               <For each={b.trozos}>
                 {(t) => (
                   <li
-                    class={`rounded-lg px-2 py-1 ${
+                    class={[
+                      "rounded-lg px-2 py-1",
                       t.nuevo
                         ? "border border-dashed border-destructive bg-destructive/10 text-destructive"
-                        : "border border-transparent bg-(--glass-strong)"
-                    }`}
+                        : "border border-transparent bg-(--glass-strong)",
+                    ]}
                   >
                     {t.t}
                     <span class="sr-only">

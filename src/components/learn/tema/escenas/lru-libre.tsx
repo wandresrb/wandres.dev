@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import type { PasoLru } from "@lib/study/escenas/cache-lru";
 import { leer, poner } from "@lib/study/escenas/cache-lru";
@@ -64,7 +64,7 @@ export function EscenaLibre() {
   let contador = 0;
 
   const lograr = (...ids: string[]) =>
-    setLogrados(new Set([...logrados(), ...ids]));
+    setLogrados((s) => new Set([...s, ...ids]));
 
   const cola = () => {
     const f = cache.foto();
@@ -170,7 +170,7 @@ export function EscenaLibre() {
               class={`${CAMPO} font-mono`}
               value={clave()}
               onInput={(e) => setClave(e.currentTarget.value)}
-              maxLength={9}
+              maxlength={9}
               autocomplete="off"
               placeholder="1 o gato"
             />
@@ -181,7 +181,7 @@ export function EscenaLibre() {
               class={`${CAMPO} font-mono`}
               value={valor()}
               onInput={(e) => setValor(e.currentTarget.value)}
-              maxLength={6}
+              maxlength={6}
               autocomplete="off"
               placeholder="opcional"
             />

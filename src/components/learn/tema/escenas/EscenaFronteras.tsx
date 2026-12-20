@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Show, createMemo, createSignal } from "solid-js";
 import {
   MARCAS_COTA,

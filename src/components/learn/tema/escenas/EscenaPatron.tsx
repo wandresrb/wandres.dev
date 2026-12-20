@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -74,7 +74,12 @@ function Dias(props: {
                   x={0}
                   y={d() * FILA + 18}
                   dominant-baseline="central"
-                  class={`text-[13px] ${d() >= props.limite() ? "fill-destructive font-semibold" : "fill-muted-foreground"}`}
+                  class={[
+                    "text-[13px]",
+                    d() >= props.limite()
+                      ? "fill-destructive font-semibold"
+                      : "fill-muted-foreground",
+                  ]}
                 >
                   Día {d() + 1}
                 </text>

@@ -1,14 +1,14 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  type JSX,
+  untrack,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { gsap } from "gsap";
 import {
   aristaEntre,
@@ -213,23 +213,21 @@ function DibujoVertice(props: {
   let onda: SVGCircleElement | undefined;
   const tono = () => props.estado().tono ?? "normal";
   createEffect(
-    on(
-      () => Boolean(props.estado().resaltado),
-      (ahora, antes) => {
-        if (!ahora || antes || !onda || reducido()) return;
-        gsap.fromTo(
-          onda,
-          { attr: { r: RADIO }, opacity: 0.7 },
-          {
-            attr: { r: RADIO * 2.2 },
-            opacity: 0,
-            duration: 0.8,
-            ease: "power2.out",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => Boolean(props.estado().resaltado),
+    (ahora, antes) => {
+      if (!ahora || antes || !onda || reducido()) return;
+      gsap.fromTo(
+        onda,
+        { attr: { r: RADIO }, opacity: 0.7 },
+        {
+          attr: { r: RADIO * 2.2 },
+          opacity: 0,
+          duration: 0.8,
+          ease: "power2.out",
+        },
+      );
+    },
+    { defer: true },
   );
   onCleanup(() => onda && gsap.killTweensOf(onda));
   const elegir = () => props.alElegir?.();
@@ -267,9 +265,10 @@ function DibujoVertice(props: {
       <text
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono text-[16px] font-semibold ${
-          tono() === "apagado" ? "fill-muted-foreground" : "fill-foreground"
-        }`}
+        class={[
+          "font-mono text-[16px] font-semibold",
+          tono() === "apagado" ? "fill-muted-foreground" : "fill-foreground",
+        ]}
       >
         {props.id}
       </text>
@@ -327,17 +326,18 @@ export function DibujoGrafo(props: {
 
   const [lugares, setLugares] = createSignal<Posiciones>(meta());
   let vuelo: gsap.core.Tween | undefined;
-  let anchoAntes = ancho();
+  let anchoAntes: number | undefined;
   createEffect(
-    on(meta, (nueva, antes) => {
+    () => [meta(), ancho()] as const,
+    ([nueva, width], antes) => {
       vuelo?.kill();
-      const resize = anchoAntes !== ancho();
-      anchoAntes = ancho();
+      const resize = anchoAntes !== width;
+      anchoAntes = width;
       if (!antes || resize || reducido()) {
         setLugares(nueva);
         return;
       }
-      const desde = lugares();
+      const desde = untrack(lugares);
       const avance = { t: 0 };
       vuelo = gsap.to(avance, {
         t: 1,
@@ -358,7 +358,7 @@ export function DibujoGrafo(props: {
           );
         },
       });
-    }),
+    },
   );
   onCleanup(() => vuelo?.kill());
 

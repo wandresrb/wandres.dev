@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -169,7 +169,11 @@ function CapituloBloques(props: { version: VersionPotencia }) {
                   y={ALTO_FICHA / 2}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`font-mono font-semibold ${copia(k) ? "fill-muted-foreground" : "fill-current"} ${celda() < 30 ? "text-[13px]" : "text-[17px]"}`}
+                  class={[
+                    "font-mono font-semibold",
+                    copia(k) ? "fill-muted-foreground" : "fill-current",
+                    celda() < 30 ? "text-[13px]" : "text-[17px]",
+                  ]}
                 >
                   x
                 </text>
@@ -303,7 +307,10 @@ function CapituloCarrera() {
                   width={(lienzo() * hecho(f.total)) / larga()}
                   height={30}
                   rx="7"
-                  class={`transition-[width] duration-500 motion-reduce:transition-none ${terminada() ? "fill-gold/60" : "fill-gold/25"}`}
+                  class={[
+                    "transition-[width] duration-500 motion-reduce:transition-none",
+                    terminada() ? "fill-gold/60" : "fill-gold/25",
+                  ]}
                 />
                 <text
                   x={lienzo() - 6}

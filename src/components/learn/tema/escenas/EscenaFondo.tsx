@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Match, Show, Switch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Match, Show, Switch, createMemo, createSignal, flush } from "solid-js";
 import {
   alternarArista,
   aTexto,
@@ -193,7 +193,10 @@ function Corrida(props: { capitulo: CapituloCorrida }) {
     () => pasosDe(),
   );
   const paso = r.paso;
-  const lanzar = () => r.cargar(pasosDe());
+  const lanzar = () => {
+    flush();
+    r.cargar(pasosDe());
+  };
   const grafo = () => paso().grafo;
   const V = () => g().vertices.length;
   const ultimo = createMemo(() => r.pasos().at(-1)!);
@@ -580,7 +583,10 @@ function Camino() {
   });
   const arista = (a: Arista): EstadoArista =>
     enCamino(a, paso().resaltar) ? { tono: "foco", resaltada: true } : {};
-  const lanzar = () => r.cargar(trazarCamino(g(), s(), t()));
+  const lanzar = () => {
+    flush();
+    r.cargar(trazarCamino(g(), s(), t()));
+  };
   const enviar = (texto: string) => {
     const l = leer(texto);
     if (!l.ok) return setError(l.error);
@@ -681,7 +687,10 @@ function Contraste() {
   );
   const paso = r.paso;
   const V = () => g().vertices.length;
-  const lanzar = () => r.cargar(trazarContraste(g(), s()));
+  const lanzar = () => {
+    flush();
+    r.cargar(trazarContraste(g(), s()));
+  };
   const enviar = (texto: string) => {
     const l = leerAristas(texto, LEER);
     if (!l.ok) return setError(l.error);

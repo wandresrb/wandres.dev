@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   alAzar,
@@ -17,7 +17,7 @@ export default function Intercalado(props: {
   etiqueta: string;
 }) {
   const e = () => props.escenario;
-  const [estado, setEstado] = createSignal(inicial(props.escenario));
+  const [estado, setEstado] = createSignal(() => inicial(props.escenario));
   const [finales, setFinales] = createSignal<ReadonlyMap<number, number>>(
     new Map(),
   );

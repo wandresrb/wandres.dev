@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import type { PasoTabla } from "@lib/study/escenas/sondeo";
 import { racimos } from "@lib/study/escenas/sondeo";
@@ -63,7 +63,7 @@ export function EscenaLibre() {
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
 
   const lograr = (...ids: string[]) =>
-    setLogrados(new Set([...logrados(), ...ids]));
+    setLogrados((s) => new Set([...s, ...ids]));
 
   const revisar = (nuevos: PasoTabla[], lapidasAntes: number) => {
     const fin = nuevos.at(-1);
@@ -153,7 +153,7 @@ export function EscenaLibre() {
               class={`${CAMPO} font-mono`}
               value={entrada()}
               onInput={(e) => setEntrada(e.currentTarget.value)}
-              maxLength={9}
+              maxlength={9}
               autocomplete="off"
               placeholder="23 o gato"
             />

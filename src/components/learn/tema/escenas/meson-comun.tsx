@@ -1,26 +1,25 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
-  type JSX,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { BOTON, DISCRETO, PRINCIPAL, reducido, usarControl } from "./comun";
 
 export function usarAngosto(ancla: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = ancla();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -71,7 +70,7 @@ export function usarGuion<P extends { predice?: unknown }>(opciones: {
     espera,
     avanzar,
     resolver: () => {
-      setResueltos(new Set([...resueltos(), i()]));
+      setResueltos((s) => new Set([...s, i()]));
       avanzar();
     },
     reiniciar: () => {
@@ -109,8 +108,11 @@ export function Opciones(props: {
           <button
             type="button"
             role="radio"
-            aria-checked={props.elegida() === o}
-            class={`${props.elegida() === o ? PRINCIPAL : BOTON} h-auto! min-h-11 whitespace-normal! text-left`}
+            aria-checked={props.elegida() === o ? "true" : "false"}
+            class={[
+              props.elegida() === o ? PRINCIPAL : BOTON,
+              "h-auto! min-h-11 whitespace-normal! text-left",
+            ]}
             onClick={() => props.alElegir(o)}
           >
             {o}
@@ -174,7 +176,7 @@ export function Selector<T extends string | number>(props: {
           <button
             type="button"
             role="radio"
-            aria-checked={props.valor() === o}
+            aria-checked={props.valor() === o ? "true" : "false"}
             disabled={props.activo ? !props.activo() : false}
             class={props.valor() === o ? PRINCIPAL : BOTON}
             onClick={() => props.alElegir(o)}

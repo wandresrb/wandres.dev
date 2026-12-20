@@ -1,12 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  Show,
-  createEffect,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect, createSignal, onSettled } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   TOPE_PYTHON,
@@ -50,12 +43,13 @@ export default function EscenaCostoRec(props: { capitulo: Capitulo }) {
   });
 
   createEffect(
-    on([grafica, () => paso().funcion, oculto], ([g]) => {
-      g?.pintar(vista(), true, !reducido());
-    }),
+    () => ({ g: grafica(), v: vista() }),
+    ({ g, v }) => {
+      g?.pintar(v, true, !reducido());
+    },
   );
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz || !lienzo) return;
     let vivo = true;
     const tema = new MutationObserver(() => grafica()?.retintar());
@@ -68,12 +62,12 @@ export default function EscenaCostoRec(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       tema.disconnect();
       tamano.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const enviar = (t: string) => {

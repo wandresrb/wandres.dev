@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal } from "solid-js";
 import {
   leerConObjetivo,
   num,
@@ -122,11 +122,11 @@ export default function EscenaPunteros(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -155,7 +155,10 @@ export default function EscenaPunteros(props: { capitulo: Capitulo }) {
             return (
               <Vuelo x={() => xDe(lugar())} y={() => CINTA_Y}>
                 <g
-                  class={`transition-opacity duration-300 ${fuera(lugar()) ? "opacity-30" : ""}`}
+                  class={[
+                    "transition-opacity duration-300",
+                    fuera(lugar()) ? "opacity-30" : "",
+                  ]}
                 >
                   <rect
                     x={1.5}
@@ -253,7 +256,10 @@ export default function EscenaPunteros(props: { capitulo: Capitulo }) {
               const y = () => yCuadro() + CABEZA + c.p * lado();
               return (
                 <g
-                  class={`transition-opacity duration-300 ${vivo() ? "" : "opacity-25"}`}
+                  class={[
+                    "transition-opacity duration-300",
+                    vivo() ? "" : "opacity-25",
+                  ]}
                 >
                   <rect
                     x={x() + 1.5}
@@ -272,7 +278,10 @@ export default function EscenaPunteros(props: { capitulo: Capitulo }) {
                     y={y() + lado() / 2}
                     text-anchor="middle"
                     dominant-baseline="central"
-                    class={`fill-current font-mono text-[13px] ${suma() === paso().k ? "font-bold" : ""}`}
+                    class={[
+                      "fill-current font-mono text-[13px]",
+                      suma() === paso().k ? "font-bold" : "",
+                    ]}
                   >
                     {num(suma())}
                   </text>

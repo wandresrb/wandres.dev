@@ -1,5 +1,12 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import {
+  For,
+  Show,
+  createEffect,
+  createSignal,
+  flush,
+  untrack,
+} from "solid-js";
 import { ArbolB } from "@lib/study/escenas/b-tree";
 import {
   KB,
@@ -90,8 +97,20 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     tiempo: 1700,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(r.i, () => setTocado(undefined), { defer: true }));
-  createEffect(on(conRegistro, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    r.i,
+    () => {
+      setTocado(undefined);
+    },
+    { defer: true },
+  );
+  createEffect(
+    conRegistro,
+    () => {
+      r.poner(untrack(guion));
+    },
+    { defer: true },
+  );
 
   const alFinal = () => r.i() === r.pasos().length - 1;
   const verPagina = () => c === "anchos" && alFinal();
@@ -243,6 +262,7 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
             value={hijos()}
             onInput={(e) => {
               setHijos(Number(e.currentTarget.value));
+              flush();
               const nuevo = guionNiveles(HIJOS[hijos()]!);
               r.poner([nuevo.at(-1)!]);
             }}

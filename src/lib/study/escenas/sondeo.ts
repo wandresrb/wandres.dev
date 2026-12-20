@@ -219,7 +219,7 @@ export class TablaSondeo<K> {
     return this.noContarLapidas ? this.vivas : this.vivas + this.lapidas;
   }
 
-  private poner(clave: K) {
+  poner(clave: K) {
     const yaEsta = this.localizar(clave) >= 0;
     const carga = (this.ocupacion() + 1) / this.m;
     const rotulo = this.reglas.rotulo(clave);
@@ -359,7 +359,7 @@ export class TablaSondeo<K> {
     return { encontrada: -2, ruta, base: () => ({}), rotulo };
   }
 
-  private buscar(clave: K) {
+  buscar(clave: K) {
     const { encontrada, ruta, base, rotulo } = this.recorrer(clave);
     if (encontrada >= 0)
       return this.anota(() => ({
@@ -385,7 +385,7 @@ export class TablaSondeo<K> {
     }));
   }
 
-  private borrar(clave: K) {
+  borrar(clave: K) {
     const { encontrada, ruta, base, rotulo } = this.recorrer(clave);
     if (encontrada < 0)
       return this.anota(() => ({

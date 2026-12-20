@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   GRUPOS,
@@ -76,10 +76,12 @@ export default function EscenaQuintetos(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setValores(l.valores);
+    flush();
     r.cargar(trazar());
   };
   const elegir = (v: TamanoGrupo) => {
     setG(v);
+    flush();
     r.cargar(trazar());
   };
   const lineas = () =>
@@ -97,11 +99,11 @@ export default function EscenaQuintetos(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <Columnas paso={paso} ancho={ancho} espera={espera} />
@@ -125,7 +127,7 @@ export default function EscenaQuintetos(props: { capitulo: Capitulo }) {
             {(v) => (
               <button
                 type="button"
-                aria-pressed={g() === v}
+                aria-pressed={g() === v ? "true" : "false"}
                 class={g() === v ? PRINCIPAL : BOTON}
                 onClick={() => elegir(v)}
               >
@@ -219,7 +221,10 @@ function Columnas(props: {
               y={() => yDe(paso().fila[id]!)}
             >
               <g
-                class={`transition-opacity duration-300 ${mayor() ? "opacity-40" : ""}`}
+                class={[
+                  "transition-opacity duration-300",
+                  mayor() ? "opacity-40" : "",
+                ]}
               >
                 <rect
                   width={lado()}
@@ -227,7 +232,10 @@ function Columnas(props: {
                   rx="8"
                   stroke-width={esPivote() ? 3 : 1.5}
                   data-foco={foco() ? "" : undefined}
-                  class={`escena-cubeta transition-colors duration-200 ${esPivote() ? "stroke-foreground" : ""}`}
+                  class={[
+                    "escena-cubeta transition-colors duration-200",
+                    esPivote() ? "stroke-foreground" : "",
+                  ]}
                 />
                 <text
                   x={lado() / 2}

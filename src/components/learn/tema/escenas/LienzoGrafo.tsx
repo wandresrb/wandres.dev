@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, createEffect, createMemo, on } from "solid-js";
+import { For, createEffect, createMemo } from "solid-js";
 import type { Archivo } from "@lib/study/escenas/meson-grafo";
 import type { Estado, Flecha } from "@lib/study/escenas/meson-ninja";
 import { reducido } from "./comun";
@@ -124,7 +124,8 @@ function Nodo(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.estado, (e, antes) => {
+    () => props.estado(),
+    (e, antes) => {
       if (!el || antes === undefined || reducido()) return;
       if (e === "corriendo" || e === "hecho" || e === "editado")
         gsap.fromTo(
@@ -138,7 +139,7 @@ function Nodo(props: {
             clearProps: "transform",
           },
         );
-    }),
+    },
   );
   const elegir = () => {
     if (props.elegible()) props.alElegir();
@@ -146,7 +147,10 @@ function Nodo(props: {
   return (
     <g
       ref={el}
-      class={`grafo-grupo transition-opacity duration-300 ${props.elegible() ? "focus-ring" : ""}`}
+      class={[
+        "grafo-grupo transition-opacity duration-300",
+        props.elegible() ? "focus-ring" : "",
+      ]}
       data-estado={props.estado()}
       data-elegible={props.elegible() ? "" : undefined}
       data-elegido={props.elegido() ? "" : undefined}
@@ -157,7 +161,9 @@ function Nodo(props: {
           ? props.archivo.id
           : `${props.archivo.id}: ${props.estado()}`
       }
-      aria-pressed={props.elegible() ? props.elegido() : undefined}
+      aria-pressed={
+        props.elegible() ? (props.elegido() ? "true" : "false") : undefined
+      }
       opacity={props.oculto() ? 0 : undefined}
       onClick={elegir}
       onKeyDown={(e) => {

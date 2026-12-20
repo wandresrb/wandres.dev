@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Show,
-  createEffect,
-  on,
-  onCleanup,
-  type Accessor,
-} from "solid-js";
+import { For, Show, createEffect, onCleanup, type Accessor } from "solid-js";
 import {
   CELDAS_POR_LINEA,
   LADO,
@@ -41,7 +34,8 @@ function Marca(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(props.sitio, (s, antes) => {
+    () => props.sitio(),
+    (s, antes) => {
       if (!el) return;
       if (!s) return void gsap.set(el, { opacity: 0 });
       if (!antes || reducido())
@@ -54,7 +48,7 @@ function Marca(props: {
         duration: 0.3,
         ease: "power2.inOut",
       });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -130,11 +124,12 @@ function TarjetaMatriz(props: { titulo: string; c: Accessor<Corredor> }) {
               height={CELDA - 2}
               rx="3"
               stroke-width="1"
-              class={`transition-colors duration-200 ${
+              class={[
+                "transition-colors duration-200",
                 leida(k)
                   ? "fill-foreground/35 stroke-foreground/30"
-                  : "fill-transparent stroke-foreground/30"
-              }`}
+                  : "fill-transparent stroke-foreground/30",
+              ]}
             />
           )}
         </For>
@@ -155,7 +150,10 @@ function TarjetaMatriz(props: { titulo: string; c: Accessor<Corredor> }) {
               y={Y_TIRA}
               width={CELDA_TIRA}
               height="22"
-              class={`transition-colors duration-200 ${leida(k) ? "fill-foreground/35" : "fill-foreground/10"}`}
+              class={[
+                "transition-colors duration-200",
+                leida(k) ? "fill-foreground/35" : "fill-foreground/10",
+              ]}
             />
           )}
         </For>
@@ -167,7 +165,10 @@ function TarjetaMatriz(props: { titulo: string; c: Accessor<Corredor> }) {
               width={CELDA_TIRA * LADO}
               height="6"
               rx="3"
-              class={`transition-colors duration-200 ${enCache(l) ? "fill-foreground/60" : "fill-transparent"}`}
+              class={[
+                "transition-colors duration-200",
+                enCache(l) ? "fill-foreground/60" : "fill-transparent",
+              ]}
             />
           )}
         </For>
@@ -282,13 +283,14 @@ function TarjetaMapa(props: { m: Accessor<Mapa> }) {
               height={CUADRO - 4}
               rx="5"
               stroke-width="1.5"
-              class={`transition-colors duration-200 stroke-foreground/25 ${
+              class={[
+                "transition-colors duration-200 stroke-foreground/25",
                 visitada(l)
                   ? "fill-foreground/40"
                   : ocupada(l)
                     ? "fill-foreground/15"
-                    : "fill-transparent"
-              }`}
+                    : "fill-transparent",
+              ]}
             />
           )}
         </For>
@@ -380,7 +382,10 @@ function TarjetaTira(props: { t: Accessor<Tira> }) {
               height={ALTO_CELDA - 2}
               rx="5"
               stroke-width="1"
-              class={`transition-colors duration-200 stroke-foreground/25 ${enCache(f) ? "fill-foreground/20" : "fill-transparent"}`}
+              class={[
+                "transition-colors duration-200 stroke-foreground/25",
+                enCache(f) ? "fill-foreground/20" : "fill-transparent",
+              ]}
             />
           )}
         </For>
@@ -391,7 +396,7 @@ function TarjetaTira(props: { t: Accessor<Tira> }) {
               y={sitio(k()).y + ALTO_CELDA / 2}
               text-anchor="middle"
               dominant-baseline="central"
-              class={`font-mono text-[15px] ${clase(c)}`}
+              class={["font-mono text-[15px]", clase(c)]}
             >
               {c}
             </text>

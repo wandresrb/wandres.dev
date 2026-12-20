@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Show, createSignal } from "solid-js";
 import {
   CAPITULOS_PLAN,

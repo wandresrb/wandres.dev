@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Alert, AlertDescription, AlertTitle } from "@ui/solid/alert";
 import { Button } from "@ui/solid/button";
 import { Status } from "@ui/solid/status";

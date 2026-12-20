@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   aplicar,
@@ -95,7 +95,7 @@ function Posiciones() {
         y={ALTO_FILA / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-current font-mono font-semibold ${fuente()}`}
+        class={["fill-current font-mono font-semibold", fuente()]}
       >
         {p.letra()}
       </text>
@@ -165,7 +165,12 @@ function Posiciones() {
                   y={136}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`font-mono text-[18px] font-semibold ${c.op === "copiar" ? "fill-muted-foreground" : "fill-foreground"}`}
+                  class={[
+                    "font-mono text-[18px] font-semibold",
+                    c.op === "copiar"
+                      ? "fill-muted-foreground"
+                      : "fill-foreground",
+                  ]}
                 >
                   {c.op === "copiar" ? "=" : "≠"}
                 </text>
@@ -358,7 +363,7 @@ function Mano(props: { mapa: boolean }) {
                 y={Y_META + ALTO_FICHA / 2}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`fill-current font-mono font-semibold ${fuente()}`}
+                class={["fill-current font-mono font-semibold", fuente()]}
               >
                 {plan().b[k]}
               </text>
@@ -384,7 +389,11 @@ function Mano(props: { mapa: boolean }) {
                 y={ALTO_FICHA / 2}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`font-mono font-semibold ${fuente()} ${k() < hechas() ? "fill-foreground" : "fill-muted-foreground"}`}
+                class={[
+                  "font-mono font-semibold",
+                  fuente(),
+                  k() < hechas() ? "fill-foreground" : "fill-muted-foreground",
+                ]}
               >
                 {p.letra}
               </text>

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CheckIcon, XIcon } from "@ui/solid/icons";
 import { styled } from "@ui/solid/style";
 import {
@@ -263,15 +263,16 @@ function Plano(props: {
                 stroke-width={conOtro() ? 2 : 1.5}
                 stroke-dasharray={conOtro() ? "5 3" : undefined}
                 data-foco={paso().mira === r.id ? "" : undefined}
-                class={`transition-colors duration-200 ${
+                class={[
+                  "transition-colors duration-200",
                   dentro()
                     ? "fill-gold/40 stroke-gold"
                     : conOtro()
                       ? "fill-card stroke-foreground"
                       : fuera()
                         ? "fill-transparent stroke-border"
-                        : "escena-cubeta"
-                }`}
+                        : "escena-cubeta",
+                ]}
               />
               <Show when={fuera()}>
                 <line
@@ -389,7 +390,10 @@ function Renglon(props: {
       </Show>
       <div class="progreso-pista relative h-2 overflow-hidden rounded-full">
         <div
-          class={`h-full rounded-full transition-[width] duration-300 ${props.mal ? "bg-destructive" : "progreso-hecho"}`}
+          class={[
+            "h-full rounded-full transition-[width] duration-300",
+            props.mal ? "bg-destructive" : "progreso-hecho",
+          ]}
           ref={styled(() => ({ width: `${props.fraccion * 100}%` }))}
         />
         <Show when={props.segundo}>
@@ -434,19 +438,21 @@ function Banco(props: { capitulo: "probar" | "banco" }) {
     r.cargar(pasoEspera(l.reservas));
   };
 
-  createEffect(() => {
-    const p = paso();
-    if (p.fase !== "fin") return;
-    const id = untrack(elegida);
-    if (!id) return;
-    const nueva = {
-      id,
-      pago: p.pago,
-      ops: p.ops,
-      acierta: p.pago === untrack(mejor).pago,
-    };
-    setTablero((t) => [...t.filter((x) => x.id !== id), nueva]);
-  });
+  createEffect(
+    () => paso(),
+    (p) => {
+      if (p.fase !== "fin") return;
+      const id = untrack(elegida);
+      if (!id) return;
+      const nueva = {
+        id,
+        pago: p.pago,
+        ops: p.ops,
+        acierta: p.pago === untrack(mejor).pago,
+      };
+      setTablero((t) => [...t.filter((x) => x.id !== id), nueva]);
+    },
+  );
 
   const lineas = (): LineaCodigo[] => {
     const e = elegida();
@@ -474,7 +480,7 @@ function Banco(props: { capitulo: "probar" | "banco" }) {
           {(e) => (
             <button
               type="button"
-              aria-pressed={elegida() === e}
+              aria-pressed={elegida() === e ? "true" : "false"}
               data-activa={elegida() === e ? "" : undefined}
               class="escena-estacion min-h-11 rounded-2xl px-3 py-2 text-left type-caption focus-ring"
               onClick={() => elegir(e)}
@@ -672,7 +678,7 @@ function Oraculo() {
           {(e) => (
             <button
               type="button"
-              aria-pressed={regla() === e}
+              aria-pressed={regla() === e ? "true" : "false"}
               data-activa={regla() === e ? "" : undefined}
               class="escena-estacion min-h-11 rounded-2xl px-3 py-2 text-left type-caption focus-ring"
               onClick={() => cargar(e, semilla())}
@@ -712,13 +718,14 @@ function Oraculo() {
                   width={lado() - 2}
                   height={lado() - 2}
                   rx="3"
-                  class={`transition-colors duration-200 ${
+                  class={[
+                    "transition-colors duration-200",
                     falla()
                       ? "fill-destructive/20 stroke-destructive"
                       : probada()
                         ? "fill-foreground/40 stroke-transparent"
-                        : "fill-transparent stroke-border"
-                  }`}
+                        : "fill-transparent stroke-border",
+                  ]}
                 />
                 <Show when={falla()}>
                   <path

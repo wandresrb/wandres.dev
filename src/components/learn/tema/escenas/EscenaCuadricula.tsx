@@ -1,14 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
-  Index,
+  For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import { miles } from "@lib/study/escenas/bfs";
 import {
@@ -110,32 +108,46 @@ function Cuadricula(props: { capitulo: "colegio" | "enteros" }) {
   };
 
   createEffect(
-    on(paso, (p) => {
+    () => {
+      const p = paso();
+      if (p.fase !== "celda") return { p };
+      const [i, j] = [p.i!, p.j!];
+      return {
+        p,
+        from: { x: xDe(j) + celda() / 2, y: yDe(i) + altoCelda() / 2 },
+        to: { x: xR0() + (i + j + 0.5) * cajaR(), y: yR() + ALTO_R / 2 },
+      };
+    },
+    (next, prev) => {
+      if (next.p === prev?.p) return;
+      const { p, from, to } = next;
       if (!chispa) return;
       gsap.killTweensOf(chispa);
       gsap.set(chispa, { opacity: 0 });
-      if (p.fase !== "celda" || reducido()) return;
+      if (!from || !to || reducido()) return;
       const [i, j] = [p.i!, p.j!];
       chispa.textContent = String(p.a[i]! * p.b[j]!);
       gsap.fromTo(
         chispa,
         {
-          x: xDe(j) + celda() / 2,
-          y: yDe(i) + altoCelda() / 2,
+          x: from.x,
+          y: from.y,
           opacity: 1,
         },
         {
-          x: xR0() + (i + j + 0.5) * cajaR(),
-          y: yR() + ALTO_R / 2,
+          x: to.x,
+          y: to.y,
           opacity: 0.2,
           duration: 0.6,
           ease: "power2.inOut",
         },
       );
-    }),
+    },
   );
-  onCleanup(() => {
-    if (chispa) gsap.killTweensOf(chispa);
+  onSettled(() => {
+    return () => {
+      if (chispa) gsap.killTweensOf(chispa);
+    };
   });
 
   const enviar = (texto: string) => {
@@ -197,7 +209,7 @@ function Cuadricula(props: { capitulo: "colegio" | "enteros" }) {
         viewBox={`0 0 ${lienzo()} ${alto()}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().b}>
+        <For keyed={false} each={paso().b}>
           {(v, j) => (
             <Rotulo
               x={xDe(j) + celda() / 2}
@@ -205,8 +217,8 @@ function Cuadricula(props: { capitulo: "colegio" | "enteros" }) {
               texto={String(v()).replace("-", "−")}
             />
           )}
-        </Index>
-        <Index each={paso().a}>
+        </For>
+        <For keyed={false} each={paso().a}>
           {(v, i) => (
             <>
               <Rotulo
@@ -215,7 +227,7 @@ function Cuadricula(props: { capitulo: "colegio" | "enteros" }) {
                 texto={String(v()).replace("-", "−")}
                 ancla="end"
               />
-              <Index each={paso().b}>
+              <For keyed={false} each={paso().b}>
                 {(w, j) => {
                   const hecha = () => i * cols() + j < paso().hechas;
                   return (
@@ -230,17 +242,17 @@ function Cuadricula(props: { capitulo: "colegio" | "enteros" }) {
                     />
                   );
                 }}
-              </Index>
+              </For>
             </>
           )}
-        </Index>
+        </For>
         <Rotulo
           x={xR0() - 10}
           y={yR() + ALTO_R / 2 + 4}
           texto="r"
           ancla="end"
         />
-        <Index each={paso().r}>
+        <For keyed={false} each={paso().r}>
           {(_, k) => (
             <>
               <Celda
@@ -259,7 +271,7 @@ function Cuadricula(props: { capitulo: "colegio" | "enteros" }) {
               />
             </>
           )}
-        </Index>
+        </For>
         <text
           ref={chispa}
           opacity="0"
@@ -362,15 +374,16 @@ function Costo() {
   }));
 
   let pintada: unknown;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const clave = r.pasos();
-    g.pintar(medida(), clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: r.pasos() }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzoGrafica) return;
     const nodo = lienzoGrafica;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -381,12 +394,12 @@ function Costo() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const enviar = (texto: string) => {

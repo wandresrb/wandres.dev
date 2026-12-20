@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra, trazarConsultas } from "@lib/study/escenas/busqueda";

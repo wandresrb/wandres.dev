@@ -1,9 +1,9 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   createMemo,
   createSignal,
   For,
-  onMount,
+  onSettled,
   Show,
   untrack,
 } from "solid-js";
@@ -63,7 +63,7 @@ export default function ReviewSession(props: SessionProps) {
     );
   const current = createMemo(() => pinned() ?? available()[0]);
   const currentId = createMemo(() => current()?.itemId);
-  onMount(() => {
+  onSettled(() => {
     publishAccount(props.userId);
   });
   return (

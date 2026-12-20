@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import {
   leerConObjetivo,
   num,
@@ -185,11 +185,11 @@ export default function EscenaAcumulada(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show when={props.capitulo === "errores"}>
@@ -202,10 +202,11 @@ export default function EscenaAcumulada(props: { capitulo: Capitulo }) {
             {(m) => (
               <button
                 type="button"
-                aria-pressed={modo() === m.id}
+                aria-pressed={modo() === m.id ? "true" : "false"}
                 class={modo() === m.id ? PRINCIPAL : BOTON}
                 onClick={() => {
                   setModo(m.id);
+                  flush();
                   cargar(datos);
                 }}
               >
@@ -233,7 +234,10 @@ export default function EscenaAcumulada(props: { capitulo: Capitulo }) {
             };
             return (
               <g
-                class={`transition-opacity duration-200 ${leido() ? "" : "opacity-50"}`}
+                class={[
+                  "transition-opacity duration-200",
+                  leido() ? "" : "opacity-50",
+                ]}
               >
                 <text
                   x={xDe(e.k) + tramo() / 2}

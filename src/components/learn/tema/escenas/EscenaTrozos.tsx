@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   TROZO_MEDIDO,
@@ -146,10 +146,12 @@ export default function EscenaTrozos(props: { capitulo: Capitulo }) {
   };
   const elegirTres = (v: boolean) => {
     setTres(v);
+    flush();
     r.cargar(trazar(valores()));
   };
   const otrosDados = () => {
     setSemilla(semilla() + 1);
+    flush();
     r.cargar(trazar(valores()));
   };
 
@@ -167,7 +169,7 @@ export default function EscenaTrozos(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -175,14 +177,14 @@ export default function EscenaTrozos(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show when={c === "iguales"}>
         <div role="group" aria-label="Partición" class="flex flex-wrap gap-2">
           <button
             type="button"
-            aria-pressed={!tres()}
+            aria-pressed={!tres() ? "true" : "false"}
             class={tres() ? BOTON : PRINCIPAL}
             onClick={() => elegirTres(false)}
           >
@@ -190,7 +192,7 @@ export default function EscenaTrozos(props: { capitulo: Capitulo }) {
           </button>
           <button
             type="button"
-            aria-pressed={tres()}
+            aria-pressed={tres() ? "true" : "false"}
             class={tres() ? PRINCIPAL : BOTON}
             onClick={() => elegirTres(true)}
           >
@@ -354,7 +356,7 @@ function Arbol(props: {
         )}
       </For>
 
-      <Index each={paso().trozos}>
+      <For keyed={false} each={paso().trozos}>
         {(t, k) => (
           <Nodo
             trozo={t}
@@ -365,7 +367,7 @@ function Arbol(props: {
             conBanda={props.conBanda}
           />
         )}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -397,7 +399,7 @@ function Nodo(props: {
         data-foco={props.activo() ? "" : undefined}
         class="escena-cubeta transition-colors duration-200"
       />
-      <Index each={t().valores}>
+      <For keyed={false} each={t().valores}>
         {(v, k) => {
           const cel = () => t().lo + k;
           return (
@@ -417,14 +419,19 @@ function Nodo(props: {
                 y={props.y() + ALTO_FILA / 2}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`font-mono text-[14px] ${fijo(cel()) ? "fill-current font-semibold" : "fill-muted-foreground"}`}
+                class={[
+                  "font-mono text-[14px]",
+                  fijo(cel())
+                    ? "fill-current font-semibold"
+                    : "fill-muted-foreground",
+                ]}
               >
                 {v()}
               </text>
             </g>
           );
         }}
-      </Index>
+      </For>
       <Show when={banda()}>
         <rect
           x={props.xDe(t().lo) + (props.celda() * m()) / 4}

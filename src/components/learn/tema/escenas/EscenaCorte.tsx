@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Match, Show, Switch, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Match, Show, Switch, createMemo, createSignal, flush } from "solid-js";
 import { aTexto, type Arista, type Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   CIUDADES,
@@ -197,21 +197,17 @@ function Corte() {
     const nuevo = c.moverA(v);
     if (!nuevo) return;
     const pasos = trazarCorte(g(), nuevo, false);
-    batch(() => {
-      c.setLado(nuevo);
-      r.cargar(pasos);
-      r.irA(pasos.length - 1);
-    });
+    c.setLado(nuevo);
+    r.cargar(pasos);
+    r.irA(pasos.length - 1);
   };
   const enviar = (texto: string) => {
     const nuevo = c.leer(texto);
     if (!nuevo) return;
     const l = ladoInicial(nuevo);
-    batch(() => {
-      c.setG(nuevo);
-      c.setLado(l);
-      r.cargar(trazarCorte(nuevo, l));
-    });
+    c.setG(nuevo);
+    c.setLado(l);
+    r.cargar(trazarCorte(nuevo, l));
   };
   const arista = (x: Arista): EstadoArista => {
     if (paso().e === x) return { tono: "foco", resaltada: true };
@@ -289,19 +285,17 @@ function Canje() {
   const tocar = (v: string) => {
     const nuevo = c.moverA(v);
     if (!nuevo) return;
-    batch(() => {
-      c.setLado(nuevo);
-      volver();
-    });
+    c.setLado(nuevo);
+    flush();
+    volver();
   };
   const enviar = (texto: string) => {
     const nuevo = c.leer(texto);
     if (!nuevo) return;
-    batch(() => {
-      c.setG(nuevo);
-      c.setLado(ladoInicial(nuevo));
-      volver();
-    });
+    c.setG(nuevo);
+    c.setLado(ladoInicial(nuevo));
+    flush();
+    volver();
   };
   const arista = (x: Arista): EstadoArista => {
     const p = paso();
@@ -348,12 +342,11 @@ function Canje() {
           { id: "pesado", nombre: "El más pesado sin e" },
         ]}
         valor={partida}
-        alElegir={(v) =>
-          batch(() => {
-            setPartida(v);
-            volver();
-          })
-        }
+        alElegir={(v) => {
+          setPartida(v);
+          flush();
+          volver();
+        }}
       />
       <CampoDatos
         etiqueta={CAMPO_GRAFO}

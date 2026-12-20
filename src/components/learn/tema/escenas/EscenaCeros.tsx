@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   contarBorrar,
@@ -161,7 +161,10 @@ function Borrar(props: { trampa: boolean }) {
                   y={alto() / 2}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`font-mono text-[18px] font-semibold ${p.v === 0 ? "fill-muted-foreground" : "fill-current"}`}
+                  class={[
+                    "font-mono text-[18px] font-semibold",
+                    p.v === 0 ? "fill-muted-foreground" : "fill-current",
+                  ]}
                 >
                   {p.v}
                 </text>
@@ -199,7 +202,14 @@ function Borrar(props: { trampa: boolean }) {
                   <For each={Array.from({ length: c })}>
                     {() => (
                       <span
-                        class={`block h-2 w-5 rounded-sm sm:w-7 ${mezclar() ? "bg-destructive/70" : k() === costos().length - 1 ? "bg-gold" : "bg-foreground/40"}`}
+                        class={[
+                          "block h-2 w-5 rounded-sm sm:w-7",
+                          mezclar()
+                            ? "bg-destructive/70"
+                            : k() === costos().length - 1
+                              ? "bg-gold"
+                              : "bg-foreground/40",
+                        ]}
                       />
                     )}
                   </For>
@@ -216,7 +226,7 @@ function Borrar(props: { trampa: boolean }) {
       <Show when={props.trampa}>
         <button
           type="button"
-          aria-pressed={mezclar()}
+          aria-pressed={mezclar() ? "true" : "false"}
           class={`${BOTON} self-start`}
           onClick={() => setMezclar(!mezclar())}
         >
@@ -320,7 +330,7 @@ function Compactar() {
         viewBox={`0 0 ${lienzo()} ${ALTO}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().celdas}>
+        <For keyed={false} each={paso().celdas}>
           {(v, k) => (
             <g>
               <rect
@@ -348,7 +358,7 @@ function Compactar() {
               </text>
             </g>
           )}
-        </Index>
+        </For>
         <Show when={viaja() !== undefined}>
           <Vuelo
             x={() =>

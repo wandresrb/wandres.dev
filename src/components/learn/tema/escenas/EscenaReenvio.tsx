@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal, flush } from "solid-js";
 import {
   ARGS,
   FORMAS,
@@ -86,6 +86,7 @@ export default function EscenaReenvio(props: { capitulo: Capitulo }) {
               opciones={OPCIONES_FORMA}
               alCambiar={(v) => {
                 setForma(v);
+                flush();
                 correr();
               }}
             />
@@ -95,6 +96,7 @@ export default function EscenaReenvio(props: { capitulo: Capitulo }) {
               opciones={OPCIONES_ARG}
               alCambiar={(v) => {
                 setArg(v);
+                flush();
                 correr();
               }}
             />

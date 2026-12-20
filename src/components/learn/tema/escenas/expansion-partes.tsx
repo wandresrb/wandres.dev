@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
 import type { Arista, Caja, Posiciones } from "@lib/study/escenas/alg-grafo";
 
@@ -180,11 +180,12 @@ export function Casillas(props: {
                 {indice}
               </span>
               <span
-                class={`flex h-10 w-full items-center justify-center rounded-lg border font-mono text-[15px] font-semibold transition-colors duration-200 ${
+                class={[
+                  "flex h-10 w-full items-center justify-center rounded-lg border font-mono text-[15px] font-semibold transition-colors duration-200",
                   props.foco().includes(k())
                     ? "border-gold bg-gold/15"
-                    : "border-border"
-                }`}
+                    : "border-border",
+                ]}
               >
                 {props.valores()[k()]}
               </span>

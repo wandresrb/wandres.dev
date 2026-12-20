@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerAristas, type Grafo } from "@lib/study/escenas/alg-grafo";
 import {
   ARRANQUE_MODULOS,
@@ -103,6 +103,7 @@ export default function EscenaFlechas(props: { capitulo: Capitulo }) {
     setMovidas(0);
     setHallados([]);
     setMejor(haciaAtras(grafo, inicio).length);
+    flush();
     anotar(inicio);
   };
   const enviar = (texto: string) => {
@@ -212,7 +213,7 @@ export default function EscenaFlechas(props: { capitulo: Capitulo }) {
       <Show when={movidas() > 0}>
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={() =>
             cargar(g(), DATOS[c].g === g() ? DATOS[c].lista : g().vertices)
           }

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   PREGUNTAS,
@@ -115,7 +115,7 @@ export default function EscenaDiagnosticoEstrategia(props: {
             {(id) => (
               <button
                 type="button"
-                aria-pressed={problema() === id}
+                aria-pressed={problema() === id ? "true" : "false"}
                 data-activa={problema() === id ? "" : undefined}
                 class="escena-estacion min-h-11 rounded-2xl px-3 py-2 text-left type-caption focus-ring"
                 onClick={() => elegirProblema(id)}
@@ -216,7 +216,13 @@ export default function EscenaDiagnosticoEstrategia(props: {
                   aria-label={
                     elegible() ? `Apostar por ${SALIDAS[s]}` : undefined
                   }
-                  aria-pressed={elegible() ? apuesta() === s : undefined}
+                  aria-pressed={
+                    elegible()
+                      ? apuesta() === s
+                        ? "true"
+                        : "false"
+                      : undefined
+                  }
                   onClick={apostar}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -243,7 +249,7 @@ export default function EscenaDiagnosticoEstrategia(props: {
                     x={xS() + anchoS() / 2}
                     y={medio(k()) - (lineasDe(s).length - 1) * 8}
                     text-anchor="middle"
-                    class={`fill-current text-[13px] ${salida() ? "font-semibold" : ""}`}
+                    class={["fill-current text-[13px]", { "font-semibold": salida() }]}
                   >
                     <For each={lineasDe(s)}>
                       {(t, j) => (

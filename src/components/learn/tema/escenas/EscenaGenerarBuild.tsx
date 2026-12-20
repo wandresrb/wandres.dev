@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createSignal, flush } from "solid-js";
 import type { Tarea } from "@lib/study/escenas/meson-grafo";
 import {
   ARCHIVOS_ORDEN,
@@ -252,7 +252,7 @@ function ParteGrafo(props: { capitulo: keyof typeof GUIONES }) {
           <Show when={marcar()}>
             <button
               type="button"
-              class={`${PRINCIPAL} self-start`}
+              class={[PRINCIPAL, "self-start"]}
               onClick={comprobar}
             >
               Comprobar
@@ -560,6 +560,7 @@ function ParteLibre() {
           valor={flecha}
           alElegir={(v) => {
             setFlecha(v);
+            flush();
             vaciar();
           }}
         />

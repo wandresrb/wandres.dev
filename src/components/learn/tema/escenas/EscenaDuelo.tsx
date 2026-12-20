@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   CLAVES_ATAQUE,
@@ -226,7 +226,7 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -234,7 +234,7 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show
@@ -246,7 +246,7 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
             viewBox={`0 0 ${lienzo()} ${alto()}`}
             class="h-auto w-full text-foreground"
           >
-            <Index each={paso().cubetas}>
+            <For keyed={false} each={paso().cubetas}>
               {(_, b) => (
                 <g>
                   <rect
@@ -269,7 +269,7 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
                   </text>
                 </g>
               )}
-            </Index>
+            </For>
             <For each={todas()}>
               {(k) => {
                 const lugar = () => lugares().get(k);
@@ -278,7 +278,10 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
                   <Vuelo
                     x={() => lugar()?.x ?? xEntrada()}
                     y={() => lugar()?.y ?? 4}
-                    class={`transition-opacity duration-200 ${lugar() || entrando() ? "opacity-100" : "opacity-0"}`}
+                    class={[
+                      "transition-opacity duration-200",
+                      lugar() || entrando() ? "opacity-100" : "opacity-0",
+                    ]}
                   >
                     <rect
                       width={anchoFicha()}
@@ -323,7 +326,7 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
           viewBox={`0 0 ${lienzo()} ${altoOps()}`}
           class="h-auto w-full text-foreground"
         >
-          <Index each={paso().ops}>
+          <For keyed={false} each={paso().ops}>
             {(o, k) => (
               <g>
                 <rect
@@ -346,7 +349,7 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
                 </text>
               </g>
             )}
-          </Index>
+          </For>
         </svg>
       </Show>
 
@@ -368,6 +371,7 @@ export default function EscenaDuelo(props: { capitulo: Capitulo }) {
               checked={visto()}
               onChange={(e) => {
                 setVisto(e.currentTarget.checked);
+                flush();
                 sortear();
               }}
             />

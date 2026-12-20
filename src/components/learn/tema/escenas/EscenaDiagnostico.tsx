@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import {
   For,
@@ -521,7 +521,7 @@ function LienzoCriterios(props: {
           const encendido = () => props.senales().includes(c.id);
           return (
             <g
-              class={`diag-grupo ${props.alElegir ? "focus-ring" : ""}`}
+              class={["diag-grupo", { "focus-ring": Boolean(props.alElegir) }]}
               data-activa={encendido() && c.lado === "favor" ? "" : undefined}
               data-roto={encendido() && c.lado === "contra" ? "" : undefined}
               data-apagada={encendido() ? undefined : ""}
@@ -529,7 +529,9 @@ function LienzoCriterios(props: {
               role={props.alElegir ? "button" : undefined}
               tabindex={props.alElegir ? 0 : undefined}
               aria-label={props.alElegir ? c.texto : undefined}
-              aria-pressed={props.alElegir ? encendido() : undefined}
+              aria-pressed={
+                props.alElegir ? (encendido() ? "true" : "false") : undefined
+              }
               onClick={() => elegir(c.id)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -691,14 +693,16 @@ function OrdenLibre() {
     sinPruebas() ? orden().filter((c) => c !== "pruebas") : orden(),
   );
   const r = createMemo(() => evaluar(vigente()));
-  createEffect(() => {
-    const e = r();
-    const nuevos = new Set(logrados());
-    if (!e.error && e.pruebas) nuevos.add("bien");
-    if (e.error?.carpeta === "src") nuevos.add("src");
-    if (!e.error && !e.pruebas) nuevos.add("trampa");
-    if (nuevos.size !== logrados().size) setLogrados(nuevos);
-  });
+  createEffect(
+    () => ({ e: r(), done: logrados() }),
+    ({ e, done }) => {
+      const nuevos = new Set(done);
+      if (!e.error && e.pruebas) nuevos.add("bien");
+      if (e.error?.carpeta === "src") nuevos.add("src");
+      if (!e.error && !e.pruebas) nuevos.add("trampa");
+      if (nuevos.size !== done.size) setLogrados(nuevos);
+    },
+  );
   const subir = (id: string) => {
     const lista = [...orden()];
     const k = lista.indexOf(id);
@@ -752,7 +756,7 @@ function OrdenLibre() {
             </For>
             <button
               type="button"
-              aria-pressed={sinPruebas()}
+              aria-pressed={sinPruebas() ? "true" : "false"}
               class={sinPruebas() ? PRINCIPAL : BOTON}
               onClick={() => setSinPruebas(!sinPruebas())}
             >

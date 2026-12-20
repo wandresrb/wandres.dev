@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import type {
   FilaBarra,
   Tarjeta,
@@ -39,13 +32,14 @@ function Puntos(props: { t: Tarjeta }) {
             cy={Math.floor(k / props.t.columnas) * PUNTO + PUNTO / 2}
             r="4.2"
             stroke-width="0.75"
-            class={`transition-colors duration-200 ${
+            class={[
+              "transition-colors duration-200",
               k >= props.t.llenos
                 ? "fill-none stroke-border"
                 : props.t.activa
                   ? "fill-gold stroke-gold"
-                  : "fill-foreground/60 stroke-transparent"
-            }`}
+                  : "fill-foreground/60 stroke-transparent",
+            ]}
           />
         )}
       </For>
@@ -115,7 +109,10 @@ export function Barras(props: { titulo: string; filas: readonly FilaBarra[] }) {
               <div class="flex min-w-0 items-center gap-2">
                 <div class="min-w-0 flex-1">
                   <div
-                    class={`h-5 rounded-full transition-[width] duration-500 ${f.foco ? "bg-gold" : "bg-foreground/40"}`}
+                    class={[
+                      "h-5 rounded-full transition-[width] duration-500",
+                      f.foco ? "bg-gold" : "bg-foreground/40",
+                    ]}
                     ref={styled(() => ({
                       width: `${f.valor ? Math.max(1.5, (f.valor / mayor()) * 100) : 0}%`,
                     }))}
@@ -140,23 +137,33 @@ export function Lienzo(props: {
 }) {
   let el: HTMLDivElement | undefined;
   const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(props.medida()));
+  createEffect(
+    () => [grafica(), props.medida()] as const,
+    ([g, m]) => {
+      g?.pintar(m);
+    },
+  );
   return (
     <div
       ref={el}
       role="img"
       aria-label={props.etiqueta()}
-      class={`w-full ${props.bajo ? "h-[clamp(11rem,28dvh,16rem)]" : "h-[clamp(14rem,38dvh,24rem)]"}`}
+      class={[
+        "w-full",
+        props.bajo
+          ? "h-[clamp(11rem,28dvh,16rem)]"
+          : "h-[clamp(14rem,38dvh,24rem)]",
+      ]}
     />
   );
 }

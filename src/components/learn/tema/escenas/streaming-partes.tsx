@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Index, createEffect, on, onCleanup } from "solid-js";
+import { For, createEffect, onCleanup, untrack } from "solid-js";
 import { reducido } from "./comun";
 import { Vuelo } from "./alg-pasos";
 
@@ -39,11 +39,14 @@ export function Cinta(props: {
       </text>
       <g data-cinta>
         <Vuelo x={() => cx() - props.k() * SALTO - FICHA / 2} y={() => 24}>
-          <Index each={props.flujo()}>
+          <For each={props.flujo()} keyed={false}>
             {(v, i) => (
               <g
                 transform={`translate(${i * SALTO} 0)`}
-                class={`transition-opacity duration-300 ${i < props.k() ? "opacity-35" : ""}`}
+                class={[
+                  "transition-opacity duration-300",
+                  i < props.k() ? "opacity-35" : "",
+                ]}
               >
                 <rect
                   width={FICHA}
@@ -68,7 +71,7 @@ export function Cinta(props: {
                 </text>
               </g>
             )}
-          </Index>
+          </For>
         </Vuelo>
       </g>
       <rect
@@ -96,9 +99,10 @@ export function Puntos(props: {
 }) {
   const nodos: SVGCircleElement[] = [];
   createEffect(
-    on(props.i, (ahora, antes) => {
+    () => props.i(),
+    (ahora, antes) => {
       if (antes === undefined || ahora <= antes || reducido()) return;
-      props.rutas().forEach((r, k) => {
+      untrack(() => props.rutas()).forEach((r, k) => {
         const el = nodos[k];
         if (!el) return;
         gsap.killTweensOf(el);
@@ -114,7 +118,7 @@ export function Puntos(props: {
           },
         );
       });
-    }),
+    },
   );
   onCleanup(() => nodos.forEach((n) => gsap.killTweensOf(n)));
   return (

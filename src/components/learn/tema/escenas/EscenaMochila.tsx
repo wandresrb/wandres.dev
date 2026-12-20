@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import {
   LECCION,
   POR_KILO,
@@ -177,10 +177,8 @@ function Recorrido(props: { capitulo: Exclude<Capitulo, "mano"> }) {
     const l = leerMochila(texto, config.limites);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setEntrada(l.entrada);
-      volver(l.entrada);
-    });
+    setEntrada(l.entrada);
+    volver(l.entrada);
   };
   const lineas = () =>
     config.codigo.map((l) => ({
@@ -250,10 +248,8 @@ function Recorrido(props: { capitulo: Exclude<Capitulo, "mano"> }) {
           }))}
           valor={regla}
           alElegir={(v) => {
-            batch(() => {
-              setRegla(v);
-              volver(entrada(), v);
-            });
+            setRegla(v);
+            volver(entrada(), v);
           }}
         />
       </Show>
@@ -314,6 +310,7 @@ function Mano() {
       setDentro(resto);
       setHechas(new Set([...hechas(), mascaraDe(resto)]));
       setLinea("mira");
+      flush();
       setRelato(
         `El objeto ${k + 1} sale. Quedan ${quedan()} kilos y valor ${valor()}.`,
       );
@@ -331,21 +328,21 @@ function Mano() {
     setDentro(nueva);
     setHechas(new Set([...hechas(), mascaraDe(nueva)]));
     setLinea("mete");
+    flush();
     setRelato(
       valor() === tope()
         ? `Valor ${valor()} con ${peso()} kilos. Ninguna selección que quepa vale más.`
         : `Valor ${valor()} con ${peso()} kilos. Quedan ${quedan()}. ¿Se puede más?`,
     );
   };
-  const reiniciar = (e = entrada()) =>
-    batch(() => {
-      setEntrada(e);
-      setDentro([]);
-      setHechas(new Set([0]));
-      setLinea("");
-      setRechazado(undefined);
-      setRelato("Mochila vacía. Prueba otra combinación.");
-    });
+  const reiniciar = (e = entrada()) => {
+    setEntrada(e);
+    setDentro([]);
+    setHechas(new Set([0]));
+    setLinea("");
+    setRechazado(undefined);
+    setRelato("Mochila vacía. Prueba otra combinación.");
+  };
   const enviar = (texto: string) => {
     const l = leerMochila(texto, { objetosMax: 4 });
     if (!l.ok) return setError(l.error);
@@ -388,7 +385,7 @@ function Mano() {
           {(k) => (
             <button
               type="button"
-              aria-pressed={dentro().includes(k)}
+              aria-pressed={dentro().includes(k) ? "true" : "false"}
               class={dentro().includes(k) ? PRINCIPAL : BOTON}
               onClick={() => alternar(k)}
             >
@@ -423,7 +420,7 @@ function Mano() {
         </div>
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={() => reiniciar()}
         >
           Vaciar la mochila

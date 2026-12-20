@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, createEffect, createSignal, onSettled } from "solid-js";
 import { BOTON, PRINCIPAL, reducido } from "./comun";
 import type { Medida, crearGraficaMedida } from "./alg-grafica";
 
@@ -13,16 +13,20 @@ export function LienzoMedida(props: {
     createSignal<ReturnType<typeof crearGraficaMedida>>();
   let pintada = "";
 
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = props.medida();
-    const c = props.clave();
-    g.pintar(m, c !== pintada, !reducido());
-    pintada = c;
-  });
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      return { g, m: props.medida(), c: props.clave() };
+    },
+    (v) => {
+      if (!v) return;
+      v.g.pintar(v.m, v.c !== pintada, !reducido());
+      pintada = v.c;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const observador = new ResizeObserver(() => grafica()?.medir());
     observador.observe(lienzo);
@@ -32,12 +36,12 @@ export function LienzoMedida(props: {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   return (
@@ -62,7 +66,7 @@ export function Elegir<T extends string>(props: {
         {(o) => (
           <button
             type="button"
-            aria-pressed={props.actual() === o.id}
+            aria-pressed={props.actual() === o.id ? "true" : "false"}
             class={props.actual() === o.id ? PRINCIPAL : BOTON}
             onClick={() => props.alElegir(o.id)}
           >

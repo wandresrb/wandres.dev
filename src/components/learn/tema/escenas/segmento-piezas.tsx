@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For } from "solid-js";
 import {
   OPERACIONES,
@@ -116,7 +116,10 @@ export function Tarjetas(props: { tarjetas: readonly Tarjeta[] }) {
                   <div class="flex items-baseline justify-between gap-3">
                     <dt class="type-caption text-muted-foreground">{nombre}</dt>
                     <dd
-                      class={`m-0 font-mono text-lg font-semibold [overflow-wrap:anywhere] ${t.mal ? "text-destructive" : ""}`}
+                      class={[
+                        "m-0 font-mono text-lg font-semibold [overflow-wrap:anywhere]",
+                        t.mal ? "text-destructive" : "",
+                      ]}
                     >
                       {valor}
                     </dd>

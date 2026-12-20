@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   bloquesDe,
@@ -147,7 +147,7 @@ function EscenaPedir() {
         <text x={0} y={yDisco() - 7} class="fill-muted-foreground text-[13px]">
           Disco: {g().total} bloques de {t().B}
         </text>
-        <Index each={paso().marcos}>
+        <For keyed={false} each={paso().marcos}>
           {(_, k) => (
             <rect
               x={enMarco(k).x}
@@ -159,7 +159,7 @@ function EscenaPedir() {
               class="escena-cubeta"
             />
           )}
-        </Index>
+        </For>
         <For each={ids()}>
           {(b) => (
             <rect

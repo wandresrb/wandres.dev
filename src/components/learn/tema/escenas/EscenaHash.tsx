@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
 import {
@@ -7,9 +7,9 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
+  flush,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   TablaHash,
@@ -176,7 +176,8 @@ function Ficha(props: {
   let el: SVGGElement | undefined;
   let vuelo: gsap.core.Timeline | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       if (!antes) {
         gsap.set(el, { x: d.x, y: d.y });
@@ -218,7 +219,7 @@ function Ficha(props: {
             0.6,
           );
       }
-    }),
+    },
   );
   const estilo = () =>
     ({
@@ -235,7 +236,7 @@ function Ficha(props: {
         rx="8"
         stroke-width="1.5"
         stroke-dasharray={props.tono() === "pendiente" ? "4 3" : undefined}
-        class={`transition-colors duration-200 ${estilo()}`}
+        class={["transition-colors duration-200", estilo()]}
       />
       <text
         x={(props.destino()?.w ?? 52) / 2}
@@ -356,6 +357,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
     if (corriendo()) return parar();
     if (i() >= pasos().length - 1) setI(0);
     setCorriendo(true);
+    flush();
     programar();
   };
   const reiniciar = () => {
@@ -386,7 +388,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
   };
 
   const lograr = (id: string) => {
-    if (!logrados().has(id)) setLogrados(new Set([...logrados(), id]));
+    setLogrados((s) => (s.has(id) ? s : new Set([...s, id])));
   };
   const revisarRetos = (nuevos: Paso[]) => {
     const f = nuevos.at(-1)!.foto;
@@ -412,6 +414,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
     setI(desde);
     setEntrada("");
     setCorriendo(true);
+    flush();
     programar();
   };
   const reiniciarLibre = (cubetas = m()) => {
@@ -427,7 +430,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
     setResueltos(new Set<number>());
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => {
       setAngosto(raiz!.clientWidth < 620);
@@ -435,7 +438,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   onCleanup(() => clearTimeout(reloj));
 
@@ -610,7 +613,10 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
           class="progreso-pista relative h-2 flex-1 overflow-hidden rounded-full"
         >
           <div
-            class={`h-full rounded-full transition-[width] duration-300 ${carga() > 0.75 ? "bg-destructive" : "progreso-hecho"}`}
+            class={[
+              "h-full rounded-full transition-[width] duration-300",
+              carga() > 0.75 ? "bg-destructive" : "progreso-hecho",
+            ]}
             ref={styled(() => ({ width: `${Math.min(100, carga() * 100)}%` }))}
           />
           <div class="absolute inset-y-0 left-3/4 w-px bg-foreground/60" />
@@ -635,10 +641,10 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
             <label class="flex min-w-32 flex-1 flex-col gap-1 type-caption">
               Clave
               <input
-                class={`${CAMPO} font-mono`}
+                class={[CAMPO, "font-mono"]}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={9}
+                maxlength={9}
                 autocomplete="off"
                 placeholder="23 o gato"
               />
@@ -689,6 +695,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
                 checked={conError()}
                 onChange={(e) => {
                   setConError(e.currentTarget.checked);
+                  flush();
                   reiniciarLibre();
                 }}
               />
@@ -763,7 +770,7 @@ export default function EscenaHash(props: { capitulo: Capitulo }) {
 
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={() => (libre ? reiniciarLibre() : reiniciar())}
         >
           Reiniciar

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/costo-total";
 import { dec } from "@lib/study/escenas/streaming";
@@ -151,13 +151,14 @@ function Recorrido() {
                 y={ROTULO + fila * (ALTO_LINEA + 6) + ALTO_LINEA / 2}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`font-mono text-[14px] ${
+                class={[
+                  "font-mono text-[14px]",
                   c === ultimoArray()
                     ? "fill-foreground font-bold underline"
                     : leidasArray().has(c)
                       ? "fill-foreground font-semibold"
-                      : "fill-muted-foreground"
-                }`}
+                      : "fill-muted-foreground",
+                ]}
               >
                 {c}
               </text>
@@ -172,7 +173,7 @@ function Recorrido() {
         >
           Árbol: 20 líneas sueltas
         </text>
-        <Index each={claveEn}>
+        <For each={claveEn} keyed={false}>
           {(c, h) => {
             const col = () => h % columnas();
             const fila = () => Math.floor(h / columnas());
@@ -189,14 +190,14 @@ function Recorrido() {
               />
             );
           }}
-        </Index>
+        </For>
         <polyline
           points={camino()}
           fill="none"
           stroke-width="2"
           class="stroke-gold"
         />
-        <Index each={claveEn}>
+        <For each={claveEn} keyed={false}>
           {(c, h) => {
             const col = () => h % columnas();
             const fila = () => Math.floor(h / columnas());
@@ -212,19 +213,20 @@ function Recorrido() {
                 }
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`font-mono text-[14px] ${
+                class={[
+                  "font-mono text-[14px]",
                   c() === ultimoArbol()
                     ? "fill-foreground font-bold underline"
                     : leidosArbol().has(c())
                       ? "fill-foreground font-semibold"
-                      : "fill-muted-foreground"
-                }`}
+                      : "fill-muted-foreground",
+                ]}
               >
                 {c()}
               </text>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <p class="m-0 type-caption text-muted-foreground">
@@ -319,7 +321,7 @@ function Medida() {
           {(o) => (
             <button
               type="button"
-              aria-pressed={modo() === o.id}
+              aria-pressed={modo() === o.id ? "true" : "false"}
               class={modo() === o.id ? PRINCIPAL : BOTON}
               onClick={() => elegir(o.id)}
             >

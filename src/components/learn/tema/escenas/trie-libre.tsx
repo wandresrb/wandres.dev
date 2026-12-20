@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { Foto } from "@lib/study/escenas/tries";
 import { Trie, trieCon } from "@lib/study/escenas/tries";
@@ -72,7 +72,7 @@ export function EscenaLibre() {
   });
   const angosto = usarAngosto(() => raiz);
   const lograr = (...ids: string[]) =>
-    setLogrados(new Set([...logrados(), ...ids]));
+    setLogrados((s) => new Set([...s, ...ids]));
 
   const sugerencias = createMemo(() => {
     version();
@@ -185,10 +185,10 @@ export function EscenaLibre() {
             class={CAMPO}
             value={texto()}
             onInput={(e) => escribir(e.currentTarget.value)}
-            maxLength={LARGO}
+            maxlength={LARGO}
             autocomplete="off"
             autocapitalize="off"
-            spellcheck={false}
+            spellcheck="false"
             placeholder="sal"
           />
         </label>

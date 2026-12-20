@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   leerListas,
@@ -313,7 +313,7 @@ export default function EscenaMezcla(props: { capitulo: Capitulo }) {
             {(e) => (
               <button
                 type="button"
-                aria-pressed={fallo().id === e.id}
+                aria-pressed={fallo().id === e.id ? "true" : "false"}
                 data-activa={fallo().id === e.id ? "" : undefined}
                 class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 text-sm whitespace-nowrap focus-ring"
                 onClick={() => elegir(e)}

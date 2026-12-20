@@ -1,13 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Show,
-  batch,
   createEffect,
   createMemo,
   createSignal,
-  on,
+  flush,
   onCleanup,
 } from "solid-js";
 import { gsap } from "gsap";
@@ -377,25 +375,25 @@ function Ficha(props: {
   let linea: gsap.core.Timeline | undefined;
   const texto = () => props.vuelo()?.texto ?? "";
   createEffect(
-    on(
-      props.vuelo,
-      (v) => {
-        linea?.kill();
-        if (!pieza) return;
-        const a = v && props.origen(v.desde);
-        const b = props.destino();
-        if (!a || !b || reducido()) {
-          gsap.set(pieza, { opacity: 0 });
-          return;
-        }
-        linea = gsap
-          .timeline({ delay: props.retraso })
-          .set(pieza, { x: a.x, y: a.y, opacity: 1 })
-          .to(pieza, { x: b.x, y: b.y, duration: 0.5, ease: "power2.inOut" })
-          .to(pieza, { opacity: 0, duration: 0.2 });
-      },
-      { defer: true },
-    ),
+    () => {
+      const v = props.vuelo();
+      return { v, a: v && props.origen(v.desde), b: props.destino() };
+    },
+    ({ v, a, b }, antes) => {
+      if (antes && antes.v === v) return;
+      linea?.kill();
+      if (!pieza) return;
+      if (!a || !b || reducido()) {
+        gsap.set(pieza, { opacity: 0 });
+        return;
+      }
+      linea = gsap
+        .timeline({ delay: props.retraso })
+        .set(pieza, { x: a.x, y: a.y, opacity: 1 })
+        .to(pieza, { x: b.x, y: b.y, duration: 0.5, ease: "power2.inOut" })
+        .to(pieza, { opacity: 0, duration: 0.2 });
+    },
+    { defer: true },
   );
   onCleanup(() => linea?.kill());
   return (
@@ -446,14 +444,12 @@ function CeldaMatriz(props: {
     return p().filasFuera.includes(i) || p().columnasFuera.includes(j);
   };
   createEffect(
-    on(
-      texto,
-      () => {
-        if (!onda || reducido()) return;
-        gsap.fromTo(onda, { opacity: 0.8 }, { opacity: 0, duration: 0.7 });
-      },
-      { defer: true },
-    ),
+    () => texto(),
+    () => {
+      if (!onda || reducido()) return;
+      gsap.fromTo(onda, { opacity: 0.8 }, { opacity: 0, duration: 0.7 });
+    },
+    { defer: true },
   );
   onCleanup(() => onda && gsap.killTweensOf(onda));
   const elegir = () => props.alElegir?.([i, j]);
@@ -464,7 +460,9 @@ function CeldaMatriz(props: {
       role={props.alElegir ? "button" : undefined}
       tabindex={props.alElegir ? 0 : undefined}
       aria-label={props.alElegir ? nombre() : undefined}
-      aria-pressed={props.alElegir ? foco() : undefined}
+      aria-pressed={
+        props.alElegir ? (foco() ? "true" : "false") : undefined
+      }
       onClick={elegir}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -472,9 +470,11 @@ function CeldaMatriz(props: {
           elegir();
         }
       }}
-      class={`transition-opacity duration-200 ${fuera() ? "opacity-30" : ""} ${
-        props.alElegir ? "cursor-pointer focus-ring" : ""
-      }`}
+      class={[
+        "transition-opacity duration-200",
+        { "opacity-30": fuera() },
+        props.alElegir ? "cursor-pointer focus-ring" : "",
+      ]}
     >
       <rect
         x={props.x() + 2}
@@ -545,13 +545,15 @@ function CeldaMatriz(props: {
         y={props.y() + props.alto() / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono font-semibold ${texto().length > 3 ? "text-[13px]" : "text-[16px]"} ${
+        class={[
+          "font-mono font-semibold",
+          texto().length > 3 ? "text-[13px]" : "text-[16px]",
           mala()
             ? "fill-destructive"
             : p().formato !== "peso" && texto() === "·"
               ? "fill-muted-foreground"
-              : "fill-foreground"
-        }`}
+              : "fill-foreground",
+        ]}
       >
         {oculta() ? "" : texto()}
       </text>
@@ -613,7 +615,10 @@ function Tablilla(props: {
         class="block h-auto w-full text-foreground"
       >
         <g
-          class={`transition-opacity duration-200 ${conCruz() ? "" : "opacity-0"}`}
+          class={[
+            "transition-opacity duration-200",
+            { "opacity-0": !conCruz() },
+          ]}
         >
           <Vuelo x={() => 0} y={() => yDe(posK())}>
             <rect
@@ -636,18 +641,19 @@ function Tablilla(props: {
             />
           </Vuelo>
         </g>
-        <Index each={indices()}>
+        <For each={indices()} keyed={false}>
           {(t) => (
             <>
               <text
                 x={xDe(t()) + cel() / 2}
                 y={17}
                 text-anchor="middle"
-                class={`font-mono text-[14px] ${
+                class={[
+                  "font-mono text-[14px]",
                   t() === k()
                     ? "fill-foreground font-bold"
-                    : "fill-muted-foreground"
-                }`}
+                    : "fill-muted-foreground",
+                ]}
               >
                 {props.vertices()[t()]}
               </text>
@@ -656,17 +662,18 @@ function Tablilla(props: {
                 y={yDe(t()) + alto() / 2}
                 text-anchor="end"
                 dominant-baseline="central"
-                class={`font-mono text-[14px] ${
+                class={[
+                  "font-mono text-[14px]",
                   t() === k()
                     ? "fill-foreground font-bold"
-                    : "fill-muted-foreground"
-                }`}
+                    : "fill-muted-foreground",
+                ]}
               >
                 {props.vertices()[t()]}
               </text>
             </>
           )}
-        </Index>
+        </For>
         <For each={indices()}>
           {(i) => (
             <For each={indices()}>
@@ -851,18 +858,16 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
   const elegirVariante = (id: string) => {
     const v = opciones?.opciones.find((o) => o.id === id);
     if (!v) return;
-    batch(() => {
-      setVariante(id);
-      setG(v.grafo);
-      setRejilla(v.rejilla);
-      lanzar();
-    });
+    setVariante(id);
+    setG(v.grafo);
+    setRejilla(v.rejilla);
+    flush();
+    lanzar();
   };
   const elegirCelda = (x: Celda) => {
-    batch(() => {
-      setCelda(x);
-      lanzar();
-    });
+    setCelda(x);
+    flush();
+    lanzar();
   };
   const enviar = (texto: string) => {
     const l = leerAristas(
@@ -871,20 +876,18 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
     );
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setG(l.grafo);
-      setRejilla(REJILLAS[texto]);
-      lanzar();
-    });
+    setG(l.grafo);
+    setRejilla(REJILLAS[texto]);
+    flush();
+    lanzar();
   };
   const enviarOrden = (texto: string) => {
     const l = leerOrden(texto, g().vertices.length);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setOrden(l.orden);
-      lanzar();
-    });
+    setOrden(l.orden);
+    flush();
+    lanzar();
   };
 
   const conK = c === "dos-casos" || c === "vuelta" || c === "cruz";
@@ -915,10 +918,9 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
           ]}
           valor={bucle}
           alElegir={(v) => {
-            batch(() => {
-              setBucle(v);
-              lanzar();
-            });
+            setBucle(v);
+            flush();
+            lanzar();
           }}
         />
       </Show>
@@ -931,10 +933,9 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
           ]}
           valor={sub}
           alElegir={(v) => {
-            batch(() => {
-              setSub(v);
-              lanzar();
-            });
+            setSub(v);
+            flush();
+            lanzar();
           }}
         />
       </Show>
@@ -944,20 +945,19 @@ export default function EscenaIntermedio(props: { capitulo: Capitulo }) {
           opciones={vertices().map((v, t) => ({ id: String(t), nombre: v }))}
           valor={() => String(k())}
           alElegir={(v) => {
-            batch(() => {
-              setK(Number(v));
-              lanzar();
-            });
+            setK(Number(v));
+            flush();
+            lanzar();
           }}
         />
       </Show>
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <div

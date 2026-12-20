@@ -7,8 +7,11 @@ import { leerRunners } from "./version";
 export type Entrada = Hechos & { registrada: string };
 export type Ledger = Record<string, Entrada>;
 
-export const LEDGER = join(import.meta.dir, "../../curriculum/versiones.json");
-const CURRICULO = join(import.meta.dir, "../../curriculum");
+export const LEDGER = join(
+  import.meta.dirname,
+  "../../curriculum/versiones.json",
+);
+const CURRICULO = join(import.meta.dirname, "../../curriculum");
 
 export function leerLedger(ruta = LEDGER): Ledger {
   return existsSync(ruta)

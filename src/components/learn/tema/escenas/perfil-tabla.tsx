@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   ESTRUCTURAS,
@@ -68,7 +68,7 @@ export function EscenaTablaViva() {
             {(c) => (
               <button
                 type="button"
-                aria-pressed={unaColumna() === c.id}
+                aria-pressed={unaColumna() === c.id ? "true" : "false"}
                 class={unaColumna() === c.id ? PRINCIPAL : BOTON}
                 onClick={() => setUnaColumna(c.id)}
               >
@@ -106,7 +106,10 @@ export function EscenaTablaViva() {
               <tr>
                 <th
                   scope="row"
-                  class={`rounded-l-xl px-2 py-1.5 text-xs font-normal sm:text-sm ${filaFoco() === e ? "font-semibold" : ""}`}
+                  class={[
+                    "rounded-l-xl px-2 py-1.5 text-xs font-normal sm:text-sm",
+                    filaFoco() === e ? "font-semibold" : "",
+                  ]}
                 >
                   {NOMBRE_LARGO[e]}
                 </th>
@@ -117,7 +120,12 @@ export function EscenaTablaViva() {
                     return (
                       <td
                         data-activa={foco() ? "" : undefined}
-                        class={`escena-estacion rounded-lg px-2 py-1.5 ${columnaFoco() === c.id || filaFoco() === e ? "" : "opacity-80"}`}
+                        class={[
+                          "escena-estacion rounded-lg px-2 py-1.5",
+                          columnaFoco() === c.id || filaFoco() === e
+                            ? ""
+                            : "opacity-80",
+                        ]}
                       >
                         <span class="block whitespace-nowrap type-caption text-muted-foreground">
                           {PROMESAS[e][c.id]}

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,8 +6,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
+  untrack,
 } from "solid-js";
 import type { NodoFoto, PilaFoto } from "@lib/study/escenas/sin-bloqueo-foto";
 import { reducido } from "./comun";
@@ -98,22 +98,20 @@ export function Pila(props: { pila: () => PilaFoto; angosto: () => boolean }) {
   const [pos, setPos] = createSignal(meta());
   let vuelo: gsap.core.Tween | undefined;
   createEffect(
-    on(
-      meta,
-      (d) => {
-        vuelo?.kill();
-        if (reducido()) return void setPos(d);
-        const desde = pos();
-        const t = { v: 0 };
-        vuelo = gsap.to(t, {
-          v: 1,
-          duration: 0.55,
-          ease: "power2.inOut",
-          onUpdate: () => setPos(mezcla(desde, d, t.v)),
-        });
-      },
-      { defer: true },
-    ),
+    meta,
+    (d) => {
+      vuelo?.kill();
+      if (reducido()) return void setPos(d);
+      const desde = untrack(pos);
+      const t = { v: 0 };
+      vuelo = gsap.to(t, {
+        v: 1,
+        duration: 0.55,
+        ease: "power2.inOut",
+        onUpdate: () => setPos(mezcla(desde, d, t.v)),
+      });
+    },
+    { defer: true },
   );
   onCleanup(() => vuelo?.kill());
 
@@ -252,7 +250,12 @@ export function Pila(props: { pila: () => PilaFoto; angosto: () => boolean }) {
                   x={g().nodo / 2}
                   y={ALTO_NODO + 13}
                   text-anchor="middle"
-                  class={`font-sans text-[11px] ${n.mal || n.lugar === "perdido" ? "fill-destructive" : "fill-muted-foreground"}`}
+                  class={[
+                    "font-sans text-[11px]",
+                    n.mal || n.lugar === "perdido"
+                      ? "fill-destructive"
+                      : "fill-muted-foreground",
+                  ]}
                 >
                   {n.mal
                     ? "liberado"

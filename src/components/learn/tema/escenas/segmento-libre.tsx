@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   ArbolSegmentos,
@@ -55,7 +55,7 @@ export function EscenaLibre() {
     tiempo: 900,
   });
   const angosto = usarAngosto(() => raiz);
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) => setLogrados((s) => new Set([...s, id]));
   const foto = () => r.paso().foto ?? aperturaLibre(arbol).foto!;
 
   const consultar = (x: number, y: number) => {
@@ -154,10 +154,10 @@ export function EscenaLibre() {
             Valor nuevo
             <input
               class={`${CAMPO} font-mono`}
-              inputMode="numeric"
+              inputmode="numeric"
               value={valor()}
               onInput={(e) => setValor(e.currentTarget.value)}
-              maxLength={3}
+              maxlength={3}
               autocomplete="off"
             />
           </label>

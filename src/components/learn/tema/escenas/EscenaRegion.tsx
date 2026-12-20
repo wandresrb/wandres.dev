@@ -1,10 +1,9 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
 } from "solid-js";
 import { gsap } from "gsap";
@@ -130,16 +129,18 @@ function CapPlan() {
     ]);
   };
   createEffect(
-    on(paso, (p) => {
+    () => paso(),
+    (p) => {
       setX(p.x);
       setY(p.y);
       setLibre(false);
-    }),
+    },
   );
   createEffect(
-    on([x, y, r.espera], () => {
-      if (!r.espera()) anotar();
-    }),
+    () => [x(), y(), r.espera()],
+    ([, , espera]) => {
+      if (!espera) anotar();
+    },
   );
   const mover = (fx: () => void) => {
     fx();
@@ -369,26 +370,24 @@ function CapDeslizar() {
   const seguir = { z: paso().z };
 
   createEffect(
-    on(
-      paso,
-      (p) => {
-        setLibre(false);
-        gsap.killTweensOf(seguir);
-        if (reducido()) {
-          setZ(p.z);
-          seguir.z = p.z;
-          return;
-        }
-        seguir.z = z();
-        gsap.to(seguir, {
-          z: p.z,
-          duration: 0.6,
-          ease: "power2.inOut",
-          onUpdate: () => setZ(seguir.z),
-        });
-      },
-      { defer: true },
-    ),
+    () => paso(),
+    (p) => {
+      setLibre(false);
+      gsap.killTweensOf(seguir);
+      if (reducido()) {
+        setZ(p.z);
+        seguir.z = p.z;
+        return;
+      }
+      seguir.z = z();
+      gsap.to(seguir, {
+        z: p.z,
+        duration: 0.6,
+        ease: "power2.inOut",
+        onUpdate: () => setZ(seguir.z),
+      });
+    },
+    { defer: true },
   );
   onCleanup(() => gsap.killTweensOf(seguir));
 

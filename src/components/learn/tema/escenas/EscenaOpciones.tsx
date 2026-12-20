@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
 import {
   ARCHIVOS_OPCION,
   BANCO_INICIAL,
@@ -82,12 +74,13 @@ function Pila(props: {
   };
   let rayo: SVGLineElement | undefined;
   createEffect(
-    on(fin, (a) => {
+    () => fin(),
+    (a) => {
       if (!rayo) return;
       if (reducido()) rayo.setAttribute("y2", String(a));
       else
         gsap.to(rayo, { attr: { y2: a }, duration: 0.35, ease: "power2.out" });
-    }),
+    },
   );
   const estado = (h: Hoja): EstadoHoja =>
     !h.encendida
@@ -121,12 +114,14 @@ function Pila(props: {
           };
           return (
             <g
-              class={`hoja ${tocable() ? "focus-ring" : ""}`}
+              class={["hoja", { "focus-ring": tocable() }]}
               data-estado={estado(h)}
               data-tocable={tocable() ? "" : undefined}
               role={tocable() ? "button" : undefined}
               tabindex={tocable() ? 0 : undefined}
-              aria-pressed={tocable() ? h.encendida : undefined}
+              aria-pressed={
+                tocable() ? (h.encendida ? "true" : "false") : undefined
+              }
               aria-label={`${NOMBRES[h.capa]}, ${h.texto}: ${palabra[estado(h)]}`}
               onClick={tocar}
               onKeyDown={(e) => {
@@ -224,7 +219,7 @@ function ParteCapas() {
     setApagadas(nuevo);
   };
   let cifra: HTMLElement | undefined;
-  createEffect(on(veredicto, () => destellar(cifra), { defer: true }));
+  createEffect(() => veredicto(), () => destellar(cifra), { defer: true });
   const elegir = usarRespuesta(espera, resolver, setAviso);
   const oculto = () => Boolean(espera());
   return (
@@ -333,19 +328,13 @@ function ParteNdebug() {
   const oculto = () => Boolean(espera());
   const elegir = usarRespuesta(espera, resolver, setAviso);
   let linea: HTMLDivElement | undefined;
-  createEffect(
-    on(
-      () => c().assertVivo,
-      () => destellar(linea),
-      { defer: true },
-    ),
-  );
+  createEffect(() => c().assertVivo, () => destellar(linea), { defer: true });
   return (
     <div
       ref={raiz}
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
-      <div class={`grid gap-4 ${angosto() ? "" : "grid-cols-2"}`}>
+      <div class={["grid gap-4", { "grid-cols-2": !angosto() }]}>
         <div class="flex flex-col gap-2">
           <Selector
             etiqueta="buildtype"
@@ -521,7 +510,10 @@ function ParteBanco() {
       class="escena op-escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div
-        class={`grid min-w-0 gap-x-4 gap-y-2 ${angosto() ? "grid-cols-1" : "grid-cols-2"}`}
+        class={[
+          "grid min-w-0 gap-x-4 gap-y-2",
+          angosto() ? "grid-cols-1" : "grid-cols-2",
+        ]}
       >
         <Selector
           etiqueta="idioma"
@@ -660,7 +652,10 @@ function ParteRecorrido() {
       class="escena op-escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <ol
-        class={`m-0 grid min-w-0 flex-1 auto-rows-fr list-none gap-2 p-0 ${angosto() ? "grid-cols-1" : "grid-cols-2"}`}
+        class={[
+          "m-0 grid min-w-0 flex-1 auto-rows-fr list-none gap-2 p-0",
+          angosto() ? "grid-cols-1" : "grid-cols-2",
+        ]}
       >
         <For each={ESTACIONES}>
           {(e, k) => (

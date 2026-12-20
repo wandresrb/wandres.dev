@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal, flush } from "solid-js";
 import {
   CAMPOS_LIBRES,
   CAPITULOS_EXPANSION,
@@ -34,6 +34,7 @@ export default function EscenaExpansion(props: { capitulo: Capitulo }) {
   });
   const cambiar = (k: number) => {
     setN(Math.max(0, Math.min(CAMPOS_LIBRES.length, k)));
+    flush();
     const p = prueba();
     t.poner(p.pasos);
     setLogrados(new Set([...logrados(), ...p.logros]));
@@ -48,6 +49,7 @@ export default function EscenaExpansion(props: { capitulo: Capitulo }) {
       alReiniciar={() => {
         setN(0);
         setLogrados(new Set<string>());
+        flush();
         t.poner(prueba().pasos);
       }}
     >

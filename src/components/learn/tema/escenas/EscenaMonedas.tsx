@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   leerMonedas,
@@ -142,7 +142,10 @@ function FilaMonedas(props: {
             <Vuelo
               x={() => xDe(c.inicio)}
               y={() => (puesta() ? props.y : props.y - 30)}
-              class={`transition-opacity duration-300 ${puesta() ? "" : "opacity-0"}`}
+              class={[
+                "transition-opacity duration-300",
+                { "opacity-0": !puesta() },
+              ]}
             >
               <rect
                 width={ancho()}
@@ -390,7 +393,12 @@ function Tabla(props: { capitulo: "tabla" | "tope" }) {
                     x={CELDA / 2}
                     y={50}
                     text-anchor="middle"
-                    class={`font-mono text-[11px] ${distinta() ? "fill-destructive font-semibold" : "fill-muted-foreground"}`}
+                    class={[
+                      "font-mono text-[11px]",
+                      distinta()
+                        ? "fill-destructive font-semibold"
+                        : "fill-muted-foreground",
+                    ]}
                   >
                     {distinta() ? "≠ " : ""}
                     {paso().regla[c]}

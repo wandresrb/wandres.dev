@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Lateral } from "./comun";
 import type { Medida, crearMedida } from "./ed-grafica";
 import { Decir, usarRecorrido, type PasoBase } from "./ed-recorrido";
@@ -42,17 +35,22 @@ export interface PasoGrafica extends PasoBase {
 function Lienzo(props: { medida: () => Medida; etiqueta: () => string }) {
   let el: HTMLDivElement | undefined;
   const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(props.medida()));
+  createEffect(
+    () => [grafica(), props.medida()] as const,
+    ([g, m]) => {
+      g?.pintar(m);
+    },
+  );
   return (
     <div
       ref={el}

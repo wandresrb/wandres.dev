@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal, flush } from "solid-js";
 import { ArbolB } from "@lib/study/escenas/b-tree";
 import { fotoDe, lineas, type PasoB } from "@lib/study/escenas/b-tree-foto";
 import { BUSCAR, pasosBusqueda } from "@lib/study/escenas/b-tree-guiones";
@@ -64,7 +64,8 @@ export function EscenaLibre() {
     tiempo: 900,
   });
   const angosto = usarAngosto(() => raiz);
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) =>
+    setLogrados((prev) => new Set([...prev, id]));
   const foto = () => r.paso().foto ?? apertura().foto!;
 
   const reiniciar = () => {
@@ -151,8 +152,8 @@ export function EscenaLibre() {
             Clave
             <input
               class={CAMPO}
-              inputMode="numeric"
-              maxLength={2}
+              inputmode="numeric"
+              maxlength={2}
               autocomplete="off"
               value={texto()}
               onInput={(e) => setTexto(e.currentTarget.value)}
@@ -182,6 +183,7 @@ export function EscenaLibre() {
                     checked={capacidad() === c}
                     onChange={() => {
                       setCapacidad(c);
+                      flush();
                       reiniciar();
                     }}
                   />
@@ -197,6 +199,7 @@ export function EscenaLibre() {
             checked={error()}
             onChange={(e) => {
               setError(e.currentTarget.checked);
+              flush();
               reiniciar();
             }}
           />

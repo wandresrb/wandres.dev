@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo } from "solid-js";
 import { colocar } from "@lib/study/escenas/alg-grafo";
 import {
   FAMILIA,
@@ -129,7 +129,10 @@ export function EscenarioSuma(props: {
         {(f) => (
           <Vuelo x={() => xDe(lugar(f))} y={() => Y_FICHA}>
             <g
-              class={`transition-opacity duration-300 ${fuera(lugar(f)) ? "opacity-35" : ""}`}
+              class={[
+                "transition-opacity duration-300",
+                fuera(lugar(f)) ? "opacity-35" : "",
+              ]}
             >
               <rect
                 x={2}
@@ -182,7 +185,7 @@ export function EscenarioSuma(props: {
         fallback={
           <Show when={paso().fase === "resultado" || paso().fase === "masa"}>
             <Show when={!props.oculto()}>
-              <Index each={barras()}>
+              <For each={barras()} keyed={false}>
                 {(b, k) => {
                   const y = () => Y_ABAJO + k * (ALTO_BARRA + 22);
                   return (
@@ -200,12 +203,15 @@ export function EscenarioSuma(props: {
                         width={b().ancho}
                         height={ALTO_BARRA - 6}
                         rx="4"
-                        class={`transition-[width] duration-300 ${k === 1 ? "fill-gold" : "fill-foreground/40"}`}
+                        class={[
+                          "transition-[width] duration-300",
+                          k === 1 ? "fill-gold" : "fill-foreground/40",
+                        ]}
                       />
                     </g>
                   );
                 }}
-              </Index>
+              </For>
             </Show>
           </Show>
         }
@@ -225,13 +231,14 @@ export function EscenarioSuma(props: {
                 height={CASILLA - 2}
                 rx="3"
                 stroke-width="1"
-                class={`transition-colors duration-200 ${
+                class={[
+                  "transition-colors duration-200",
                   actual()
                     ? "fill-gold stroke-gold"
                     : probada()
                       ? "fill-foreground/40 stroke-foreground/40"
-                      : "fill-transparent stroke-border"
-                }`}
+                      : "fill-transparent stroke-border",
+                ]}
               />
             );
           }}
@@ -314,7 +321,7 @@ export function EscenarioPesos(props: {
       viewBox={`0 0 ${props.ancho()} ${alto()}`}
       class="block h-auto w-full text-foreground"
     >
-      <Index each={cadenas()}>
+      <For each={cadenas()} keyed={false}>
         {(item) => {
           const c = () => item().c;
           const puntos = () =>
@@ -325,7 +332,10 @@ export function EscenarioPesos(props: {
           return (
             <g>
               <g
-                class={`transition-opacity duration-300 ${hecha(c()) ? "opacity-0" : ""}`}
+                class={[
+                  "transition-opacity duration-300",
+                  hecha(c()) ? "opacity-0" : "",
+                ]}
               >
                 <path
                   d={entero().linea}
@@ -361,9 +371,12 @@ export function EscenarioPesos(props: {
                 </g>
               </g>
               <g
-                class={`transition-opacity delay-200 duration-300 ${hecha(c()) ? "" : "opacity-0"}`}
+                class={[
+                  "transition-opacity delay-200 duration-300",
+                  hecha(c()) ? "" : "opacity-0",
+                ]}
               >
-                <Index each={nodos().slice(1)}>
+                <For each={nodos().slice(1)} keyed={false}>
                   {(v, k) => {
                     const dibujo = () =>
                       tramo(
@@ -391,20 +404,23 @@ export function EscenarioPesos(props: {
                       </g>
                     );
                   }}
-                </Index>
+                </For>
               </g>
-              <Index each={c().interiores}>
+              <For each={c().interiores} keyed={false}>
                 {(v, k) => (
                   <Vuelo
                     x={() => (hecha(c()) ? puntos()[k + 1]!.x : lugar(c().a).x)}
                     y={() => (hecha(c()) ? puntos()[k + 1]!.y : lugar(c().a).y)}
-                    class={`transition-opacity duration-300 ${hecha(c()) ? "" : "opacity-0"}`}
+                    class={[
+                      "transition-opacity duration-300",
+                      { "opacity-0": !hecha(c()) },
+                    ]}
                   >
                     <circle
                       r={R_NUEVO}
                       stroke-width="1.5"
                       data-foco={estado(v()) === "frente" ? "" : undefined}
-                      class={`transition-colors duration-200 ${claseDe(v())}`}
+                      class={["transition-colors duration-200", claseDe(v())]}
                     />
                     <text
                       text-anchor="middle"
@@ -415,12 +431,12 @@ export function EscenarioPesos(props: {
                     </text>
                   </Vuelo>
                 )}
-              </Index>
+              </For>
             </g>
           );
         }}
-      </Index>
-      <Index each={g().vertices}>
+      </For>
+      <For each={g().vertices} keyed={false}>
         {(nombre, k) => {
           const d = () => paso().alcance[k];
           return (
@@ -429,7 +445,7 @@ export function EscenarioPesos(props: {
                 r={R_VERTICE}
                 stroke-width={estado(k) === "frente" ? 3.5 : 2}
                 data-foco={estado(k) === "frente" ? "" : undefined}
-                class={`transition-colors duration-200 ${claseDe(k)}`}
+                class={["transition-colors duration-200", claseDe(k)]}
               />
               <text
                 text-anchor="middle"
@@ -463,7 +479,7 @@ export function EscenarioPesos(props: {
             </g>
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -655,7 +671,12 @@ export function EscenarioFamilia(props: {
         rx="12"
         stroke-width="1.5"
         stroke-dasharray={unidas() ? undefined : "5 5"}
-        class={`transition-all duration-500 ${unidas() ? "fill-gold/10 stroke-gold" : "fill-foreground/5 stroke-foreground/40"}`}
+        class={[
+          "transition-all duration-500",
+          unidas()
+            ? "fill-gold/10 stroke-gold"
+            : "fill-foreground/5 stroke-foreground/40",
+        ]}
       />
       <text
         x={MARCO + 16}
@@ -664,7 +685,7 @@ export function EscenarioFamilia(props: {
       >
         {unidas() ? "P = NP" : "P"}
       </text>
-      <Index each={FAMILIA.fuera}>
+      <For each={FAMILIA.fuera} keyed={false}>
         {(nombre, k) => (
           <text
             x={MARCO + 16 + (k * (props.ancho() - 2 * MARCO - 26)) / 3}
@@ -674,9 +695,9 @@ export function EscenarioFamilia(props: {
             {nombre()}
           </text>
         )}
-      </Index>
+      </For>
 
-      <Index each={FAMILIA.flechas}>
+      <For each={FAMILIA.flechas} keyed={false}>
         {(f) => {
           const [a, b] = f();
           const [p, q] = [de(a), de(b)];
@@ -698,7 +719,14 @@ export function EscenarioFamilia(props: {
                 d={dibujo().linea}
                 fill="none"
                 stroke-width={viva() ? 3 : 1.5}
-                class={`transition-colors duration-200 ${viva() ? "stroke-gold" : pasada() ? "stroke-foreground/60" : "stroke-border"}`}
+                class={[
+                  "transition-colors duration-200",
+                  viva()
+                    ? "stroke-gold"
+                    : pasada()
+                      ? "stroke-foreground/60"
+                      : "stroke-border",
+                ]}
               />
               <path
                 d={dibujo().flecha}
@@ -713,9 +741,9 @@ export function EscenarioFamilia(props: {
             </g>
           );
         }}
-      </Index>
+      </For>
 
-      <Index each={FAMILIA.problemas}>
+      <For each={FAMILIA.problemas} keyed={false}>
         {(p) => {
           const elegir = () => props.alElegir(p().id);
           const nuevo = () => paso().nuevos.includes(p().id);
@@ -749,21 +777,29 @@ export function EscenarioFamilia(props: {
                 rx="10"
                 stroke-width={caido(p().id) ? 2 : 1.5}
                 data-foco={nuevo() ? "" : undefined}
-                class={`transition-colors duration-200 ${caido(p().id) && !nuevo() ? "fill-foreground/15 stroke-foreground/60" : "escena-cubeta"}`}
+                class={[
+                  "transition-colors duration-200",
+                  caido(p().id) && !nuevo()
+                    ? "fill-foreground/15 stroke-foreground/60"
+                    : "escena-cubeta",
+                ]}
               />
               <text
                 x={xDe(p())}
                 y={yDe(p())}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`fill-foreground text-[12px] ${caido(p().id) ? "font-semibold" : ""}`}
+                class={[
+                  "fill-foreground text-[12px]",
+                  caido(p().id) ? "font-semibold" : "",
+                ]}
               >
                 {p().nombre}
               </text>
             </g>
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }

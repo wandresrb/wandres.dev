@@ -1,15 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { buscar, reproducir, type Vuelo } from "@lib/study/escenas/sin-bloqueo";
 import {
   fotografiar,
@@ -55,11 +46,10 @@ export function usarPlan(juego: () => Juego | undefined) {
     },
     deshacer: () => setTraza(traza().slice(0, -1)),
     otraVez: () => setTraza(""),
-    cambiar: (id: string) =>
-      batch(() => {
-        setModoId(id);
-        setTraza("");
-      }),
+    cambiar: (id: string) => {
+      setModoId(id);
+      setTraza("");
+    },
     mostrar: () => {
       const c = caso();
       const meta = modo()?.meta;
@@ -104,11 +94,12 @@ function Celda(props: { c: CeldaFoto }) {
     >
       <span class="type-caption text-muted-foreground">{props.c.nombre}</span>
       <span
-        class={`font-mono font-semibold whitespace-nowrap ${
+        class={[
+          "font-mono font-semibold whitespace-nowrap",
           props.c.texto.length > 2
             ? "text-2xl sm:text-3xl"
-            : "text-3xl sm:text-5xl"
-        }`}
+            : "text-3xl sm:text-5xl",
+        ]}
       >
         {props.c.texto}
       </span>
@@ -130,9 +121,10 @@ function Anillo(props: { anillo: AnilloFoto }) {
             <span
               data-sitio={`d${c.i}`}
               data-activa={c.foco ? "" : undefined}
-              class={`escena-estacion flex h-14 w-full items-center justify-center rounded-xl font-mono text-xl font-semibold ${
-                c.ocupada ? "" : "text-muted-foreground/60"
-              }`}
+              class={[
+                "escena-estacion flex h-14 w-full items-center justify-center rounded-xl font-mono text-xl font-semibold",
+                c.ocupada ? "" : "text-muted-foreground/60",
+              ]}
             >
               {c.texto}
             </span>
@@ -272,11 +264,12 @@ function Reparto(props: { foto: () => Foto; plan?: Plan | undefined }) {
           <For each={[...props.foto().traza]}>
             {(l) => (
               <span
-                class={`flex size-5.5 items-center justify-center rounded-md font-mono text-xs font-semibold ${
+                class={[
+                  "flex size-5.5 items-center justify-center rounded-md font-mono text-xs font-semibold",
                   l === "A"
                     ? "bg-foreground text-background"
-                    : "border border-foreground"
-                }`}
+                    : "border border-foreground",
+                ]}
               >
                 {l}
               </span>
@@ -323,14 +316,11 @@ export function Tablero(props: {
   let raiz: HTMLDivElement | undefined;
   let ficha: HTMLSpanElement | undefined;
   createEffect(
-    on(
-      () => props.foto().n,
-      (n, antes) => {
-        const v = props.foto().vuelo;
-        if (raiz && ficha && v && antes !== undefined && n === antes + 1)
-          volar(raiz, ficha, v);
-      },
-    ),
+    () => ({ n: props.foto().n, v: props.foto().vuelo }),
+    ({ n, v }, antes) => {
+      if (raiz && ficha && v && antes !== undefined && n === antes.n + 1)
+        volar(raiz, ficha, v);
+    },
   );
   const hilos = () => props.foto().hilos;
   const dos = () => hilos().length > 1;
@@ -349,19 +339,20 @@ export function Tablero(props: {
         when={apilado()}
         fallback={
           <div
-            class={`grid items-stretch gap-3 ${
+            class={[
+              "grid items-stretch gap-3",
               dos()
                 ? "grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]"
-                : "grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]"
-            }`}
+                : "grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]",
+            ]}
           >
-            <Index each={hilos().slice(0, 1)}>
+            <For each={hilos().slice(0, 1)} keyed={false}>
               {(h) => <Columna h={h()} plan={plan()} i={0} largo={largo()} />}
-            </Index>
+            </For>
             <Memoria foto={props.foto} angosto={() => false} />
-            <Index each={hilos().slice(1)}>
+            <For each={hilos().slice(1)} keyed={false}>
               {(h) => <Columna h={h()} plan={plan()} i={1} largo={largo()} />}
-            </Index>
+            </For>
           </div>
         }
       >
@@ -377,8 +368,10 @@ export function Tablero(props: {
             )}
           </Show>
           <Reparto foto={props.foto} plan={plan()} />
-          <div class={`grid gap-2 ${dos() ? "grid-cols-2" : ""}`}>
-            <Index each={hilos()}>{(h) => <CuerpoHilo h={h()} />}</Index>
+          <div class={["grid gap-2", dos() ? "grid-cols-2" : ""]}>
+            <For each={hilos()} keyed={false}>
+              {(h) => <CuerpoHilo h={h()} />}
+            </For>
           </div>
         </div>
       </Show>
@@ -424,11 +417,11 @@ export function Interruptor(props: {
       <Show when={props.rotulo}>
         <span class="type-caption text-muted-foreground">{props.rotulo}</span>
       </Show>
-      <Index each={props.opciones}>
+      <For each={props.opciones} keyed={false}>
         {(o) => (
           <button
             type="button"
-            aria-pressed={o().id === props.actual}
+            aria-pressed={o().id === props.actual ? "true" : "false"}
             class={o().id === props.actual ? PRINCIPAL : BOTON}
             onClick={() => props.elegir(o().id)}
           >
@@ -436,7 +429,7 @@ export function Interruptor(props: {
             {o().hecho ? " ✓" : ""}
           </button>
         )}
-      </Index>
+      </For>
     </div>
   );
 }

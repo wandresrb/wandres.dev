@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Match,
@@ -7,7 +7,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
 } from "solid-js";
 import {
   aTexto,
@@ -203,10 +202,11 @@ function Lista() {
   const [tocado, setTocado] = createSignal<string>();
   const [tocada, setTocada] = createSignal<Arista>();
   createEffect(
-    on(r.i, () => {
+    () => r.i(),
+    () => {
       setTocado(undefined);
       setTocada(undefined);
-    }),
+    },
   );
   const u = () => tocado() ?? (tocada() ? undefined : paso().u);
   const par = (): readonly [string, string] | undefined => {

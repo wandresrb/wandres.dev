@@ -1,15 +1,13 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Match,
   Show,
   Switch,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -151,12 +149,13 @@ function Contar() {
                             rx="4"
                             stroke-width="1"
                             data-foco={fila === paso().u ? "" : undefined}
-                            class={`escena-cubeta transition-colors duration-200 ${
+                            class={[
+                              "escena-cubeta transition-colors duration-200",
                               paso().atendidos.includes(fila) &&
                               fila !== paso().u
                                 ? "opacity-50"
-                                : ""
-                            }`}
+                                : "",
+                            ]}
                           />
                           <Show when={hay()}>
                             <circle
@@ -238,14 +237,15 @@ function Crecer() {
     };
   });
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, densidad() !== pintada, !reducido());
-    pintada = densidad();
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), densidad: densidad() }),
+    ({ g, m, densidad }) => {
+      if (!g) return;
+      g.pintar(m, densidad !== pintada, !reducido());
+      pintada = densidad;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -256,12 +256,12 @@ function Crecer() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const lineas = () =>
     CODIGO_CRECER.map((texto, k) => ({
@@ -358,7 +358,7 @@ function Casillas(props: {
   celda: () => number;
 }) {
   return (
-    <Index each={Array.from({ length: props.cuantas() })}>
+    <For each={Array.from({ length: props.cuantas() })} keyed={false}>
       {(_, k) => (
         <g>
           <rect
@@ -380,7 +380,7 @@ function Casillas(props: {
           </text>
         </g>
       )}
-    </Index>
+    </For>
   );
 }
 

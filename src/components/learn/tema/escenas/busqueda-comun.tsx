@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { CheckIcon, XIcon } from "@ui/solid/icons";
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import type { PasoPrimero } from "@lib/study/escenas/busqueda";
 import { cifra } from "@lib/study/escenas/busqueda";
 import { Vuelo, usarAncho } from "./alg-pasos";
@@ -120,7 +113,10 @@ export function Tira(props: {
                 const x = () => x0() + (k - lo0()) * celda();
                 return (
                   <g
-                    class={`transition-opacity duration-300 ${fuera(k) ? "opacity-35" : ""}`}
+                    class={[
+                      "transition-opacity duration-300",
+                      { "opacity-35": fuera(k) },
+                    ]}
                   >
                     <text
                       x={x() + celda() / 2}
@@ -145,7 +141,12 @@ export function Tira(props: {
                       y={CELDA_Y + CELDA_ALTO / 2}
                       text-anchor="middle"
                       dominant-baseline="central"
-                      class={`font-mono text-[14px] ${dicho() === undefined ? "fill-muted-foreground" : "fill-current font-semibold"}`}
+                      class={[
+                        "font-mono text-[14px]",
+                        dicho() === undefined
+                          ? "fill-muted-foreground"
+                          : "fill-current font-semibold",
+                      ]}
                     >
                       {dicho() === undefined ? "?" : dicho() ? "sí" : "no"}
                     </text>
@@ -210,7 +211,10 @@ export function Tira(props: {
         </Show>
         <Show when={props.conBanderas !== false}>
           <g
-            class={`transition-opacity duration-200 ${props.paso().mid === undefined ? "opacity-0" : ""}`}
+            class={[
+              "transition-opacity duration-200",
+              { "opacity-0": props.paso().mid === undefined },
+            ]}
           >
             <Bandera
               x={() => xDe(props.paso().mid ?? props.paso().lo)}
@@ -272,15 +276,19 @@ export function usarMedida(
   const [grafica, setGrafica] =
     createSignal<ReturnType<typeof crearGraficaMedida>>();
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const c = clave();
-    g.pintar(m, c !== pintada, !reducido());
-    pintada = c;
-  });
-  onMount(() => {
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      return { g, m: medida(), c: clave() };
+    },
+    (v) => {
+      if (!v) return;
+      v.g.pintar(v.m, v.c !== pintada, !reducido());
+      pintada = v.c;
+    },
+  );
+  onSettled(() => {
     const el = lienzo();
     if (!el) return;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -291,11 +299,11 @@ export function usarMedida(
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 }

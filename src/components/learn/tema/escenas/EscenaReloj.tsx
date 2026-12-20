@@ -1,13 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   leerEscala,
@@ -198,14 +196,21 @@ export default function EscenaReloj(props: { capitulo: Capitulo }) {
     };
   });
   let pintada = -1;
-  createEffect(() => {
-    const g = grafica();
-    const m = medida();
-    if (!g || !m) return;
-    g.pintar(m, version() !== pintada, !reducido());
-    pintada = version();
-  });
-  onMount(() => {
+  createEffect(
+    () => {
+      const g = grafica();
+      const m = medida();
+      if (!g || !m) return undefined;
+      return [g, m, version()] as const;
+    },
+    (next) => {
+      if (!next) return;
+      const [g, m, v] = next;
+      g.pintar(m, v !== pintada, !reducido());
+      pintada = v;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -216,12 +221,12 @@ export default function EscenaReloj(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const enviar = (texto: string) => {
@@ -244,7 +249,7 @@ export default function EscenaReloj(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -252,7 +257,7 @@ export default function EscenaReloj(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show
@@ -278,7 +283,7 @@ export default function EscenaReloj(props: { capitulo: Capitulo }) {
           viewBox={`0 0 ${largo()} ${alto}`}
           class="h-auto w-full text-foreground"
         >
-          <Index each={paso().barras}>
+          <For keyed={false} each={paso().barras}>
             {(b, k) => (
               <g>
                 <text
@@ -307,7 +312,7 @@ export default function EscenaReloj(props: { capitulo: Capitulo }) {
                 />
               </g>
             )}
-          </Index>
+          </For>
           <line
             x1={0}
             x2={largo()}

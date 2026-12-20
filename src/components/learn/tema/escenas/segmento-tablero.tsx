@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
 import type {
@@ -76,14 +75,14 @@ function plano(f: Foto, angosto: boolean): Plano {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -108,7 +107,7 @@ function Pieza(props: {
   tocar?: ((id: string) => void) | undefined;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido())
       gsap.from(el, {
         opacity: 0,
@@ -137,7 +136,10 @@ function Pieza(props: {
         return (
           <g
             ref={el}
-            class={`outline-none transition-opacity duration-200 [&:focus-visible>rect]:stroke-foreground! [&:focus-visible>rect]:stroke-3 ${apagado(tono())}`}
+            class={[
+              "outline-none transition-opacity duration-200 [&:focus-visible>rect]:stroke-foreground! [&:focus-visible>rect]:stroke-3",
+              apagado(tono()),
+            ]}
             {...(props.tocar
               ? {
                   role: "button",
@@ -168,11 +170,14 @@ function Pieza(props: {
               }
               stroke-dasharray={TRAZO[tono()]}
               data-foco={tono() === "foco" ? "" : undefined}
-              class={`escena-cubeta transition-colors duration-200 ${TINTA[tono()]} ${
+              class={[
+                "escena-cubeta transition-colors duration-200",
+                TINTA[tono()],
                 b().actual && tono() !== "foco" && tono() !== "mal"
                   ? "stroke-foreground!"
-                  : ""
-              } ${props.tocar ? "cursor-pointer" : ""}`}
+                  : "",
+                props.tocar ? "cursor-pointer" : "",
+              ]}
             />
             <Show when={b().nota}>
               <text
@@ -188,13 +193,14 @@ function Pieza(props: {
               y={yValor()}
               text-anchor="middle"
               dominant-baseline="central"
-              class={`pointer-events-none fill-foreground font-mono font-semibold [paint-order:stroke] stroke-background stroke-[4px] [stroke-linejoin:round] ${
+              class={[
+                "pointer-events-none fill-foreground font-mono font-semibold [paint-order:stroke] stroke-background stroke-[4px] [stroke-linejoin:round]",
                 fino()
                   ? "text-[12.5px]"
                   : g().angosto
                     ? "text-[15px]"
-                    : "text-[20px]"
-              }`}
+                    : "text-[20px]",
+              ]}
             >
               {b().valor}
             </text>
@@ -254,7 +260,7 @@ function CeldaFija(props: {
 }) {
   const tono = () => props.c.tono ?? "normal";
   return (
-    <g class={`transition-opacity duration-200 ${apagado(tono())}`}>
+    <g class={["transition-opacity duration-200", apagado(tono())]}>
       <text
         x={props.x + props.w / 2}
         y={props.y - 7}
@@ -300,7 +306,7 @@ function Viajero(props: {
   fin: () => void;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el) return;
     gsap.fromTo(
       el,
@@ -354,7 +360,6 @@ export function Tablero(props: {
   );
   const ids = createMemo(
     () => props.foto().barras.map((b) => b.id),
-    undefined,
     {
       equals: (a, b) => a.length === b.length && a.every((x, k) => x === b[k]),
     },
@@ -365,14 +370,12 @@ export function Tablero(props: {
   );
   let cuenta = 0;
   createEffect(
-    on(
-      props.foto,
-      (f) => {
-        if (reducido()) return;
-        setViajes((f.vuelos ?? []).map((v) => ({ ...v, n: ++cuenta })));
-      },
-      { defer: true },
-    ),
+    () => props.foto(),
+    (f) => {
+      if (reducido()) return;
+      setViajes((f.vuelos ?? []).map((v) => ({ ...v, n: ++cuenta })));
+    },
+    { defer: true },
   );
 
   const rango = () => tirando() ?? props.foto().rango;

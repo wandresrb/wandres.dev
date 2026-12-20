@@ -1,12 +1,10 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
   untrack,
 } from "solid-js";
@@ -106,36 +104,34 @@ export function LineaArcos(props: {
   const clave = createMemo(() => props.lista().join("|"));
   let vuelo: gsap.core.Tween | undefined;
   createEffect(
-    on(
-      clave,
-      () => {
-        vuelo?.kill();
-        const meta = indices();
-        if (reducido()) {
-          setLugares(meta);
-          return;
-        }
-        const desde = lugares();
-        const avance = { t: 0 };
-        vuelo = gsap.to(avance, {
-          t: 1,
-          duration: 0.6,
-          ease: "power2.inOut",
-          onUpdate: () => {
-            const t = avance.t;
-            setLugares(
-              Object.fromEntries(
-                Object.entries(meta).map(([v, q]) => {
-                  const p = desde[v] ?? q;
-                  return [v, p + (q - p) * t];
-                }),
-              ),
-            );
-          },
-        });
-      },
-      { defer: true },
-    ),
+    () => clave(),
+    () => {
+      vuelo?.kill();
+      const meta = untrack(indices);
+      if (reducido()) {
+        setLugares(meta);
+        return;
+      }
+      const desde = untrack(lugares);
+      const avance = { t: 0 };
+      vuelo = gsap.to(avance, {
+        t: 1,
+        duration: 0.6,
+        ease: "power2.inOut",
+        onUpdate: () => {
+          const t = avance.t;
+          setLugares(
+            Object.fromEntries(
+              Object.entries(meta).map(([v, q]) => {
+                const p = desde[v] ?? q;
+                return [v, p + (q - p) * t];
+              }),
+            ),
+          );
+        },
+      });
+    },
+    { defer: true },
   );
   onCleanup(() => vuelo?.kill());
 
@@ -315,11 +311,14 @@ export function TiraGrados(props: {
                 {props.grado(v) ?? "?"}
               </span>
               <span aria-hidden="true" class="flex h-1.5 gap-0.5">
-                <Index each={Array.from({ length: props.grado(v) ?? 0 })}>
+                <For
+                  each={Array.from({ length: props.grado(v) ?? 0 })}
+                  keyed={false}
+                >
                   {() => (
                     <span class="size-1.5 rounded-full bg-muted-foreground" />
                   )}
-                </Index>
+                </For>
               </span>
             </li>
           )}
@@ -338,7 +337,7 @@ export function Calendario(props: {
     Array.from({ length: props.total() }, (_, k) => props.rondas()[k] ?? []);
   return (
     <ol class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 p-0">
-      <Index each={cajas()}>
+      <For each={cajas()} keyed={false}>
         {(ronda, k) => (
           <li
             data-activa={k === props.actual() ? "" : undefined}
@@ -358,7 +357,7 @@ export function Calendario(props: {
             </span>
           </li>
         )}
-      </Index>
+      </For>
     </ol>
   );
 }

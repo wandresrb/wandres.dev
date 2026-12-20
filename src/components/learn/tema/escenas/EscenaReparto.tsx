@@ -1,13 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -135,16 +134,23 @@ export default function EscenaReparto(props: { capitulo: Capitulo }) {
   });
 
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = `${opcion()}:${semilla()}:${n()}:${c === "esperado" ? r.i() : ""}`;
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      const m = medida();
+      const clave = `${opcion()}:${semilla()}:${n()}:${c === "esperado" ? r.i() : ""}`;
+      return [g, m, clave] as const;
+    },
+    (next) => {
+      if (!next) return;
+      const [g, m, clave] = next;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -155,20 +161,22 @@ export default function EscenaReparto(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const elegir = (id: string) => {
     setOpcion(id);
+    flush();
     r.cargar(pasosDe());
   };
   const otrosDados = () => {
     setSemilla(semilla() + 1);
+    flush();
     r.cargar(pasosDe());
   };
   const enviar = (texto: string) => {
@@ -176,6 +184,7 @@ export default function EscenaReparto(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setN(l.valores[0]!);
+    flush();
     r.cargar(pasosDe());
   };
 
@@ -197,7 +206,7 @@ export default function EscenaReparto(props: { capitulo: Capitulo }) {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={opcion() === o.id}
+                aria-pressed={opcion() === o.id ? "true" : "false"}
                 class={opcion() === o.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(o.id)}
               >
@@ -223,7 +232,7 @@ export default function EscenaReparto(props: { capitulo: Capitulo }) {
       />
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -231,7 +240,7 @@ export default function EscenaReparto(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show when={c === "reduccion"}>

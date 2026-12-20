@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -132,7 +132,10 @@ function Cinta() {
             <li
               aria-current={k() === paso().k ? "step" : undefined}
               data-activa={k() === paso().k ? "" : undefined}
-              class={`escena-estacion rounded-xl px-3 py-1.5 font-mono text-sm font-semibold ${k() < paso().k ? "opacity-50" : ""}`}
+              class={[
+                "escena-estacion rounded-xl px-3 py-1.5 font-mono text-sm font-semibold",
+                { "opacity-50": k() < paso().k },
+              ]}
             >
               {etiqueta(op)}
             </li>
@@ -297,7 +300,7 @@ function Mapa() {
           {(o) => (
             <button
               type="button"
-              aria-pressed={paso().inicio === o.id}
+              aria-pressed={paso().inicio === o.id ? "true" : "false"}
               data-activa={paso().inicio === o.id ? "" : undefined}
               class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 type-label focus-ring"
               onClick={() =>
@@ -335,19 +338,24 @@ function Mapa() {
                 {(c) => (
                   <button
                     type="button"
-                    aria-pressed={elegida(c)}
+                    aria-pressed={elegida(c) ? "true" : "false"}
                     aria-label={
                       r.espera()
                         ? `${c.inserciones} inserciones y ${c.busquedas} búsquedas`
                         : `${c.inserciones} inserciones y ${c.busquedas} búsquedas: con orden ${cifra(c.conOrden)}, sin orden ${cifra(c.sinOrden)}`
                     }
-                    class={`mapa-celda flex min-h-11 flex-col items-center justify-center rounded-lg font-mono text-[11px] leading-tight transition-colors duration-200 focus-ring ${
+                    class={[
+                      "mapa-celda flex min-h-11 flex-col items-center justify-center rounded-lg font-mono text-[11px] leading-tight transition-colors duration-200 focus-ring",
                       r.espera()
                         ? "bg-muted text-muted-foreground"
                         : c.gana === "orden"
                           ? "bg-gold/30 text-foreground"
-                          : "bg-muted text-foreground"
-                    } ${elegida(c) ? "outline-2 outline-offset-1 outline-foreground" : ""}`}
+                          : "bg-muted text-foreground",
+                      {
+                        "outline-2 outline-offset-1 outline-foreground":
+                          elegida(c),
+                      },
+                    ]}
                     onClick={() =>
                       ir(paso().inicio, c.inserciones, c.busquedas)
                     }

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
 import {
   fmt,
@@ -229,7 +229,7 @@ export function Rejilla(props: {
               y={g.cy(i)}
               text-anchor="middle"
               dominant-baseline="central"
-              class={`fill-current font-mono font-semibold ${fuente()}`}
+              class={["fill-current font-mono font-semibold", fuente()]}
             >
               {v() === undefined
                 ? ""
@@ -315,7 +315,7 @@ export function Alineacion(props: {
         y={p.y + ALTO_FICHA / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-current font-mono font-semibold ${fuente()}`}
+        class={["fill-current font-mono font-semibold", fuente()]}
       >
         {p.letra() ?? ""}
       </text>
@@ -331,7 +331,10 @@ export function Alineacion(props: {
       <For each={props.columnas()}>
         {(c, k) => (
           <g
-            class={`transition-opacity duration-300 ${fuera(k()) ? "opacity-25" : ""}`}
+            class={[
+              "transition-opacity duration-300",
+              fuera(k()) ? "opacity-25" : "",
+            ]}
           >
             <Ficha
               x={() => xDe(k())}

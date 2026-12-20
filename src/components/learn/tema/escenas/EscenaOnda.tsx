@@ -1,12 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Match,
   Show,
   Switch,
   createMemo,
   createSignal,
+  flush,
 } from "solid-js";
 import {
   alternarArista,
@@ -197,7 +197,7 @@ function Frente() {
         número en la esquina es la distancia.
       </p>
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={capas()}>
+        <For each={capas()} keyed={false}>
           {(c, k) => (
             <Dato
               nombre={`Capa ${k}`}
@@ -205,7 +205,7 @@ function Frente() {
               activa={!paso().fin && k === paso().capa}
             />
           )}
-        </Index>
+        </For>
         <Show when={paso().sinAlcanzar.length}>
           <Dato nombre="Sin tocar" valor={paso().sinAlcanzar.join(", ")} />
         </Show>
@@ -380,7 +380,10 @@ function Corrida(props: { capitulo: CapituloCorrida }) {
     return {};
   };
 
-  const lanzar = () => r.cargar(pasosDe());
+  const lanzar = () => {
+    flush();
+    r.cargar(pasosDe());
+  };
   const elegirOrigen = (v: string) => {
     setS(v);
     lanzar();
@@ -563,7 +566,7 @@ function Tamanos(props: { valores: () => readonly number[]; total: number }) {
       preserveAspectRatio="xMinYMid meet"
       class="block h-[72px] w-full text-foreground"
     >
-      <Index each={props.valores()}>
+      <For each={props.valores()} keyed={false}>
         {(v, k) => (
           <g>
             <rect
@@ -584,7 +587,7 @@ function Tamanos(props: { valores: () => readonly number[]; total: number }) {
             </text>
           </g>
         )}
-      </Index>
+      </For>
     </svg>
   );
 }

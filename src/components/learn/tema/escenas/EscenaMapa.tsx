@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { MAPA, conMiles, trazarMapa } from "@lib/study/escenas/vuelta-atras";
 import { Lateral } from "./comun";
@@ -92,7 +92,7 @@ export default function EscenaMapa() {
           viewBox={`0 0 ${ancho()} ${alto()}`}
           class="block h-auto w-full text-foreground"
         >
-          <Index each={MAPA.regiones}>
+          <For each={MAPA.regiones} keyed={false}>
             {(g, k) => {
               const pintada = () => paso().colores[k]!;
               const x = () => MARGEN + g().x0 * unidad();
@@ -118,7 +118,10 @@ export default function EscenaMapa() {
                       width={w() - 3}
                       height={ALTO_FILA - 3}
                       rx="10"
-                      class={`transition-colors duration-200 ${TINTAS[pintada()]}`}
+                      class={[
+                        "transition-colors duration-200",
+                        TINTAS[pintada()],
+                      ]}
                     />
                   </Show>
                   <Show when={activa() || choca()}>
@@ -130,7 +133,10 @@ export default function EscenaMapa() {
                       rx="10"
                       stroke-width="2.5"
                       stroke-dasharray={choca() ? "6 4" : undefined}
-                      class={`fill-none ${activa() ? "stroke-gold" : "stroke-destructive"}`}
+                      class={[
+                        "fill-none",
+                        activa() ? "stroke-gold" : "stroke-destructive",
+                      ]}
                     />
                   </Show>
                   <text
@@ -154,7 +160,7 @@ export default function EscenaMapa() {
                 </g>
               );
             }}
-          </Index>
+          </For>
         </svg>
       </div>
 

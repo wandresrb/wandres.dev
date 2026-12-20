@@ -1,15 +1,13 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   FUERA_MAXIMO,
@@ -223,31 +221,29 @@ function Celda(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => {
-        const l = props.lugar();
-        return l && { x: l.x, y: l.y };
-      },
-      (d, antes) => {
-        if (!el || !d) return;
-        if (!antes || reducido()) {
-          gsap.set(el, { x: d.x, y: d.y });
-          if (!antes && !reducido())
-            gsap.fromTo(
-              el,
-              { opacity: 0 },
-              { opacity: 1, duration: 0.3, ease: "power2.out" },
-            );
-        } else
-          gsap.to(el, {
-            x: d.x,
-            y: d.y,
-            opacity: 1,
-            duration: 0.5,
-            ease: "power2.inOut",
-          });
-      },
-    ),
+    () => {
+      const l = props.lugar();
+      return l && { x: l.x, y: l.y };
+    },
+    (d, antes) => {
+      if (!el || !d) return;
+      if (!antes || reducido()) {
+        gsap.set(el, { x: d.x, y: d.y });
+        if (!antes && !reducido())
+          gsap.fromTo(
+            el,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.3, ease: "power2.out" },
+          );
+      } else
+        gsap.to(el, {
+          x: d.x,
+          y: d.y,
+          opacity: 1,
+          duration: 0.5,
+          ease: "power2.inOut",
+        });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const p = () => props.lugar()?.pieza;
@@ -302,7 +298,10 @@ function Celda(props: {
               stroke-width="1.5"
               stroke-dasharray={tono() === "ajena" ? "4 3" : undefined}
               data-foco={tono() === "foco" ? "" : undefined}
-              class={`escena-cubeta transition-colors duration-200 ${relleno()}`}
+              class={[
+                "escena-cubeta transition-colors duration-200",
+                relleno(),
+              ]}
             />
             <Show when={!p()?.letras && (p()?.bytes ?? 0) > 1}>
               <For
@@ -324,7 +323,7 @@ function Celda(props: {
             </Show>
             <Show when={p()?.letras}>
               {(letras) => (
-                <Index each={[...letras()]}>
+                <For each={[...letras()]} keyed={false}>
                   {(letra, k) => {
                     const u = () => w() / letras().length;
                     return (
@@ -355,14 +354,17 @@ function Celda(props: {
                           y={ALTO() / 2}
                           text-anchor="middle"
                           dominant-baseline="central"
-                          class={`fill-current font-mono font-semibold ${props.angosto() ? "text-[15px]" : "text-[20px]"}`}
+                          class={[
+                            "fill-current font-mono font-semibold",
+                            props.angosto() ? "text-[15px]" : "text-[20px]",
+                          ]}
                         >
                           {letra()}
                         </text>
                       </>
                     );
                   }}
-                </Index>
+                </For>
               )}
             </Show>
             <Show when={p()?.valor}>
@@ -372,7 +374,10 @@ function Celda(props: {
                   y={ALTO() / 2 - 3}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`fill-current font-mono font-semibold ${tamanoValor()}`}
+                  class={[
+                    "fill-current font-mono font-semibold",
+                    tamanoValor(),
+                  ]}
                 >
                   {v()}
                 </text>
@@ -384,7 +389,12 @@ function Celda(props: {
                   x={texto(d())}
                   y={ALTO() + 15}
                   text-anchor="middle"
-                  class={`font-mono text-[12px] ${tono() === "foco" ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}
+                  class={[
+                    "font-mono text-[12px]",
+                    tono() === "foco"
+                      ? "fill-foreground font-semibold"
+                      : "fill-muted-foreground",
+                  ]}
                 >
                   {d()}
                 </text>
@@ -396,13 +406,14 @@ function Celda(props: {
                   x={texto(t())}
                   y={ALTO() + 33}
                   text-anchor="middle"
-                  class={`text-[13px] ${
+                  class={[
+                    "text-[13px]",
                     tono() === "error"
                       ? "fill-destructive font-semibold"
                       : tono() === "foco"
                         ? "fill-foreground font-semibold"
-                        : "fill-muted-foreground"
-                  }`}
+                        : "fill-muted-foreground",
+                  ]}
                 >
                   {t()}
                 </text>
@@ -479,7 +490,7 @@ function Arco(props: { salto: Salto; de: Lugar; a: Lugar; angosto: boolean }) {
         ? "gold"
         : "muted";
   const orden = /^l(\d+)$/.exec(props.salto.id)?.[1];
-  onMount(() => {
+  onSettled(() => {
     if (!linea || !punto || !props.salto.vivo || reducido()) return;
     const largo = linea.getTotalLength();
     const dibujo = { t: 0 };
@@ -632,26 +643,24 @@ function Imagen(props: {
 
   let tira: SVGGElement | undefined;
   createEffect(
-    on(
-      () => r().aplanada,
-      (ahora, antes) => {
-        if (!tira || !ahora || antes !== false || reducido()) return;
-        const piezas = [...tira.querySelectorAll<SVGGElement>("[data-pixel]")];
-        piezas.forEach((el, p) => {
-          const f = Math.floor(p / columnas);
-          const de = enTabla(f, p % columnas);
-          const a = enTira(p);
-          gsap.from(el, {
-            x: de.x - a.x,
-            y: de.y - a.y,
-            opacity: 0,
-            duration: 0.55,
-            delay: p * 0.035,
-            ease: "power2.inOut",
-          });
+    () => r().aplanada,
+    (ahora, antes) => {
+      if (!tira || !ahora || antes !== false || reducido()) return;
+      const piezas = [...tira.querySelectorAll<SVGGElement>("[data-pixel]")];
+      piezas.forEach((el, p) => {
+        const f = Math.floor(p / columnas);
+        const de = enTabla(f, p % columnas);
+        const a = enTira(p);
+        gsap.from(el, {
+          x: de.x - a.x,
+          y: de.y - a.y,
+          opacity: 0,
+          duration: 0.55,
+          delay: p * 0.035,
+          ease: "power2.inOut",
         });
-      },
-    ),
+      });
+    },
   );
 
   const direccion = () => {
@@ -729,9 +738,10 @@ function Imagen(props: {
                       stroke-width="1.5"
                       data-foco={focoEn() === pos(f, c) ? "" : undefined}
                       data-elegible={r().libre ? "" : undefined}
-                      class={`escena-cubeta transition-colors duration-200 ${
-                        saltados(pos(f, c)) ? "fill-foreground/15" : ""
-                      }`}
+                      class={[
+                        "escena-cubeta transition-colors duration-200",
+                        saltados(pos(f, c)) ? "fill-foreground/15" : "",
+                      ]}
                     />
                   </g>
                 );
@@ -770,13 +780,14 @@ function Imagen(props: {
                       ? ""
                       : undefined
                   }
-                  class={`escena-cubeta transition-colors duration-200 ${
+                  class={[
+                    "escena-cubeta transition-colors duration-200",
                     saltados(p)
                       ? "fill-foreground/15"
                       : otraFila()
                         ? "fill-muted/50"
-                        : ""
-                  }`}
+                        : "",
+                  ]}
                 />
                 <Show when={!props.angosto() || p % columnas === 0}>
                   <text
@@ -846,7 +857,10 @@ function Estaciones(props: { paso: PasoMemoria }) {
           >
             <span class="type-caption text-muted-foreground">{e.nombre}</span>
             <span
-              class={`font-mono text-sm font-semibold sm:text-base ${e.error ? "text-destructive" : ""}`}
+              class={[
+                "font-mono text-sm font-semibold sm:text-base",
+                { "text-destructive": e.error },
+              ]}
             >
               {e.valor ?? "·"}
             </span>
@@ -935,7 +949,7 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
     props.capitulo === "fuera" && r.i() >= totalGuion - 1;
 
   const lograr = (id: string) => {
-    if (!logrados().has(id)) setLogrados(new Set([...logrados(), id]));
+    setLogrados((s) => (s.has(id) ? s : new Set([...s, id])));
   };
 
   const ultimos: Map<number, Tipo> = new Map();
@@ -982,13 +996,13 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
     r.poner(inicial());
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -1077,8 +1091,8 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entradaBase()}
                 onInput={(e) => setEntradaBase(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={5}
+                inputmode="numeric"
+                maxlength={5}
                 autocomplete="off"
               />
             </label>
@@ -1088,8 +1102,8 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entradaI()}
                 onInput={(e) => setEntradaI(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={6}
+                inputmode="numeric"
+                maxlength={6}
                 autocomplete="off"
               />
             </label>
@@ -1121,8 +1135,8 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entradaFuera()}
                 onInput={(e) => setEntradaFuera(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={3}
+                inputmode="numeric"
+                maxlength={3}
                 autocomplete="off"
               />
             </label>
@@ -1132,7 +1146,7 @@ export default function EscenaMemoria(props: { capitulo: Capitulo }) {
                 {(l) => (
                   <button
                     type="button"
-                    aria-pressed={lenguaje() === l}
+                    aria-pressed={lenguaje() === l ? "true" : "false"}
                     class={lenguaje() === l ? PRINCIPAL : BOTON}
                     onClick={() => setLenguaje(l)}
                   >

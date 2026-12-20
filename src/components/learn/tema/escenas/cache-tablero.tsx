@@ -1,12 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
   createMemo,
-  on,
   onCleanup,
+  untrack,
   type Accessor,
 } from "solid-js";
 import { tiempoNs } from "@lib/study/escenas/localidad";
@@ -96,11 +96,12 @@ function Bloque(props: {
               rx="5"
               stroke-width="1"
               data-foco={foco() ? "" : undefined}
-              class={`transition-colors duration-200 ${
+              class={[
+                "transition-colors duration-200",
                 props.copia && !foco()
                   ? "fill-foreground/15 stroke-border"
-                  : "escena-cubeta"
-              }`}
+                  : "escena-cubeta",
+              ]}
             />
             <Show when={conTexto(d)}>
               <text
@@ -137,9 +138,9 @@ function Hueco(props: {
   const sale = () => props.paso().foto.proxima === props.h;
 
   createEffect(
-    on(
-      props.adelante,
-      () => {
+    () => props.adelante(),
+    () =>
+      untrack(() => {
         const l = lectura();
         if (!l || !pieza || !fantasma || reducido()) return;
         const desde = props.geo().linea(l.linea);
@@ -155,9 +156,8 @@ function Hueco(props: {
             { opacity: 1, x: 0 },
             { opacity: 0, x: 40, duration: 0.5, ease: "power2.in" },
           );
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
   onCleanup(() => {
     if (pieza && fantasma) gsap.killTweensOf([pieza, fantasma]);
@@ -245,7 +245,8 @@ function Hueco(props: {
 function Cursor(props: { caja: Accessor<(Caja & { h: number }) | undefined> }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.caja, (c, antes) => {
+    () => props.caja(),
+    (c, antes) => {
       if (!el) return;
       if (!c) return void gsap.set(el, { opacity: 0 });
       if (!antes || reducido())
@@ -258,7 +259,7 @@ function Cursor(props: { caja: Accessor<(Caja & { h: number }) | undefined> }) {
         duration: 0.35,
         ease: "power2.inOut",
       });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -453,14 +454,17 @@ const CASILLA = 34;
 
 export function Mudanza(props: { antes: boolean }) {
   let nuevo: SVGGElement | undefined;
-  createEffect(() => {
-    if (props.antes || !nuevo || reducido()) return;
-    gsap.fromTo(
-      nuevo,
-      { x: -CASILLA * 4, opacity: 0 },
-      { x: 0, opacity: 1, duration: 0.7, ease: "power2.out" },
-    );
-  });
+  createEffect(
+    () => props.antes,
+    (antes) => {
+      if (antes || !nuevo || reducido()) return;
+      gsap.fromTo(
+        nuevo,
+        { x: -CASILLA * 4, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.7, ease: "power2.out" },
+      );
+    },
+  );
   onCleanup(() => nuevo && gsap.killTweensOf(nuevo));
   const casilla = (x: number, y: number, texto: string, foco = false) => (
     <g>

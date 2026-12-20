@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Match, Show, Switch, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createSignal } from "solid-js";
 import { styled } from "@ui/solid/style";
 import {
   PREGUNTAS,
@@ -32,7 +32,7 @@ function Barras(props: { datos: DatosBarras }) {
       class="flex flex-col gap-3"
     >
       <p class="m-0 type-caption text-muted-foreground">{props.datos.rotulo}</p>
-      <Index each={props.datos.barras}>
+      <For keyed={false} each={props.datos.barras}>
         {(b) => (
           <div class="flex flex-col gap-1">
             <div class="flex items-baseline justify-between gap-3 type-body">
@@ -49,7 +49,7 @@ function Barras(props: { datos: DatosBarras }) {
             </div>
           </div>
         )}
-      </Index>
+      </For>
     </div>
   );
 }
@@ -79,7 +79,12 @@ function Rejilla(props: { paso: De<"rejilla">; angosto: () => boolean }) {
         <div
           role="img"
           aria-label={descripcion()}
-          class={`grid gap-1 ${props.angosto() ? "grid-cols-[repeat(20,minmax(0,1fr))]" : "grid-cols-[repeat(30,minmax(0,1fr))]"}`}
+          class={[
+            "grid gap-1",
+            props.angosto()
+              ? "grid-cols-[repeat(20,minmax(0,1fr))]"
+              : "grid-cols-[repeat(30,minmax(0,1fr))]",
+          ]}
         >
           <For each={CELDAS}>
             {(n) => <span class="cuenta-celda" data-estado={estado(n)} />}
@@ -109,7 +114,7 @@ function Cabecera(props: { paso: De<"cabecera"> }) {
         </span>
       </div>
       <ul class="m-0 flex list-none flex-col gap-3 p-0">
-        <Index each={props.paso.filas}>
+        <For keyed={false} each={props.paso.filas}>
           {(f) => (
             <li class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
               <div class="cuenta-chip px-3 py-2">
@@ -131,7 +136,7 @@ function Cabecera(props: { paso: De<"cabecera"> }) {
               </div>
             </li>
           )}
-        </Index>
+        </For>
       </ul>
     </div>
   );
@@ -201,7 +206,7 @@ function Duelo(props: { paso: De<"duelo">; angosto: () => boolean }) {
         </Show>
       </p>
       <div
-        class={`grid gap-4 ${props.angosto() ? "grid-cols-1" : "grid-cols-2"}`}
+        class={["grid gap-4", props.angosto() ? "grid-cols-1" : "grid-cols-2"]}
       >
         <For each={props.paso.columnas}>{(c) => <Columna c={c} />}</For>
       </div>
@@ -215,7 +220,7 @@ function Momentos(props: { paso: De<"momentos"> }) {
       <section class="cuenta-caja flex flex-col gap-3 p-4">
         <h3 class="m-0 type-label">Configurar: decide, una vez</h3>
         <ol class="m-0 flex list-none flex-col gap-2 p-0">
-          <Index each={PREGUNTAS}>
+          <For keyed={false} each={PREGUNTAS}>
             {(q, i) => (
               <li
                 class="cuenta-chip px-3 py-2 type-body"
@@ -224,7 +229,7 @@ function Momentos(props: { paso: De<"momentos"> }) {
                 {q()}
               </li>
             )}
-          </Index>
+          </For>
         </ol>
       </section>
       <section class="cuenta-caja flex flex-col gap-3 p-4">
@@ -238,7 +243,7 @@ function Momentos(props: { paso: De<"momentos"> }) {
           }
         >
           <ol class="m-0 flex list-none flex-col gap-2 p-0">
-            <Index each={props.paso.ciclos}>
+            <For keyed={false} each={props.paso.ciclos}>
               {(c) => (
                 <li class="flex flex-wrap items-center gap-3">
                   <span class="min-w-28 font-mono type-body-sm">
@@ -260,7 +265,7 @@ function Momentos(props: { paso: De<"momentos"> }) {
                   </span>
                 </li>
               )}
-            </Index>
+            </For>
           </ol>
         </Show>
       </section>

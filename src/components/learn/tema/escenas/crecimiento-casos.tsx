@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { buscar, porPosicion } from "@lib/study/escenas/crecimiento";
 import {
@@ -68,7 +68,7 @@ export function EscenaCasos() {
     const p = nuevo.indexOf(OBJETIVO);
     const id = p === 0 ? "mejor" : p === nuevo.length - 1 ? "peor" : undefined;
     const ids = [...(id ? [id] : []), ...(p === 4 ? ["cinco"] : [])];
-    setLogrados(new Set([...logrados(), ...ids]));
+    setLogrados((prev) => new Set([...prev, ...ids]));
   };
 
   const medida = (): Medida => ({
@@ -254,7 +254,12 @@ export function EscenaReloj() {
                 <For each={[0, 1, 2]}>
                   {(c) => (
                     <td
-                      class={`px-1 py-3 text-right text-xs break-words transition-colors duration-200 sm:px-2 sm:text-lg ${k() === FILA_FOCO && c === 1 ? "bg-gold/20 font-semibold" : ""}`}
+                      class={[
+                        "px-1 py-3 text-right text-xs break-words transition-colors duration-200 sm:px-2 sm:text-lg",
+                        k() === FILA_FOCO && c === 1
+                          ? "bg-gold/20 font-semibold"
+                          : "",
+                      ]}
                     >
                       {filas()[k()]!.celdas[c]}
                     </td>
@@ -271,7 +276,7 @@ export function EscenaReloj() {
             {(m) => (
               <button
                 type="button"
-                aria-pressed={maquina() === m.veces}
+                aria-pressed={maquina() === m.veces ? "true" : "false"}
                 class={maquina() === m.veces ? PRINCIPAL : BOTON}
                 onClick={() => setMaquina(m.veces)}
               >

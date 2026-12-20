@@ -1,12 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   luzDeArista,
   luzDeVertice,
@@ -172,8 +165,19 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     tiempo: 1700,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(r.i, () => setToque(undefined)));
-  createEffect(on(activo, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => r.i(),
+    () => {
+      setToque(undefined);
+    },
+  );
+  createEffect(
+    () => guion(),
+    (steps) => {
+      r.poner(steps);
+    },
+    { defer: true },
+  );
 
   const visto = createMemo((): PasoGrafo => {
     const p = r.paso();
@@ -259,11 +263,12 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
       <Datos datos={visto().datos ?? []} />
       <Show when={conDibujo()}>
         <div
-          class={`my-auto ${
+          class={[
+            "my-auto",
             alLado() && !angosto()
               ? "grid grid-cols-2 items-start gap-4"
-              : "flex flex-col gap-3"
-          }`}
+              : "flex flex-col gap-3",
+          ]}
         >
           <div class={alLado() ? "" : "mx-auto w-full max-w-lg"}>
             <Dibujo

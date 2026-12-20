@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   cifra,
@@ -65,7 +65,7 @@ export default function EscenaCancelar() {
     ida?: boolean;
     foco?: boolean;
   }) => (
-    <g class={`transition-opacity duration-300 ${p.ida ? "opacity-30" : ""}`}>
+    <g class={["transition-opacity duration-300", { "opacity-30": p.ida }]}>
       <rect
         x={p.x - FICHA_W / 2}
         y={p.y}
@@ -81,7 +81,10 @@ export default function EscenaCancelar() {
         y={p.y + FICHA_H / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-current font-mono text-[12px] font-semibold ${p.ida ? "line-through" : ""}`}
+        class={[
+          "fill-current font-mono text-[12px] font-semibold",
+          { "line-through": p.ida },
+        ]}
       >
         {p.texto}
       </text>
@@ -117,7 +120,7 @@ export default function EscenaCancelar() {
         viewBox={`0 0 ${lienzo()} ${alto()}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={["amort.", "real", "+ Φ", "− Φ"]}>
+        <For keyed={false} each={["amort.", "real", "+ Φ", "− Φ"]}>
           {(t, k) => (
             <text
               x={col(k)}
@@ -128,8 +131,8 @@ export default function EscenaCancelar() {
               {t()}
             </text>
           )}
-        </Index>
-        <Index each={paso().asientos}>
+        </For>
+        <For keyed={false} each={paso().asientos}>
           {(a, k) => (
             <>
               <text
@@ -180,7 +183,7 @@ export default function EscenaCancelar() {
               </Show>
             </>
           )}
-        </Index>
+        </For>
         <Show when={conSuma()}>
           <line
             x1={0}

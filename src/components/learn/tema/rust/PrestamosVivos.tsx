@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   choque,
@@ -53,7 +53,7 @@ export default function PrestamosVivos(props: {
   titulo?: string;
   dueno?: string;
 }) {
-  const [orden, setOrden] = createSignal(props.lineas);
+  const [orden, setOrden] = createSignal(() => props.lineas);
   const base = () => props.desde ?? 1;
   const dueno = () => props.dueno ?? "s";
   const refs = createMemo(() => [

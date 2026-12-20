@@ -1,11 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createMemo,
   createSignal,
+  flush,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
 import type { PasoTraza, Prediccion } from "@lib/study/escenas/cpp-traza";
@@ -73,6 +74,7 @@ export function usarTraza<F>(o: {
     if (corriendo()) return parar();
     if (i() >= pasos().length - 1) ir(0);
     setCorriendo(true);
+    flush();
     programar();
   };
   const poner = (nuevos: readonly PasoTraza<F>[], sonar = false) => {
@@ -82,6 +84,7 @@ export function usarTraza<F>(o: {
     ir(0);
     if (sonar) {
       setCorriendo(true);
+      flush();
       programar();
     }
   };
@@ -96,19 +99,19 @@ export function usarTraza<F>(o: {
     if (!p) return;
     setElegida(id);
     if (id !== p.respuesta) return setAviso(p.pista);
-    setResueltos(new Set([...resueltos(), i()]));
+    setResueltos((prev) => new Set([...prev, i()]));
     setAviso("");
     if (corriendo()) programar();
   };
 
-  onMount(() => {
+  onSettled(() => {
     const raiz = o.ancla();
     if (!raiz) return;
     const medir = () => setAngosto(raiz.clientWidth < ANGOSTO);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   onCleanup(() => clearTimeout(reloj));
 

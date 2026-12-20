@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Show, createSignal } from "solid-js";
 import {
   CAPITULOS_AWAITER,
@@ -54,7 +54,7 @@ export default function EscenaAwaiter(props: { capitulo: Capitulo }) {
     const a = { ready: ready() === "si", guarda: guarda() === "si" };
     t.poner(correrAwaiter(a));
     const logro = a.ready ? "sin-pausa" : a.guarda ? "retomada" : "perdida";
-    setLogrados(new Set([...logrados(), logro]));
+    setLogrados((prev) => new Set([...prev, logro]));
   };
   return (
     <EscenaFichas

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { For, Show } from "solid-js";
 import type { Cuadro, Tira, Zoom } from "@lib/study/escenas/tries-guiones";
@@ -51,7 +51,10 @@ export function TiraVista(props: { t: Tira }) {
         <For each={conRotulo()}>
           {(m) => (
             <span
-              class={`absolute bottom-0 font-mono text-sm font-semibold whitespace-nowrap ${lado(m.pos / props.t.n)}`}
+              class={[
+                "absolute bottom-0 font-mono text-sm font-semibold whitespace-nowrap",
+                lado(m.pos / props.t.n),
+              ]}
               ref={styled(() => ({ left: por(m.pos, props.t.n) }))}
             >
               {m.rotulo}

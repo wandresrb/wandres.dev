@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   MEMORIA,
@@ -348,12 +347,13 @@ function Bandera(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       if (!antes || reducido()) gsap.set(el, { x: d.x, y: d.y });
       else
         gsap.to(el, { x: d.x, y: d.y, duration: 0.65, ease: "power2.inOut" });
-    }),
+    },
   );
   const alerta = () => props.alerta?.() ?? false;
   return (
@@ -390,7 +390,7 @@ function Viajero(props: {
   let el: SVGGElement | undefined;
   const de = lugar(props.vuelo.de, props.ancho);
   const a = lugar(props.vuelo.a, props.ancho);
-  onMount(() => {
+  onSettled(() => {
     if (!el) return;
     gsap.set(el, { x: de.x, y: de.y });
     gsap
@@ -495,10 +495,10 @@ export default function EscenaVector(props: { capitulo: Capitulo }) {
   const aterrizan = createMemo(() => new Set(viajes().map((v) => v.a)));
 
   createEffect(
-    on(r.i, (i, antes) => {
-      const v = r.paso().vuelos;
-      setViajes(v && !reducido() && (antes ?? -1) < i ? v : []);
-    }),
+    () => ({ i: r.i(), vuelos: r.paso().vuelos }),
+    ({ i, vuelos }, antes) => {
+      setViajes(vuelos && !reducido() && (antes?.i ?? -1) < i ? vuelos : []);
+    },
   );
 
   const lectura = (que: "referencia" | "indice") => {
@@ -511,7 +511,7 @@ export default function EscenaVector(props: { capitulo: Capitulo }) {
   };
 
   const lograr = (id: string) => {
-    if (!logrados().has(id)) setLogrados(new Set([...logrados(), id]));
+    setLogrados((s) => (s.has(id) ? s : new Set([...s, id])));
   };
   const revisarRetos = (nuevos: readonly Paso[]) => {
     if (nuevos.some((p) => p.fase === "copia" && p.vuelos?.length))
@@ -552,13 +552,13 @@ export default function EscenaVector(props: { capitulo: Capitulo }) {
     r.poner(inicial());
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -645,8 +645,8 @@ export default function EscenaVector(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={4}
+                inputmode="numeric"
+                maxlength={4}
                 autocomplete="off"
                 placeholder="42"
               />
@@ -742,7 +742,10 @@ export default function EscenaVector(props: { capitulo: Capitulo }) {
                   }
                   data-foco={conFoco(c) ? "" : undefined}
                   data-elegible={tocando() ? "" : undefined}
-                  class={`escena-cubeta transition-colors duration-200 ${tonoCelda(c)}`}
+                  class={[
+                    "escena-cubeta transition-colors duration-200",
+                    tonoCelda(c),
+                  ]}
                 />
                 <text
                   x={caja().x + caja().w / 2}
@@ -750,13 +753,14 @@ export default function EscenaVector(props: { capitulo: Capitulo }) {
                   text-anchor="middle"
                   dominant-baseline="central"
                   opacity={aterrizan().has(c) ? 0 : 1}
-                  class={`font-mono text-[19px] font-semibold ${
+                  class={[
+                    "font-mono text-[19px] font-semibold",
                     foto().celdas[c]!.bloque === null
                       ? "fill-muted-foreground"
                       : valor() === "?"
                         ? "fill-destructive"
-                        : "fill-foreground"
-                  }`}
+                        : "fill-foreground",
+                  ]}
                 >
                   {valor()}
                 </text>

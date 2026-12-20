@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { Show, createEffect, createMemo, on, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, onCleanup } from "solid-js";
 import { signo, type NodoAvl } from "@lib/study/escenas/avl";
 import { reducido } from "./comun";
 
@@ -39,7 +39,8 @@ export function NodoVista(props: {
   const n = createMemo<NodoAvl | undefined>((prev) => props.nodo() ?? prev);
   const hay = () => Boolean(props.nodo());
   createEffect(
-    on(hay, (ahora, antes) => {
+    () => hay(),
+    (ahora, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (antes === undefined || reducido())
@@ -51,16 +52,17 @@ export function NodoVista(props: {
           { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" },
         );
       else gsap.to(el, { opacity: 0, duration: 0.3 });
-    }),
+    },
   );
   const dibujo = () => triangulo(n()?.alt ?? 0, props.paso());
   createEffect(
-    on(dibujo, (d, antes) => {
+    () => dibujo(),
+    (d, antes) => {
       if (!forma) return;
       if (antes === undefined || reducido())
         return void forma.setAttribute("d", d);
       gsap.to(forma, { attr: { d }, duration: 0.5, ease: "power2.out" });
-    }),
+    },
   );
   onCleanup(() => {
     if (el) gsap.killTweensOf(el);
@@ -98,7 +100,10 @@ export function NodoVista(props: {
         class={props.elegible() ? "cursor-pointer focus-ring" : undefined}
       >
         <g
-          class={`transition-opacity duration-300 ${props.apagado() ? "opacity-35" : ""}`}
+          class={[
+            "transition-opacity duration-300",
+            props.apagado() ? "opacity-35" : "",
+          ]}
         >
           <Show
             when={n()?.sub}
@@ -117,17 +122,19 @@ export function NodoVista(props: {
                   stroke-width={roto() || props.foco() ? 2 : 1.5}
                   data-foco={props.foco() && !roto() ? "" : undefined}
                   data-elegible={props.elegible() ? "" : undefined}
-                  class={`escena-cubeta transition-colors duration-200 ${
-                    roto() ? "fill-destructive/15 stroke-destructive" : ""
-                  }`}
+                  class={[
+                    "escena-cubeta transition-colors duration-200",
+                    roto() ? "fill-destructive/15 stroke-destructive" : "",
+                  ]}
                 />
                 <Show when={!sinTexto()}>
                   <text
                     text-anchor="middle"
                     dominant-baseline="central"
-                    class={`fill-foreground font-mono font-semibold ${
-                      props.R() < 16 ? "text-[12px]" : "text-[15px]"
-                    }`}
+                    class={[
+                      "fill-foreground font-mono font-semibold",
+                      props.R() < 16 ? "text-[12px]" : "text-[15px]",
+                    ]}
                   >
                     {adentro()}
                   </text>
@@ -168,11 +175,12 @@ export function NodoVista(props: {
               y={n()?.sub ? 4 : props.R() + 10}
               text-anchor={n()?.sub ? "end" : "middle"}
               dominant-baseline="central"
-              class={`font-mono text-[12px] ${
+              class={[
+                "font-mono text-[12px]",
                 miente()
                   ? "fill-destructive font-semibold"
-                  : "fill-muted-foreground"
-              }`}
+                  : "fill-muted-foreground",
+              ]}
             >
               h={n()?.alt}
             </text>
@@ -195,11 +203,12 @@ export function NodoVista(props: {
               <text
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`font-mono text-[12px] ${
+                class={[
+                  "font-mono text-[12px]",
                   cargado()
                     ? "fill-destructive font-semibold"
-                    : "fill-foreground"
-                }`}
+                    : "fill-foreground",
+                ]}
               >
                 {signo(n()?.bal ?? 0)}
               </text>
@@ -230,17 +239,15 @@ export function Ficha(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.x(), props.y()] as const,
-      ([x, y], antes) => {
-        if (!el) return;
-        gsap.killTweensOf(el);
-        if (x === undefined) return void gsap.set(el, { opacity: 0 });
-        if (reducido() || antes?.[0] === undefined)
-          return void gsap.set(el, { x, y, opacity: 1 });
-        gsap.to(el, { x, y, opacity: 1, duration: 0.6, ease: "power2.inOut" });
-      },
-    ),
+    () => [props.x(), props.y()] as const,
+    ([x, y], antes) => {
+      if (!el) return;
+      gsap.killTweensOf(el);
+      if (x === undefined) return void gsap.set(el, { opacity: 0 });
+      if (reducido() || antes?.[0] === undefined)
+        return void gsap.set(el, { x, y, opacity: 1 });
+      gsap.to(el, { x, y, opacity: 1, duration: 0.6, ease: "power2.inOut" });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const izq = () => -props.ancho() / 2;
@@ -267,9 +274,10 @@ export function Ficha(props: {
       <text
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-foreground font-mono font-semibold ${
-          props.ancho() < 26 ? "text-[12px]" : "text-[14px]"
-        }`}
+        class={[
+          "fill-foreground font-mono font-semibold",
+          props.ancho() < 26 ? "text-[12px]" : "text-[14px]",
+        ]}
       >
         {props.texto}
       </text>
@@ -286,7 +294,8 @@ export function Viajero(props: {
     (prev) => props.clave() ?? prev,
   );
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (!d) return void gsap.set(el, { opacity: 0 });
@@ -299,7 +308,7 @@ export function Viajero(props: {
           duration: 0.45,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (

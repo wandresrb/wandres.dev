@@ -1,14 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
   createUniqueId,
-  on,
 } from "solid-js";
 import {
   CAMBIOS,
@@ -184,23 +182,21 @@ const describir = (v: Vista) =>
 function Compuerta(props: { g: () => Colocada; m: () => Medidas }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(
-      () => props.g().p?.activa,
-      (activa, antes) => {
-        if (!el || !activa || antes === undefined || reducido()) return;
-        gsap.fromTo(
-          el,
-          { scale: 1.06 },
-          {
-            scale: 1,
-            duration: 0.35,
-            ease: "back.out(2)",
-            transformOrigin: "50% 50%",
-            clearProps: "transform",
-          },
-        );
-      },
-    ),
+    () => props.g().p?.activa,
+    (activa, antes) => {
+      if (!el || !activa || antes === undefined || reducido()) return;
+      gsap.fromTo(
+        el,
+        { scale: 1.06 },
+        {
+          scale: 1,
+          duration: 0.35,
+          ease: "back.out(2)",
+          transformOrigin: "50% 50%",
+          clearProps: "transform",
+        },
+      );
+    },
   );
   const m = () => props.m();
   const p = () => props.g().p;
@@ -223,7 +219,10 @@ function Compuerta(props: { g: () => Colocada; m: () => Medidas }) {
         x={props.g().cx}
         y={props.g().cy - m().puertaH * 0.1}
         text-anchor="middle"
-        class={`${p() ? "fill-current font-mono font-semibold" : "fases-nota"} ${m().titulo}`}
+        class={[
+          p() ? "fill-current font-mono font-semibold" : "fases-nota",
+          m().titulo,
+        ]}
       >
         {p()?.nombre ?? "sin este paso"}
       </text>
@@ -231,7 +230,7 @@ function Compuerta(props: { g: () => Colocada; m: () => Medidas }) {
         x={props.g().cx}
         y={props.g().cy + m().puertaH * 0.32}
         text-anchor="middle"
-        class={`fases-nota ${m().nota}`}
+        class={["fases-nota", m().nota]}
       >
         {p()?.rota ? "se detuvo aquí" : p()?.nota}
       </text>
@@ -260,7 +259,7 @@ function Caja(props: { c: () => Puesta; m: () => Medidas }) {
             y={p().y + p().h / 2}
             text-anchor="middle"
             dominant-baseline="central"
-            class={`fases-nota ${m().nota}`}
+            class={["fases-nota", m().nota]}
           >
             todavía no existe
           </text>
@@ -269,7 +268,7 @@ function Caja(props: { c: () => Puesta; m: () => Medidas }) {
         <text
           x={p().x + 12}
           y={tituloY()}
-          class={`fill-current font-mono font-semibold ${m().titulo}`}
+          class={["fill-current font-mono font-semibold", m().titulo]}
         >
           {p().c?.titulo}
         </text>
@@ -278,24 +277,24 @@ function Caja(props: { c: () => Puesta; m: () => Medidas }) {
             x={m().notaDebajo ? p().x + 12 : p().x + p().w - 14}
             y={m().notaDebajo ? tituloY() + 18 : tituloY()}
             text-anchor={m().notaDebajo ? "start" : "end"}
-            class={`fases-nota font-mono ${m().nota}`}
+            class={["fases-nota font-mono", m().nota]}
           >
             {p().c?.nota}
           </text>
         </Show>
-        <Index each={filas()}>
+        <For each={filas()} keyed={false}>
           {(f, k) => (
             <text
               x={p().x + 12 + Math.floor(k / porColumna()) * anchoColumna()}
               y={p().y + m().cabeza + ((k % porColumna()) + 0.72) * m().fila}
-              class={`fases-fila fill-current font-mono ${m().letra}`}
+              class={["fases-fila fill-current font-mono", m().letra]}
               data-nueva={f().nueva ? "" : undefined}
               data-apagada={f().apagada ? "" : undefined}
             >
               {f().texto}
             </text>
           )}
-        </Index>
+        </For>
       </Show>
     </g>
   );
@@ -339,8 +338,12 @@ function Tablero(props: {
           />
         )}
       </For>
-      <Index each={geo().cajas}>{(c) => <Caja c={c} m={m} />}</Index>
-      <Index each={geo().puertas}>{(g) => <Compuerta g={g} m={m} />}</Index>
+      <For each={geo().cajas} keyed={false}>
+        {(c) => <Caja c={c} m={m} />}
+      </For>
+      <For each={geo().puertas} keyed={false}>
+        {(g) => <Compuerta g={g} m={m} />}
+      </For>
     </svg>
   );
 }
@@ -373,7 +376,7 @@ export default function EscenaFases(props: { capitulo: Capitulo | "libre" }) {
   const [relato, setRelato] = createSignal(INICIO_LIBRE);
   const [salidaLibre, setSalidaLibre] = createSignal<readonly string[]>([]);
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) => setLogrados((s) => new Set([...s, id]));
   const refrescar = () => setVersion(version() + 1);
 
   let raiz: HTMLDivElement | undefined;
@@ -498,7 +501,10 @@ export default function EscenaFases(props: { capitulo: Capitulo | "libre" }) {
                 {(o) => (
                   <button
                     type="button"
-                    class={`${BOTON} h-auto! min-h-11 whitespace-normal! text-left`}
+                    class={[
+                      BOTON,
+                      "h-auto! min-h-11 whitespace-normal! text-left",
+                    ]}
                     onClick={() => responder(o.id)}
                   >
                     {o.etiqueta}
@@ -524,7 +530,10 @@ export default function EscenaFases(props: { capitulo: Capitulo | "libre" }) {
               {(c) => (
                 <button
                   type="button"
-                  class={`${BOTON} h-auto! min-h-11 whitespace-normal! text-left`}
+                  class={[
+                    BOTON,
+                    "h-auto! min-h-11 whitespace-normal! text-left",
+                  ]}
                   onClick={() => cambiar(c)}
                 >
                   {c.texto.replace(/\.$/, "")}
@@ -557,7 +566,7 @@ export default function EscenaFases(props: { capitulo: Capitulo | "libre" }) {
         </Show>
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={reiniciar}
         >
           Reiniciar

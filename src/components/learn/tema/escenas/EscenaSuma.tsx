@@ -1,13 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   ENTRADA_LECCION,
   JUICIOS,
@@ -153,10 +145,15 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
   const paso = r.paso;
   const oculto = () => Boolean(r.espera());
 
-  createEffect(() => {
-    if (paso().fase !== "fin" || corridas().has(version())) return;
-    setCorridas(new Set([...corridas(), version()]));
-  });
+  createEffect(
+    () =>
+      paso().fase !== "fin" || corridas().has(version())
+        ? undefined
+        : [...corridas(), version()],
+    (next) => {
+      if (next) setCorridas(new Set(next));
+    },
+  );
 
   const nodoActual = createMemo(() =>
     paso().nodos.find((n) => n.id === paso().actual),
@@ -189,17 +186,14 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     const e = c === "refuerzo" ? ordenada(l.entrada) : l.entrada;
-    batch(() => {
-      setEntrada(e);
-      setCorridas(new Set<VersionPoda>());
-      r.cargar(pasosDe(c, e, version()));
-    });
+    setEntrada(e);
+    setCorridas(new Set<VersionPoda>());
+    r.cargar(pasosDe(c, e, version()));
   };
-  const elegir = (v: VersionPoda) =>
-    batch(() => {
-      setVersion(v);
-      r.cargar(pasosDe(c, entrada(), v));
-    });
+  const elegir = (v: VersionPoda) => {
+    setVersion(v);
+    r.cargar(pasosDe(c, entrada(), v));
+  };
   const lineas = () =>
     codigo(version()).map((l) => ({
       texto: l.texto,
@@ -239,12 +233,15 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
           viewBox={`0 0 ${ancho()} ${ALTO_MEDIDA}`}
           class="block h-auto w-full text-foreground"
         >
-          <Index each={paso().numeros}>
+          <For keyed={false} each={paso().numeros}>
             {(v, k) => {
               const elegido = () => elegidas().has(k);
               return (
                 <g
-                  class={`transition-opacity duration-200 ${k < paso().pos && !elegido() ? "opacity-40" : ""}`}
+                  class={[
+                    "transition-opacity duration-200",
+                    k < paso().pos && !elegido() ? "opacity-40" : "",
+                  ]}
                 >
                   <rect
                     x={xChip(k)}
@@ -268,7 +265,7 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
                 </g>
               );
             }}
-          </Index>
+          </For>
           <rect
             x={MARGEN}
             y={Y_BARRA}
@@ -283,7 +280,10 @@ export default function EscenaSuma(props: { capitulo: Capitulo }) {
             width={Math.max(0, pxSuma(paso().suma) - MARGEN)}
             height={ALTO_BARRA}
             rx="4"
-            class={`transition-[width] duration-300 ${pasada() ? "fill-destructive" : "fill-gold"}`}
+            class={[
+              "transition-[width] duration-300",
+              pasada() ? "fill-destructive" : "fill-gold",
+            ]}
           />
           <line
             x1={pxSuma(paso().objetivo)}

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal, For, onMount, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal, For, onSettled, Show } from "solid-js";
 import type { Achievements } from "../../lib/achievements-schema";
 import { ActivityCalendar } from "@ui/solid/activity-calendar";
 import { Button } from "@ui/solid/button";
@@ -12,7 +12,9 @@ export default function ConstancyCard(props: {
   const [zone, setZone] = createSignal("UTC"),
     [busy, setBusy] = createSignal(false),
     [editing, setEditing] = createSignal(false);
-  onMount(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  onSettled(() => {
+    setZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
   const state = () => props.constancy;
   async function save() {
     setBusy(true);
@@ -25,7 +27,10 @@ export default function ConstancyCard(props: {
   return (
     <section
       aria-labelledby="racha"
-      class={`flex min-w-0 flex-col rounded-xl border border-border bg-card p-5 ${props.compact ? "gap-2.5" : "flex-[2_1_18.75rem] gap-3"}`}
+      class={[
+        "flex min-w-0 flex-col rounded-xl border border-border bg-card p-5",
+        props.compact ? "gap-2.5" : "flex-[2_1_18.75rem] gap-3",
+      ]}
     >
       <h2
         id="racha"
@@ -61,10 +66,18 @@ export default function ConstancyCard(props: {
                       class="flex flex-col items-center gap-1"
                     >
                       <span
-                        class={`size-3 rounded-full border ${day.studied ? "border-foreground bg-foreground" : "border-input"}`}
+                        class={[
+                          "size-3 rounded-full border",
+                          day.studied
+                            ? "border-foreground bg-foreground"
+                            : "border-input",
+                        ]}
                       />
                       <span
-                        class={`type-caption text-muted-foreground ${day.today ? "font-semibold" : ""}`}
+                        class={[
+                          "type-caption text-muted-foreground",
+                          { "font-semibold": day.today },
+                        ]}
                       >
                         {day.letter}
                       </span>

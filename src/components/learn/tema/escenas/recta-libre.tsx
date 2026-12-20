@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import { CORTAS } from "@lib/study/escenas/indices-aprendidos-guiones-rompe";
 import {
@@ -37,7 +37,7 @@ export function EscenaLibre() {
   });
   const angosto = usarAngosto(() => raiz);
   const lograr = (ids: readonly string[]) =>
-    setLogrados(new Set([...logrados(), ...ids]));
+    setLogrados((s) => new Set([...s, ...ids]));
   const cambiar = (parte: Partial<Eleccion>) => {
     const nueva = { ...e(), ...parte };
     setE(nueva);
@@ -78,7 +78,7 @@ export function EscenaLibre() {
             class={CAMPO}
             value={texto()}
             autocomplete="off"
-            spellcheck={false}
+            spellcheck="false"
             onInput={(v) => leer(v.currentTarget.value)}
           />
         </label>
@@ -163,7 +163,7 @@ export function EscenaLibre() {
             <input
               class={CAMPO}
               value={buscar()}
-              inputMode="numeric"
+              inputmode="numeric"
               autocomplete="off"
               onInput={(v) => setBuscar(v.currentTarget.value)}
             />

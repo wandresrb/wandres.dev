@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import {
   LABERINTO,
   LABERINTOS,
@@ -114,15 +114,16 @@ function Tablero(props: {
                   rx="8"
                   stroke-width={props.tono(id) === "foco" ? 3 : 1.5}
                   data-foco={props.tono(id) === "foco" ? "" : undefined}
-                  class={`transition-colors duration-200 ${
+                  class={[
+                    "transition-colors duration-200",
                     muro()
                       ? "fill-foreground/70 stroke-foreground/70"
                       : props.tono(id) === "espera"
                         ? "fill-gold/10 stroke-gold/70"
                         : props.tono(id) === "hecho"
                           ? "fill-foreground/15 stroke-foreground/40"
-                          : "escena-cubeta"
-                  }`}
+                          : "escena-cubeta",
+                  ]}
                 />
                 <Show when={muro()}>
                   <text
@@ -293,7 +294,10 @@ function Inundar() {
     () => trazarLaberinto(base.laberinto, base.origen, base.destino, true),
   );
   const paso = r.paso;
-  const correr = () => r.cargar(trazarLaberinto(l(), origen(), salida()));
+  const correr = () => {
+    flush();
+    r.cargar(trazarLaberinto(l(), origen(), salida()));
+  };
   const tocar = (id: string) => {
     const [f, c] = casillaDe(id);
     if (id === origen() || id === salida()) return;

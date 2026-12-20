@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal, type Component } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic } from "@solidjs/web";
 import { CLASES, type ClaseId } from "@lib/study/escenas/crecimiento";
 import {
   guionBarras,
@@ -168,11 +168,14 @@ function TablaClases(props: {
             return (
               <tr
                 aria-current={foco() ? "true" : undefined}
-                class={`border-t border-border transition-colors duration-200 ${foco() ? "bg-gold/15" : ""}`}
+                class={[
+                  "border-t border-border transition-colors duration-200",
+                  { "bg-gold/15": foco() },
+                ]}
               >
                 <th scope="row" class="px-2 py-0.5 font-normal">
                   <span
-                    class={`font-mono ${ve() ? "" : "text-muted-foreground"}`}
+                    class={["font-mono", { "text-muted-foreground": !ve() }]}
                   >
                     {c.notacion}
                   </span>
@@ -266,7 +269,7 @@ function EscenaGrafica(props: { capitulo: CapituloGrafica }) {
               {(c) => (
                 <button
                   type="button"
-                  aria-pressed={focoCurva() === c.id}
+                  aria-pressed={focoCurva() === c.id ? "true" : "false"}
                   class={focoCurva() === c.id ? PRINCIPAL : BOTON}
                   onClick={() => setFocoCurva(c.id)}
                 >

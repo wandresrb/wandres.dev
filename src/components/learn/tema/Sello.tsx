@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createUniqueId, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createUniqueId, onSettled } from "solid-js";
 import { reducido } from "./escenas/comun";
 
 export default function Sello(props: { bien: boolean }) {
@@ -8,7 +8,7 @@ export default function Sello(props: { bien: boolean }) {
   let aro: SVGCircleElement | undefined;
   let ruido: SVGFEDisplacementMapElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     if (reducido() || !trazo || !aro || !ruido) return;
     const largo = trazo.getTotalLength();
     void import("gsap").then(({ gsap }) => {
@@ -43,7 +43,10 @@ export default function Sello(props: { bien: boolean }) {
     <svg
       aria-hidden="true"
       viewBox="0 0 56 56"
-      class={`size-10 shrink-0 overflow-visible ${props.bien ? "text-gold" : "text-destructive"}`}
+      class={[
+        "size-10 shrink-0 overflow-visible",
+        props.bien ? "text-gold" : "text-destructive",
+      ]}
     >
       <defs>
         <filter id={id} x="-40%" y="-40%" width="180%" height="180%">

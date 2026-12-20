@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect, createSignal, flush } from "solid-js";
 import type { PasoN } from "@lib/study/escenas/numa-foto";
 import {
   SUPUESTOS,
@@ -79,14 +79,16 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     const resumen = r.pasos().findIndex((p) => p.resumen);
     const llego = resumen >= 0 && r.i() >= resumen;
     poner(v);
+    flush();
     r.poner(llego ? guion().slice(resumen) : guion());
   };
 
   const [adelante, setAdelante] = createSignal(0);
   createEffect(
-    on(r.i, (i, antes) => {
-      if (antes !== undefined && i === antes + 1) setAdelante(adelante() + 1);
-    }),
+    () => r.i(),
+    (i, antes) => {
+      if (antes !== undefined && i === antes + 1) setAdelante((n) => n + 1);
+    },
   );
 
   const pie = () => r.paso().pie ?? (r.paso().foto ? SUPUESTOS : undefined);

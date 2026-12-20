@@ -1,15 +1,7 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { pillVariants } from "@ui/variants/pill";
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
-  type JSX,
-} from "solid-js";
-import { Portal } from "solid-js/web";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
+import { Portal, type JSX } from "@solidjs/web";
 import {
   avisar,
   registrar,
@@ -73,7 +65,7 @@ export function Lateral(props: {
   children: JSX.Element;
 }) {
   const [destino, setDestino] = createSignal<HTMLElement>();
-  onMount(() => {
+  onSettled(() => {
     try {
       if (localStorage.getItem(CLAVE_CODIGO) === "oculto") setConCodigo(false);
     } catch {}
@@ -96,7 +88,7 @@ export function Lateral(props: {
               </span>
               <button
                 type="button"
-                aria-expanded={conCodigo()}
+                aria-expanded={conCodigo() ? "true" : "false"}
                 class="min-h-11 px-2 type-caption text-muted-foreground underline hover:text-foreground focus-ring"
                 onClick={alternarCodigo}
               >
@@ -131,12 +123,16 @@ export function usarControl(
   ancla: () => HTMLElement | undefined,
   control: ControlEscena,
 ) {
-  onMount(() => {
+  const [mounted, setMounted] = createSignal(false);
+  onSettled(() => {
+    setMounted(true);
     const paso = ancla()?.closest<HTMLElement>("[data-paso]")?.dataset.paso;
-    if (paso) onCleanup(registrar(paso, control));
+    if (paso) return registrar(paso, control);
   });
-  createEffect(() => {
-    control.estado();
-    avisar();
-  });
+  createEffect(
+    () => mounted() && control.estado(),
+    (state) => {
+      if (state) avisar();
+    },
+  );
 }

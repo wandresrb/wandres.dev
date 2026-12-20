@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import {
   GUIONES_TABLERO,
   type Caja,
@@ -107,28 +107,26 @@ function Tablero(props: {
 
   let dibujo: SVGSVGElement | undefined;
   createEffect(
-    on(
-      () => props.cajas().map((c) => `${c.valor}|${c.estado}`),
-      (ahora, antes) => {
-        if (!antes || !dibujo || reducido()) return;
-        const cambiadas = [...dibujo.querySelectorAll(".cpp-caja")].filter(
-          (_, k) => ahora[k] !== antes[k],
+    () => props.cajas().map((c) => `${c.valor}|${c.estado}`),
+    (ahora, antes) => {
+      if (!antes || !dibujo || reducido()) return;
+      const cambiadas = [...dibujo.querySelectorAll(".cpp-caja")].filter(
+        (_, k) => ahora[k] !== antes[k],
+      );
+      if (cambiadas.length)
+        gsap.fromTo(
+          cambiadas,
+          { opacity: 0.35, y: 8 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.45,
+            ease: "power2.out",
+            stagger: 0.05,
+            clearProps: "transform,opacity",
+          },
         );
-        if (cambiadas.length)
-          gsap.fromTo(
-            cambiadas,
-            { opacity: 0.35, y: 8 },
-            {
-              opacity: 1,
-              y: 0,
-              duration: 0.45,
-              ease: "power2.out",
-              stagger: 0.05,
-              clearProps: "transform,opacity",
-            },
-          );
-      },
-    ),
+    },
   );
 
   return (

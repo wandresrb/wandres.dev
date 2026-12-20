@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { createMemo } from "solid-js";
 import {
   guionEjemplo,

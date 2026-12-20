@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Match, Show, Switch, createSignal } from "solid-js";
 import {
   FORMAS,

@@ -1,13 +1,6 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createSignal,
-  type JSX,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createSignal, flush } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   leerBits,
@@ -96,7 +89,7 @@ function Rejilla(props: {
       viewBox={`0 0 ${props.W} ${altoCeldas() + (props.altoPie ?? 0)}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={props.celdas}>
+      <For each={props.celdas} keyed={false}>
         {(c, k) => {
           const dibujo = (
             <>
@@ -109,13 +102,20 @@ function Rejilla(props: {
                 stroke-width={c().rival ? 2.5 : 1.5}
                 stroke-dasharray={c().rival ? "4 3" : undefined}
                 data-foco={c().foco ? "" : undefined}
-                class={`escena-cubeta transition-all duration-300 ${c().viva ? "" : "opacity-35"} ${c().rival ? "stroke-destructive!" : ""}`}
+                class={[
+                  "escena-cubeta transition-all duration-300",
+                  c().viva ? "" : "opacity-35",
+                  c().rival ? "stroke-destructive!" : "",
+                ]}
               />
               <text
                 x={xDe(k) + ancho() / 2}
                 y={yDe(k) + ALTO_CELDA / 2 + 5}
                 text-anchor="middle"
-                class={`fill-current font-mono text-[14px] font-semibold ${c().viva ? "" : "opacity-40"}`}
+                class={[
+                  "fill-current font-mono text-[14px] font-semibold",
+                  c().viva ? "" : "opacity-40",
+                ]}
               >
                 {c().texto}
               </text>
@@ -131,7 +131,7 @@ function Rejilla(props: {
             </Show>
           );
         }}
-      </Index>
+      </For>
       <Show when={props.marca !== undefined}>
         <Vuelo
           x={() => xDe(props.marca ?? 0) + ancho() - 4}
@@ -224,6 +224,7 @@ function Juego() {
     setUltima(r);
     setLo(r.lo);
     setHi(r.hi);
+    flush();
     const vivos = r.hi - r.lo + 1;
     setDicho(
       vivos === 1
@@ -394,7 +395,7 @@ function Recorrido(props: { capitulo: Capitulo }) {
             {(e) => (
               <button
                 type="button"
-                aria-pressed={estrategia() === e.id}
+                aria-pressed={estrategia() === e.id ? "true" : "false"}
                 class={estrategia() === e.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(e.id)}
               >

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { For, Show, createEffect, createSignal } from "solid-js";
 import type { Chequeo } from "@lib/study/escenas/cache-lru";
@@ -129,11 +129,12 @@ function CarrilVista(props: { c: Carril; lecturas: number }) {
         <For each={props.c.dentro}>
           {(k) => (
             <span
-              class={`flex size-12 items-center justify-center rounded-xl border font-mono text-lg font-semibold ${
+              class={[
+                "flex size-12 items-center justify-center rounded-xl border font-mono text-lg font-semibold",
                 k === props.c.entra
                   ? "border-gold bg-gold/25"
-                  : "border-border bg-card"
-              }`}
+                  : "border-border bg-card",
+              ]}
             >
               {k}
             </span>
@@ -187,13 +188,14 @@ export function Carrera(props: { c: DatosCarrera }) {
           {(k, i) => (
             <li
               aria-current={i() === props.c.i ? "step" : undefined}
-              class={`rounded-lg border py-2 text-center font-mono text-base font-semibold ${
+              class={[
+                "rounded-lg border py-2 text-center font-mono text-base font-semibold",
                 i() === props.c.i
                   ? "border-gold bg-gold/25"
                   : i() < props.c.i
                     ? "border-border text-muted-foreground"
-                    : "border-border"
-              }`}
+                    : "border-border",
+              ]}
             >
               {k}
             </li>
@@ -218,13 +220,14 @@ export function Barrido(props: { b: DatosBarrido }) {
         <For each={props.b.celdas}>
           {(c, i) => (
             <li
-              class={`flex min-h-28 flex-col items-center justify-center gap-1 rounded-xl border transition-colors duration-200 ${
+              class={[
+                "flex min-h-28 flex-col items-center justify-center gap-1 rounded-xl border transition-colors duration-200",
                 i() === props.b.foco
                   ? "border-gold bg-gold/25"
                   : i() < props.b.miradas
                     ? "border-foreground/40 bg-foreground/10"
-                    : "border-border bg-card"
-              }`}
+                    : "border-border bg-card",
+              ]}
             >
               <span class="font-mono text-xl font-semibold">{c.rotulo}</span>
               <Show when={c.detalle}>
@@ -263,13 +266,14 @@ export function Regla(props: { r: DatosRegla }) {
               ref={styled(() => ({
                 width: `${(b.mb / props.r.limite) * 100}%`,
               }))}
-              class={`flex min-w-0 flex-col items-center justify-center rounded-xl border font-mono transition-colors duration-200 ${
+              class={[
+                "flex min-w-0 flex-col items-center justify-center rounded-xl border font-mono transition-colors duration-200",
                 b.sale
                   ? "border-dashed border-destructive bg-destructive/15"
                   : b.entra
                     ? "border-gold bg-gold/25"
-                    : "border-border bg-card"
-              }`}
+                    : "border-border bg-card",
+              ]}
             >
               <span class="truncate text-sm font-semibold">{b.clave}</span>
               <span class="text-xs text-muted-foreground">{b.mb}</span>
@@ -312,18 +316,22 @@ export function Chequeos(props: { q: Chequeo }) {
       <For each={items()}>
         {(c) => (
           <li
-            class={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 ${
+            class={[
+              "flex items-center justify-between gap-2 rounded-2xl px-3 py-2",
               c.ok
                 ? "escena-estacion"
-                : "border border-destructive bg-destructive/10"
-            }`}
+                : "border border-destructive bg-destructive/10",
+            ]}
           >
             <span class="flex min-w-0 flex-col">
               <span class="truncate type-caption text-muted-foreground">
                 {c.nombre}
               </span>
               <span
-                class={`font-mono text-base font-semibold ${c.ok ? "" : "text-destructive"}`}
+                class={[
+                  "font-mono text-base font-semibold",
+                  c.ok ? "" : "text-destructive",
+                ]}
               >
                 {c.valor}
               </span>
@@ -341,9 +349,11 @@ export function Chequeos(props: { q: Chequeo }) {
 
 export function usarTasa(paso: () => number | undefined) {
   const [tasa, setTasa] = createSignal(paso() ?? 0);
-  createEffect(() => {
-    const t = paso();
-    if (t !== undefined) setTasa(t);
-  });
+  createEffect(
+    () => paso(),
+    (t) => {
+      if (t !== undefined) setTasa(t);
+    },
+  );
   return [tasa, setTasa] as const;
 }

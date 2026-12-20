@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   NOMBRE,
@@ -48,14 +48,18 @@ export function EscenaFrase() {
   });
   const angosto = usarAngosto(() => raiz);
   const { perfil, cambiar } = usarFaders({ ...VACIO, n: 1000 });
-  createEffect(() => {
-    const pide = r.paso().pide;
-    if (!pide || !r.espera()) return;
-    const ok = Object.entries(pide).every(
-      ([id, v]) => perfil()[id as keyof Perfil] === v,
-    );
-    if (ok) r.responder(LISTO);
-  });
+  createEffect(
+    () => {
+      const pide = r.paso().pide;
+      if (!pide || !r.espera()) return false;
+      return Object.entries(pide).every(
+        ([id, v]) => perfil()[id as keyof Perfil] === v,
+      );
+    },
+    (ok) => {
+      if (ok) r.responder(LISTO);
+    },
+  );
   const visto = createMemo<PasoP>(() => {
     const p = r.paso();
     const ocultar = r.espera()?.opciones && p.corrida;
@@ -178,7 +182,7 @@ export function EscenaLibre() {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={apuesta() === o.valor}
+                aria-pressed={apuesta() === o.valor ? "true" : "false"}
                 class={apuesta() === o.valor ? PRINCIPAL : BOTON}
                 onClick={() => setApuesta(o.valor)}
               >

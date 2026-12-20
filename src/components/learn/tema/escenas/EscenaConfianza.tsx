@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   codigoConfianza,
@@ -28,14 +28,15 @@ function Domino(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(props.caida, (c) => {
+    () => ({ c: props.caida(), x: props.x() }),
+    ({ c, x }) => {
       if (!el) return;
       const rotation = c ? -68 : 0;
       gsap.killTweensOf(el);
-      const v = { rotation, svgOrigin: `${props.x()} ${FICHA_Y + FICHA_ALTO}` };
+      const v = { rotation, svgOrigin: `${x} ${FICHA_Y + FICHA_ALTO}` };
       if (reducido()) gsap.set(el, v);
       else gsap.to(el, { ...v, duration: 0.5, ease: "power2.in" });
-    }),
+    },
   );
   return (
     <g>

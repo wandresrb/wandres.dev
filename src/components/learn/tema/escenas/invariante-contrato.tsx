@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect, createMemo } from "solid-js";
 import type { Foto } from "@lib/study/escenas/invariantes";
 import {
   guionContrato,
@@ -21,9 +21,10 @@ function Lampara(props: { nombre: string; texto: string; luz: () => Luz }) {
   const mal = () => props.luz() === "mal";
   return (
     <li
-      class={`escena-estacion flex flex-col gap-0.5 rounded-xl px-3 py-3 transition-colors duration-200 ${
-        mal() ? "bg-destructive/10! outline-2 outline-destructive" : ""
-      }`}
+      class={[
+        "escena-estacion flex flex-col gap-0.5 rounded-xl px-3 py-3 transition-colors duration-200",
+        mal() ? "bg-destructive/10! outline-2 outline-destructive" : "",
+      ]}
     >
       <span class="flex items-center gap-1.5 type-caption text-muted-foreground">
         <span
@@ -43,14 +44,15 @@ function Lampara(props: { nombre: string; texto: string; luz: () => Luz }) {
 function Tira(props: { titulo: string; foto: () => Foto | undefined }) {
   let el: HTMLDivElement | undefined;
   createEffect(
-    on(props.foto, (f) => {
+    () => props.foto(),
+    (f) => {
       if (el && f && !reducido())
         gsap.fromTo(
           el,
           { opacity: 0.3, x: -10 },
           { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" },
         );
-    }),
+    },
   );
   return (
     <div ref={el} class="flex min-h-20 flex-col gap-1.5">

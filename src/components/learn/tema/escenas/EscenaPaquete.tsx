@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal, flush } from "solid-js";
 import {
   EXPRESIONES,
   PAQUETES,
@@ -82,6 +82,7 @@ export default function EscenaPaquete(props: { capitulo: Capitulo }) {
               opciones={OPCIONES}
               alCambiar={(v) => {
                 setId(v);
+                flush();
                 correr();
               }}
             />
@@ -91,6 +92,7 @@ export default function EscenaPaquete(props: { capitulo: Capitulo }) {
               opciones={TAMANOS}
               alCambiar={(v) => {
                 setTam(v);
+                flush();
                 correr();
               }}
             />

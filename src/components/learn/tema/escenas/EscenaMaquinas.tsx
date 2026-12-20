@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import {
   For,
@@ -8,7 +8,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
 } from "solid-js";
 import { gsap } from "gsap";
 import {
@@ -209,7 +208,8 @@ function LienzoMaquinas(props: {
 
   let dibujo: SVGSVGElement | undefined;
   createEffect(
-    on(roto, (r) => {
+    () => roto(),
+    (r) => {
       if (!r || !dibujo || reducido()) return;
       gsap.fromTo(
         dibujo.querySelector('[data-estado="roto"] .maq-nodo'),
@@ -221,7 +221,7 @@ function LienzoMaquinas(props: {
           clearProps: "transform",
         },
       );
-    }),
+    },
   );
 
   return (
@@ -258,7 +258,7 @@ function LienzoMaquinas(props: {
         <text
           x={m().build.x + 14}
           y={m().build.y + m().rotulo}
-          class={`fill-current font-semibold ${m().chica}`}
+          class={["fill-current font-semibold", m().chica]}
         >
           {props.config().cruzado
             ? `Build: tu portátil, ${PORTATIL}`
@@ -277,7 +277,7 @@ function LienzoMaquinas(props: {
         <text
           x={m().host.x + 14}
           y={m().host.y + m().rotulo}
-          class={`fill-current font-semibold ${m().chica}`}
+          class={["fill-current font-semibold", m().chica]}
         >
           {props.config().cruzado
             ? `Host: la placa, ${PLACA}`
@@ -316,7 +316,7 @@ function LienzoMaquinas(props: {
                 y={m().h / 2 - (sub(id) ? m().sube : 0)}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`fill-current font-mono font-semibold ${m().letra}`}
+                class={["fill-current font-mono font-semibold", m().letra]}
               >
                 {etiqueta(id)}
               </text>
@@ -325,7 +325,7 @@ function LienzoMaquinas(props: {
                 y={m().h / 2 + m().baja}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`fill-current ${m().chica}`}
+                class={["fill-current", m().chica]}
               >
                 {sub(id)}
               </text>
@@ -399,7 +399,7 @@ function Maquinas() {
         </Show>
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={reiniciar}
         >
           Reiniciar
@@ -440,7 +440,10 @@ function Archivo() {
           Lo que tu proyecto pregunta, con aarch64.ini
         </h3>
         <ul
-          class={`m-0 grid flex-1 list-none auto-rows-fr gap-2 p-0 ${angosto() ? "grid-cols-1" : "grid-cols-2"}`}
+          class={[
+            "m-0 grid flex-1 list-none auto-rows-fr gap-2 p-0",
+            angosto() ? "grid-cols-1" : "grid-cols-2",
+          ]}
         >
           <For each={PREGUNTAS}>
             {(q) => (
@@ -494,7 +497,7 @@ function Archivo() {
         </Show>
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={reiniciar}
         >
           Reiniciar
@@ -514,26 +517,24 @@ function Tablero(props: {
   const de = (zona: string) => props.tarjetas().filter((t) => t.zona === zona);
   const activa = () => props.tarjetas().find((t) => t.estado === "activa");
   createEffect(
-    on(
-      () => {
-        const a = activa();
-        return a ? `${a.id}@${a.zona ?? ""}` : "";
-      },
-      (clave) => {
-        if (!clave || !caja || reducido()) return;
-        gsap.fromTo(
-          caja.querySelector('[data-estado="activa"]'),
-          { y: -10, opacity: 0.4 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.35,
-            ease: "power2.out",
-            clearProps: "transform,opacity",
-          },
-        );
-      },
-    ),
+    () => {
+      const a = activa();
+      return a ? `${a.id}@${a.zona ?? ""}` : "";
+    },
+    (clave) => {
+      if (!clave || !caja || reducido()) return;
+      gsap.fromTo(
+        caja.querySelector('[data-estado="activa"]'),
+        { y: -10, opacity: 0.4 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.35,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        },
+      );
+    },
   );
   const Carta = (c: { t: Tarjeta }) => (
     <li
@@ -571,11 +572,12 @@ function Tablero(props: {
         </section>
       </Show>
       <div
-        class={`grid flex-1 gap-3 ${
+        class={[
+          "grid flex-1 gap-3",
           !props.angosto() && props.zonas().length === 3
             ? "grid-cols-3"
-            : "grid-cols-1"
-        }`}
+            : "grid-cols-1",
+        ]}
       >
         <For each={props.zonas()}>
           {(z) => (
@@ -588,11 +590,12 @@ function Tablero(props: {
                 {z.titulo}
               </h3>
               <ul
-                class={`m-0 grid flex-1 list-none content-center gap-2 p-0 ${
+                class={[
+                  "m-0 grid flex-1 list-none content-center gap-2 p-0",
                   props.angosto() || props.zonas().length === 3
                     ? "grid-cols-1"
-                    : "grid-cols-2"
-                }`}
+                    : "grid-cols-2",
+                ]}
               >
                 <For each={de(z.id)}>{(t) => <Carta t={t} />}</For>
               </ul>
@@ -670,7 +673,7 @@ function ParteTablero(props: { capitulo: CapituloTablero }) {
         </Show>
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={reiniciar}
         >
           Reiniciar
@@ -779,7 +782,7 @@ function Libre() {
             {(s) => (
               <button
                 type="button"
-                aria-pressed={config()[s.clave]}
+                aria-pressed={config()[s.clave] ? "true" : "false"}
                 disabled={s.clave === "wrapper" && !config().cruzado}
                 class={config()[s.clave] ? PRINCIPAL : BOTON}
                 onClick={() => alternar(s.clave)}
@@ -791,7 +794,7 @@ function Libre() {
         </div>
         <button
           type="button"
-          class={`${PRINCIPAL} self-start`}
+          class={[PRINCIPAL, "self-start"]}
           onClick={correr}
         >
           Compilar y probar

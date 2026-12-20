@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   colocar,
   leerAristas,
@@ -218,7 +218,7 @@ export default function EscenaColores(props: { capitulo: Capitulo }) {
   const fondo = (caja: Caja) => {
     const lugares = createMemo(() => colocar(grafo(), caja));
     return (
-      <Index each={grafo().vertices}>
+      <For keyed={false} each={grafo().vertices}>
         {(v) => (
           <Show when={color(v()) !== undefined}>
             <circle
@@ -229,7 +229,7 @@ export default function EscenaColores(props: { capitulo: Capitulo }) {
             />
           </Show>
         )}
-      </Index>
+      </For>
     );
   };
 

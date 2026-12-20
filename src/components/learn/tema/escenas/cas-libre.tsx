@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createEffect, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createEffect, createSignal } from "solid-js";
 import { codigoDe, type PasoCas } from "@lib/study/escenas/sin-bloqueo-foto";
 import {
   JUEGO_LIBRE,
@@ -27,11 +27,11 @@ export function EscenaLibre() {
   const angosto = usarAngosto(() => raiz);
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
   createEffect(
-    on(plan.maquina, (m) => {
-      const modo = plan.modo();
+    () => [plan.maquina(), plan.modo()] as const,
+    ([m, modo]) => {
       if (m && modo)
-        setLogrados(new Set([...logrados(), ...logrosDe(modo.id, m)]));
-    }),
+        setLogrados((prev) => new Set([...prev, ...logrosDe(modo.id, m)]));
+    },
   );
   const hecho = (id: string) =>
     RETOS.filter((x) => x.modo === id).every((x) => logrados().has(x.id));

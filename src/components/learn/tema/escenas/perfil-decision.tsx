@@ -1,11 +1,10 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
 } from "solid-js";
 import {
   guionDecision,
@@ -29,7 +28,13 @@ export function EscenaDecision() {
   const hoja = () => hojaDe(ultimo());
   const preguntas = () => camino().filter((id) => preguntaDe(id));
 
-  createEffect(on(r.i, () => setElegidas([]), { defer: true }));
+  createEffect(
+    () => r.i(),
+    () => {
+      setElegidas([]);
+    },
+    { defer: true },
+  );
 
   const elegir = (desde: number, va: string) => {
     const nuevo = [...camino().slice(1, desde + 1), va];

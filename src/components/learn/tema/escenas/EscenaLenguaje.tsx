@@ -1,14 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
   createUniqueId,
-  on,
 } from "solid-js";
 import {
   INICIAL,
@@ -170,24 +168,22 @@ function Cajas(props: {
       : { alto: alto(), valores: [], variables: [] };
   });
   createEffect(
-    on(
-      () => props.evento()?.nuevos,
-      (nuevos) => {
-        if (!svg || !nuevos?.length || reducido()) return;
-        gsap.fromTo(
-          svg.querySelectorAll("[data-nuevo] .lengua-caja"),
-          { scale: 1.06 },
-          {
-            scale: 1,
-            duration: 0.35,
-            ease: "back.out(2)",
-            transformOrigin: "50% 50%",
-            clearProps: "transform",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => props.evento()?.nuevos,
+    (nuevos) => {
+      if (!svg || !nuevos?.length || reducido()) return;
+      gsap.fromTo(
+        svg.querySelectorAll("[data-nuevo] .lengua-caja"),
+        { scale: 1.06 },
+        {
+          scale: 1,
+          duration: 0.35,
+          ease: "back.out(2)",
+          transformOrigin: "50% 50%",
+          clearProps: "transform",
+        },
+      );
+    },
+    { defer: true },
   );
   return (
     <svg
@@ -215,7 +211,7 @@ function Cajas(props: {
           x={m().ancho / 2}
           y={geo().alto / 2}
           text-anchor="middle"
-          class={`lengua-tipo ${m().letra}`}
+          class={["lengua-tipo", m().letra]}
         >
           Todavía no hay variables
         </text>
@@ -230,7 +226,7 @@ function Cajas(props: {
           />
         )}
       </For>
-      <Index each={geo().variables}>
+      <For each={geo().variables} keyed={false}>
         {(v) => (
           <g>
             <rect
@@ -246,14 +242,14 @@ function Cajas(props: {
               y={v().y + m().varH / 2}
               text-anchor="middle"
               dominant-baseline="central"
-              class={`fill-current font-mono font-semibold ${m().letra}`}
+              class={["fill-current font-mono font-semibold", m().letra]}
             >
               {recorte(v().nombre, m().nombre)}
             </text>
           </g>
         )}
-      </Index>
-      <Index each={geo().valores}>
+      </For>
+      <For each={geo().valores} keyed={false}>
         {(v) => (
           <g class="lengua-valor" data-nuevo={v().nuevo ? "" : undefined}>
             <rect
@@ -267,24 +263,24 @@ function Cajas(props: {
             <text
               x={m().valX + 12}
               y={v().y + m().cabeza * 0.68}
-              class={`lengua-tipo ${m().chica}`}
+              class={["lengua-tipo", m().chica]}
             >
               {v().v.tipo}
             </text>
-            <Index each={v().lineas}>
+            <For each={v().lineas} keyed={false}>
               {(l, k) => (
                 <text
                   x={m().valX + 12}
                   y={v().y + m().cabeza + (k + 0.75) * m().lineaH}
-                  class={`fill-current font-mono ${m().letra}`}
+                  class={["fill-current font-mono", m().letra]}
                 >
                   {l()}
                 </text>
               )}
-            </Index>
+            </For>
           </g>
         )}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -300,11 +296,12 @@ function Recorrido(props: { evento: () => Evento | undefined }) {
         {(archivo, k) => (
           <li
             aria-current={k() === lista().length - 1 ? "step" : undefined}
-            class={`lengua-tira rounded-xl px-3 py-2 font-mono text-xs ${
+            class={[
+              "lengua-tira rounded-xl px-3 py-2 font-mono text-xs",
               k() === lista().length - 1
                 ? "font-semibold text-gold-text"
-                : "text-muted-foreground"
-            }`}
+                : "text-muted-foreground",
+            ]}
           >
             {k() + 1}. {archivo}
           </li>
@@ -460,7 +457,7 @@ export default function EscenaLenguaje(props: {
           </label>
           <textarea
             id={`${props.capitulo}-fuente`}
-            spellcheck={false}
+            spellcheck="false"
             rows={7}
             class="lengua-editor w-full rounded-xl p-3 font-mono text-sm focus-ring"
             value={texto()}
@@ -468,7 +465,7 @@ export default function EscenaLenguaje(props: {
           />
           <button
             type="button"
-            class={`${PRINCIPAL} self-start`}
+            class={[PRINCIPAL, "self-start"]}
             onClick={correr}
           >
             Ejecutar

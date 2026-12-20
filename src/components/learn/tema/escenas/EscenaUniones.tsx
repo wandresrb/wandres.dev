@@ -1,12 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import {
   aporte,
@@ -175,12 +175,15 @@ function Conjuntos(props: { capitulo: Exclude<Capitulo, "medida"> }) {
     }
     setError("");
     setPares([...pares(), [y, x]]);
+    flush();
     r.cargar(trazar());
+    flush();
     r.irA(r.pasos().length - 1);
     revisar();
   };
   const reiniciar = () => {
     setPares([]);
+    flush();
     setElegido(undefined);
     setError("");
     r.cargar(trazar());
@@ -256,7 +259,13 @@ function Conjuntos(props: { capitulo: Exclude<Capitulo, "medida"> }) {
                       ? `Elemento ${x}, etiqueta ${etiqueta()}, conjunto de tamaño ${tam()}`
                       : undefined
                   }
-                  aria-pressed={clicable() ? elegido() === x : undefined}
+                  aria-pressed={
+                    clicable()
+                      ? elegido() === x
+                        ? "true"
+                        : "false"
+                      : undefined
+                  }
                   onClick={() => tocar(x)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -322,6 +331,7 @@ function Conjuntos(props: { capitulo: Exclude<Capitulo, "medida"> }) {
             valor={regla}
             alElegir={(v) => {
               setRegla(v);
+              flush();
               reiniciar();
             }}
           />
@@ -430,16 +440,23 @@ function Medicion() {
   });
 
   let pintada: unknown;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = r.pasos();
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      const m = medida();
+      const clave = r.pasos();
+      return [g, m, clave] as const;
+    },
+    (next) => {
+      if (!next) return;
+      const [g, m, clave] = next;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -450,12 +467,12 @@ function Medicion() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const k = () => paso().hasta - 1;

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Match, Show, Switch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Match, Show, Switch, createMemo, createSignal, flush } from "solid-js";
 import {
   alternarArista,
   colocar,
@@ -314,6 +314,7 @@ function Rondas() {
         valor={personas}
         alElegir={(v) => {
           setPersonas(v);
+          flush();
           r.cargar(pasosDe());
         }}
       />

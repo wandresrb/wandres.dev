@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,9 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
+  untrack,
   type Accessor,
 } from "solid-js";
 import {
@@ -95,7 +95,7 @@ function Caja(props: {
   entra: boolean;
 }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || !props.entra || reducido()) return;
     gsap.from(el, { opacity: 0, duration: 0.45, ease: "power2.out" });
   });
@@ -108,7 +108,10 @@ function Caja(props: {
   const cuerpo = () => (
     <g
       ref={el}
-      class={`transition-opacity duration-200 ${props.apagado() || n()?.tono === "tenue" ? "opacity-30" : ""}`}
+      class={[
+        "transition-opacity duration-200",
+        props.apagado() || n()?.tono === "tenue" ? "opacity-30" : "",
+      ]}
     >
       <rect
         x={-p().w / 2}
@@ -118,7 +121,10 @@ function Caja(props: {
         rx="10"
         stroke-width="1.5"
         data-foco={n()?.tono === "foco" ? "" : undefined}
-        class={`escena-cubeta transition-colors duration-200 ${mal() ? "fill-destructive/15! stroke-destructive!" : ""}`}
+        class={[
+          "escena-cubeta transition-colors duration-200",
+          mal() ? "fill-destructive/15! stroke-destructive!" : "",
+        ]}
       />
       <text
         y={f().conValor ? -6 : 0}
@@ -133,7 +139,10 @@ function Caja(props: {
           y={11}
           text-anchor="middle"
           dominant-baseline="central"
-          class={`font-mono text-[12px] ${mal() ? "fill-destructive" : "fill-muted-foreground"}`}
+          class={[
+            "font-mono text-[12px]",
+            mal() ? "fill-destructive" : "fill-muted-foreground",
+          ]}
         >
           {n()?.valor}
         </text>
@@ -144,7 +153,12 @@ function Caja(props: {
           text-anchor="middle"
           dominant-baseline="central"
           stroke-width="4"
-          class={`stroke-background font-mono text-[12px] [paint-order:stroke] ${(n()?.versiones.length ?? 0) > 1 ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}
+          class={[
+            "stroke-background font-mono text-[12px] [paint-order:stroke]",
+            (n()?.versiones.length ?? 0) > 1
+              ? "fill-foreground font-semibold"
+              : "fill-muted-foreground",
+          ]}
         >
           {(n()?.versiones ?? []).map((v) => v.replace(/^v/, "")).join("·")}
         </text>
@@ -154,12 +168,18 @@ function Caja(props: {
           <circle
             r="10"
             stroke-width="1.5"
-            class={`fill-background ${n()?.rc === 0 ? "stroke-destructive" : "stroke-foreground/50"}`}
+            class={[
+              "fill-background",
+              n()?.rc === 0 ? "stroke-destructive" : "stroke-foreground/50",
+            ]}
           />
           <text
             text-anchor="middle"
             dominant-baseline="central"
-            class={`font-mono text-[12px] font-semibold ${n()?.rc === 0 ? "fill-destructive" : "fill-foreground"}`}
+            class={[
+              "font-mono text-[12px] font-semibold",
+              n()?.rc === 0 ? "fill-destructive" : "fill-foreground",
+            ]}
           >
             {n()?.rc}
           </text>
@@ -236,7 +256,7 @@ function Etiqueta(props: {
         rx="14"
         stroke-width={props.elegida() ? 2.5 : 1.5}
         data-foco={props.raiz.tono === "foco" ? "" : undefined}
-        class={`escena-cubeta ${props.elegida() ? "stroke-foreground!" : ""}`}
+        class={["escena-cubeta", props.elegida() ? "stroke-foreground!" : ""]}
       />
       <text
         x={props.x()}
@@ -254,7 +274,7 @@ function Etiqueta(props: {
       <g
         role="button"
         tabindex={0}
-        aria-pressed={props.elegida()}
+        aria-pressed={props.elegida() ? "true" : "false"}
         aria-label={`Ver solo ${props.raiz.etiqueta}`}
         class="group cursor-pointer outline-none"
         onClick={() => props.tocar?.(props.raiz.etiqueta)}
@@ -292,7 +312,8 @@ function Marca(props: {
     return id === undefined ? undefined : props.meta().pos.get(id);
   };
   createEffect(
-    on(donde, (d) => {
+    () => donde(),
+    (d) => {
       if (!el || !d) {
         visto = false;
         return;
@@ -307,7 +328,7 @@ function Marca(props: {
           overwrite: true,
         });
       visto = true;
-    }),
+    },
   );
   const p = () => props.meta();
   return (
@@ -342,8 +363,10 @@ export function Arbol(props: {
   let ancho = meta().ancho;
 
   createEffect(
-    on(meta, (m) => {
-      const antes = pos();
+    () => meta(),
+    (m) => {
+      const antes = untrack(pos);
+      const foto = untrack(f);
       vuelo?.kill();
       if (m.ancho !== ancho) {
         ancho = m.ancho;
@@ -351,7 +374,7 @@ export function Arbol(props: {
       }
       const origen = new Map<number, Punto>();
       for (const [id, destino] of m.pos) {
-        const copia = f().nodos.find((n) => n.id === id)?.copiaDe;
+        const copia = foto.nodos.find((n) => n.id === id)?.copiaDe;
         origen.set(
           id,
           antes.get(id) ??
@@ -387,15 +410,19 @@ export function Arbol(props: {
             ),
           ),
       });
-    }),
+    },
   );
   createEffect(
-    on(f, (v) => {
-      if (vista() && !v.raices.some((r) => r.etiqueta === vista()))
+    () => f(),
+    (v) => {
+      const elegida = untrack(vista);
+      if (elegida && !v.raices.some((r) => r.etiqueta === elegida))
         setVista(undefined);
-    }),
+    },
   );
-  onMount(() => setListo(true));
+  onSettled(() => {
+    setListo(true);
+  });
   onCleanup(() => vuelo?.kill());
 
   const nodos = createMemo(() => new Map(f().nodos.map((n) => [n.id, n])));

@@ -1,12 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
   createMemo,
-  on,
   onCleanup,
+  untrack,
   type Accessor,
 } from "solid-js";
 import {
@@ -48,7 +48,10 @@ function Celda(props: { n: NucleoF; pl: PlanoN }) {
   return (
     <g
       transform={`translate(${c().x} ${c().y})`}
-      class={`transition-opacity duration-300 ${props.n.tono === "tenue" ? "opacity-55" : ""}`}
+      class={[
+        "transition-opacity duration-300",
+        props.n.tono === "tenue" ? "opacity-55" : "",
+      ]}
     >
       <rect
         width={c().w}
@@ -56,13 +59,16 @@ function Celda(props: { n: NucleoF; pl: PlanoN }) {
         rx="9"
         stroke-width={props.n.tono === "normal" ? 1 : 2}
         data-foco={props.n.tono === "foco" ? "" : undefined}
-        class={`escena-cubeta ${borde(props.n.tono)}`}
+        class={["escena-cubeta", borde(props.n.tono)]}
       />
       <text
         x={c().w / 2}
         y={grande() ? 20 : 16}
         text-anchor="middle"
-        class={`fill-muted-foreground ${grande() ? "text-[13px]" : "text-[12px]"}`}
+        class={[
+          "fill-muted-foreground",
+          grande() ? "text-[13px]" : "text-[12px]",
+        ]}
       >
         núcleo {props.n.id}
       </text>
@@ -95,7 +101,10 @@ function Celda(props: { n: NucleoF; pl: PlanoN }) {
         x="11"
         y={yChip() + alto() / 2}
         dominant-baseline="central"
-        class={`fill-muted-foreground ${grande() ? "text-[12px]" : "text-[11px]"}`}
+        class={[
+          "fill-muted-foreground",
+          grande() ? "text-[12px]" : "text-[11px]",
+        ]}
       >
         caché
       </text>
@@ -106,9 +115,11 @@ function Celda(props: { n: NucleoF; pl: PlanoN }) {
             y={yChip() + alto() / 2}
             text-anchor="end"
             dominant-baseline="central"
-            class={`font-mono font-bold ${grande() ? "text-[18px]" : "text-[15px]"} ${
-              invalida() ? "fill-destructive" : "fill-current"
-            }`}
+            class={[
+              "font-mono font-bold",
+              grande() ? "text-[18px]" : "text-[15px]",
+              invalida() ? "fill-destructive" : "fill-current",
+            ]}
           >
             {e()}
           </text>
@@ -201,9 +212,10 @@ function Enlace(props: { foto: FotoN; pl: PlanoN; angosto: boolean }) {
         y2={b().y}
         stroke-width="6"
         stroke-linecap="round"
-        class={`transition-colors duration-300 ${
-          activo() ? "stroke-gold" : "stroke-foreground/30"
-        }`}
+        class={[
+          "transition-colors duration-300",
+          activo() ? "stroke-gold" : "stroke-foreground/30",
+        ]}
       />
       <Show
         when={props.angosto}
@@ -355,35 +367,35 @@ export function Plano(props: {
   };
 
   createEffect(
-    on(
-      props.adelante,
-      () => {
-        if (!capa || reducido()) return;
-        const fichas = capa.querySelectorAll<SVGGElement>("[data-ficha]");
-        gsap.killTweensOf(fichas);
-        props.foto().viajes.forEach((v, k) => {
-          const el = fichas[k];
-          if (!el) return;
-          const ruta = rutaDe(pl(), props.foto(), v);
-          const largo = (a: Xy, b: Xy) => Math.hypot(b.x - a.x, b.y - a.y);
-          const total = ruta
-            .slice(1)
-            .reduce((s, p, i) => s + largo(ruta[i]!, p), 0);
-          const t = gsap.timeline();
-          t.set(el, { x: ruta[0]!.x, y: ruta[0]!.y, opacity: 1 });
-          ruta.slice(1).forEach((p, i) => {
-            t.to(el, {
-              x: p.x,
-              y: p.y,
-              duration: (VELOCIDAD * largo(ruta[i]!, p)) / total,
-              ease: "none",
-            });
+    () => props.adelante(),
+    () => {
+      if (!capa || reducido()) return;
+      const fichas = capa.querySelectorAll<SVGGElement>("[data-ficha]");
+      gsap.killTweensOf(fichas);
+      const foto = untrack(() => props.foto());
+      const plano = untrack(pl);
+      foto.viajes.forEach((v, k) => {
+        const el = fichas[k];
+        if (!el) return;
+        const ruta = rutaDe(plano, foto, v);
+        const largo = (a: Xy, b: Xy) => Math.hypot(b.x - a.x, b.y - a.y);
+        const total = ruta
+          .slice(1)
+          .reduce((s, p, i) => s + largo(ruta[i]!, p), 0);
+        const t = gsap.timeline();
+        t.set(el, { x: ruta[0]!.x, y: ruta[0]!.y, opacity: 1 });
+        ruta.slice(1).forEach((p, i) => {
+          t.to(el, {
+            x: p.x,
+            y: p.y,
+            duration: (VELOCIDAD * largo(ruta[i]!, p)) / total,
+            ease: "none",
           });
-          t.to(el, { opacity: 0, duration: 0.2 });
         });
-      },
-      { defer: true },
-    ),
+        t.to(el, { opacity: 0, duration: 0.2 });
+      });
+    },
+    { defer: true },
   );
   onCleanup(() => {
     if (capa) gsap.killTweensOf(capa.querySelectorAll("[data-ficha]"));
@@ -510,7 +522,10 @@ export function Tira(props: { tira: TiraF; angosto: boolean }) {
                     rx="5"
                     stroke-width={c.tono === "foco" ? 2 : 1}
                     data-foco={c.tono === "foco" ? "" : undefined}
-                    class={`escena-cubeta ${c.tono === "tenue" ? "opacity-50" : ""}`}
+                    class={[
+                      "escena-cubeta",
+                      c.tono === "tenue" ? "opacity-50" : "",
+                    ]}
                   />
                   <text
                     x={w() / 2}
@@ -538,9 +553,10 @@ export function Escalera(props: { e: EscaleraF }) {
         {([pregunta, accion], k) => (
           <li
             data-activa={k() === props.e.foco ? "" : undefined}
-            class={`escena-estacion grid gap-x-3 gap-y-0.5 rounded-2xl px-3 py-3 sm:min-h-16 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center ${
-              k() > props.e.hasta ? "opacity-55" : ""
-            }`}
+            class={[
+              "escena-estacion grid gap-x-3 gap-y-0.5 rounded-2xl px-3 py-3 sm:min-h-16 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center",
+              k() > props.e.hasta ? "opacity-55" : "",
+            ]}
           >
             <span class="type-body-sm font-semibold">
               {k() + 1}. {pregunta}
@@ -562,9 +578,10 @@ export function Particiones(props: { lista: readonly ParticionF[] }) {
         {(p) => (
           <li
             data-activa={p.tono === "foco" ? "" : undefined}
-            class={`escena-estacion flex min-h-20 min-w-0 flex-col gap-1 rounded-2xl px-2.5 py-2 ${
-              p.tono === "tenue" ? "opacity-55" : ""
-            }`}
+            class={[
+              "escena-estacion flex min-h-20 min-w-0 flex-col gap-1 rounded-2xl px-2.5 py-2",
+              p.tono === "tenue" ? "opacity-55" : "",
+            ]}
           >
             <span class="type-caption text-muted-foreground">
               partición {p.id}, núcleo {p.nucleo}

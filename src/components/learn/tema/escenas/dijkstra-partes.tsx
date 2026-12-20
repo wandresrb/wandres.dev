@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo } from "solid-js";
 import {
   colocar,
   colocarRejilla,
@@ -306,7 +306,7 @@ export function Regla(props: {
             </g>
           )}
         </For>
-        <Index each={vista()?.saltos ?? []}>
+        <For each={vista()?.saltos ?? []} keyed={false}>
           {(s) => (
             <ArcoSalto
               salto={s}
@@ -315,7 +315,7 @@ export function Regla(props: {
               ancho={ancho()}
             />
           )}
-        </Index>
+        </For>
         <For each={[...todas().keys()]}>
           {(clave) => {
             const base = todas().get(clave)!;
@@ -327,7 +327,10 @@ export function Regla(props: {
               <Vuelo
                 x={() => x()(ficha()?.d ?? base.d)}
                 y={() => yDe(clave)}
-                class={`transition-opacity duration-200 ${ficha() ? "" : "opacity-0"}`}
+                class={[
+                  "transition-opacity duration-200",
+                  ficha() ? "" : "opacity-0",
+                ]}
               >
                 <rect
                   x={-w() / 2}
@@ -347,11 +350,12 @@ export function Regla(props: {
                   y={ALTO_FICHA / 2}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`font-mono text-[13px] font-semibold ${
+                  class={[
+                    "font-mono text-[13px] font-semibold",
                     tono() === "vieja"
                       ? "fill-muted-foreground"
-                      : "fill-foreground"
-                  }`}
+                      : "fill-foreground",
+                  ]}
                 >
                   {texto()}
                 </text>
@@ -406,9 +410,10 @@ export function TablaSalidas(props: {
           <For each={props.filas()}>
             {(s, k) => (
               <tr
-                class={`border-t border-border ${
-                  k() === props.activa() ? "font-semibold" : ""
-                }`}
+                class={[
+                  "border-t border-border",
+                  k() === props.activa() ? "font-semibold" : "",
+                ]}
               >
                 <td class="py-1 pr-3 font-mono whitespace-nowrap">{par(s)}</td>
                 <td class="py-1 pr-3 whitespace-nowrap">

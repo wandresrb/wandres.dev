@@ -1,11 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   Match,
   Show,
   Switch,
   createMemo,
   createSignal,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import {
   colocar,
@@ -144,6 +145,7 @@ function ConPila(props: { memoria: boolean }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setG(l.grafo);
+    flush();
     r.cargar(pasosDe());
   };
   const bloque = () => (marcar() === "al-meter" ? AL_METER : AL_SACAR);
@@ -165,6 +167,7 @@ function ConPila(props: { memoria: boolean }) {
           valor={marcar}
           alElegir={(v) => {
             setMarcar(v);
+            flush();
             r.cargar(pasosDe());
           }}
         />
@@ -271,7 +274,9 @@ function Cadena() {
     () => trazarCadena(),
   );
   const paso = r.paso;
-  onMount(() => r.cargar(trazarCadena(medirRecursion)));
+  onSettled(() => {
+    r.cargar(trazarCadena(medirRecursion));
+  });
   return (
     <div ref={raiz} onKeyDown={r.teclas} class={CLASE_RAIZ}>
       <div class="flex flex-wrap items-stretch gap-2">

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal } from "solid-js";
 import {
   leerPeticiones,
   trazarCorte,
@@ -73,7 +73,7 @@ function Llaves(props: {
   rayas?: boolean;
 }) {
   return (
-    <Index each={props.tramos()}>
+    <For each={props.tramos()} keyed={false}>
       {(t, j) => {
         const a = () => props.xDe(t().ini) + 3;
         const b = () => props.xDe(t().fin) - 3;
@@ -109,7 +109,7 @@ function Llaves(props: {
           </g>
         );
       }}
-    </Index>
+    </For>
   );
 }
 
@@ -169,11 +169,11 @@ export default function EscenaFasesEnLinea(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -218,7 +218,7 @@ export default function EscenaFasesEnLinea(props: { capitulo: Capitulo }) {
         >
           {paso().titulo}
         </text>
-        <Index each={Array.from({ length: paso().k })}>
+        <For each={Array.from({ length: paso().k })} keyed={false}>
           {(_, i) => {
             const p = () => paso().casillas[i];
             return (
@@ -246,7 +246,7 @@ export default function EscenaFasesEnLinea(props: { capitulo: Capitulo }) {
               </g>
             );
           }}
-        </Index>
+        </For>
         <Show when={paso().sobra}>
           <rect
             x={xCasilla(paso().k)}

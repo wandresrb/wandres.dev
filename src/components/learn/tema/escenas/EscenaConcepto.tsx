@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createSignal, flush } from "solid-js";
 import {
   CONCEPTOS,
   comprobar,
@@ -81,6 +81,7 @@ export default function EscenaConcepto(props: { capitulo: Capitulo }) {
               opciones={NOMBRES}
               alCambiar={(v) => {
                 setNombre(v);
+                flush();
                 correr();
               }}
             />
@@ -91,6 +92,7 @@ export default function EscenaConcepto(props: { capitulo: Capitulo }) {
                 opciones={opciones()}
                 alCambiar={(v) => {
                   setNombreTipo(v);
+                  flush();
                   correr();
                 }}
               />

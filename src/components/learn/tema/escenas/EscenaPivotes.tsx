@@ -1,11 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { dec } from "@lib/study/escenas/programacion-lineal";
 import {
@@ -56,16 +50,23 @@ export default function EscenaPivotes() {
   });
 
   let pintada: unknown;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = r.pasos();
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      const m = medida();
+      const clave = r.pasos();
+      return [g, m, clave] as const;
+    },
+    (next) => {
+      if (!next) return;
+      const [g, m, clave] = next;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -76,12 +77,12 @@ export default function EscenaPivotes() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const enviar = (texto: string) => {

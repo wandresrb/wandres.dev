@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   leerListas,
   nombreLista,
@@ -142,11 +142,11 @@ export default function EscenaCabezas(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -170,7 +170,7 @@ export default function EscenaCabezas(props: { capitulo: Capitulo }) {
         <text x={0} y={10} class="fill-muted-foreground text-[12px]">
           Listas ordenadas
         </text>
-        <Index each={paso().listas}>
+        <For each={paso().listas} keyed={false}>
           {(l, f) => (
             <g>
               <text
@@ -195,7 +195,7 @@ export default function EscenaCabezas(props: { capitulo: Capitulo }) {
                   </text>
                 }
               >
-                <Index each={l()}>
+                <For each={l()} keyed={false}>
                   {(_, pos) => (
                     <rect
                       x={xCelda(pos) - ficha() / 2}
@@ -208,11 +208,11 @@ export default function EscenaCabezas(props: { capitulo: Capitulo }) {
                       class="stroke-border"
                     />
                   )}
-                </Index>
+                </For>
               </Show>
             </g>
           )}
-        </Index>
+        </For>
 
         <Show when={conHeap}>
           <text
@@ -250,9 +250,10 @@ export default function EscenaCabezas(props: { capitulo: Capitulo }) {
                   stroke-width="1.5"
                   data-foco={foco() ? "" : undefined}
                   data-elegible={raizDe() ? "" : undefined}
-                  class={`transition-colors duration-200 ${
-                    salio() ? "fill-muted stroke-border" : "escena-cubeta"
-                  }`}
+                  class={[
+                    "transition-colors duration-200",
+                    salio() ? "fill-muted stroke-border" : "escena-cubeta",
+                  ]}
                 />
                 <text
                   text-anchor="middle"

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo } from "solid-js";
 import type { Grafo, Posiciones } from "@lib/study/escenas/alg-grafo";
 import type { Barra, EntradaPila, Estado } from "@lib/study/escenas/dfs";
 import { Dato, Vuelo, usarAncho } from "./alg-pasos";
@@ -50,7 +50,7 @@ export function Cronograma(props: {
         <text x={0} y={12} class="fill-muted-foreground text-[13px]">
           El tiempo corre hacia la derecha
         </text>
-        <Index each={props.barras()}>
+        <For each={props.barras()} keyed={false}>
           {(b) => {
             const y = () => TECHO + b().fila * FILA;
             const x = () => b().entra * tic();
@@ -64,11 +64,12 @@ export function Cronograma(props: {
                   height={FILA - 4}
                   rx="6"
                   stroke-width="1.5"
-                  class={`transition-[width] duration-300 motion-reduce:transition-none ${
+                  class={[
+                    "transition-[width] duration-300 motion-reduce:transition-none",
                     b().sale === null
                       ? "fill-gold/25 stroke-gold"
-                      : "fill-foreground/15 stroke-foreground/40"
-                  }`}
+                      : "fill-foreground/15 stroke-foreground/40",
+                  ]}
                 />
                 <text
                   x={x() + 1 + Math.min(w(), 2 * tic() - 2) / 2}
@@ -82,7 +83,7 @@ export function Cronograma(props: {
               </g>
             );
           }}
-        </Index>
+        </For>
         <Vuelo
           x={() => Math.min(ancho() - 1, props.reloj() * tic())}
           y={() => 0}
@@ -110,7 +111,7 @@ export function CintaOrden(props: {
     <div class="flex flex-col gap-1">
       <span class="type-caption text-muted-foreground">{props.nombre}</span>
       <ol class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(2rem,1fr))] gap-1 p-0">
-        <Index each={casillas()}>
+        <For each={casillas()} keyed={false}>
           {(v, k) => (
             <li
               aria-hidden={v() ? undefined : "true"}
@@ -122,7 +123,7 @@ export function CintaOrden(props: {
               {v()}
             </li>
           )}
-        </Index>
+        </For>
       </ol>
     </div>
   );
@@ -185,26 +186,28 @@ export function ListasVecinos(props: {
               class="flex min-h-9 items-center gap-1"
             >
               <span
-                class={`w-7 shrink-0 text-center font-mono text-sm font-semibold ${
+                class={[
+                  "w-7 shrink-0 text-center font-mono text-sm font-semibold",
                   props.abiertos().includes(u)
                     ? "text-foreground underline"
-                    : "text-muted-foreground"
-                }`}
+                    : "text-muted-foreground",
+                ]}
               >
                 {u}
               </span>
-              <Index each={vecinos}>
+              <For each={vecinos} keyed={false}>
                 {(v, k) => (
                   <span
                     data-activa={k < leidos() ? "" : undefined}
-                    class={`escena-estacion flex size-8 items-center justify-center rounded-lg font-mono text-sm ${
-                      k < leidos() ? "font-semibold" : "text-muted-foreground"
-                    }`}
+                    class={[
+                      "escena-estacion flex size-8 items-center justify-center rounded-lg font-mono text-sm",
+                      k < leidos() ? "font-semibold" : "text-muted-foreground",
+                    ]}
                   >
                     {v()}
                   </span>
                 )}
-              </Index>
+              </For>
               <Show when={!vecinos.length}>
                 <span class="type-caption text-muted-foreground">
                   sin salidas
@@ -338,7 +341,7 @@ export function Carriles(props: {
         viewBox={`0 0 ${ancho()} ${props.carriles().length * ALTO_CARRIL}`}
         class="block h-auto w-full text-foreground"
       >
-        <Index each={props.carriles()}>
+        <For each={props.carriles()} keyed={false}>
           {(c, k) => {
             const y = () => k * ALTO_CARRIL;
             const w = () =>
@@ -371,14 +374,15 @@ export function Carriles(props: {
                   width={w()}
                   height={26}
                   rx="8"
-                  class={`transition-[width] duration-500 motion-reduce:transition-none ${
-                    c().alerta ? "fill-destructive" : "fill-gold/60"
-                  }`}
+                  class={[
+                    "transition-[width] duration-500 motion-reduce:transition-none",
+                    c().alerta ? "fill-destructive" : "fill-gold/60",
+                  ]}
                 />
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
     </div>
   );

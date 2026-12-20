@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra, trazarAmortiza } from "@lib/study/escenas/costo-total";
 import { Lateral } from "./comun";
@@ -63,7 +63,7 @@ export default function EscenaAmortiza() {
         viewBox={`0 0 ${lienzo()} ${Y_BASE + 8}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={Array.from({ length: paso().capacidad })}>
+        <For each={Array.from({ length: paso().capacidad })} keyed={false}>
           {(_, k) => (
             <rect
               x={k * casilla() + 1}
@@ -74,8 +74,8 @@ export default function EscenaAmortiza() {
               class={k < paso().n ? "fill-foreground/50" : "fill-foreground/5"}
             />
           )}
-        </Index>
-        <Index each={paso().costos}>
+        </For>
+        <For each={paso().costos} keyed={false}>
           {(c, k) => {
             const ultima = () => paso().copio && k === paso().costos.length - 1;
             return (
@@ -89,7 +89,7 @@ export default function EscenaAmortiza() {
               />
             );
           }}
-        </Index>
+        </For>
         <Show when={paso().copio}>
           <text
             x={Math.min(

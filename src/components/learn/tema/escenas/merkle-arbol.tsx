@@ -1,14 +1,13 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
   Show,
   createEffect,
   createMemo,
-  on,
   type Accessor,
-  type JSX,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   describir,
   id,
@@ -29,12 +28,18 @@ function Signo(props: { x: number; y: number; texto: string; mal: boolean }) {
       <circle
         r="10"
         stroke-width="1.5"
-        class={`fill-background ${props.mal ? "stroke-destructive" : "stroke-foreground/50"}`}
+        class={[
+          "fill-background",
+          props.mal ? "stroke-destructive" : "stroke-foreground/50",
+        ]}
       />
       <text
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono text-[13px] font-semibold ${props.mal ? "fill-destructive" : "fill-foreground"}`}
+        class={[
+          "font-mono text-[13px] font-semibold",
+          props.mal ? "fill-destructive" : "fill-foreground",
+        ]}
       >
         {props.texto}
       </text>
@@ -100,17 +105,15 @@ function Caja(props: {
     return v ? p().y(v.nivel) : 0;
   };
   createEffect(
-    on(
-      () => c()?.hash,
-      (_, antes) => {
-        if (!texto || antes === undefined || reducido()) return;
-        gsap.fromTo(
-          texto,
-          { opacity: 0, y: 7 },
-          { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
-        );
-      },
-    ),
+    () => c()?.hash,
+    (_, antes) => {
+      if (!texto || antes === undefined || reducido()) return;
+      gsap.fromTo(
+        texto,
+        { opacity: 0, y: 7 },
+        { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      );
+    },
   );
   const mal = () => c()?.tono === "mal";
   return (
@@ -128,7 +131,10 @@ function Caja(props: {
     >
       <g
         transform={`translate(${x()} ${y()})`}
-        class={`transition-opacity duration-200 ${c()?.tono === "tenue" ? "opacity-40" : ""}`}
+        class={[
+          "transition-opacity duration-200",
+          c()?.tono === "tenue" ? "opacity-40" : "",
+        ]}
       >
         <rect
           x={-p().w / 2}
@@ -139,7 +145,10 @@ function Caja(props: {
           stroke-width="1.5"
           data-foco={c()?.tono === "foco" ? "" : undefined}
           data-elegible={c()?.tocable ? "" : undefined}
-          class={`escena-cubeta transition-colors duration-200 ${mal() ? MAL : ""}`}
+          class={[
+            "escena-cubeta transition-colors duration-200",
+            mal() ? MAL : "",
+          ]}
         />
         <g ref={texto}>
           <Show
@@ -148,7 +157,10 @@ function Caja(props: {
               <text
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`font-mono text-[12px] font-semibold sm:text-[14px] ${c()?.hash === null ? "fill-muted-foreground" : "fill-current"}`}
+                class={[
+                  "font-mono text-[12px] font-semibold sm:text-[14px]",
+                  c()?.hash === null ? "fill-muted-foreground" : "fill-current",
+                ]}
               >
                 {c()?.hash ?? "····"}
               </text>
@@ -166,7 +178,12 @@ function Caja(props: {
               y={10}
               text-anchor="middle"
               dominant-baseline="central"
-              class={`font-mono text-[12px] font-semibold sm:text-[13px] ${c()?.hash === c()?.otro ? "fill-muted-foreground" : "fill-destructive"}`}
+              class={[
+                "font-mono text-[12px] font-semibold sm:text-[13px]",
+                c()?.hash === c()?.otro
+                  ? "fill-muted-foreground"
+                  : "fill-destructive",
+              ]}
             >
               {c()?.otro}
             </text>
@@ -207,7 +224,10 @@ function Trozo(props: {
       h={44}
     >
       <g
-        class={`transition-opacity duration-200 ${props.trozo()?.tono === "tenue" ? "opacity-40" : ""}`}
+        class={[
+          "transition-opacity duration-200",
+          props.trozo()?.tono === "tenue" ? "opacity-40" : "",
+        ]}
       >
         <rect
           x={x() - p().anchoTrozo / 2}
@@ -219,7 +239,10 @@ function Trozo(props: {
           stroke-dasharray={props.tocar ? "4 3" : undefined}
           data-foco={props.trozo()?.tono === "foco" ? "" : undefined}
           data-elegible={props.tocar ? "" : undefined}
-          class={`escena-cubeta transition-colors duration-200 ${mal() ? MAL : ""}`}
+          class={[
+            "escena-cubeta transition-colors duration-200",
+            mal() ? MAL : "",
+          ]}
         />
         <text
           x={x()}
@@ -276,7 +299,7 @@ function Publicada(props: {
         rx="15"
         stroke-width="1.5"
         data-foco={v().tono === "foco" ? "" : undefined}
-        class={`escena-cubeta ${v().tono === "mal" ? MAL : ""}`}
+        class={["escena-cubeta", v().tono === "mal" ? MAL : ""]}
       />
       <text
         x={props.x() - ancho() / 2 + 14}
@@ -309,7 +332,8 @@ function Marca(props: { f: Accessor<FotoM>; plano: Accessor<PlanoM> }) {
       : undefined;
   };
   createEffect(
-    on(donde, (d) => {
+    () => donde(),
+    (d) => {
       if (!el || !d) {
         visto = false;
         return;
@@ -324,7 +348,7 @@ function Marca(props: { f: Accessor<FotoM>; plano: Accessor<PlanoM> }) {
           overwrite: true,
         });
       visto = true;
-    }),
+    },
   );
   const p = () => props.plano();
   return (
@@ -396,7 +420,10 @@ export function ArbolHash(props: {
                 stroke-width={
                   c.tono === "foco" && h.tono === "foco" ? 2.75 : 1.5
                 }
-                class={`transition-colors duration-200 ${tonoLinea(c.tono, h.tono)}`}
+                class={[
+                  "transition-colors duration-200",
+                  tonoLinea(c.tono, h.tono),
+                ]}
               />
             )}
           </For>
@@ -442,7 +469,7 @@ export function ArbolHash(props: {
               rx="8"
               stroke-width="1.5"
               data-foco={g().tono === "foco" ? "" : undefined}
-              class={`escena-cubeta ${g().tono === "mal" ? MAL : ""}`}
+              class={["escena-cubeta", g().tono === "mal" ? MAL : ""]}
             />
             <text
               x={raizX()}

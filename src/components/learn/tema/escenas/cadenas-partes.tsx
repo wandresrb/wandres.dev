@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 
 export type TonoCasilla = "foco" | "elegible" | "mal" | "tenue" | undefined;
 
@@ -35,7 +35,10 @@ export function Casilla(props: {
         y={props.y + alto() / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-current font-mono font-semibold ${props.w < 18 ? "text-[13px]" : "text-[16px]"}`}
+        class={[
+          "fill-current font-mono font-semibold",
+          props.w < 18 ? "text-[13px]" : "text-[16px]",
+        ]}
       >
         {props.letra}
       </text>

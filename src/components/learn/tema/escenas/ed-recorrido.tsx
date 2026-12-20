@@ -1,11 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
-  batch,
   createEffect,
   createMemo,
   createSignal,
+  flush,
   onCleanup,
   type Accessor,
 } from "solid-js";
@@ -81,6 +81,7 @@ export function usarRecorrido<P extends PasoBase>(opciones: {
     if (sonando()) return parar();
     if (i() >= pasos().length - 1) setI(0);
     setSonando(true);
+    flush();
     programar();
   };
   const retroceder = () => {
@@ -93,25 +94,25 @@ export function usarRecorrido<P extends PasoBase>(opciones: {
     const p = espera();
     if (!p) return;
     if (valor !== p.respuesta) return void setAviso(p.pista);
-    setResueltos(new Set([...resueltos(), i()]));
+    setResueltos((prev) => new Set([...prev, i()]));
     setAviso("");
     if (sonando()) programar();
   };
   const poner = (nuevos: readonly P[]) => {
     parar();
-    batch(() => {
-      setPasos(nuevos);
-      setI(0);
-      setResueltos(new Set<number>());
-      setAviso("");
-    });
+    setPasos(nuevos);
+    setI(0);
+    setResueltos(new Set<number>());
+    setAviso("");
   };
   const agregar = (nuevos: readonly P[]) => {
+    flush();
     const desde = pasos().length;
     setPasos([...pasos(), ...nuevos]);
     setI(desde);
     setAviso("");
     setSonando(true);
+    flush();
     programar();
   };
 
@@ -137,9 +138,12 @@ export function usarRecorrido<P extends PasoBase>(opciones: {
       };
     },
   });
-  createEffect(() => {
-    if (espera()) clearTimeout(reloj);
-  });
+  createEffect(
+    () => espera(),
+    (e) => {
+      if (e) clearTimeout(reloj);
+    },
+  );
   onCleanup(() => clearTimeout(reloj));
 
   const teclas = (e: KeyboardEvent) => {

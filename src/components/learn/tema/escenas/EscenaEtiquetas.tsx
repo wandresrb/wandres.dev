@@ -1,13 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
-  batch,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { miles } from "@lib/study/escenas/bfs";
@@ -115,10 +114,9 @@ function Lista() {
     const l = leerPares(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setDatos({ nombres: l.nombres, pares: l.pares });
-      r.cargar(pasosDe());
-    });
+    setDatos({ nombres: l.nombres, pares: l.pares });
+    flush();
+    r.cargar(pasosDe());
   };
   const lineas = () =>
     CODIGO_LISTA.map((l) => ({
@@ -135,12 +133,11 @@ function Lista() {
           { id: "menor", nombre: "El menor" },
         ]}
         valor={regla}
-        alElegir={(v) =>
-          batch(() => {
-            setRegla(v);
-            r.cargar(pasosDe());
-          })
-        }
+        alElegir={(v) => {
+          setRegla(v);
+          flush();
+          r.cargar(pasosDe());
+        }}
       />
       <div class="flex flex-wrap items-stretch gap-2">
         <Dato nombre="Lecturas" valor={String(paso().lecturas)} />
@@ -322,14 +319,15 @@ function Costo() {
     };
   });
   let pintada: PasoFusion["costo"] | undefined;
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, paso().costo !== pintada, !reducido());
-    pintada = paso().costo;
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), costo: paso().costo }),
+    ({ g, m, costo }) => {
+      if (!g) return;
+      g.pintar(m, costo !== pintada, !reducido());
+      pintada = costo;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -340,12 +338,12 @@ function Costo() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const enviar = (texto: string) => {
     const l = leerNumeros(texto, {

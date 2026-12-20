@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import type { Arista } from "@lib/study/escenas/alg-grafo";
 import { caminosSimples } from "@lib/study/escenas/bfs";

@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/costo-total";
 import { dec } from "@lib/study/escenas/streaming";
@@ -165,7 +165,7 @@ function Suma() {
           stroke-width="1.5"
           class="escena-cubeta"
         />
-        <Index each={PIEZAS}>
+        <For each={PIEZAS} keyed={false}>
           {(pz, k) => (
             <Show when={k < paso().piezas}>
               <rect
@@ -173,11 +173,11 @@ function Suma() {
                 y={f.y + 24}
                 width={Math.max(0, partes(f.o())[k]! * escala())}
                 height={ALTO_BARRA}
-                class={`${pz().tono} transition-all duration-500`}
+                class={[pz().tono, "transition-all duration-500"]}
               />
             </Show>
           )}
-        </Index>
+        </For>
       </g>
     );
   };
@@ -345,7 +345,7 @@ function Plano(props: { paso: () => PasoPlano; ancho: () => number }) {
       </Show>
       <Show when={p().cursor !== undefined}>
         <g data-cinta>
-          <Index each={[0, 1]}>
+          <For each={[0, 1]} keyed={false}>
             {(k) => (
               <Vuelo
                 x={() => xDe(p().cursor!)}
@@ -357,7 +357,7 @@ function Plano(props: { paso: () => PasoPlano; ancho: () => number }) {
                 />
               </Vuelo>
             )}
-          </Index>
+          </For>
         </g>
       </Show>
     </svg>
@@ -663,6 +663,7 @@ function Resumen() {
     setError("");
     setFactura(undefined);
     setDatos([l.valores[0]!, l.valores[1]!]);
+    flush();
     r.cargar(medir());
   };
   const lineas = () =>
@@ -743,7 +744,7 @@ function Resumen() {
         >
           <button
             type="button"
-            aria-pressed={factura() === false}
+            aria-pressed={factura() === false ? "true" : "false"}
             class={factura() === false ? PRINCIPAL : BOTON}
             onClick={() => setFactura(false)}
           >
@@ -751,7 +752,7 @@ function Resumen() {
           </button>
           <button
             type="button"
-            aria-pressed={factura() === true}
+            aria-pressed={factura() === true ? "true" : "false"}
             class={factura() === true ? PRINCIPAL : BOTON}
             onClick={() => setFactura(true)}
           >
@@ -773,6 +774,7 @@ function Resumen() {
           onClick={() => {
             setSemilla(semilla() + 1);
             setFactura(undefined);
+            flush();
             r.cargar(medir());
           }}
         >

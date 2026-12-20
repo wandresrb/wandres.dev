@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
 import type {
   CampoFoto,
@@ -162,7 +162,10 @@ export function TableroObjeto(props: {
       <text
         x={geom().marco.x + PAD}
         y={geom().marco.y + 20}
-        class={`font-mono text-[12px] ${conMarco() ? "fill-current" : "fill-muted-foreground"}`}
+        class={[
+          "font-mono text-[12px]",
+          conMarco() ? "fill-current" : "fill-muted-foreground",
+        ]}
       >
         {f().dentroDe ? `dentro de ${f().dentroDe}` : "fuera de la clase"}
       </text>

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   CODIGO_BASE,
@@ -74,6 +74,7 @@ export default function EscenaCasoBase(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setA(l.valores);
+    flush();
     r.cargar(correr(false));
   };
 
@@ -173,7 +174,12 @@ export default function EscenaCasoBase(props: { capitulo: Capitulo }) {
                 y={yDe(i) + (FILA - 12) / 2}
                 text-anchor="end"
                 dominant-baseline="central"
-                class={`font-mono text-[15px] font-semibold ${respuesta(i) === undefined ? "fill-muted-foreground" : "fill-foreground"}`}
+                class={[
+                  "font-mono text-[15px] font-semibold",
+                  respuesta(i) === undefined
+                    ? "fill-muted-foreground"
+                    : "fill-foreground",
+                ]}
               >
                 {texto(i)}
               </text>
@@ -214,6 +220,7 @@ export default function EscenaCasoBase(props: { capitulo: Capitulo }) {
             alElegir={(v) => {
               setProblema(v);
               setBase("correcta");
+              flush();
               r.cargar(correr(true));
             }}
           />
@@ -227,6 +234,7 @@ export default function EscenaCasoBase(props: { capitulo: Capitulo }) {
           valor={() => (base() === "correcta" ? "correcta" : "otra")}
           alElegir={(v) => {
             setBase(v);
+            flush();
             r.cargar(correr(false));
           }}
         />

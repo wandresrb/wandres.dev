@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createSignal, flush } from "solid-js";
 import {
   CONEXION,
   INVERTIDA,
@@ -144,6 +144,7 @@ export default function EscenaDestruccion(props: { capitulo: Capitulo }) {
               alCambiar={(v) => {
                 setClase(v);
                 setFalla("");
+                flush();
                 recorrerClase();
               }}
             />
@@ -154,6 +155,7 @@ export default function EscenaDestruccion(props: { capitulo: Capitulo }) {
                 opciones={opcionesClase()}
                 alCambiar={(v) => {
                   setFalla(v);
+                  flush();
                   recorrerClase();
                 }}
               />
@@ -171,6 +173,7 @@ export default function EscenaDestruccion(props: { capitulo: Capitulo }) {
               opciones={VERSIONES}
               alCambiar={(v) => {
                 setVersion(v);
+                flush();
                 recorrerCamino();
               }}
             />
@@ -180,6 +183,7 @@ export default function EscenaDestruccion(props: { capitulo: Capitulo }) {
               opciones={FALLOS_GUARDAR}
               alCambiar={(v) => {
                 setFallaG(v);
+                flush();
                 recorrerCamino();
               }}
             />

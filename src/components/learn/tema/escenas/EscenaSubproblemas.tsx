@@ -1,13 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -77,12 +75,13 @@ function Crece(props: { capitulo: CapituloCrece }) {
   });
 
   createEffect(
-    on([grafica, () => paso().hasta, () => paso().conGuardar], ([g]) => {
-      g?.pintar(vista(), true, !reducido());
-    }),
+    () => [grafica(), paso().hasta, paso().conGuardar, vista()] as const,
+    ([g, , , view]) => {
+      g?.pintar(view, true, !reducido());
+    },
   );
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz || !lienzo) return;
     let vivo = true;
     const tema = new MutationObserver(() => grafica()?.retintar());
@@ -95,12 +94,12 @@ function Crece(props: { capitulo: CapituloCrece }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       tema.disconnect();
       tamano.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const enviar = (t: string) => {
@@ -429,7 +428,10 @@ function Tablero(props: { capitulo: "nada" | "monedas" | "clave" }) {
                   x={cx(x)}
                   y={14}
                   text-anchor="middle"
-                  class={`fill-muted-foreground font-mono ${unidad() < 20 ? "text-[10px]" : "text-[12px]"}`}
+                  class={[
+                    "fill-muted-foreground font-mono",
+                    unidad() < 20 ? "text-[10px]" : "text-[12px]",
+                  ]}
                 >
                   {mapa().rotuloCol(x)}
                 </text>
@@ -498,7 +500,10 @@ function Tablero(props: { capitulo: "nada" | "monedas" | "clave" }) {
                   y={cy(c.y)}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`fill-current font-mono font-semibold ${tamanoLetra()}`}
+                  class={[
+                    "fill-current font-mono font-semibold",
+                    tamanoLetra(),
+                  ]}
                 >
                   {contenido(c.id)}
                 </text>

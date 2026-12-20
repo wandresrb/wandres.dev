@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
 import {
   claveArista,
@@ -100,12 +100,12 @@ function Linea(props: {
         fill="none"
         stroke-linecap="round"
         stroke-width={props.luz ? 3.5 : 2}
-        class={`transition-colors duration-200 ${tono()}`}
+        class={["transition-colors duration-200", tono()]}
       />
       <Show when={props.foto.dirigido}>
         <polygon
           points={camino().punta}
-          class={`transition-colors duration-200 ${relleno()}`}
+          class={["transition-colors duration-200", relleno()]}
         />
       </Show>
       <Show when={e.peso !== undefined}>

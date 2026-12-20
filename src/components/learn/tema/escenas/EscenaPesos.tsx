@@ -1,13 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  createMemo,
-  createSignal,
-  createEffect,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   TALLER,
   dec,
@@ -92,7 +84,7 @@ function Pizarra(props: {
       aria-label="Suma de las restricciones"
       class="grid min-w-0 flex-1 grid-cols-[auto_1fr_1fr_auto_1fr] items-center gap-1 self-start"
     >
-      <Index each={filas()}>
+      <For keyed={false} each={filas()}>
         {(f) => (
           <div role="row" class="contents">
             <span role="cell" class="pr-1 type-caption text-muted-foreground">
@@ -117,7 +109,7 @@ function Pizarra(props: {
             </span>
           </div>
         )}
-      </Index>
+      </For>
       <Show when={props.visibles() > props.p.restricciones.length}>
         <div role="row" class="contents">
           <span role="cell" class="pr-1 type-caption font-semibold">
@@ -279,11 +271,12 @@ function CapPesos() {
   const [v, setV] = createSignal(paso().pesos[1]!);
   const [libre, setLibre] = createSignal(false);
   createEffect(
-    on(paso, (p) => {
+    () => paso(),
+    (p) => {
       setU(p.pesos[0]!);
       setV(p.pesos[1]!);
       setLibre(false);
-    }),
+    },
   );
   const pesos = () => [u(), v()];
   const c = createMemo(() => combinar(TALLER, pesos()));
@@ -624,7 +617,7 @@ function Recta(props: {
             class="fill-gold transition-all duration-300"
           />
         </Show>
-        <Index each={props.primal()}>
+        <For keyed={false} each={props.primal()}>
           {(n, k) => (
             <circle
               cx={X(num(n().valor))}
@@ -635,8 +628,8 @@ function Recta(props: {
               }
             />
           )}
-        </Index>
-        <Index each={props.dual()}>
+        </For>
+        <For keyed={false} each={props.dual()}>
           {(n, k) => {
             const lado = () => (k === props.dk() ? 13 : 9);
             return (
@@ -651,7 +644,7 @@ function Recta(props: {
               />
             );
           }}
-        </Index>
+        </For>
         <Show when={vp() !== undefined}>
           <text
             x={X(vp()!)}
@@ -689,10 +682,11 @@ function CapHueco() {
   const [elegidoP, setElegidoP] = createSignal<number>();
   const [elegidoD, setElegidoD] = createSignal<number>();
   createEffect(
-    on(paso, () => {
+    () => paso(),
+    () => {
       setElegidoP(undefined);
       setElegidoD(undefined);
-    }),
+    },
   );
   const pk = () => elegidoP() ?? paso().pk;
   const dk = () => elegidoD() ?? paso().dk;
@@ -830,11 +824,12 @@ function CapSombra() {
   const [horas, setHoras] = createSignal(paso().limites[1]!);
   const [libre, setLibre] = createSignal(false);
   createEffect(
-    on(paso, (p) => {
+    () => paso(),
+    (p) => {
       setTablas(p.limites[0]!);
       setHoras(p.limites[1]!);
       setLibre(false);
-    }),
+    },
   );
   const oculto = () => Boolean(r.espera());
   const limites = () => [tablas(), horas()];

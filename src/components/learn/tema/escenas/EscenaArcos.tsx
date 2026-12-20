@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,7 +6,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
   untrack,
 } from "solid-js";
@@ -54,24 +53,22 @@ function Arco(props: {
   const t = untrack(() => ({ x1: props.x1(), x2: props.x2() }));
   const dibujar = () => el?.setAttribute("d", curva(t.x1, t.x2, props.base));
   createEffect(
-    on(
-      () => [props.x1(), props.x2()] as const,
-      ([x1, x2], antes) => {
-        gsap.killTweensOf(t);
-        if (!antes || reducido()) {
-          t.x1 = x1;
-          t.x2 = x2;
-          dibujar();
-        } else
-          gsap.to(t, {
-            x1,
-            x2,
-            duration: 0.45,
-            ease: "power2.inOut",
-            onUpdate: dibujar,
-          });
-      },
-    ),
+    () => [props.x1(), props.x2()] as const,
+    ([x1, x2], antes) => {
+      gsap.killTweensOf(t);
+      if (!antes || reducido()) {
+        t.x1 = x1;
+        t.x2 = x2;
+        dibujar();
+      } else
+        gsap.to(t, {
+          x1,
+          x2,
+          duration: 0.45,
+          ease: "power2.inOut",
+          onUpdate: dibujar,
+        });
+    },
   );
   onCleanup(() => gsap.killTweensOf(t));
   return (
@@ -80,9 +77,11 @@ function Arco(props: {
       d={curva(t.x1, t.x2, props.base)}
       fill="none"
       stroke-width={props.foco() ? 3.5 : 1.75}
-      class={`transition-opacity duration-300 motion-reduce:transition-none ${
-        props.foco() ? "stroke-gold" : "stroke-muted-foreground"
-      } ${props.viva() ? "opacity-100" : "opacity-0"}`}
+      class={[
+        "transition-opacity duration-300 motion-reduce:transition-none",
+        props.foco() ? "stroke-gold" : "stroke-muted-foreground",
+        props.viva() ? "opacity-100" : "opacity-0",
+      ]}
     />
   );
 }

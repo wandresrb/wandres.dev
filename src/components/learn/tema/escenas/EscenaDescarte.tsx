@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarAmbos,
@@ -161,14 +161,17 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
     setError("");
     setValores(l.valores);
     setK(Math.min(k(), l.valores.length));
+    flush();
     r.cargar(trazar());
   };
   const elegir = (nuevo: number) => {
     setK(nuevo);
+    flush();
     r.cargar(trazar());
   };
   const alternarLados = (v: boolean) => {
     setAmbos(v);
+    flush();
     r.cargar(trazar());
   };
 
@@ -190,11 +193,11 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
         <Show when={c === "invariante"}>
           <Dato
             nombre="¿Sigue en el rango?"
@@ -228,7 +231,7 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
         >
           <button
             type="button"
-            aria-pressed={!ambos()}
+            aria-pressed={!ambos() ? "true" : "false"}
             class={ambos() ? BOTON : PRINCIPAL}
             onClick={() => alternarLados(false)}
           >
@@ -236,7 +239,7 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
           </button>
           <button
             type="button"
-            aria-pressed={ambos()}
+            aria-pressed={ambos() ? "true" : "false"}
             class={ambos() ? PRINCIPAL : BOTON}
             onClick={() => alternarLados(true)}
           >
@@ -254,9 +257,9 @@ export default function EscenaDescarte(props: { capitulo: Capitulo }) {
             {(q) => (
               <button
                 type="button"
-                aria-pressed={k() === q}
+                aria-pressed={k() === q ? "true" : "false"}
                 aria-label={`Buscar el ${q}.º menor`}
-                class={`${k() === q ? PRINCIPAL : BOTON} min-w-11 font-mono`}
+                class={[k() === q ? PRINCIPAL : BOTON, "min-w-11 font-mono"]}
                 onClick={() => elegir(q)}
               >
                 {q}
@@ -374,7 +377,7 @@ function Barras(props: {
           return (
             <Vuelo x={() => xDe(cel()) + 2} y={() => (fuera() ? CAIDA : 0)}>
               <g
-                class={`transition-opacity duration-300 ${fuera() ? "opacity-35" : ""}`}
+                class={["transition-opacity duration-300", { "opacity-35": fuera() }]}
               >
                 <rect
                   y={BASE - alto(v())}
@@ -383,7 +386,10 @@ function Barras(props: {
                   rx="6"
                   stroke-width={esPivote() ? 3 : 1.5}
                   data-foco={final() ? "" : undefined}
-                  class={`escena-cubeta transition-colors duration-200 ${esPivote() ? "stroke-foreground" : ""}`}
+                  class={[
+                    "escena-cubeta transition-colors duration-200",
+                    { "stroke-foreground": esPivote() },
+                  ]}
                 />
                 <text
                   x={lado() / 2}

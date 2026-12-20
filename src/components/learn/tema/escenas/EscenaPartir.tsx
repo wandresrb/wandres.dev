@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createSignal, onMount } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   cifra,
@@ -35,7 +35,7 @@ function Tramo(props: {
   x: number;
 }) {
   let el: SVGRectElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || reducido()) return;
     gsap.fromTo(
       el,
@@ -158,7 +158,14 @@ export default function EscenaPartir(props: { capitulo: Capitulo }) {
                       y={57 + k() * 88}
                       text-anchor={w() > 90 ? "end" : "start"}
                       dominant-baseline="central"
-                      class={`font-mono text-[15px] font-semibold ${k() === 0 ? "fill-background" : w() > 90 ? "fill-background" : "fill-foreground"}`}
+                      class={[
+                        "font-mono text-[15px] font-semibold",
+                        k() === 0
+                          ? "fill-background"
+                          : w() > 90
+                            ? "fill-background"
+                            : "fill-foreground",
+                      ]}
                     >
                       {cifra(b.valor)}
                     </text>

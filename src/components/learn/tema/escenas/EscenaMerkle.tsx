@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect, createSignal } from "solid-js";
 import type { PasoM } from "@lib/study/escenas/merkle-foto";
 import {
   guionArbol,
@@ -65,7 +65,11 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     etiqueta: (): string | undefined => r.paso().etiqueta,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on([falso, distintos], () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => [falso(), distintos(), guion()] as const,
+    ([, , pasos]) => r.poner(pasos),
+    { defer: true },
+  );
 
   const tocarTrozo = (k: number) => {
     if (c === "diferencias") {

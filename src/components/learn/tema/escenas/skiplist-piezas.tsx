@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, onMount } from "solid-js";
+import { For, Show, onSettled } from "solid-js";
 import {
   lugar,
   type Comparativa as Datos,
@@ -28,7 +28,7 @@ export function describir(f: Foto) {
 
 function Moneda(props: { cara: boolean }) {
   let el: HTMLSpanElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || reducido()) return;
     gsap.fromTo(
       el,
@@ -39,11 +39,12 @@ function Moneda(props: { cara: boolean }) {
   return (
     <span
       ref={el}
-      class={`flex size-12 items-center justify-center rounded-full border-2 text-xs font-semibold ${
+      class={[
+        "flex size-12 items-center justify-center rounded-full border-2 text-xs font-semibold",
         props.cara
           ? "border-gold bg-gold/20 text-foreground"
-          : "border-border bg-card text-muted-foreground"
-      }`}
+          : "border-border bg-card text-muted-foreground",
+      ]}
     >
       {props.cara ? "cara" : "cruz"}
     </span>
@@ -92,7 +93,10 @@ export function Comparativa(props: { c: Datos; espera: boolean }) {
             {(t, k) => (
               <th
                 scope="col"
-                class={`px-1 py-2 text-xs font-semibold sm:px-3 sm:text-base ${ganadora() === k() ? "text-gold-text" : ""}`}
+                class={[
+                  "px-1 py-2 text-xs font-semibold sm:px-3 sm:text-base",
+                  ganadora() === k() ? "text-gold-text" : "",
+                ]}
               >
                 {t}
               </th>

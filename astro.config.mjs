@@ -8,7 +8,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   site: "https://wandres.dev",
-  adapter: cloudflare(),
+  adapter: cloudflare({ prerenderEnvironment: "node" }),
   integrations: [solidJs(), mdx(), sitemap()],
   vite: {
     plugins: [tailwindcss()],

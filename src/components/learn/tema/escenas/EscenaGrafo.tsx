@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, createSignal } from "solid-js";
 import type { FotoFichas } from "@lib/study/escenas/cpp-fichas";
 import {

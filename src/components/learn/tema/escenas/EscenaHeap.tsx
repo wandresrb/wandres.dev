@@ -1,13 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import {
   Heap,
@@ -208,14 +207,14 @@ function geometria(angosto: boolean, cupo: number): Geo {
 
 function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -264,7 +263,7 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
     libre,
     tiempo: 1200,
   });
-  createEffect(on(r.i, () => setTocado(undefined), { defer: true }));
+  createEffect(() => r.i(), () => setTocado(undefined), { defer: true });
 
   const p = () => r.paso();
   const foto = () => p().foto;
@@ -367,7 +366,7 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
   };
 
   const lograr = (id: string) => {
-    if (!logrados().has(id)) setLogrados(new Set([...logrados(), id]));
+    setLogrados((s) => (s.has(id) ? s : new Set([...s, id])));
   };
   const reiniciar = (valores?: readonly number[]) => {
     heap = nuevoHeap({
@@ -426,6 +425,7 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
       .construir()
       .map((x) => ({ ...x, codigo: "construir" as const }));
     r.poner([inicio]);
+    flush();
     r.agregar(pasos);
     if (sentido() === "max" && valores.length >= 7) lograr("maximo");
   };
@@ -526,13 +526,14 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
                     y2={b().y}
                     stroke-width={activa() || rota() ? 2.5 : 1.5}
                     stroke-dasharray={rota() ? "6 4" : undefined}
-                    class={`transition-colors duration-200 ${
+                    class={[
+                      "transition-colors duration-200",
                       rota()
                         ? "stroke-destructive"
                         : activa()
                           ? "stroke-foreground"
-                          : "stroke-border"
-                    }`}
+                          : "stroke-border",
+                    ]}
                   />
                   <Show when={rota() || ok()}>
                     <Nota
@@ -709,8 +710,8 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={2}
-                inputMode="numeric"
+                maxlength={2}
+                inputmode="numeric"
                 autocomplete="off"
                 placeholder="4"
               />
@@ -760,10 +761,11 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
               {(s) => (
                 <button
                   type="button"
-                  aria-pressed={sentido() === s}
+                  aria-pressed={sentido() === s ? "true" : "false"}
                   class={sentido() === s ? PRINCIPAL : BOTON}
                   onClick={() => {
                     setSentido(s);
+                    flush();
                     reiniciar();
                   }}
                 >
@@ -777,6 +779,7 @@ export default function EscenaHeap(props: { capitulo: Capitulo }) {
                 checked={conError()}
                 onChange={(e) => {
                   setConError(e.currentTarget.checked);
+                  flush();
                   reiniciar();
                 }}
               />

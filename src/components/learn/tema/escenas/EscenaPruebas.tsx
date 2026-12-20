@@ -1,14 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import {
-  For,
-  Index,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   MESON_BUILD,
   RESULTADOS,
@@ -68,7 +60,8 @@ function Barra(props: {
   const letra = () => (props.angosto() ? "text-[12px]" : "text-[18px]");
   const salto = () => (props.angosto() ? 8 : 13);
   createEffect(
-    on(estado, (e, antes) => {
+    () => estado(),
+    (e, antes) => {
       if (!el || antes === e || reducido()) return;
       gsap.fromTo(
         el,
@@ -81,7 +74,7 @@ function Barra(props: {
           clearProps: "transform",
         },
       );
-    }),
+    },
   );
   return (
     <g class="grafo-grupo" data-estado={estado()}>
@@ -99,7 +92,7 @@ function Barra(props: {
         y={props.caja().y + props.caja().h / 2 - salto()}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-current font-mono font-semibold ${letra()}`}
+        class={["fill-current font-mono font-semibold", letra()]}
       >
         {props.tarea.nombre}
       </text>
@@ -108,7 +101,7 @@ function Barra(props: {
         y={props.caja().y + props.caja().h / 2 + salto()}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-current font-mono ${letra()}`}
+        class={["fill-current font-mono", letra()]}
       >
         {rotulo(props.tarea, props.ahora())}
       </text>
@@ -157,19 +150,22 @@ function Carriles(props: {
       viewBox={`0 0 ${ancho()} ${alto()}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={Array.from({ length: j() }, (_, n) => n)}>
+      <For keyed={false} each={Array.from({ length: j() }, (_, n) => n)}>
         {(n) => (
           <text
             x={(n() + 0.5) * carril()}
             y={cabecera() / 2}
             text-anchor="middle"
             dominant-baseline="central"
-            class={`fill-current font-mono ${props.angosto() ? "text-[12px]" : "text-[18px]"}`}
+            class={[
+              "fill-current font-mono",
+              props.angosto() ? "text-[12px]" : "text-[18px]",
+            ]}
           >
             núcleo {n() + 1}
           </text>
         )}
-      </Index>
+      </For>
       <For each={reservas()}>
         {(r) => (
           <rect
@@ -332,7 +328,7 @@ function Repeticiones(props: {
   return (
     <ol
       aria-label={`${props.resultados().length} de ${props.total} corridas`}
-      class={`m-0 grid flex-1 list-none auto-rows-fr gap-2 p-0 ${columnas()}`}
+      class={["m-0 grid flex-1 list-none auto-rows-fr gap-2 p-0", columnas()]}
     >
       <For each={celdas()}>
         {(k) => {
@@ -442,18 +438,18 @@ export default function EscenaPruebas(props: { capitulo: Capitulo | "libre" }) {
 
   const lograr = (id: string) =>
     setLogrados((antes) => (antes.has(id) ? antes : new Set([...antes, id])));
-  createEffect(() => {
-    if (!libre) return;
-    const { tareas, turnos } = propia();
-    if (tareas.some((t) => t.resultado === "TIMEOUT")) lograr("corte");
-    if (tareas.some((t) => t.motivo === "choque")) lograr("choque");
-    if (
-      !taller().suite &&
-      tareas.every((t) => !t.resultado || !esMalo(t.resultado))
-    )
-      lograr("verde");
-    if (taller().suite === "rapida" && turnos === 1) lograr("breve");
-  });
+  createEffect(
+    () => (libre ? ([propia(), taller().suite] as const) : undefined),
+    (next) => {
+      if (!next) return;
+      const [{ tareas, turnos }, suite] = next;
+      if (tareas.some((t) => t.resultado === "TIMEOUT")) lograr("corte");
+      if (tareas.some((t) => t.motivo === "choque")) lograr("choque");
+      if (!suite && tareas.every((t) => !t.resultado || !esMalo(t.resultado)))
+        lograr("verde");
+      if (suite === "rapida" && turnos === 1) lograr("breve");
+    },
+  );
 
   const cambiar = (c: Partial<Taller>) => setTaller({ ...taller(), ...c });
   const elegirNucleos = (n: number) => {
@@ -525,7 +521,7 @@ export default function EscenaPruebas(props: { capitulo: Capitulo | "libre" }) {
             <button
               type="button"
               role="switch"
-              aria-checked={taller().aparte}
+              aria-checked={taller().aparte ? "true" : "false"}
               class={taller().aparte ? PRINCIPAL : BOTON}
               onClick={() => cambiar({ aparte: !taller().aparte })}
             >
@@ -534,7 +530,7 @@ export default function EscenaPruebas(props: { capitulo: Capitulo | "libre" }) {
             <button
               type="button"
               role="switch"
-              aria-checked={taller().conTimeout}
+              aria-checked={taller().conTimeout ? "true" : "false"}
               class={taller().conTimeout ? PRINCIPAL : BOTON}
               onClick={() => cambiar({ conTimeout: !taller().conTimeout })}
             >

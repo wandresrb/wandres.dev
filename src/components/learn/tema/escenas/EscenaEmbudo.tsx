@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/quicksort";
 import {
@@ -116,6 +116,7 @@ function Corrida(props: { capitulo: "azar" | "fijo" }) {
     setError("");
     setN(nuevoN);
     setK(nuevoK);
+    flush();
     r.cargar(trazar());
   };
   const elegir = (v: ReglaPivote) => {
@@ -140,7 +141,7 @@ function Corrida(props: { capitulo: "azar" | "fijo" }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -148,7 +149,7 @@ function Corrida(props: { capitulo: "azar" | "fijo" }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -238,7 +239,7 @@ function Corrida(props: { capitulo: "azar" | "fijo" }) {
           >
             <button
               type="button"
-              aria-pressed={regla() === "ultimo"}
+              aria-pressed={regla() === "ultimo" ? "true" : "false"}
               class={regla() === "ultimo" ? PRINCIPAL : BOTON}
               onClick={() => elegir("ultimo")}
             >
@@ -246,7 +247,7 @@ function Corrida(props: { capitulo: "azar" | "fijo" }) {
             </button>
             <button
               type="button"
-              aria-pressed={regla() === "azar"}
+              aria-pressed={regla() === "azar" ? "true" : "false"}
               class={regla() === "azar" ? PRINCIPAL : BOTON}
               onClick={() => elegir("azar")}
             >
@@ -345,7 +346,12 @@ function FilaRango(props: {
         y={props.alto / 2}
         text-anchor="end"
         dominant-baseline="central"
-        class={`font-mono text-[13px] ${props.actual() ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}
+        class={[
+          "font-mono text-[13px]",
+          props.actual()
+            ? "fill-foreground font-semibold"
+            : "fill-muted-foreground",
+        ]}
       >
         {cifra(f.comparaciones)}
       </text>
@@ -436,10 +442,12 @@ function Niveles(props: { inicial: TamanoGrupo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setN(l.valores[0]!);
+    flush();
     r.cargar(trazar());
   };
   const elegir = (v: TamanoGrupo) => {
     setG(v);
+    flush();
     r.cargar(trazar());
   };
   const marcaNombre = () => {
@@ -459,7 +467,7 @@ function Niveles(props: { inicial: TamanoGrupo }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -467,7 +475,7 @@ function Niveles(props: { inicial: TamanoGrupo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <svg
@@ -526,7 +534,7 @@ function Niveles(props: { inicial: TamanoGrupo }) {
           {(v) => (
             <button
               type="button"
-              aria-pressed={g() === v}
+              aria-pressed={g() === v ? "true" : "false"}
               class={g() === v ? PRINCIPAL : BOTON}
               onClick={() => elegir(v)}
             >

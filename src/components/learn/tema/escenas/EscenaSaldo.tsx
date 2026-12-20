@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal, flush } from "solid-js";
 import {
   INCREMENTOS,
   PUSHES,
@@ -202,16 +202,19 @@ export default function EscenaSaldo(props: { capitulo: Capitulo }) {
       return setError(`Caben ${TOPE} operaciones: quita alguna.`);
     setError("");
     setOps([...ops(), ...nuevas]);
+    flush();
     recargar(true);
   };
   const quitar = () => {
     setError("");
     setOps(ops().slice(0, -1));
+    flush();
     recargar(true);
   };
   const vaciar = () => {
     setError("");
     setOps([]);
+    flush();
     recargar(false);
   };
 
@@ -220,6 +223,7 @@ export default function EscenaSaldo(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setDesde(l.bits);
+    flush();
     recargar(false, true);
   };
 
@@ -341,6 +345,7 @@ export default function EscenaSaldo(props: { capitulo: Capitulo }) {
             valor={medida}
             alElegir={(v) => {
               setMedida(v);
+              flush();
               recargar(false);
             }}
           />
@@ -352,6 +357,7 @@ export default function EscenaSaldo(props: { capitulo: Capitulo }) {
             valor={() => String(cuota())}
             alElegir={(v) => {
               setCuota(Number(v));
+              flush();
               recargar(false);
             }}
           />

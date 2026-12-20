@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   FLECHAS_CON,
@@ -284,7 +284,7 @@ export default function EscenaObjetivos(props: {
           </fieldset>
           <button
             type="button"
-            class={`${PRINCIPAL} self-start`}
+            class={[PRINCIPAL, "self-start"]}
             onClick={compilar}
           >
             meson compile -C build
@@ -304,7 +304,7 @@ export default function EscenaObjetivos(props: {
           <Show when={!libre && espera()?.marcar}>
             <button
               type="button"
-              class={`${BOTON} self-start`}
+              class={[BOTON, "self-start"]}
               onClick={comprobar}
             >
               Comprobar

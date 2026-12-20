@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   BloqueNarrado,
@@ -112,7 +110,8 @@ function Pieza(props: {
   let el: SVGGElement | undefined;
   let vuelo: gsap.core.Timeline | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       if (!antes || reducido()) {
         gsap.set(el, { x: d.x, y: d.y, opacity: 1 });
@@ -133,9 +132,11 @@ function Pieza(props: {
           0,
         )
         .to(el, { y: d.y, duration: 0.31, ease: "power2.in" }, 0.24);
-    }),
+    },
   );
-  onCleanup(() => vuelo?.kill());
+  onSettled(() => {
+    return () => vuelo?.kill();
+  });
   const viejo = () => props.ficha()?.viejo ?? false;
   return (
     <g ref={el}>
@@ -145,22 +146,26 @@ function Pieza(props: {
         rx="9"
         stroke-width="1.5"
         stroke-dasharray={viejo() ? "4 3" : undefined}
-        class={`transition-colors duration-200 ${
+        class={[
+          "transition-colors duration-200",
           props.quitada()
             ? "fill-destructive/15 stroke-destructive"
             : viejo()
               ? "fill-none stroke-border"
               : props.llega()
                 ? "fill-gold/25 stroke-gold"
-                : "fill-card stroke-border"
-        }`}
+                : "fill-card stroke-border",
+        ]}
       />
       <text
         x={props.w() / 2}
         y={FICHA_ALTO / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono text-[19px] font-semibold ${viejo() ? "fill-muted-foreground" : "fill-foreground"}`}
+        class={[
+          "font-mono text-[19px] font-semibold",
+          viejo() ? "fill-muted-foreground" : "fill-foreground",
+        ]}
       >
         {props.ficha()?.valor}
       </text>
@@ -170,7 +175,7 @@ function Pieza(props: {
 
 function Caida(props: { valor: number; x: number; y: number; w: number }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el) return;
     if (reducido()) return void gsap.set(el, { opacity: 0 });
     gsap.fromTo(
@@ -254,7 +259,10 @@ function Dato(props: {
         {props.nombre}
       </span>
       <span
-        class={`truncate font-mono text-base font-semibold sm:text-lg ${props.error ? "text-destructive" : ""}`}
+        class={[
+          "truncate font-mono text-base font-semibold sm:text-lg",
+          { "text-destructive": props.error },
+        ]}
       >
         {props.valor}
       </span>
@@ -395,13 +403,13 @@ export default function EscenaDesplazar(props: { capitulo: Capitulo }) {
     else r.poner(inicial());
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -513,7 +521,10 @@ export default function EscenaDesplazar(props: { capitulo: Capitulo }) {
                     stroke-dasharray={enUso() ? undefined : "4 4"}
                     data-foco={conFoco(k) ? "" : undefined}
                     data-elegible={tocando() ? "" : undefined}
-                    class={`escena-cubeta transition-colors duration-200 ${enUso() ? "" : "fill-none stroke-border"}`}
+                    class={[
+                      "escena-cubeta transition-colors duration-200",
+                      { "fill-none stroke-border": !enUso() },
+                    ]}
                   />
                   <text
                     x={x() + geo().celda / 2}
@@ -639,8 +650,8 @@ export default function EscenaDesplazar(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={pos()}
                 onInput={(e) => setPos(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={2}
+                inputmode="numeric"
+                maxlength={2}
                 autocomplete="off"
               />
             </label>
@@ -650,8 +661,8 @@ export default function EscenaDesplazar(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={valor()}
                 onInput={(e) => setValor(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={3}
+                inputmode="numeric"
+                maxlength={3}
                 autocomplete="off"
               />
             </label>

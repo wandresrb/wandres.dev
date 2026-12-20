@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createSignal, flush } from "solid-js";
 import {
   NOMBRES_OPERACION,
   fotoRegla,
@@ -86,7 +86,9 @@ export default function EscenaInvalidar(props: { capitulo: Capitulo }) {
               opciones={CONTENEDORES}
               alCambiar={(v) => {
                 setContenedor(v);
+                flush();
                 setOperacion(opciones()[0]!.id);
+                flush();
                 correr();
               }}
             />
@@ -97,6 +99,7 @@ export default function EscenaInvalidar(props: { capitulo: Capitulo }) {
                 opciones={opciones()}
                 alCambiar={(v) => {
                   setOperacion(v);
+                  flush();
                   correr();
                 }}
               />

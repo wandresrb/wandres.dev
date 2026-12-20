@@ -1,10 +1,9 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import type { PasoCurva } from "@lib/study/escenas/restricciones-reales";
 import { reducido } from "./comun";
@@ -33,14 +32,19 @@ export function Curva(props: {
     };
   });
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, props.clave() !== pintada, !reducido());
-    pintada = props.clave();
-  });
-  onMount(() => {
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      return { g, m: medida(), clave: props.clave() };
+    },
+    (v) => {
+      if (!v) return;
+      v.g.pintar(v.m, v.clave !== pintada, !reducido());
+      pintada = v.clave;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -51,12 +55,12 @@ export function Curva(props: {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   return (
     <div

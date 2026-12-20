@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,12 +6,11 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
   type Component,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic } from "@solidjs/web";
 import {
   Pizarra,
   comprobarParentesis,
@@ -298,18 +297,24 @@ function Celda(props: {
   const x = () => props.geo().vector.x + props.c * props.geo().vector.celda;
 
   createEffect(
-    on(props.foto, (_f, antes) => {
-      const id = pieza()?.id;
-      if (!texto || !antes || reducido() || !usada() || id === undefined)
+    () => ({
+      photo: props.foto(),
+      id: pieza()?.id,
+      used: usada(),
+      cell: props.geo().vector.celda,
+    }),
+    (next, antes) => {
+      const id = next.id;
+      if (!texto || !antes || reducido() || !next.used || id === undefined)
         return;
-      const previa = antes.celdas.findIndex((p) => p?.id === id);
+      const previa = antes.photo.celdas.findIndex((p) => p?.id === id);
       if (previa < 0 || previa === props.c) return;
       gsap.fromTo(
         texto,
-        { x: (previa - props.c) * props.geo().vector.celda },
+        { x: (previa - props.c) * next.cell },
         { x: 0, duration: 0.45, ease: "power2.inOut" },
       );
-    }),
+    },
   );
 
   const elegir = () => {
@@ -339,9 +344,10 @@ function Celda(props: {
         stroke-dasharray={usada() ? undefined : "4 4"}
         data-foco={props.conFoco() ? "" : undefined}
         data-elegible={props.elegible() ? "" : undefined}
-        class={`escena-cubeta transition-colors duration-200 ${
-          usada() ? "" : "fill-none stroke-border"
-        }`}
+        class={[
+          "escena-cubeta transition-colors duration-200",
+          usada() ? "" : "fill-none stroke-border",
+        ]}
       />
       <text
         ref={texto}
@@ -351,9 +357,10 @@ function Celda(props: {
         dominant-baseline="central"
         font-size={String(Math.min(18, props.geo().vector.celda * 0.42))}
         opacity={usada() ? 1 : 0.5}
-        class={`font-mono font-semibold ${
-          usada() ? "fill-foreground" : "fill-muted-foreground"
-        }`}
+        class={[
+          "font-mono font-semibold",
+          usada() ? "fill-foreground" : "fill-muted-foreground",
+        ]}
       >
         {pieza() ? corto(pieza()!.valor) : ""}
       </text>
@@ -371,14 +378,14 @@ function Celda(props: {
 
 function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -790,7 +797,7 @@ function EscenaVectorPila(props: {
               {(d) => (
                 <button
                   type="button"
-                  aria-pressed={diseno() === d.id}
+                  aria-pressed={diseno() === d.id ? "true" : "false"}
                   class={diseno() === d.id ? PRINCIPAL : BOTON}
                   onClick={() => elegirDiseno(d.id)}
                 >
@@ -818,9 +825,9 @@ function EscenaVectorPila(props: {
               class={CAMPO}
               value={entrada()}
               onInput={(e) => setEntrada(e.currentTarget.value)}
-              maxLength={props.capitulo === "parentesis" ? 16 : 32}
+              maxlength={props.capitulo === "parentesis" ? 16 : 32}
               autocomplete="off"
-              spellcheck={false}
+              spellcheck="false"
               placeholder={
                 props.capitulo === "parentesis" ? "{[()]}" : "2 3 + 4 *"
               }
@@ -847,7 +854,7 @@ function EscenaVectorPila(props: {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={6}
+                maxlength={6}
                 autocomplete="off"
                 placeholder="42"
               />
@@ -881,6 +888,7 @@ function EscenaVectorPila(props: {
               checked={alInicio()}
               onChange={(e) => {
                 setAlInicio(e.currentTarget.checked);
+                flush();
                 reiniciar();
               }}
             />

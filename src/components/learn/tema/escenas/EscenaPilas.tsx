@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -125,13 +125,14 @@ function Almacen(props: { pilas: () => readonly number[]; k: () => number }) {
                         rx={lleno() > 7 ? 3 : 0}
                         stroke-width="1"
                         stroke-dasharray={incompleta() ? "3 2" : undefined}
-                        class={`transition-all duration-300 motion-reduce:transition-none ${
+                        class={[
+                          "transition-all duration-300 motion-reduce:transition-none",
                           incompleta()
                             ? "fill-gold/10 stroke-gold"
                             : h % 2 === 0
                               ? "fill-gold/45 stroke-gold"
-                              : "fill-gold/25 stroke-gold"
-                        }`}
+                              : "fill-gold/25 stroke-gold",
+                        ]}
                       />
                     );
                   }}
@@ -451,7 +452,7 @@ function CapituloErrores() {
           {(e) => (
             <button
               type="button"
-              aria-pressed={variante() === e.id}
+              aria-pressed={variante() === e.id ? "true" : "false"}
               data-activa={variante() === e.id ? "" : undefined}
               class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 font-mono text-sm whitespace-nowrap focus-ring"
               onClick={() => elegir(e)}
@@ -528,7 +529,7 @@ function CapituloMonotonia() {
           {(p) => (
             <button
               type="button"
-              aria-pressed={id() === p.id}
+              aria-pressed={id() === p.id ? "true" : "false"}
               data-activa={id() === p.id ? "" : undefined}
               class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 font-mono text-sm whitespace-nowrap focus-ring"
               onClick={() => elegir(p.id)}

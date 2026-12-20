@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createSignal, flush } from "solid-js";
 import {
   leerAristas,
   type Arista,
@@ -171,6 +171,7 @@ export default function EscenaRelajar(props: { capitulo: Capitulo }) {
     setError("");
     setG(l.grafo);
     setS(l.grafo.vertices[0]!);
+    flush();
     lanzar();
   };
 
@@ -190,6 +191,7 @@ export default function EscenaRelajar(props: { capitulo: Capitulo }) {
           valor={procesar}
           alElegir={(v) => {
             setProcesar(v);
+            flush();
             lanzar();
           }}
         />
@@ -204,6 +206,7 @@ export default function EscenaRelajar(props: { capitulo: Capitulo }) {
           valor={objetivo}
           alElegir={(v) => {
             setObjetivo(v);
+            flush();
             lanzar();
           }}
         />
@@ -248,6 +251,7 @@ export default function EscenaRelajar(props: { capitulo: Capitulo }) {
           ? {
               alElegir: (v: string) => {
                 setS(v);
+                flush();
                 lanzar();
               },
             }

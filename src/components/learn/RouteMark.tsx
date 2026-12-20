@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { RouteIcon } from "@ui/solid/icons";
 import { TechIcon } from "@ui/solid/tech-icon";
 import type { RouteMarkId } from "./routes";

@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
 import {
   LOTES_COLUMNAS,
   LOTES_FILAS,
@@ -33,10 +33,9 @@ export function Casillas(props: { foto: FotoPar; lado?: Lado | undefined }) {
     });
     return m;
   });
-  const ids = createMemo<number[]>(
-    (antes) => [...new Set([...antes, ...lugares().keys()])],
-    [],
-  );
+  const ids = createMemo<number[]>((antes = []) => [
+    ...new Set([...antes, ...lugares().keys()]),
+  ]);
   const descripcion = () => {
     const vals = props.foto.celdas.flatMap((c) => (c ? [c.valor] : []));
     return `Casilleros seguidos, de la 0 a la ${props.foto.celdas.length - 1}: ${vals.join(", ")}.`;
@@ -155,10 +154,9 @@ export function Mapa(props: { foto: FotoPar; lado?: Lado | undefined }) {
     for (const n of props.foto.notas) m.set(n.id, n);
     return m;
   });
-  const ids = createMemo<number[]>(
-    (antes) => [...new Set([...antes, ...notas().keys()])],
-    [],
-  );
+  const ids = createMemo<number[]>((antes = []) => [
+    ...new Set([...antes, ...notas().keys()]),
+  ]);
   const lotes = Array.from(
     { length: LOTES_COLUMNAS * LOTES_FILAS },
     (_, k) => k,
@@ -284,22 +282,20 @@ export function Caja(props: {
   let entra: HTMLSpanElement | undefined;
   let sale: HTMLSpanElement | undefined;
   createEffect(
-    on(
-      () => props.peticion,
-      (p) => {
-        if (!p || !entra || !sale || reducido()) return;
-        gsap.fromTo(
-          entra,
-          { x: -36, opacity: 0 },
-          { x: 0, opacity: 1, duration: 0.4, ease: "power2.out" },
-        );
-        gsap.fromTo(
-          sale,
-          { x: -36, opacity: 0 },
-          { x: 0, opacity: 1, duration: 0.4, delay: 0.45, ease: "power2.out" },
-        );
-      },
-    ),
+    () => props.peticion,
+    (p) => {
+      if (!p || !entra || !sale || reducido()) return;
+      gsap.fromTo(
+        entra,
+        { x: -36, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.4, ease: "power2.out" },
+      );
+      gsap.fromTo(
+        sale,
+        { x: -36, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.4, delay: 0.45, ease: "power2.out" },
+      );
+    },
   );
   onCleanup(() => gsap.killTweensOf([entra, sale]));
   const foco = (v: number) =>
@@ -378,7 +374,10 @@ export function Caja(props: {
                   {v}
                 </span>
                 <span
-                  class={`font-mono text-xs text-muted-foreground transition-opacity duration-200 sm:text-base ${props.conPosiciones ? "" : "opacity-0"}`}
+                  class={[
+                    "font-mono text-xs text-muted-foreground transition-opacity duration-200 sm:text-base",
+                    props.conPosiciones ? "" : "opacity-0",
+                  ]}
                 >
                   {k()}
                 </span>
@@ -420,7 +419,10 @@ export function Marcador(props: { filas: readonly FilaMarcador[] }) {
           <For each={props.filas}>
             {(f, k) => (
               <tr
-                class={`border-t border-border ${k() === props.filas.length - 1 ? "bg-gold/15" : ""}`}
+                class={[
+                  "border-t border-border",
+                  k() === props.filas.length - 1 ? "bg-gold/15" : "",
+                ]}
               >
                 <th scope="row" class="px-2 py-1 font-mono text-xs font-normal">
                   {f.pedido}

@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { createEffect, on, onCleanup } from "solid-js";
+import { createEffect, onCleanup, untrack } from "solid-js";
 import { reducido } from "./comun";
 
 export interface Caja {
@@ -30,7 +30,8 @@ export function Ficha(props: {
   let alza: SVGGElement | undefined;
   let viva = false;
   createEffect(
-    on(props.lugar, (d, antes) => {
+    () => props.lugar(),
+    (d, antes) => {
       if (!el || !alza) return;
       if (!d) {
         viva = false;
@@ -45,7 +46,7 @@ export function Ficha(props: {
         viva = true;
         return;
       }
-      if (!viva) gsap.set(el, { ...props.nace(), opacity: 0 });
+      if (!viva) gsap.set(el, { ...untrack(() => props.nace()), opacity: 0 });
       gsap.to(el, {
         x,
         y,
@@ -68,7 +69,7 @@ export function Ficha(props: {
           },
         );
       viva = true;
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf([el, alza]));
   const caja = () => props.lugar() ?? { x: 0, y: 0, w: 40, h: 40 };
@@ -162,9 +163,10 @@ export function Nota(props: {
       x={props.x}
       y={props.y}
       text-anchor="middle"
-      class={`pointer-events-none text-[12px] font-semibold [paint-order:stroke] stroke-background stroke-[4px] ${
-        props.alerta ? "fill-destructive" : "fill-foreground"
-      }`}
+      class={[
+        "pointer-events-none text-[12px] font-semibold [paint-order:stroke] stroke-background stroke-[4px]",
+        props.alerta ? "fill-destructive" : "fill-foreground",
+      ]}
     >
       {props.texto}
     </text>

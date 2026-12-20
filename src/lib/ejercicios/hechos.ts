@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parse } from "yaml";
 import { planEjercicio, type Runners } from "./version";
 
 export type Invalidacion = { hash: string; motivo: string; parte: string };
@@ -109,7 +110,7 @@ export function hechosDe(
   id: string,
   runners: Runners,
 ): { version: string; hechos: Hechos } {
-  const meta = Bun.YAML.parse(
+  const meta = parse(
     readFileSync(join(dirEjercicio, "problema.yaml"), "utf8"),
   ) as Meta;
   if (meta.id !== id)

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal, flush } from "solid-js";
 import {
   CAMBIOS,
   CAPITULOS_GRAFO,
@@ -53,6 +53,7 @@ export default function EscenaOrdenModulos(props: { capitulo: Capitulo }) {
         ? actuales.filter((x) => x !== a())
         : [...actuales, a()],
     });
+    flush();
     const p = probarGrafo(grafo());
     t.poner(p.pasos);
     lograr(p.logros);

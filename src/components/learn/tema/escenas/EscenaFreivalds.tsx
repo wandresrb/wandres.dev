@@ -1,14 +1,13 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Match,
   Show,
   Switch,
   createEffect,
   createSignal,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { leerSemilla } from "@lib/study/escenas/aleatorizados";
@@ -148,9 +147,9 @@ function CuadroMatriz(props: {
       >
         {props.nombre}
       </text>
-      <Index each={props.m}>
+      <For each={props.m} keyed={false}>
         {(fila, f) => (
-          <Index each={fila()}>
+          <For each={fila()} keyed={false}>
             {(v, j) => (
               <Casilla
                 x={props.x + j * props.celda}
@@ -163,9 +162,9 @@ function CuadroMatriz(props: {
                 }
               />
             )}
-          </Index>
+          </For>
         )}
-      </Index>
+      </For>
     </g>
   );
 }
@@ -211,10 +210,12 @@ function Cuentas(props: { capitulo: "ronda" | "vectores" | "fijo" }) {
       setC(
         C().map((x, i) => x.map((v, k) => (i === f && k === j ? v + 1 : v))),
       );
+    flush();
     r.cargar(trazar());
   };
   const reparar = () => {
     setC(multiplicar(A(), B()).m);
+    flush();
     r.cargar(trazar());
   };
   const enviarSemilla = (texto: string) => {
@@ -222,6 +223,7 @@ function Cuentas(props: { capitulo: "ronda" | "vectores" | "fijo" }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setSemilla(l.valores[0]!);
+    flush();
     r.cargar(trazar());
   };
   const enviarMatrices = (texto: string) => {
@@ -237,6 +239,7 @@ function Cuentas(props: { capitulo: "ronda" | "vectores" | "fijo" }) {
         ? conTrampa(m, 0, 0)
         : m.map((x, i) => x.map((v, j) => (i === 1 && j === 1 ? v + 1 : v))),
     );
+    flush();
     r.cargar(trazar());
   };
 
@@ -314,7 +317,7 @@ function Cuentas(props: { capitulo: "ronda" | "vectores" | "fijo" }) {
           m={C()}
           alTocar={tocar}
         />
-        <Index each={columnas()}>
+        <For each={columnas()} keyed={false}>
           {(col, k) => (
             <g>
               <text
@@ -339,7 +342,7 @@ function Cuentas(props: { capitulo: "ronda" | "vectores" | "fijo" }) {
               </For>
             </g>
           )}
-        </Index>
+        </For>
         <Vuelo
           x={() => colX(columnaActiva()) + ANCHO_V / 2}
           y={() => yV() + 2 * ALTO_V + 10}
@@ -364,7 +367,7 @@ function Cuentas(props: { capitulo: "ronda" | "vectores" | "fijo" }) {
           >
             ¿Detecta?
           </text>
-          <Index each={paso().lista}>
+          <For each={paso().lista} keyed={false}>
             {(f, i) => (
               <g class="fill-current font-mono text-[12px]">
                 <text x={0} y={yL() + 24 + i * 24}>
@@ -386,7 +389,7 @@ function Cuentas(props: { capitulo: "ronda" | "vectores" | "fijo" }) {
                 </text>
               </g>
             )}
-          </Index>
+          </For>
         </Show>
       </svg>
 
@@ -470,10 +473,12 @@ function Domino() {
   const maxPares = () => 2 ** (n() - 1);
   const tocar = (f: number, j: number) => {
     setC(C().map((x, i) => x.map((v, k) => (i === f && k === j ? v - 1 : v))));
+    flush();
     r.cargar(trazar());
   };
   const reparar = () => {
     setC(multiplicar(A(), B()).m);
+    flush();
     r.cargar(trazar());
   };
   const enviar = (texto: string) => {
@@ -487,6 +492,7 @@ function Domino() {
         f.map((v, j) => (i === 0 && j === 0 ? v + 1 : v)),
       ),
     );
+    flush();
     r.cargar(trazar());
   };
   const lineas = () =>
@@ -498,11 +504,11 @@ function Domino() {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
       <svg
         role="img"
@@ -517,9 +523,9 @@ function Domino() {
         >
           D = A × B − C
         </text>
-        <Index each={paso().D}>
+        <For each={paso().D} keyed={false}>
           {(fila, f) => (
-            <Index each={fila()}>
+            <For each={fila()} keyed={false}>
               {(v, j) => (
                 <Casilla
                   x={x0() + j * CELDA_D}
@@ -531,9 +537,9 @@ function Domino() {
                   alTocar={() => tocar(f, j)}
                 />
               )}
-            </Index>
+            </For>
           )}
-        </Index>
+        </For>
         <Show when={paso().celda}>
           <text x={0} y={yP()} class="fill-muted-foreground text-[12px]">
             r[{paso().celda!.j}] = 0
@@ -546,7 +552,7 @@ function Domino() {
             r[{paso().celda!.j}] = 1
           </text>
         </Show>
-        <Index each={paso().pares}>
+        <For each={paso().pares} keyed={false}>
           {(p, i) => {
             const y = () => yP() + 8 + i * ALTO_PAR;
             const lado = (x: number, r: readonly number[], v: number) => (
@@ -585,7 +591,7 @@ function Domino() {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
       <div class="flex flex-wrap items-center gap-2">
         <span class="type-caption text-muted-foreground">
@@ -639,15 +645,15 @@ function Costo() {
     compacto: true,
   });
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = String(k());
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
-  onMount(() => {
+  createEffect(
+    () => ({ g: grafica(), m: medida(), clave: String(k()) }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -658,12 +664,12 @@ function Costo() {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
   const enviar = (texto: string) => {
     const l = leerNumeros(texto, { min: 1, max: 30, largoMin: 1, largoMax: 1 });
@@ -687,11 +693,11 @@ function Costo() {
         class="h-[clamp(14rem,32dvh,22rem)] w-full"
       />
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
       <CampoDatos
         etiqueta="k, rondas"

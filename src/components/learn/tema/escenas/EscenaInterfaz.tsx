@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
 import {
@@ -7,12 +7,11 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Component,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic } from "@solidjs/web";
 import {
   CODIGO_CONJUNTO,
   INTERFAZ,
@@ -58,14 +57,14 @@ export type Capitulo = CapituloGuion;
 
 function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 640);
     medir();
     const o = new ResizeObserver(medir);
     o.observe(el);
-    onCleanup(() => o.disconnect());
+    return () => o.disconnect();
   });
   return angosto;
 }
@@ -200,7 +199,10 @@ function EscenaPar(props: { capitulo: CapituloPar }) {
           />
         </div>
         <div
-          class={`grid flex-1 content-center items-start gap-3 ${angosto() ? "grid-cols-1" : "grid-cols-2"}`}
+          class={[
+            "grid flex-1 content-center items-start gap-3",
+            angosto() ? "grid-cols-1" : "grid-cols-2",
+          ]}
         >
           <section aria-label="Casilleros" class="flex flex-col gap-2">
             <Rotulo
@@ -383,7 +385,12 @@ function EscenaConjunto() {
                 <text
                   x="2"
                   y={y + 16}
-                  class={`text-[14px] ${señalada() ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}
+                  class={[
+                    "text-[14px]",
+                    señalada()
+                      ? "fill-foreground font-semibold"
+                      : "fill-muted-foreground",
+                  ]}
                 >
                   {f.nombre}
                 </text>
@@ -500,23 +507,21 @@ function EscenaConjunto() {
 function Sitios(props: { tocados: number; alerta: boolean }) {
   let el: HTMLOListElement | undefined;
   createEffect(
-    on(
-      () => props.tocados,
-      () => {
-        if (!el || reducido()) return;
-        gsap.fromTo(
-          el.children,
-          { scale: 0.8 },
-          {
-            scale: 1,
-            duration: 0.3,
-            stagger: { amount: 0.5, from: "start" },
-            ease: "back.out(2)",
-          },
-        );
-      },
-      { defer: true },
-    ),
+    () => props.tocados,
+    () => {
+      if (!el || reducido()) return;
+      gsap.fromTo(
+        el.children,
+        { scale: 0.8 },
+        {
+          scale: 1,
+          duration: 0.3,
+          stagger: { amount: 0.5, from: "start" },
+          ease: "back.out(2)",
+        },
+      );
+    },
+    { defer: true },
   );
   onCleanup(() => el && gsap.killTweensOf(el.children));
   const tono = (k: number) =>
@@ -538,7 +543,10 @@ function Sitios(props: { tocados: number; alerta: boolean }) {
         <For each={Array.from({ length: SITIOS }, (_, k) => k)}>
           {(k) => (
             <li
-              class={`aspect-square rounded border transition-colors duration-300 ${tono(k)}`}
+              class={[
+                "aspect-square rounded border transition-colors duration-300",
+                tono(k),
+              ]}
             />
           )}
         </For>
@@ -607,7 +615,7 @@ function EscenaCambiar() {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={rep() === o}
+                aria-pressed={rep() === o ? "true" : "false"}
                 class={rep() === o ? PRINCIPAL : BOTON}
                 onClick={() => setRep(o)}
               >
@@ -627,7 +635,10 @@ function EscenaCambiar() {
       </Show>
 
       <div
-        class={`grid items-stretch gap-3 ${angosto() ? "grid-cols-1" : "grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"}`}
+        class={[
+          "grid items-stretch gap-3",
+          angosto() ? "grid-cols-1" : "grid-cols-[minmax(0,5fr)_minmax(0,6fr)]",
+        ]}
       >
         <section
           aria-label="Fuera: la pantalla"
@@ -645,7 +656,10 @@ function EscenaCambiar() {
             <For each={pantalla()}>
               {(l) => (
                 <li
-                  class={`rounded px-2 py-0.5 break-words ${l.marca ? "bg-gold/25" : ""}`}
+                  class={[
+                    "rounded px-2 py-0.5 break-words",
+                    { "bg-gold/25": l.marca },
+                  ]}
                 >
                   {l.texto}
                 </li>
@@ -762,7 +776,10 @@ function EscenaFicha() {
                 </span>
               </div>
               <span
-                class={`type-body-sm transition-opacity duration-300 ${k() < r.paso().hasta ? "" : "opacity-0"}`}
+                class={[
+                  "type-body-sm transition-opacity duration-300",
+                  { "opacity-0": !(k() < r.paso().hasta) },
+                ]}
               >
                 {f.respuesta}
               </span>
@@ -774,7 +791,7 @@ function EscenaFicha() {
         <div class="flex flex-wrap gap-2 border-t border-border pt-4">
           <button
             type="button"
-            aria-pressed={rep() === "casilleros"}
+            aria-pressed={rep() === "casilleros" ? "true" : "false"}
             class={rep() === "casilleros" ? PRINCIPAL : BOTON}
             onClick={() => setRep("casilleros")}
           >
@@ -782,7 +799,7 @@ function EscenaFicha() {
           </button>
           <button
             type="button"
-            aria-pressed={rep() === "notas"}
+            aria-pressed={rep() === "notas" ? "true" : "false"}
             class={rep() === "notas" ? PRINCIPAL : BOTON}
             onClick={() => setRep("notas")}
           >

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   aTexto,
   crearEntrada,
@@ -88,10 +88,8 @@ export default function EscenaRamas(props: { capitulo: Capitulo }) {
     const l = leerMochila(texto, { objetosMax: 4 });
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setEntrada(l.entrada);
-      r.cargar(trazarRamas(l.entrada));
-    });
+    setEntrada(l.entrada);
+    r.cargar(trazarRamas(l.entrada));
   };
   const lineas = () =>
     CODIGO.map((l) => ({

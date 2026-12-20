@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Match, Switch, createSignal } from "solid-js";
 import { FAMOSOS, type Famoso } from "@lib/study/escenas/invariantes-tablas";
 import { BOTON, Lateral } from "./comun";
@@ -98,9 +98,10 @@ function Figura(props: { f: Famoso; datos: () => readonly number[] }) {
             x={24 + (d()[1]! - 1) * 70}
             y={84}
             text-anchor="middle"
-            class={`font-mono text-[13px] ${
-              d()[0] === d()[1] ? "fill-muted-foreground" : "fill-destructive"
-            }`}
+            class={[
+              "font-mono text-[13px]",
+              d()[0] === d()[1] ? "fill-muted-foreground" : "fill-destructive",
+            ]}
           >
             final
           </text>
@@ -133,9 +134,10 @@ function Tarjeta(props: { f: Famoso }) {
   const cumple = () => props.f.cumple(datos());
   return (
     <li
-      class={`escena-estacion flex min-w-0 flex-col gap-2 rounded-2xl p-3 transition-colors duration-200 ${
-        cumple() ? "" : "bg-destructive/10! outline-2 outline-destructive"
-      }`}
+      class={[
+        "escena-estacion flex min-w-0 flex-col gap-2 rounded-2xl p-3 transition-colors duration-200",
+        cumple() ? "" : "bg-destructive/10! outline-2 outline-destructive",
+      ]}
     >
       <p class="m-0 type-body-sm font-semibold">{props.f.titulo}</p>
       <Figura f={props.f} datos={datos} />
@@ -152,7 +154,7 @@ function Tarjeta(props: { f: Famoso }) {
       <p class="m-0 type-caption text-muted-foreground">{props.f.luego}</p>
       <button
         type="button"
-        aria-pressed={rota()}
+        aria-pressed={rota() ? "true" : "false"}
         class={`${BOTON} self-start`}
         onClick={() => setRota(!rota())}
       >

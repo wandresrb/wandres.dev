@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import {
   COSTOS,
   costoDe,
@@ -56,7 +56,7 @@ function Tabla(props: {
         viewBox={`0 0 ${ancho()} ${alto}`}
         class="block h-auto w-full text-foreground"
       >
-        <Index each={indices}>
+        <For each={indices} keyed={false}>
           {(j) => (
             <text
               x={x0() + (j() + 0.5) * celda()}
@@ -67,8 +67,8 @@ function Tabla(props: {
               {props.columna(j())}
             </text>
           )}
-        </Index>
-        <Index each={indices}>
+        </For>
+        <For each={indices} keyed={false}>
           {(i) => (
             <>
               <text
@@ -79,7 +79,7 @@ function Tabla(props: {
               >
                 {props.fila(i())}
               </text>
-              <Index each={indices}>
+              <For each={indices} keyed={false}>
                 {(j) => {
                   const m = () => props.marca(i(), j());
                   const X = () => x0() + j() * celda() + 3;
@@ -94,7 +94,7 @@ function Tabla(props: {
                             role: "button",
                             tabindex: 0,
                             "aria-label": `Dar al trabajador ${i()} la tarea ${j()}, de costo ${costo()}`,
-                            "aria-pressed": m().dorada,
+                            "aria-pressed": m().dorada ? "true" : "false",
                             onClick: () => props.alTocar?.(i(), j()),
                             onKeyDown: (e: KeyboardEvent) => {
                               if (e.key === "Enter" || e.key === " ") {
@@ -156,10 +156,10 @@ function Tabla(props: {
                     </g>
                   );
                 }}
-              </Index>
+              </For>
             </>
           )}
-        </Index>
+        </For>
       </svg>
     </div>
   );
@@ -280,6 +280,7 @@ function CapComprobar() {
     setError("");
     setU(l.u);
     setV(l.v);
+    flush();
     correr();
   };
   const asignar = (i: number, j: number) => {
@@ -288,6 +289,7 @@ function CapComprobar() {
     p[otro] = p[i]!;
     p[i] = j;
     setPerm(p);
+    flush();
     correr();
   };
   const vista = createMemo(() => {
@@ -408,7 +410,7 @@ function Barras(props: {
         >
           base {base}
         </text>
-        <Index each={props.todas()}>
+        <For each={props.todas()} keyed={false}>
           {(p, k) => {
             const y = 20 + k * FILA;
             const visible = () => k < props.hechas();
@@ -453,7 +455,7 @@ function Barras(props: {
               </g>
             );
           }}
-        </Index>
+        </For>
         <line
           x1={X(base)}
           x2={X(base)}

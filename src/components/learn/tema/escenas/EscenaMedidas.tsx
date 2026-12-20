@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, createEffect, createSignal, onSettled } from "solid-js";
 import {
   CAPITULOS_MEDIDAS,
   MEDIDAS_DIAGNOSTICO,
@@ -23,22 +23,24 @@ export default function EscenaMedidas(props: { capitulo: Capitulo }) {
     createSignal<ReturnType<typeof crearGraficaCpp>>();
   const medida = () => MEDIDAS_DIAGNOSTICO[props.capitulo];
 
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    g.pintar(
-      {
-        etiquetas: medida().etiquetas,
-        series: medida().series,
-        visibles: t.paso().foto.visibles,
-        unidad: medida().unidad ?? "ms",
-        ...(medida().lineal && { lineal: true }),
-      },
-      !reducido(),
-    );
-  });
+  createEffect(
+    () => ({ g: grafica(), visibles: t.paso().foto.visibles }),
+    ({ g, visibles }) => {
+      if (!g) return;
+      g.pintar(
+        {
+          etiquetas: medida().etiquetas,
+          series: medida().series,
+          visibles,
+          unidad: medida().unidad ?? "ms",
+          ...(medida().lineal && { lineal: true }),
+        },
+        !reducido(),
+      );
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     const observador = new ResizeObserver(() => grafica()?.medir());
     observador.observe(lienzo!);
@@ -50,12 +52,12 @@ export default function EscenaMedidas(props: { capitulo: Capitulo }) {
     void import("./grafica-cpp").then(({ crearGraficaCpp }) => {
       if (vivo) setGrafica(crearGraficaCpp(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   return (

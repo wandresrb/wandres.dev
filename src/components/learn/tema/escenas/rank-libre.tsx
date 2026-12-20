@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { createSignal } from "solid-js";
 import type { PasoS } from "@lib/study/escenas/sucintas-foto";
 import {
@@ -51,7 +51,7 @@ export function EscenaLibre() {
     tiempo: 1100,
   });
   const angosto = usarAngosto(() => raiz);
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) => setLogrados((s) => new Set([...s, id]));
   const foto = () => r.paso().tira ?? apertura(bits, "").tira!;
   const tocar = (p: number) => {
     const h = cambiar(bits, p);

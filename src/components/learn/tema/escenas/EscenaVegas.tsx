@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   EJEMPLO,
   EJEMPLO_K,
@@ -246,7 +246,7 @@ function Bandejas(props: { capitulo: "vuelta" | "iguales" }) {
       <Show when={conIguales}>
         <button
           type="button"
-          aria-pressed={modo() === "dos"}
+          aria-pressed={modo() === "dos" ? "true" : "false"}
           class={modo() === "dos" ? PRINCIPAL : BOTON}
           onClick={alternar}
         >
@@ -326,11 +326,11 @@ function Carriles() {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
       <svg
         role="img"
@@ -349,7 +349,7 @@ function Carriles() {
         >
           Respuesta
         </text>
-        <Index each={paso().carriles}>
+        <For each={paso().carriles} keyed={false}>
           {(c, i) => {
             const y = () => 24 + i * ALTO_CARRIL;
             const trozos = () => {
@@ -370,7 +370,7 @@ function Carriles() {
                 >
                   {c().semilla}
                 </text>
-                <Index each={trozos()}>
+                <For each={trozos()} keyed={false}>
                   {(t) => (
                     <rect
                       x={t().x}
@@ -381,7 +381,7 @@ function Carriles() {
                       class="fill-foreground/30"
                     />
                   )}
-                </Index>
+                </For>
                 <rect
                   x={W() - 34}
                   y={y() + 1}
@@ -403,7 +403,7 @@ function Carriles() {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
       <p class="m-0 type-caption text-muted-foreground">
         Cada bloque es una vuelta, y su largo, los valores que aún estaban en

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   responderAdversario,
@@ -100,7 +100,14 @@ export default function EscenaMiraTodo() {
                     : `Posición ${c}: ${texto()}`
                 }
                 data-foco={trampa() !== undefined ? "" : undefined}
-                class={`escena-estacion flex min-h-20 items-center sm:min-h-36 justify-center rounded-2xl font-mono text-2xl font-semibold focus-ring ${trampa() !== undefined ? "text-gold" : texto() === undefined ? "text-muted-foreground" : ""}`}
+                class={[
+                  "escena-estacion flex min-h-20 items-center sm:min-h-36 justify-center rounded-2xl font-mono text-2xl font-semibold focus-ring",
+                  trampa() !== undefined
+                    ? "text-gold"
+                    : texto() === undefined
+                      ? "text-muted-foreground"
+                      : "",
+                ]}
                 onClick={() => abrir(c)}
               >
                 {texto() ?? "?"}

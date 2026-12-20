@@ -1,12 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
-  batch,
   createEffect,
   createMemo,
   createSignal,
-  on,
+  flush,
   onCleanup,
 } from "solid-js";
 import { gsap } from "gsap";
@@ -337,13 +336,14 @@ function OrdenAristas(props: { grafo: () => Grafo; paso: () => PasoPasada }) {
         {(a, k) => (
           <li
             aria-current={k() === turno() ? "step" : undefined}
-            class={`rounded-lg border px-2 py-1 font-mono text-[13px] whitespace-nowrap transition-colors duration-200 ${
+            class={[
+              "rounded-lg border px-2 py-1 font-mono text-[13px] whitespace-nowrap transition-colors duration-200",
               k() === turno()
                 ? "border-gold bg-gold/20 font-semibold text-foreground"
                 : k() < turno()
                   ? "border-border text-muted-foreground"
-                  : "border-border text-foreground"
-            }`}
+                  : "border-border text-foreground",
+            ]}
           >
             {`${a.a}→${a.b} (${num(a.peso ?? 1)})`}
           </li>
@@ -420,28 +420,34 @@ function TablaPasadas(props: {
           <For each={filas()}>
             {(k) => (
               <tr
-                class={`border-t ${esControl(k) ? "border-dashed border-foreground/50" : "border-border"}`}
+                class={[
+                  "border-t",
+                  esControl(k)
+                    ? "border-dashed border-foreground/50"
+                    : "border-border",
+                ]}
               >
                 <th
                   scope="row"
-                  class={`px-0 py-1.5 text-left font-normal ${
+                  class={[
+                    "px-0 py-1.5 text-left font-normal",
                     props.paso().pasada === k
                       ? "text-foreground"
-                      : "text-muted-foreground"
-                  }`}
+                      : "text-muted-foreground",
+                  ]}
                 >
                   {esControl(k) ? `${k} ?` : k}
                 </th>
                 <For each={props.grafo().vertices}>
                   {(v) => (
                     <td
-                      class={`px-0 py-1.5 transition-colors duration-200 ${
-                        turno(k, v) ? "bg-gold/20 text-foreground" : ""
-                      } ${
+                      class={[
+                        "px-0 py-1.5 transition-colors duration-200",
+                        turno(k, v) ? "bg-gold/20 text-foreground" : "",
                         cambio(k, v)
                           ? "font-bold text-foreground"
-                          : "text-muted-foreground"
-                      }`}
+                          : "text-muted-foreground",
+                      ]}
                     >
                       <span class="block min-h-[1.25em]">{valor(k, v)}</span>
                       <Show when={props.conCota}>
@@ -477,25 +483,23 @@ function Viaje(props: {
   let linea: gsap.core.Timeline | undefined;
   const texto = () => props.oferta()?.texto ?? "";
   createEffect(
-    on(
-      props.oferta,
-      (o) => {
-        linea?.kill();
-        if (!pieza) return;
-        if (!o || reducido()) {
-          gsap.set(pieza, { opacity: 0 });
-          return;
-        }
-        const x = o.desde.x + (o.hasta.x - o.desde.x) * 0.72;
-        const y = o.desde.y + (o.hasta.y - o.desde.y) * 0.72;
-        linea = gsap
-          .timeline()
-          .set(pieza, { x: o.desde.x, y: o.desde.y, opacity: 1 })
-          .to(pieza, { x, y, duration: 0.55, ease: "power2.inOut" })
-          .to(pieza, { opacity: 0, duration: 0.25, delay: 0.35 });
-      },
-      { defer: true },
-    ),
+    () => props.oferta(),
+    (o) => {
+      linea?.kill();
+      if (!pieza) return;
+      if (!o || reducido()) {
+        gsap.set(pieza, { opacity: 0 });
+        return;
+      }
+      const x = o.desde.x + (o.hasta.x - o.desde.x) * 0.72;
+      const y = o.desde.y + (o.hasta.y - o.desde.y) * 0.72;
+      linea = gsap
+        .timeline()
+        .set(pieza, { x: o.desde.x, y: o.desde.y, opacity: 1 })
+        .to(pieza, { x, y, duration: 0.55, ease: "power2.inOut" })
+        .to(pieza, { opacity: 0, duration: 0.25, delay: 0.35 });
+    },
+    { defer: true },
   );
   onCleanup(() => linea?.kill());
   return (
@@ -640,24 +644,22 @@ export default function EscenaPasadas(props: { capitulo: Capitulo }) {
   const cumpleTodo = () => paso().filas.every((f) => f.cumple);
 
   const elegirVariante = (v: string) => {
-    batch(() => {
-      setVariante(v);
-      const grafo = grafoDe(c, v);
-      setG(grafo);
-      setCeldas(celdasDe(c, v));
-      setOrigen(c === "divisas" ? "USD" : grafo.vertices[0]!);
-      lanzar();
-    });
+    setVariante(v);
+    const grafo = grafoDe(c, v);
+    setG(grafo);
+    setCeldas(celdasDe(c, v));
+    setOrigen(c === "divisas" ? "USD" : grafo.vertices[0]!);
+    flush();
+    lanzar();
   };
   const enviar = (texto: string) => {
     const l = leerAristas(texto, LEER);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setG(l.grafo);
-      setOrigen(l.grafo.vertices[0]!);
-      lanzar();
-    });
+    setG(l.grafo);
+    setOrigen(l.grafo.vertices[0]!);
+    flush();
+    lanzar();
   };
 
   return (
@@ -685,10 +687,9 @@ export default function EscenaPasadas(props: { capitulo: Capitulo }) {
           ]}
           valor={() => (conComprobar() ? "si" : "no")}
           alElegir={(v) => {
-            batch(() => {
-              setConComprobar(v === "si");
-              lanzar();
-            });
+            setConComprobar(v === "si");
+            flush();
+            lanzar();
           }}
         />
       </Show>
@@ -736,10 +737,9 @@ export default function EscenaPasadas(props: { capitulo: Capitulo }) {
           {...(c === "libre"
             ? {
                 alElegirVertice: (v: string) => {
-                  batch(() => {
-                    setOrigen(v);
-                    lanzar();
-                  });
+                  setOrigen(v);
+                  flush();
+                  lanzar();
                 },
               }
             : {})}

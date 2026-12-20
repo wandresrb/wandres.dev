@@ -15,3 +15,11 @@ declare namespace App {
     tema?: import("./lib/study/tema-model").TemaArmado;
   }
 }
+
+interface Element {
+  before(...nodes: (Node | string)[]): void;
+  after(...nodes: (Node | string)[]): void;
+  prepend(...nodes: (Node | string)[]): void;
+  append(...nodes: (Node | string)[]): void;
+  remove(): void;
+}

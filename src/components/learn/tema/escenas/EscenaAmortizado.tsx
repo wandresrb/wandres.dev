@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal, type Component } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic } from "@solidjs/web";
 import {
   CUARTO,
   DUPLICAR,
@@ -429,7 +429,7 @@ function Comparar() {
                 {(r) => (
                   <button
                     type="button"
-                    aria-pressed={id() === r.id}
+                    aria-pressed={id() === r.id ? "true" : "false"}
                     class={id() === r.id ? PRINCIPAL : BOTON}
                     onClick={() => elegir(r.id, n())}
                   >
@@ -567,7 +567,7 @@ function Encogimiento() {
           >
             <button
               type="button"
-              aria-pressed={regla() === MITAD}
+              aria-pressed={regla() === MITAD ? "true" : "false"}
               class={regla() === MITAD ? PRINCIPAL : BOTON}
               onClick={() => setRegla(MITAD)}
             >
@@ -575,7 +575,7 @@ function Encogimiento() {
             </button>
             <button
               type="button"
-              aria-pressed={regla() === CUARTO}
+              aria-pressed={regla() === CUARTO ? "true" : "false"}
               class={regla() === CUARTO ? PRINCIPAL : BOTON}
               onClick={() => setRegla(CUARTO)}
             >

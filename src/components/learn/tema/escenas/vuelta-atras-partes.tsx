@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, onMount, type JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, onSettled } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { gsap } from "gsap";
 import {
   plantar,
@@ -20,7 +21,7 @@ const CRUZ = 3;
 
 function Aparece(props: { children: JSX.Element }) {
   let el: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido()) gsap.from(el, { opacity: 0, duration: 0.3 });
   });
   return <g ref={el}>{props.children}</g>;
@@ -71,7 +72,7 @@ export function ArbolBusqueda(props: {
       viewBox={`0 0 ${props.ancho()} ${alto()}`}
       class="block h-auto w-full text-foreground"
     >
-      <Index each={visibles()}>
+      <For each={visibles()} keyed={false}>
         {(n) => {
           const padre = () => porId().get(n().padre);
           const corte = () => n().tipo === "cortado" || n().tipo === "perdido";
@@ -108,8 +109,8 @@ export function ArbolBusqueda(props: {
             </Show>
           );
         }}
-      </Index>
-      <Index each={visibles()}>
+      </For>
+      <For each={visibles()} keyed={false}>
         {(n) => (
           <Show when={n().tipo !== "cortado" && n().tipo !== "perdido"}>
             <Aparece>
@@ -145,7 +146,7 @@ export function ArbolBusqueda(props: {
             </Aparece>
           </Show>
         )}
-      </Index>
+      </For>
       <Show when={porId().get(props.actual())} keyed>
         {(n) => {
           const texto = () => props.rotulo?.(n);
@@ -212,7 +213,7 @@ export function BotonOpcion(props: {
   return (
     <button
       type="button"
-      aria-pressed={props.activa}
+      aria-pressed={props.activa ? "true" : "false"}
       data-activa={props.activa ? "" : undefined}
       class="escena-estacion flex min-h-11 min-w-0 flex-1 basis-40 flex-col gap-0.5 rounded-2xl px-3 py-2 text-left focus-ring"
       onClick={props.alElegir}

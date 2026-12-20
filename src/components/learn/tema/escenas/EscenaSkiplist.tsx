@@ -1,12 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { Skiplist } from "@lib/study/escenas/skiplist";
 import { fotoDe, type PasoSkip } from "@lib/study/escenas/skiplist-foto";
 import {
@@ -98,13 +91,22 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
   });
   const angosto = usarAngosto(() => raiz);
   createEffect(
-    on([desde, hasta, porClave], () => r.poner(guion()), { defer: true }),
+    () => guion(),
+    (steps) => {
+      r.poner(steps);
+    },
+    { defer: true },
   );
 
-  createEffect(() => {
-    const t = r.paso().toque;
-    setAlturas(r.espera() && t ? t.base : undefined);
-  });
+  createEffect(
+    () => {
+      const t = r.paso().toque;
+      return r.espera() && t ? t.base : undefined;
+    },
+    (base) => {
+      setAlturas(base);
+    },
+  );
   const tocables = createMemo(() => {
     const t = r.paso().toque;
     const a = alturas();

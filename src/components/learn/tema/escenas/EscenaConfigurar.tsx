@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
 import {
   CODIGO_AVISOS,
   CODIGO_FEATURE,

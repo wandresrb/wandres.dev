@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import type {
   Casilla,
@@ -55,14 +54,14 @@ function geometria(ranuras: number, angosto: boolean): GeoCinta {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -87,26 +86,32 @@ function Pieza(props: {
   let el: SVGGElement | undefined;
   const inicio = props.destino();
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       if (!antes || reducido()) return void gsap.set(el, { x: d.x, y: d.y });
       if (antes.x === d.x && antes.y === d.y) return;
       gsap.to(el, { x: d.x, y: d.y, duration: 0.55, ease: "power2.inOut" });
-    }),
+    },
   );
   createEffect(
-    on(props.apagada, (apagada, antes) => {
+    () => ({
+      apagada: props.apagada(),
+      rotulo: props.rotulo(),
+      demora: props.demora(),
+    }),
+    ({ apagada, rotulo, demora }, antes) => {
       if (!el) return;
-      const opacity = apagada ? (props.rotulo() ? 0.6 : 0.26) : 1;
+      const opacity = apagada ? (rotulo ? 0.6 : 0.26) : 1;
       if (antes === undefined || reducido())
         return void gsap.set(el, { opacity });
       gsap.to(el, {
         opacity,
         duration: 0.45,
-        delay: apagada ? props.demora() : 0,
+        delay: apagada ? demora : 0,
         ease: "power1.out",
       });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const color = () => {
@@ -125,14 +130,17 @@ function Pieza(props: {
         rx="9"
         stroke-width="1.5"
         data-foco={props.tono() === "foco" ? "" : undefined}
-        class={`transition-colors duration-200 ${color() || "escena-cubeta"}`}
+        class={["transition-colors duration-200", color() || "escena-cubeta"]}
       />
       <text
         x={props.w() / 2}
         y={props.h() / 2 + (props.rotulo() ? 6 : 0)}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-foreground font-mono font-semibold ${props.w() > 90 ? "text-[26px]" : "text-[19px]"}`}
+        class={[
+          "fill-foreground font-mono font-semibold",
+          props.w() > 90 ? "text-[26px]" : "text-[19px]",
+        ]}
       >
         {props.casilla()?.valor}
       </text>
@@ -159,7 +167,8 @@ function Chip(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       if (!d)
         return void gsap.to(el, {
@@ -177,7 +186,7 @@ function Chip(props: {
         ease: "power3.inOut",
         overwrite: true,
       });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -198,7 +207,10 @@ function Chip(props: {
         y={CHIP_ALTO / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono text-[13px] font-semibold ${props.dorado ? "fill-foreground" : "fill-background"}`}
+        class={[
+          "font-mono text-[13px] font-semibold",
+          props.dorado ? "fill-foreground" : "fill-background",
+        ]}
       >
         {props.nombre}
       </text>
@@ -387,7 +399,11 @@ export function Dato(props: {
         {props.nombre}
       </span>
       <span
-        class={`truncate font-mono font-semibold ${props.chico ? "text-sm" : "text-base sm:text-lg"} ${props.error ? "text-destructive" : ""}`}
+        class={[
+          "truncate font-mono font-semibold",
+          props.chico ? "text-sm" : "text-base sm:text-lg",
+          { "text-destructive": props.error },
+        ]}
       >
         {props.valor}
       </span>
@@ -410,11 +426,12 @@ export function Regla(props: { paso: () => PasoCinta; texto?: string }) {
       : `Si ${p().x} está, está entre lo y hi`);
   return (
     <div
-      class={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-2 ${
+      class={[
+        "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-2",
         p().rota
           ? "bg-destructive/10 text-destructive"
-          : "escena-estacion text-foreground"
-      }`}
+          : "escena-estacion text-foreground",
+      ]}
     >
       <span class="type-body-sm font-semibold">
         {p().rota ? `Regla rota: ${p().x} quedó fuera de lo y hi` : regla()}

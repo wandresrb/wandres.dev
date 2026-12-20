@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   DATOS_PEDIDO,
@@ -62,7 +62,10 @@ function Diff(props: {
             <>
               <span
                 aria-hidden="true"
-                class={`w-3 shrink-0 ${l.tipo === "quita" ? "text-destructive" : "text-gold-text"}`}
+                class={[
+                  "w-3 shrink-0",
+                  l.tipo === "quita" ? "text-destructive" : "text-gold-text",
+                ]}
               >
                 {l.tipo ? SIGNO[l.tipo] : ""}
               </span>
@@ -74,7 +77,10 @@ function Diff(props: {
                     : ""}
               </span>
               <span
-                class={`min-w-0 break-words whitespace-pre-wrap ${l.tipo === "quita" ? "line-through opacity-60" : ""}`}
+                class={[
+                  "min-w-0 break-words whitespace-pre-wrap",
+                  l.tipo === "quita" ? "line-through opacity-60" : "",
+                ]}
               >
                 <Pseudo texto={l.texto} />
               </span>
@@ -199,9 +205,12 @@ function EscenaPedido() {
     if (!s.delete(id)) s.add(id);
     setDatos(s);
   };
-  createEffect(() => {
-    if (r.espera() && entrega().cumple) r.responder("cumple");
-  });
+  createEffect(
+    () => Boolean(r.espera()) && entrega().cumple,
+    (ready) => {
+      if (ready) r.responder("cumple");
+    },
+  );
   const pedido = () => {
     const partes = DATOS_PEDIDO.filter((d) => datos().has(d.id)).map(
       (d) => d.texto,

@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, onSettled } from "solid-js";
 import type { FotoZoom, PalabraF } from "@lib/study/escenas/sucintas-foto";
 import { reducido } from "./comun";
 
@@ -16,7 +16,7 @@ const mil = (v: number) => v.toLocaleString("es", { useGrouping: "always" });
 
 function Abre(props: { x: number; y: number; children: unknown }) {
   let g: SVGGElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!g || reducido()) return;
     gsap.fromTo(
       g,
@@ -68,7 +68,10 @@ function Caja(props: {
         y={props.y + ALTO_CAJA / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`pointer-events-none fill-foreground font-mono font-semibold ${props.chica ? "text-[12px]" : "text-[14px]"}`}
+        class={[
+          "pointer-events-none fill-foreground font-mono font-semibold",
+          props.chica ? "text-[12px]" : "text-[14px]",
+        ]}
       >
         {props.texto}
       </text>
@@ -203,26 +206,22 @@ export function Zoom(props: { foto: () => FotoZoom; angosto: () => boolean }) {
   let marca: SVGGElement | undefined;
   let hecho: SVGRectElement | undefined;
   createEffect(
-    on(
-      () => z().marca,
-      (m, antes) => {
-        if (!marca || m === undefined) return;
-        const x = xPos(m);
-        if (antes === undefined || reducido()) gsap.set(marca, { x });
-        else gsap.to(marca, { x, duration: 0.5, ease: "power3.inOut" });
-      },
-    ),
+    () => z().marca,
+    (m, antes) => {
+      if (!marca || m === undefined) return;
+      const x = xPos(m);
+      if (antes === undefined || reducido()) gsap.set(marca, { x });
+      else gsap.to(marca, { x, duration: 0.5, ease: "power3.inOut" });
+    },
   );
   createEffect(
-    on(
-      () => z().recorrido,
-      (r) => {
-        if (!hecho) return;
-        const width = r === undefined ? 0 : xPos(r);
-        if (reducido()) gsap.set(hecho, { attr: { width } });
-        else gsap.to(hecho, { attr: { width }, duration: 0.7, ease: "none" });
-      },
-    ),
+    () => z().recorrido,
+    (r) => {
+      if (!hecho) return;
+      const width = r === undefined ? 0 : xPos(r);
+      if (reducido()) gsap.set(hecho, { attr: { width } });
+      else gsap.to(hecho, { attr: { width }, duration: 0.7, ease: "none" });
+    },
   );
   return (
     <svg

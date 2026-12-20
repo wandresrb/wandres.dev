@@ -1,14 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
 import {
   ARCHIVO,
   ENTRADAS,
@@ -44,7 +35,7 @@ function Archivo(props: {
                       type="button"
                       class="cuenta-pieza cursor-pointer text-left font-[inherit] focus-ring"
                       data-foco={props.foco() === id() ? "" : undefined}
-                      aria-pressed={props.foco() === id()}
+                      aria-pressed={props.foco() === id() ? "true" : "false"}
                       aria-label={`${PIEZAS.find((p) => p.id === id())!.nombre}: ${t.texto}`}
                       onClick={() => props.alElegir(id())}
                     >
@@ -64,10 +55,10 @@ function Archivo(props: {
 function Piezas(props: { paso: De<"piezas"> }) {
   const [elegida, setElegida] = createSignal<PiezaId>();
   createEffect(
-    on(
-      () => props.paso,
-      () => setElegida(undefined),
-    ),
+    () => props.paso,
+    () => {
+      setElegida(undefined);
+    },
   );
   const foco = () => elegida() ?? props.paso.foco;
   const pieza = () => PIEZAS.find((p) => p.id === foco());
@@ -112,10 +103,10 @@ function Piezas(props: { paso: De<"piezas"> }) {
 function Carpeta(props: { paso: De<"carpeta"> }) {
   const [elegida, setElegida] = createSignal<string>();
   createEffect(
-    on(
-      () => props.paso,
-      () => setElegida(undefined),
-    ),
+    () => props.paso,
+    () => {
+      setElegida(undefined);
+    },
   );
   const visibles = () =>
     props.paso.fase === "compilar" ? ENTRADAS : alConfigurar();
@@ -137,7 +128,7 @@ function Carpeta(props: { paso: De<"carpeta"> }) {
                       : undefined
                   }
                   data-editada={elegida() === e.nombre ? "" : undefined}
-                  aria-pressed={elegida() === e.nombre}
+                  aria-pressed={elegida() === e.nombre ? "true" : "false"}
                   onClick={() => setElegida(e.nombre)}
                 >
                   {e.nombre}
@@ -232,9 +223,16 @@ function Caja(props: { panel: Panel }) {
 function Arbol(props: { paso: De<"arbol">; angosto: () => boolean }) {
   return (
     <div
-      class={`grid flex-1 gap-4 ${props.angosto() || props.paso.paneles.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}
+      class={[
+        "grid flex-1 gap-4",
+        props.angosto() || props.paso.paneles.length === 1
+          ? "grid-cols-1"
+          : "grid-cols-2",
+      ]}
     >
-      <Index each={props.paso.paneles}>{(p) => <Caja panel={p()} />}</Index>
+      <For keyed={false} each={props.paso.paneles}>
+        {(p) => <Caja panel={p()} />}
+      </For>
     </div>
   );
 }

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createMemo, createSignal, flush } from "solid-js";
 import {
   aTexto,
   colocar,
@@ -159,6 +159,7 @@ function Corrida(props: { capitulo: Exclude<Capitulo, "prueba"> }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setG(l.grafo);
+    flush();
     lanzar();
   };
 
@@ -175,6 +176,7 @@ function Corrida(props: { capitulo: Exclude<Capitulo, "prueba"> }) {
           valor={variante}
           alElegir={(v) => {
             setVariante(v);
+            flush();
             lanzar();
           }}
         />
@@ -189,6 +191,7 @@ function Corrida(props: { capitulo: Exclude<Capitulo, "prueba"> }) {
           valor={variante}
           alElegir={(v) => {
             setVariante(v);
+            flush();
             lanzar();
           }}
         />

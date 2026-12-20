@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   maximoVentana,
@@ -44,7 +43,8 @@ function Marco(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on([props.x, props.w, props.visible], ([x, w, visible]) => {
+    () => [props.x(), props.w(), props.visible()] as const,
+    ([x, w, visible]) => {
       if (!el) return;
       const attr = { x, width: w };
       gsap.killTweensOf(el);
@@ -56,7 +56,7 @@ function Marco(props: {
           duration: 0.5,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(el ?? []));
   return (
@@ -138,13 +138,13 @@ export function AnilloVentana() {
     usar(valores, Math.min(k(), valores.length));
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const foco = () => (r.espera() ? undefined : visto().foco);
@@ -205,20 +205,22 @@ export function AnilloVentana() {
                   rx="8"
                   stroke-width="1.5"
                   data-foco={foco() === i() ? "" : undefined}
-                  class={`transition-colors duration-200 ${
+                  class={[
+                    "transition-colors duration-200",
                     i() <= visto().i
                       ? "escena-cubeta"
-                      : "fill-none stroke-border"
-                  }`}
+                      : "fill-none stroke-border",
+                  ]}
                 />
                 <text
                   x={x0() + (i() + 0.5) * celda()}
                   y={56}
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`font-mono text-[18px] font-semibold ${
-                    dentro() ? "fill-foreground" : "fill-muted-foreground"
-                  }`}
+                  class={[
+                    "font-mono text-[18px] font-semibold",
+                    dentro() ? "fill-foreground" : "fill-muted-foreground",
+                  ]}
                 >
                   {v}
                 </text>
@@ -339,7 +341,7 @@ export function AnilloVentana() {
             {(n) => (
               <button
                 type="button"
-                aria-pressed={k() === n}
+                aria-pressed={k() === n ? "true" : "false"}
                 class={k() === n ? PRINCIPAL : BOTON}
                 onClick={() => usar(serie(), n)}
               >

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   leerMonedas,
@@ -239,7 +239,7 @@ export default function EscenaLlenado(props: { capitulo: Capitulo }) {
                 y={cuerpo() + ALTO_CELDA / 2}
                 text-anchor="middle"
                 dominant-baseline="central"
-                class={`fill-current font-mono font-semibold ${letra()}`}
+                class={["fill-current font-mono font-semibold", letra()]}
               >
                 {textoValor(paso().t[k])}
               </text>
@@ -308,6 +308,7 @@ export default function EscenaLlenado(props: { capitulo: Capitulo }) {
           valor={() => (conBase() ? "con" : "sin")}
           alElegir={(v) => {
             setConBase(v === "con");
+            flush();
             r.cargar(trazar());
           }}
         />

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Match, Show, Switch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Match, Show, Switch, createMemo, createSignal, flush } from "solid-js";
 import {
   aTexto,
   leerAristas,
@@ -369,10 +369,12 @@ function Corrida(props: { capitulo: CapituloCorrida }) {
     const nuevo = conocido(l.grafo);
     setG(nuevo);
     setS(nuevo.vertices[0]!);
+    flush();
     lanzar();
   };
   const elegir = (v: string) => {
     setS(v);
+    flush();
     lanzar();
   };
 
@@ -388,6 +390,7 @@ function Corrida(props: { capitulo: CapituloCorrida }) {
           valor={modo}
           alElegir={(m) => {
             setModo(m);
+            flush();
             lanzar();
           }}
         />
@@ -814,6 +817,7 @@ function Negativa() {
     setError("");
     setPeso(aTexto(l.grafo) === aTexto(TRAMPA) ? "-4" : "");
     setG(conocido(l.grafo));
+    flush();
     lanzar();
   };
   const textoInicial = aTexto(TRAMPA);
@@ -827,6 +831,7 @@ function Negativa() {
         alElegir={(p) => {
           setPeso(p);
           setG(p === "-4" ? TRAMPA : trampaCon(Number(p)));
+          flush();
           lanzar();
         }}
       />

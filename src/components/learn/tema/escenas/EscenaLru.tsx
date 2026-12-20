@@ -1,12 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   guionApuesta,
   guionBucle,
@@ -167,7 +160,11 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
       .join(". ");
     return `Gráfica medida según ${m.ejeNombre}. ${series}.`;
   };
-  createEffect(on(error, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => [error(), guion()] as const,
+    ([, pasos]) => r.poner(pasos),
+    { defer: true },
+  );
 
   return (
     <div

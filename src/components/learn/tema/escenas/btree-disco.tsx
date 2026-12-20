@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import type { Pagina, Tira, Torres } from "@lib/study/escenas/b-tree-foto";
 import { mil } from "@lib/study/escenas/b-tree-foto";
@@ -16,7 +14,7 @@ import { reducido } from "./comun";
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () =>
@@ -28,7 +26,7 @@ export function usarAngosto(raiz: () => HTMLElement | undefined) {
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -40,17 +38,15 @@ export function ContadorDisco(props: {
 }) {
   let numero: HTMLSpanElement | undefined;
   createEffect(
-    on(
-      () => props.valor,
-      (v, antes) => {
-        if (!numero || reducido() || antes === undefined || v <= antes) return;
-        gsap.fromTo(
-          numero,
-          { scale: 1.28 },
-          { scale: 1, duration: 0.4, ease: "back.out(2)" },
-        );
-      },
-    ),
+    () => props.valor,
+    (v, antes) => {
+      if (!numero || reducido() || antes === undefined || v <= antes) return;
+      gsap.fromTo(
+        numero,
+        { scale: 1.28 },
+        { scale: 1, duration: 0.4, ease: "back.out(2)" },
+      );
+    },
   );
   return (
     <div
@@ -90,13 +86,22 @@ export function TiraVista(props: { t: Tira; angosto: boolean }) {
     x: (i % columnas()) * lado() + 1,
     y: Math.floor(i / columnas()) * lado() + 1,
   });
-  createEffect(() => {
-    const i = props.t.actual;
-    if (!cabezal || i === undefined) return;
-    if (reducido()) gsap.set(cabezal, lugar(i));
-    else
-      gsap.to(cabezal, { ...lugar(i), duration: 0.45, ease: "power2.inOut" });
-  });
+  createEffect(
+    () => {
+      const i = props.t.actual;
+      return i === undefined ? undefined : lugar(i);
+    },
+    (destino) => {
+      if (!cabezal || destino === undefined) return;
+      if (reducido()) gsap.set(cabezal, destino);
+      else
+        gsap.to(cabezal, {
+          ...destino,
+          duration: 0.45,
+          ease: "power2.inOut",
+        });
+    },
+  );
   return (
     <figure class="m-0 my-auto flex flex-col gap-2">
       <svg
@@ -119,11 +124,13 @@ export function TiraVista(props: { t: Tira; angosto: boolean }) {
                   rx={6}
                   stroke-width={1.25}
                   data-foco={props.t.actual === i ? "" : undefined}
-                  class={`escena-cubeta transition-colors duration-200 ${
-                    leidos().has(i) && props.t.actual !== i
-                      ? "fill-foreground/45! stroke-foreground/60!"
-                      : ""
-                  }`}
+                  class={[
+                    "escena-cubeta transition-colors duration-200",
+                    {
+                      "fill-foreground/45! stroke-foreground/60!":
+                        leidos().has(i) && props.t.actual !== i,
+                    },
+                  ]}
                 />
                 <Show when={orden().has(i)}>
                   <text
@@ -131,11 +138,12 @@ export function TiraVista(props: { t: Tira; angosto: boolean }) {
                     y={y() + lado() / 2}
                     text-anchor="middle"
                     dominant-baseline="central"
-                    class={`pointer-events-none font-mono text-[13px] font-semibold ${
+                    class={[
+                      "pointer-events-none font-mono text-[13px] font-semibold",
                       props.t.actual === i
                         ? "fill-foreground"
-                        : "fill-background"
-                    }`}
+                        : "fill-background",
+                    ]}
                   >
                     {orden().get(i)}
                   </text>
@@ -199,15 +207,16 @@ export function PaginaVista(props: { p: Pagina; angosto: boolean }) {
               height={lado() - 2}
               rx={1.5}
               stroke-width={0.75}
-              class={`transition-colors duration-200 ${
+              class={[
+                "transition-colors duration-200",
                 foco().has(i)
                   ? "fill-gold stroke-gold"
                   : i < props.p.llenas
                     ? fuera(i)
                       ? "fill-foreground/15 stroke-transparent"
                       : "fill-foreground/55 stroke-transparent"
-                    : "fill-none stroke-muted-foreground/35"
-              }`}
+                    : "fill-none stroke-muted-foreground/35",
+              ]}
             />
           )}
         </For>

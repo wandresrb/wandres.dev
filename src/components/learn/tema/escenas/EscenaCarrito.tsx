@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Match,
@@ -205,9 +205,12 @@ function Carro(props: { capitulo: CapituloCarrito | "libre" }) {
   const panel = () => (hecho() ? ("visto" as const) : visto().panel);
   const toca = () => (r.espera() ? r.paso().toca : undefined);
 
-  createEffect(() => {
-    if (!r.espera()) setInspeccion(undefined);
-  });
+  createEffect(
+    () => r.espera(),
+    (waiting) => {
+      if (!waiting) setInspeccion(undefined);
+    },
+  );
 
   const ids = createMemo(() => {
     const todos = new Set<number>();
@@ -370,8 +373,8 @@ function Carro(props: { capitulo: CapituloCarrito | "libre" }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={2}
+                inputmode="numeric"
+                maxlength={2}
                 autocomplete="off"
                 placeholder="12"
               />

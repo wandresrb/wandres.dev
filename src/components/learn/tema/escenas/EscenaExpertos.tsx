@@ -1,13 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
   untrack,
 } from "solid-js";
@@ -113,21 +111,19 @@ function Viga(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.angulo(), props.cx()] as const,
-      ([rotation, cx], antes) => {
-        if (!el) return;
-        const svgOrigin = `${cx} ${props.cy}`;
-        if (!antes || reducido()) gsap.set(el, { rotation, svgOrigin });
-        else
-          gsap.to(el, {
-            rotation,
-            svgOrigin,
-            duration: 0.45,
-            ease: "power2.inOut",
-          });
-      },
-    ),
+    () => [props.angulo(), props.cx()] as const,
+    ([rotation, cx], antes) => {
+      if (!el) return;
+      const svgOrigin = `${cx} ${props.cy}`;
+      if (!antes || reducido()) gsap.set(el, { rotation, svgOrigin });
+      else
+        gsap.to(el, {
+          rotation,
+          svgOrigin,
+          duration: 0.45,
+          ease: "power2.inOut",
+        });
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   return (
@@ -284,7 +280,7 @@ export default function EscenaExpertos(props: { capitulo: Capitulo }) {
         viewBox={`0 0 ${W()} ${c === "ronda" ? Y_CASA : ALTO}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={Array.from({ length: paso().T }, (_, t) => t)}>
+        <For each={Array.from({ length: paso().T }, (_, t) => t)} keyed={false}>
           {(t) => {
             const paso_ = () => Math.min(34, W() / paso().T);
             const h = () => paso().historia[t()];
@@ -304,7 +300,10 @@ export default function EscenaExpertos(props: { capitulo: Capitulo }) {
                   x={t() * paso_() + paso_() / 2}
                   y={19}
                   text-anchor="middle"
-                  class={`font-mono text-[13px] font-semibold ${h()?.falla ? "fill-destructive" : "fill-current"}`}
+                  class={[
+                    "font-mono text-[13px] font-semibold",
+                    h()?.falla ? "fill-destructive" : "fill-current",
+                  ]}
                 >
                   {h()
                     ? `${h()!.y}${c === "ronda" ? "" : h()!.falla ? "✗" : "✓"}`
@@ -313,7 +312,7 @@ export default function EscenaExpertos(props: { capitulo: Capitulo }) {
               </g>
             );
           }}
-        </Index>
+        </For>
 
         <For each={Array.from({ length: n() }, (_, e) => e)}>
           {(e) => {
@@ -328,7 +327,12 @@ export default function EscenaExpertos(props: { capitulo: Capitulo }) {
                   height={ALTO_CARTA}
                   rx="10"
                   stroke-width="1.5"
-                  class={`transition-colors duration-200 ${castigado() ? "fill-destructive/15 stroke-destructive" : "escena-cubeta"}`}
+                  class={[
+                    "transition-colors duration-200",
+                    castigado()
+                      ? "fill-destructive/15 stroke-destructive"
+                      : "escena-cubeta",
+                  ]}
                 />
                 <text
                   x={xCarta(e) + 8}
@@ -419,7 +423,12 @@ export default function EscenaExpertos(props: { capitulo: Capitulo }) {
                     height={lugares()[e]?.alto ?? 0}
                     rx="3"
                     stroke-width="1"
-                    class={`transition-[height] duration-500 ${paso().castigados?.[e] ? "fill-destructive/40 stroke-destructive" : "fill-gold/40 stroke-gold"}`}
+                    class={[
+                      "transition-[height] duration-500",
+                      paso().castigados?.[e]
+                        ? "fill-destructive/40 stroke-destructive"
+                        : "fill-gold/40 stroke-gold",
+                    ]}
                   />
                   <Show when={(lugares()[e]?.alto ?? 0) >= 16}>
                     <text

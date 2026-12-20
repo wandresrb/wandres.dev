@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { createSignal, For, Show } from "solid-js";
 
 export default function TableroCubetas(props: {
@@ -6,9 +6,9 @@ export default function TableroCubetas(props: {
   claves: readonly number[];
   crece?: boolean | undefined;
 }) {
-  const [m, setM] = createSignal(props.m);
-  const [pendientes, setPendientes] = createSignal([...props.claves]);
-  const [cubetas, setCubetas] = createSignal<number[][]>(
+  const [m, setM] = createSignal(() => props.m);
+  const [pendientes, setPendientes] = createSignal(() => [...props.claves]);
+  const [cubetas, setCubetas] = createSignal<number[][]>(() =>
     Array.from({ length: props.m }, () => []),
   );
   const siguiente = () => pendientes()[0];

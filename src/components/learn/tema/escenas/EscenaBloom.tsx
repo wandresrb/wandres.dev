@@ -1,5 +1,11 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import {
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  untrack,
+} from "solid-js";
 import {
   guionAgrandar,
   guionBits,
@@ -75,14 +81,18 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     etiqueta: (): string | undefined => r.paso().etiqueta,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(conError, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    conError,
+    () => {
+      r.poner(untrack(guion));
+    },
+    { defer: true },
+  );
 
   const [valor, setValor] = createSignal(0);
-  createEffect(
-    on(r.paso, (p) => {
-      if (p.mando) setValor(p.mando.inicial);
-    }),
-  );
+  createEffect(r.paso, (p) => {
+    if (p.mando) setValor(p.mando.inicial);
+  });
   const vista = createMemo<PasoBloom>(() => {
     const p = r.paso();
     if (!p.mando) return p;

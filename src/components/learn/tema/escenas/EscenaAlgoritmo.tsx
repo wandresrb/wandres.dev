@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { createSignal } from "solid-js";
 import type { PasoCeldas } from "@lib/study/escenas/cpp-celdas";
 import {
@@ -48,7 +48,7 @@ export default function EscenaAlgoritmo(props: { capitulo: Capitulo }) {
   const correr = () => {
     const p = probar(algoritmo(), datos(), Number(valor()));
     t.poner(p.pasos);
-    setLogrados(new Set([...logrados(), ...p.logros]));
+    setLogrados((prev) => new Set([...prev, ...p.logros]));
   };
   return (
     <EscenaCeldas

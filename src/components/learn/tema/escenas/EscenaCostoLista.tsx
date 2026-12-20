@@ -1,12 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onMount,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import {
   TABLAS,
   guionCosto,
@@ -22,17 +15,20 @@ export type Capitulo = CapituloCosto;
 function Lienzo(props: { medida: () => Medida; etiqueta: () => string }) {
   let el: HTMLDivElement | undefined;
   const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(props.medida()));
+  createEffect(
+    () => ({ g: grafica(), m: props.medida() }),
+    ({ g, m }) => g?.pintar(m),
+  );
   return (
     <div
       ref={el}
@@ -104,7 +100,10 @@ export default function EscenaCostoLista(props: { capitulo: Capitulo }) {
               return (
                 <tr
                   aria-current={ahora() ? "true" : undefined}
-                  class={`border-t border-border transition-colors duration-200 ${ahora() ? "bg-gold/15" : ""}`}
+                  class={[
+                    "border-t border-border transition-colors duration-200",
+                    { "bg-gold/15": ahora() },
+                  ]}
                 >
                   <th scope="row" class="px-2 py-1.5 font-normal">
                     {fila[0]}

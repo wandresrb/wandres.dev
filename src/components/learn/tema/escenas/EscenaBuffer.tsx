@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   Banco,
@@ -50,7 +50,7 @@ export default function EscenaBuffer(props: { capitulo: Capitulo }) {
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
   const operar = (op: Operacion) => {
     t.anadir([banco.operar(op)]);
-    setLogrados(new Set([...logrados(), ...banco.logros]));
+    setLogrados((prev) => new Set([...prev, ...banco.logros]));
   };
   return (
     <EscenaMemoria

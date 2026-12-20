@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal, type JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Lateral, type LineaCodigo } from "./comun";
 import { Relato, usarAngosto, usarGuion } from "./meson-comun";
 
@@ -102,7 +103,10 @@ export function Ficha(props: {
     >
       <Show when={props.titulo}>
         <p
-          class={`m-0 type-caption text-muted-foreground ${props.mono ? "font-mono" : ""}`}
+          class={[
+            "m-0 type-caption text-muted-foreground",
+            props.mono ? "font-mono" : "",
+          ]}
         >
           {props.titulo}
         </p>

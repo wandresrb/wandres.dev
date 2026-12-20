@@ -1,5 +1,6 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal, type JSX } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal, flush } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   DESENLACES,
   ESTADOS,
@@ -98,7 +99,10 @@ function Tablero(props: {
 }) {
   return (
     <div
-      class={`grid min-h-0 flex-1 gap-4 ${props.angosto() ? "" : "grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"}`}
+      class={[
+        "grid min-h-0 flex-1 gap-4",
+        props.angosto() ? "" : "grid-cols-[minmax(0,5fr)_minmax(0,7fr)]",
+      ]}
     >
       <section
         aria-label="Lo que hay en la máquina"
@@ -199,10 +203,12 @@ function ParteLibre() {
   };
   const maquina = (parte: Partial<Maquina>) => {
     setM({ ...m(), ...parte });
+    flush();
     anotar();
   };
   const pedido = (parte: Partial<Pedido>) => {
     setP({ ...p(), ...parte });
+    flush();
     anotar();
   };
   const relato = () =>

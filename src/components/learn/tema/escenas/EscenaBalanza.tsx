@@ -1,13 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -148,7 +147,7 @@ function Barras(props: {
         stroke-dasharray="4 4"
         class="stroke-foreground"
       />
-      <Index each={hechas()}>
+      <For each={hechas()} keyed={false}>
         {(l, k) => {
           const alto = () => Math.max(2, l().niveles * unidad());
           return (
@@ -166,7 +165,7 @@ function Barras(props: {
             />
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -213,16 +212,20 @@ export default function EscenaBalanza(props: { capitulo: Capitulo }) {
   });
 
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = `${flujo()}:${semilla()}:${n()}`;
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      return { g, m: medida(), clave: `${flujo()}:${semilla()}:${n()}` };
+    },
+    (v) => {
+      if (!v) return;
+      v.g.pintar(v.m, v.clave !== pintada, !reducido());
+      pintada = v.clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -233,20 +236,22 @@ export default function EscenaBalanza(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const elegirFlujo = (id: FlujoFiltro) => {
     setFlujo(id);
+    flush();
     r.cargar(pasosDe());
   };
   const otrosDados = () => {
     setSemilla(semilla() + 1);
+    flush();
     r.cargar(pasosDe());
   };
   const enviar = (texto: string) => {
@@ -254,6 +259,7 @@ export default function EscenaBalanza(props: { capitulo: Capitulo }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setN(l.valores[0]!);
+    flush();
     r.cargar(pasosDe());
   };
   const lineas = () =>
@@ -274,7 +280,7 @@ export default function EscenaBalanza(props: { capitulo: Capitulo }) {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={flujo() === o.id}
+                aria-pressed={flujo() === o.id ? "true" : "false"}
                 class={flujo() === o.id ? PRINCIPAL : BOTON}
                 onClick={() => elegirFlujo(o.id)}
               >
@@ -313,7 +319,7 @@ export default function EscenaBalanza(props: { capitulo: Capitulo }) {
       </Show>
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For each={paso().datos} keyed={false}>
           {(d) => (
             <Dato
               nombre={d().nombre}
@@ -321,7 +327,7 @@ export default function EscenaBalanza(props: { capitulo: Capitulo }) {
               activa={d().activa}
             />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show when={c === "filtro"}>

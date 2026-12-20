@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For } from "solid-js";
 import type { ArbolF } from "@lib/study/escenas/indices-aprendidos-foto";
 import { num } from "@lib/study/escenas/persistente-foto";
@@ -54,7 +54,10 @@ export function ArbolRectas(props: {
             y="33"
             text-anchor="middle"
             dominant-baseline="central"
-            class={`fill-foreground font-mono font-semibold ${textoChico() ? "text-[11px]" : "text-[14px]"}`}
+            class={[
+              "fill-foreground font-mono font-semibold",
+              textoChico() ? "text-[11px]" : "text-[14px]",
+            ]}
           >
             {num(v)}
           </text>

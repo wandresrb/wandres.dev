@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   LETRAS,
@@ -175,6 +175,7 @@ export default function EscenaDecision(props: { capitulo: Capitulo }) {
   };
   const elegir = (m: Metodo) => {
     setMetodo(m);
+    flush();
     r.cargar(trazar(valores()));
   };
 
@@ -222,7 +223,7 @@ export default function EscenaDecision(props: { capitulo: Capitulo }) {
             {(m) => (
               <button
                 type="button"
-                aria-pressed={metodo() === m}
+                aria-pressed={metodo() === m ? "true" : "false"}
                 class={metodo() === m ? PRINCIPAL : BOTON}
                 onClick={() => elegir(m)}
               >
@@ -426,7 +427,10 @@ function Montones(props: {
               rx="10"
               stroke-width={c.monton.dudoso ? 2 : 1}
               stroke-dasharray={c.monton.dudoso ? "5 4" : undefined}
-              class={`fill-none ${c.monton.dudoso ? "stroke-destructive" : "stroke-border"}`}
+              class={[
+                "fill-none",
+                c.monton.dudoso ? "stroke-destructive" : "stroke-border",
+              ]}
             />
             <text
               x={c.x + MARGEN}
@@ -536,7 +540,10 @@ function Arbol(props: {
               x2={px(e.a)}
               y2={py(e.a)}
               stroke-width={pisada(e.de, e.a) ? 3 : 1.25}
-              class={`transition-colors duration-200 ${pisada(e.de, e.a) ? "stroke-gold" : "stroke-border"}`}
+              class={[
+                "transition-colors duration-200",
+                pisada(e.de, e.a) ? "stroke-gold" : "stroke-border",
+              ]}
             />
             <Show when={!tumbado()}>
               <text
@@ -571,7 +578,12 @@ function Arbol(props: {
                     x={px(x) + 10}
                     y={py(x)}
                     dominant-baseline="central"
-                    class={`font-mono text-[12px] ${enCamino(x.id) ? "fill-current font-semibold" : "fill-muted-foreground"}`}
+                    class={[
+                      "font-mono text-[12px]",
+                      enCamino(x.id)
+                        ? "fill-current font-semibold"
+                        : "fill-muted-foreground",
+                    ]}
                   >
                     {texto(x)}
                   </text>

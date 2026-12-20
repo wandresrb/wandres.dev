@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
 import {
   guionColaFilas,
@@ -85,7 +85,12 @@ export default function EscenaHeapCola(props: { capitulo: Capitulo }) {
                 <text
                   x="2"
                   y={k() * FILA + 18}
-                  class={`text-[14px] ${paga() ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}
+                  class={[
+                    "text-[14px]",
+                    paga()
+                      ? "fill-foreground font-semibold"
+                      : "fill-muted-foreground",
+                  ]}
                 >
                   {f.nombre}
                 </text>

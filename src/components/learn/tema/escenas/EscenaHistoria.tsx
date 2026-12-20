@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -136,7 +136,10 @@ function Cuadricula(props: { capitulo: "contar" | "listar"; inicial: number }) {
                   data-foco={
                     !r.espera() && paso().fila === celda.f ? "" : undefined
                   }
-                  class={`escena-cubeta ${celda.v === undefined ? "opacity-50" : ""}`}
+                  class={[
+                    "escena-cubeta",
+                    { "opacity-50": celda.v === undefined },
+                  ]}
                 />
                 <Show when={cabe()}>
                   <text

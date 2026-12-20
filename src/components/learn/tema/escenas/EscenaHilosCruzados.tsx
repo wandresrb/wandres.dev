@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -191,13 +191,14 @@ function Hilo(props: {
       x2={t.xAbajo(props.p)}
       y2={t.y2}
       stroke-width={props.foco() ? 2.5 : 1.25}
-      class={`transition-opacity duration-200 motion-reduce:transition-none ${
+      class={[
+        "transition-opacity duration-200 motion-reduce:transition-none",
         props.foco()
           ? "stroke-gold"
           : props.tenue()
             ? "stroke-muted-foreground opacity-40"
-            : "stroke-muted-foreground"
-      }`}
+            : "stroke-muted-foreground",
+      ]}
     />
   );
 }
@@ -885,7 +886,7 @@ function CapituloEntero(props: { errores: boolean }) {
             {(v) => (
               <button
                 type="button"
-                aria-pressed={variante() === v.id}
+                aria-pressed={variante() === v.id ? "true" : "false"}
                 data-activa={variante() === v.id ? "" : undefined}
                 class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 text-sm whitespace-nowrap focus-ring"
                 onClick={() => elegir(v.id)}

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Show, createSignal } from "solid-js";
 import { Bancada } from "@lib/study/escenas/merkle-libre";
 import type { PasoM } from "@lib/study/escenas/merkle-foto";
@@ -45,7 +45,7 @@ export function EscenaLibre() {
     tiempo: 800,
   });
   const angosto = usarAngosto(() => raiz);
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) => setLogrados((s) => new Set([...s, id]));
   const foto = () => r.paso().foto ?? b.apertura("").foto!;
   const escribir = () => {
     const t = texto().trim();
@@ -100,7 +100,7 @@ export function EscenaLibre() {
               class={CAMPO}
               value={texto()}
               autocomplete="off"
-              maxLength={6}
+              maxlength={6}
               placeholder="sal"
               onInput={(e) => setTexto(e.currentTarget.value)}
             />

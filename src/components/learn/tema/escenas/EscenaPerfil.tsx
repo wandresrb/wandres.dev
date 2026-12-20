@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, batch, createMemo, createSignal, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import { gsap } from "gsap";
 import {
   LECCION,
@@ -207,7 +207,7 @@ function Torre(props: {
   let el: SVGGElement | undefined;
   const ancho = () => (props.g.col() - 6) / 2;
   const salto = () => (props.cmp.desde - props.c) * props.g.col();
-  onMount(() => {
+  onSettled(() => {
     if (el && !reducido())
       gsap.from(el, { x: salto(), duration: 0.55, ease: "power2.inOut" });
   });
@@ -351,11 +351,13 @@ function Barras(props: {
                 x={g.cx(c)}
                 y={BASE - altura(valor() ?? arriba(c)) - 5}
                 text-anchor="middle"
-                class={`font-mono font-semibold ${fuente()} ${
+                class={[
+                  "font-mono font-semibold",
+                  fuente(),
                   valor() === undefined
                     ? "fill-muted-foreground"
-                    : "fill-current"
-                }`}
+                    : "fill-current",
+                ]}
               >
                 {dudando(c) ? "" : (valor() ?? arriba(c) ?? "")}
               </text>
@@ -424,7 +426,12 @@ function Barras(props: {
               y={yFila(i) + FILA / 2}
               text-anchor="end"
               dominant-baseline="central"
-              class={`font-mono text-[12px] ${paso().i === i ? "fill-foreground font-semibold" : "fill-muted-foreground"}`}
+              class={[
+                "font-mono text-[12px]",
+                paso().i === i
+                  ? "fill-foreground font-semibold"
+                  : "fill-muted-foreground",
+              ]}
             >
               {(paso().ciertas ?? -1) >= i ? `${i}✓` : i}
             </text>
@@ -489,10 +496,8 @@ function Tabla(props: { capitulo: Exclude<Capitulo, "fila"> }) {
     const l = leerMochila(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setEntrada(l.entrada);
-      r.cargar(traza(l.entrada));
-    });
+    setEntrada(l.entrada);
+    r.cargar(traza(l.entrada));
   };
   const lineas = () =>
     CODIGOS[props.capitulo].map((l) => ({
@@ -616,10 +621,8 @@ function Fila() {
     const l = leerMochila(texto);
     if (!l.ok) return setError(l.error);
     setError("");
-    batch(() => {
-      setEntrada(l.entrada);
-      r.cargar(trazarFila(l.entrada, direccion()));
-    });
+    setEntrada(l.entrada);
+    r.cargar(trazarFila(l.entrada, direccion()));
   };
   const lineas = () =>
     codigoFila(direccion()).map((l) => ({
@@ -713,7 +716,7 @@ function Fila() {
                   x={g.cx(c)}
                   y={base() - paso().v[c]! * unidad() - 6}
                   text-anchor="middle"
-                  class={`fill-current font-mono font-semibold ${fuente()}`}
+                  class={["fill-current font-mono font-semibold", fuente()]}
                 >
                   {paso().v[c]}
                 </text>
@@ -759,10 +762,8 @@ function Fila() {
         ]}
         valor={direccion}
         alElegir={(d) => {
-          batch(() => {
-            setDireccion(d);
-            r.cargar(trazarFila(entrada(), d));
-          });
+          setDireccion(d);
+          r.cargar(trazarFila(entrada(), d));
         }}
       />
 

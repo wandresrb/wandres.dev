@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   CAPACIDAD,
@@ -28,14 +27,14 @@ import { Estacion, Ficha, type Lugar } from "./piezas-pila-cola";
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const o = new ResizeObserver(medir);
     o.observe(el);
-    onCleanup(() => o.disconnect());
+    return () => o.disconnect();
   });
   return angosto;
 }
@@ -78,7 +77,8 @@ function Tramo(props: {
   let rotulo: SVGTextElement | undefined;
   let visto = false;
   createEffect(
-    on(props.lugar, (d) => {
+    () => props.lugar(),
+    (d) => {
       if (!caja) return;
       const tiempo = reducido() ? 0 : 0.5;
       if (!d) {
@@ -107,7 +107,7 @@ function Tramo(props: {
           ease: "power2.inOut",
           overwrite: true,
         });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf([caja, rotulo]));
   return (
@@ -119,7 +119,7 @@ function Tramo(props: {
         rx="4"
         opacity="0"
         stroke-width="1.5"
-        class={`transition-colors duration-200 ${props.clase()}`}
+        class={["transition-colors duration-200", props.clase()]}
       />
       <Show when={props.texto}>
         <text
@@ -244,9 +244,10 @@ export function Mostrador(props: {
                 x={(k() + 1) * g().paso - (g().paso - g().w) / 2}
                 y={13}
                 text-anchor="middle"
-                class={`font-mono text-[14px] font-semibold ${
-                  mal() ? "fill-destructive" : "fill-muted-foreground"
-                }`}
+                class={[
+                  "font-mono text-[14px] font-semibold",
+                  mal() ? "fill-destructive" : "fill-muted-foreground",
+                ]}
               >
                 {mal() ? ">" : "≤"}
               </text>
@@ -273,9 +274,10 @@ export function Mostrador(props: {
         x={g().ancho}
         y={g().yTotal - 7}
         text-anchor="end"
-        class={`font-mono text-[13px] font-semibold ${
-          props.pasajero() ? "fill-muted-foreground" : "fill-destructive"
-        }`}
+        class={[
+          "font-mono text-[13px] font-semibold",
+          props.pasajero() ? "fill-muted-foreground" : "fill-destructive",
+        ]}
       >
         {aviso()}
       </text>
@@ -370,14 +372,15 @@ function FichaRegla(props: {
   let el: HTMLElement | undefined;
   const rota = () => props.mirada() && props.regla()?.cumple === false;
   createEffect(
-    on(rota, (si) => {
+    () => rota(),
+    (si) => {
       if (si && el && !reducido())
         gsap.fromTo(
           el,
           { scale: 1.04 },
           { scale: 1, duration: 0.5, ease: "elastic.out(1, 0.4)" },
         );
-    }),
+    },
   );
   const cuerpo = () => (
     <>
@@ -420,7 +423,7 @@ function FichaRegla(props: {
       <button
         type="button"
         data-opcion
-        class={`${clase()} cursor-pointer focus-ring`}
+        class={[clase(), "cursor-pointer focus-ring"]}
         onClick={() => props.tocar()}
       >
         {cuerpo()}
@@ -445,7 +448,7 @@ export function PanelReglas(props: {
       <p class="m-0 type-caption text-muted-foreground">
         {ESTADO[props.panel()]}
       </p>
-      <div class={`grid gap-2 ${props.soloTotal() ? "" : "sm:grid-cols-2"}`}>
+      <div class={["grid gap-2", props.soloTotal() ? "" : "sm:grid-cols-2"]}>
         <For each={ids()}>
           {(id) => (
             <FichaRegla
@@ -513,7 +516,9 @@ export function Historia(props: {
                       <button
                         type="button"
                         data-opcion
-                        aria-pressed={props.ahora?.() === k()}
+                        aria-pressed={
+                          props.ahora?.() === k() ? "true" : "false"
+                        }
                         data-activa={props.ahora?.() === k() ? "" : undefined}
                         class={clase()}
                         onClick={() => elegir()(k())}
@@ -542,7 +547,7 @@ export function Estaciones(props: { lista: () => readonly Medida[] }) {
         : "grid-cols-1";
   };
   return (
-    <div class={`grid gap-1.5 sm:gap-2 ${clase()}`}>
+    <div class={["grid gap-1.5 sm:gap-2", clase()]}>
       <For each={props.lista()}>
         {(m) => (
           <Estacion

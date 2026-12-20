@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { createSignal, flush } from "solid-js";
 import {
   CONJUNTOS,
   TIPOS,
@@ -72,6 +72,7 @@ export default function EscenaSobrecarga(props: { capitulo: Capitulo }) {
               opciones={NOMBRES}
               alCambiar={(v) => {
                 setConjunto(v);
+                flush();
                 correr();
               }}
             />
@@ -81,6 +82,7 @@ export default function EscenaSobrecarga(props: { capitulo: Capitulo }) {
               opciones={TIPOS_OPCION}
               alCambiar={(v) => {
                 setNombreTipo(v);
+                flush();
                 correr();
               }}
             />

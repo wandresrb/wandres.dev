@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   candidatas,
@@ -30,8 +30,8 @@ export default function AtraparCandidatas(props: {
   total: string;
   porPagina: string;
 }) {
-  const [total, setTotal] = createSignal(props.total);
-  const [porPagina, setPorPagina] = createSignal(props.porPagina);
+  const [total, setTotal] = createSignal(() => props.total);
+  const [porPagina, setPorPagina] = createSignal(() => props.porPagina);
   const [suite, setSuite] = createSignal<Caso[]>([]);
 
   const caso = createMemo<Caso | undefined>(() => {
@@ -85,10 +85,10 @@ export default function AtraparCandidatas(props: {
             inputmode="numeric"
             value={total()}
             onInput={(e) => setTotal(e.currentTarget.value)}
-            spellcheck={false}
+            spellcheck="false"
             autocomplete="off"
             class="ac-numero focus-ring"
-            aria-invalid={leerUsize(total()) === undefined}
+            aria-invalid={leerUsize(total()) === undefined ? "true" : "false"}
           />
         </label>
         <button
@@ -105,10 +105,12 @@ export default function AtraparCandidatas(props: {
             inputmode="numeric"
             value={porPagina()}
             onInput={(e) => setPorPagina(e.currentTarget.value)}
-            spellcheck={false}
+            spellcheck="false"
             autocomplete="off"
             class="ac-numero focus-ring"
-            aria-invalid={leerUsize(porPagina()) === undefined}
+            aria-invalid={
+              leerUsize(porPagina()) === undefined ? "true" : "false"
+            }
           />
         </label>
       </div>

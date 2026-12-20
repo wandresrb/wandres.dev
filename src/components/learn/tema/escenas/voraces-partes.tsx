@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
 import type { Bloque, Pedido, TorreVista } from "@lib/study/escenas/voraces";
 import { Vuelo } from "./alg-pasos";
@@ -251,7 +251,10 @@ export function LineaTiempo(props: {
               <Vuelo
                 x={() => escala.x(p.inicio)}
                 y={() => (enSala() ? ySala() : yFila())}
-                class={`transition-opacity duration-300 ${fuera() ? "opacity-45" : ""}`}
+                class={[
+                  "transition-opacity duration-300",
+                  { "opacity-45": fuera() },
+                ]}
               >
                 <rect
                   width={anchoDe(p)}
@@ -351,7 +354,10 @@ function PiezaTorre(props: {
     <Vuelo
       x={props.x}
       y={props.y}
-      class={`transition-opacity duration-300 ${props.visible() ? "" : "opacity-0"}`}
+      class={[
+        "transition-opacity duration-300",
+        { "opacity-0": !props.visible() },
+      ]}
     >
       <rect
         width={props.ancho()}
@@ -395,7 +401,7 @@ export function Torres(props: {
   lienzo: () => number;
   etiqueta: () => string;
 }) {
-  const ids = createMemo(() => props.torres().map((t) => t.id), undefined, {
+  const ids = createMemo(() => props.torres().map((t) => t.id), {
     equals: (a, b) => a.join() === b.join(),
   });
   const n = () => ids().length;

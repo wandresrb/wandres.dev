@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   minimoPreguntas,
@@ -141,7 +141,7 @@ function Monedas(props: {
       viewBox={`0 0 ${props.W} ${filas() * CELDA}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={props.monedas}>
+      <For keyed={false} each={props.monedas}>
         {(m, k) => {
           const cx = () => (k % cols()) * ancho() + ancho() / 2;
           const cy = () => Math.floor(k / cols()) * CELDA + CELDA / 2;
@@ -153,13 +153,19 @@ function Monedas(props: {
                 r="23"
                 stroke-width="1.5"
                 data-foco={m().sitio !== "fuera" ? "" : undefined}
-                class={`escena-cubeta transition-all duration-200 ${m().sospechosa ? "" : "opacity-35"}`}
+                class={[
+                  "escena-cubeta transition-all duration-200",
+                  m().sospechosa ? "" : "opacity-35",
+                ]}
               />
               <text
                 x={cx()}
                 y={m().sitio === "fuera" ? cy() + 5 : cy() - 2}
                 text-anchor="middle"
-                class={`fill-current font-mono text-[14px] font-semibold ${m().sospechosa ? "" : "opacity-40"}`}
+                class={[
+                  "fill-current font-mono text-[14px] font-semibold",
+                  m().sospechosa ? "" : "opacity-40",
+                ]}
               >
                 {k + 1}
               </text>
@@ -185,7 +191,7 @@ function Monedas(props: {
             </Show>
           );
         }}
-      </Index>
+      </For>
     </svg>
   );
 }
@@ -241,6 +247,7 @@ function Juego() {
     const [izq, der] = [lado("izq"), lado("der")];
     const r = pesar(vivas(), izq, der);
     setQ(q() + 1);
+    flush();
     setVivas(r.vivas);
     setUltima({ lado: r.lado, L: izq.length, D: der.length });
     setSitios(sitios().map((): Sitio => "fuera"));

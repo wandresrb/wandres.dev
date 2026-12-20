@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, batch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createMemo, createSignal } from "solid-js";
 import type { Arista, Caja } from "@lib/study/escenas/alg-grafo";
 import {
   DESTINO,
@@ -83,13 +83,12 @@ export default function EscenaTurnos(props: { capitulo: Capitulo }) {
   const red = createMemo(() => redDeTurnos(d(), cupo()));
   const visible = createMemo(() => subredDe(red(), paso().nivel));
 
-  const recargar = (nuevo: Disponibilidad, nc: Cupo) =>
-    batch(() => {
-      setError("");
-      setD(nuevo);
-      setCupo(nc);
-      r.cargar(trazar(c, nuevo, nc));
-    });
+  const recargar = (nuevo: Disponibilidad, nc: Cupo) => {
+    setError("");
+    setD(nuevo);
+    setCupo(nc);
+    r.cargar(trazar(c, nuevo, nc));
+  };
   const enviar = (texto: string) => {
     const l = leerTurnos(texto);
     if (!l.ok) return setError(l.error);

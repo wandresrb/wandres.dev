@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   BUILD_NINJA,
@@ -128,7 +128,7 @@ export default function EscenaNinja(props: { capitulo: Capitulo | "libre" }) {
     else setAviso(p.pista);
   };
 
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) => setLogrados((s) => new Set([...s, id]));
   const editar = (id: string) => {
     obra.tocar(id);
     const fuera = [...obra.desactualizados().keys()];
@@ -224,7 +224,7 @@ export default function EscenaNinja(props: { capitulo: Capitulo | "libre" }) {
               <button
                 type="button"
                 role="radio"
-                aria-checked={j() === n}
+                aria-checked={j() === n ? "true" : "false"}
                 class={j() === n ? PRINCIPAL : BOTON}
                 onClick={() => elegirNucleos(n)}
               >
@@ -307,7 +307,7 @@ export default function EscenaNinja(props: { capitulo: Capitulo | "libre" }) {
         <Show when={espera()}>
           <button
             type="button"
-            class={`${PRINCIPAL} self-start`}
+            class={[PRINCIPAL, "self-start"]}
             onClick={comprobar}
           >
             Comprobar
@@ -315,7 +315,7 @@ export default function EscenaNinja(props: { capitulo: Capitulo | "libre" }) {
         </Show>
         <button
           type="button"
-          class={`${DISCRETO} self-start`}
+          class={[DISCRETO, "self-start"]}
           onClick={reiniciar}
         >
           Reiniciar

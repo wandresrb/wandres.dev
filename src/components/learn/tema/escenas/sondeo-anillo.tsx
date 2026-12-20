@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
 import {
@@ -7,9 +7,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   atraccion,
@@ -95,7 +94,8 @@ function Ficha(props: {
       `translate(${(pos.r * Math.cos(pos.a)).toFixed(2)} ${(pos.r * Math.sin(pos.a)).toFixed(2)})`,
     );
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el || !d) return;
       gsap.killTweensOf(pos);
       if (!antes) {
@@ -119,7 +119,8 @@ function Ficha(props: {
       if (reducido()) {
         pos.a += giro;
         pos.r = d.r;
-        return aplicar();
+        aplicar();
+        return;
       }
       gsap.to(pos, {
         a: pos.a + giro,
@@ -128,7 +129,7 @@ function Ficha(props: {
         ease: "power2.inOut",
         onUpdate: aplicar,
       });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(pos));
   const w = () => props.destino()?.w ?? 40;
@@ -148,7 +149,10 @@ function Ficha(props: {
         text-anchor="middle"
         dominant-baseline="central"
         font-size={String(props.letra())}
-        class={`font-mono font-semibold ${props.tono() === "viajera" ? "fill-background" : "fill-current"}`}
+        class={[
+          "font-mono font-semibold",
+          props.tono() === "viajera" ? "fill-background" : "fill-current",
+        ]}
       >
         {props.rotulo()}
       </text>
@@ -272,7 +276,10 @@ export function Anillo(props: {
       role="group"
       aria-label={etiqueta()}
       viewBox={`0 0 ${g().ancho} ${g().alto}`}
-      class={`mx-auto h-auto w-full text-foreground ${props.bajo ? "max-h-[38dvh]" : "max-h-[60dvh]"}`}
+      class={[
+        "mx-auto h-auto w-full text-foreground",
+        props.bajo ? "max-h-[38dvh]" : "max-h-[60dvh]",
+      ]}
     >
       <g transform={`translate(${g().ancho / 2} ${g().alto / 2})`}>
         <For each={indices()}>
@@ -345,11 +352,12 @@ export function Anillo(props: {
                       text-anchor="middle"
                       dominant-baseline="central"
                       font-size={m() > 16 ? "13" : "19"}
-                      class={`font-mono font-semibold ${
+                      class={[
+                        "font-mono font-semibold",
                         !props.tocar && atrae()[i] === mayorAtrae()
                           ? "fill-gold-text"
-                          : "fill-muted-foreground"
-                      }`}
+                          : "fill-muted-foreground",
+                      ]}
                     >
                       {props.tocar ? "" : `+${atrae()[i]}`}
                     </text>
@@ -360,7 +368,12 @@ export function Anillo(props: {
                     text-anchor="middle"
                     dominant-baseline="central"
                     font-size={m() > 16 ? "11" : "13"}
-                    class={`font-mono ${enCursor() ? "fill-gold-text font-semibold" : "fill-muted-foreground"}`}
+                    class={[
+                      "font-mono",
+                      enCursor()
+                        ? "fill-gold-text font-semibold"
+                        : "fill-muted-foreground",
+                    ]}
                   >
                     {m() > 32 && i % 2 ? "" : i}
                   </text>
@@ -478,7 +491,10 @@ export function BarraCarga(props: { foto: () => Foto; umbral?: number }) {
         class="progreso-pista relative flex h-2 flex-1 overflow-hidden rounded-full"
       >
         <div
-          class={`h-full transition-[width] duration-300 ${carga() > umbral() ? "bg-destructive" : "progreso-hecho"}`}
+          class={[
+            "h-full transition-[width] duration-300",
+            carga() > umbral() ? "bg-destructive" : "progreso-hecho",
+          ]}
           ref={styled(() => ({ width: `${parte(props.foto().vivas)}%` }))}
         />
         <div
@@ -530,7 +546,10 @@ export function Tiras(props: {
                     return (
                       <li
                         data-activa={leida() || foco() ? "" : undefined}
-                        class={`escena-estacion relative flex min-h-11 flex-col items-center justify-center rounded-lg font-mono text-xs font-semibold sm:text-sm ${banda() ? "bg-foreground/10" : ""}`}
+                        class={[
+                          "escena-estacion relative flex min-h-11 flex-col items-center justify-center rounded-lg font-mono text-xs font-semibold sm:text-sm",
+                          banda() ? "bg-foreground/10" : "",
+                        ]}
                       >
                         <span>{v}</span>
                         <Show when={leida()}>
@@ -553,14 +572,14 @@ export function Tiras(props: {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }

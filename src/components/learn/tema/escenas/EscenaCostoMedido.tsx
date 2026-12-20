@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, createEffect, createSignal, onSettled } from "solid-js";
 import {
   MEDIDAS,
   TAMANOS,
@@ -25,20 +25,22 @@ export default function EscenaCostoMedido(props: { capitulo: Capitulo }) {
     createSignal<ReturnType<typeof crearGraficaCpp>>();
   const medida = () => MEDIDAS[props.capitulo];
 
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    g.pintar(
-      {
+  createEffect(
+    () => ({
+      g: grafica(),
+      data: {
         etiquetas: TAMANOS.map(miles),
         series: medida().series,
         visibles: t.paso().foto.visibles,
       },
-      !reducido(),
-    );
-  });
+    }),
+    ({ g, data }) => {
+      if (!g) return;
+      g.pintar(data, !reducido());
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     const observador = new ResizeObserver(() => grafica()?.medir());
     observador.observe(lienzo!);
@@ -50,12 +52,12 @@ export default function EscenaCostoMedido(props: { capitulo: Capitulo }) {
     void import("./grafica-cpp").then(({ crearGraficaCpp }) => {
       if (vivo) setGrafica(crearGraficaCpp(lienzo!));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   return (

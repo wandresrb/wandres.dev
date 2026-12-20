@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
 import {
@@ -9,7 +9,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
 } from "solid-js";
 import {
   CARPETAS,
@@ -271,17 +270,15 @@ function Lienzo(props: {
 
   let dibujo: SVGSVGElement | undefined;
   createEffect(
-    on(
-      () => j().detenido,
-      (d) => {
-        if (!d || !dibujo || reducido()) return;
-        gsap.fromTo(
-          dibujo.querySelectorAll(".def-panel[data-roto]"),
-          { opacity: 0.4 },
-          { opacity: 1, duration: 0.5, clearProps: "opacity" },
-        );
-      },
-    ),
+    () => j().detenido,
+    (d) => {
+      if (!d || !dibujo || reducido()) return;
+      gsap.fromTo(
+        dibujo.querySelectorAll(".def-panel[data-roto]"),
+        { opacity: 0.4 },
+        { opacity: 1, duration: 0.5, clearProps: "opacity" },
+      );
+    },
   );
 
   return (
@@ -464,22 +461,24 @@ function Libre() {
         ? activas().filter((a) => a !== id)
         : [...activas(), id],
     );
-  createEffect(() => {
-    const s = seleccion();
-    const j = juzgar(s);
-    const nuevos = new Set(logrados());
-    if (j.detenido === "compilar") nuevos.add("aviso");
-    if (
-      j.fallos["fuera-de-limites"] === "cazado" &&
-      j.fallos["tras-liberar"] === "cazado" &&
-      j.fallos["desborde"] === "cazado"
-    )
-      nuevos.add("memoria");
-    if (j.fallos["carrera"] === "cazado") nuevos.add("carrera");
-    if (j.detenido === "enlazar") nuevos.add("enlace");
-    if (choque(s)) nuevos.add("choque");
-    if (nuevos.size !== logrados().size) setLogrados(nuevos);
-  });
+  createEffect(
+    () => ({ s: seleccion(), done: logrados() }),
+    ({ s, done }) => {
+      const j = juzgar(s);
+      const nuevos = new Set(done);
+      if (j.detenido === "compilar") nuevos.add("aviso");
+      if (
+        j.fallos["fuera-de-limites"] === "cazado" &&
+        j.fallos["tras-liberar"] === "cazado" &&
+        j.fallos["desborde"] === "cazado"
+      )
+        nuevos.add("memoria");
+      if (j.fallos["carrera"] === "cazado") nuevos.add("carrera");
+      if (j.detenido === "enlazar") nuevos.add("enlace");
+      if (choque(s)) nuevos.add("choque");
+      if (nuevos.size !== done.size) setLogrados(nuevos);
+    },
+  );
   const relato = () =>
     juzgar(seleccion()).motivo ??
     "Enciende y apaga opciones. Las dos líneas y los seis fallos cambian contigo.";
@@ -514,7 +513,7 @@ function Libre() {
               {(o) => (
                 <button
                   type="button"
-                  aria-pressed={activas().includes(o.id)}
+                  aria-pressed={activas().includes(o.id) ? "true" : "false"}
                   class={activas().includes(o.id) ? PRINCIPAL : BOTON}
                   onClick={() => alternar(o.id)}
                 >
@@ -524,7 +523,7 @@ function Libre() {
             </For>
             <button
               type="button"
-              aria-pressed={pegado()}
+              aria-pressed={pegado() ? "true" : "false"}
               class={pegado() ? PRINCIPAL : BOTON}
               onClick={() => setPegado(!pegado())}
             >

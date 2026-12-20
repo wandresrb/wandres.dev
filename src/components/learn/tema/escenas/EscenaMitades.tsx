@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -125,7 +125,10 @@ function Marco(props: {
       rx="9"
       stroke-width={props.foco() ? 2 : 1}
       stroke-dasharray={props.foco() ? undefined : "4 3"}
-      class={`transition-colors duration-200 ${props.foco() ? "fill-gold/10 stroke-gold" : "fill-none stroke-border"}`}
+      class={[
+        "transition-colors duration-200",
+        props.foco() ? "fill-gold/10 stroke-gold" : "fill-none stroke-border",
+      ]}
     />
   );
 }
@@ -177,7 +180,10 @@ function Pieza(props: {
         y={props.letra ? 15 : props.alto / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-current font-mono font-semibold ${g().celda < 36 ? "text-[13px]" : "text-[16px]"}`}
+        class={[
+          "fill-current font-mono font-semibold",
+          g().celda < 36 ? "text-[13px]" : "text-[16px]",
+        ]}
       >
         {props.ficha().valor}
       </text>
@@ -305,7 +311,7 @@ function CapituloArbol(props: { capitulo: Capitulo }) {
           <span class="type-caption text-muted-foreground">Condición:</span>
           <button
             type="button"
-            aria-pressed={condicion() === "<"}
+            aria-pressed={condicion() === "<" ? "true" : "false"}
             class={condicion() === "<" ? PRINCIPAL : BOTON}
             onClick={() => elegir("<")}
           >
@@ -313,7 +319,7 @@ function CapituloArbol(props: { capitulo: Capitulo }) {
           </button>
           <button
             type="button"
-            aria-pressed={condicion() === "≤"}
+            aria-pressed={condicion() === "≤" ? "true" : "false"}
             class={condicion() === "≤" ? PRINCIPAL : BOTON}
             onClick={() => elegir("≤")}
           >
@@ -503,7 +509,7 @@ function CapituloNiveles(props: { conEntradas: boolean }) {
             {(e) => (
               <button
                 type="button"
-                aria-pressed={elegida() === e.nombre}
+                aria-pressed={elegida() === e.nombre ? "true" : "false"}
                 data-activa={elegida() === e.nombre ? "" : undefined}
                 class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 text-sm whitespace-nowrap focus-ring"
                 onClick={() => {

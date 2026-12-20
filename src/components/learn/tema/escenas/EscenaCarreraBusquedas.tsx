@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { trazarCarrera, type PasoCarrera } from "@lib/study/escenas/busqueda";
@@ -126,7 +126,15 @@ export default function EscenaCarreraBusquedas() {
               i() === paso().lineal.i && paso().fase === "busca";
             return (
               <g
-                class={`transition-opacity duration-300 ${visto() && !mira() && !(paso().lineal.hallado && i() === paso().lineal.i) ? "opacity-35" : ""}`}
+                class={[
+                  "transition-opacity duration-300",
+                  {
+                    "opacity-35":
+                      visto() &&
+                      !mira() &&
+                      !(paso().lineal.hallado && i() === paso().lineal.i),
+                  },
+                ]}
               >
                 <rect
                   x={xDe(i()) + 2}
@@ -175,7 +183,10 @@ export default function EscenaCarreraBusquedas() {
             return (
               <Vuelo x={() => xDe(slot())} y={() => ABAJO}>
                 <g
-                  class={`transition-opacity duration-300 ${fueraAbajo(slot()) ? "opacity-35" : ""}`}
+                  class={[
+                    "transition-opacity duration-300",
+                    { "opacity-35": fueraAbajo(slot()) },
+                  ]}
                 >
                   <rect
                     x={2}

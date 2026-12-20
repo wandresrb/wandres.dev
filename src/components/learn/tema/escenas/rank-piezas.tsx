@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { For, Show } from "solid-js";
 import type {
@@ -73,7 +73,10 @@ export function Casillas(props: { lista: readonly CasillaF[] }) {
         {(c) => (
           <li
             data-activa={ROTULO_TONO[c.tono]}
-            class={`escena-estacion flex min-h-16 flex-col items-center justify-center rounded-xl p-1.5 text-center transition-opacity duration-300 sm:min-h-20 ${c.tono === "tenue" ? "opacity-30" : ""}`}
+            class={[
+              "escena-estacion flex min-h-16 flex-col items-center justify-center rounded-xl p-1.5 text-center transition-opacity duration-300 sm:min-h-20",
+              c.tono === "tenue" ? "opacity-30" : "",
+            ]}
           >
             <span class="font-mono text-sm font-semibold sm:text-lg">
               {c.rotulo}
@@ -100,7 +103,10 @@ export function Rachas(props: { lista: readonly RachaF[] }) {
         {(r) => (
           <li
             data-activa={ROTULO_TONO[r.tono]}
-            class={`escena-estacion rounded-xl px-3 py-2 font-mono text-sm font-semibold transition-opacity duration-300 ${r.tono === "tenue" ? "opacity-35" : ""}`}
+            class={[
+              "escena-estacion rounded-xl px-3 py-2 font-mono text-sm font-semibold transition-opacity duration-300",
+              r.tono === "tenue" ? "opacity-35" : "",
+            ]}
           >
             {r.largo} × {r.valor}
           </li>
@@ -137,7 +143,7 @@ export function Reparto(props: { lista: readonly FilaReparto[] }) {
                     }))}
                   />
                   <div
-                    class={`h-full ${f.mal ? "bg-destructive" : "bg-gold"}`}
+                    class={["h-full", f.mal ? "bg-destructive" : "bg-gold"]}
                     ref={styled(() => ({
                       width: `${(f.extra / total) * 100}%`,
                     }))}

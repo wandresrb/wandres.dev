@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, onMount } from "solid-js";
+import { For, Show, onSettled } from "solid-js";
 import {
   CODIGO_LOTES,
   guionLotes,
@@ -17,20 +17,21 @@ function Celda(props: {
   entra?: boolean;
 }) {
   let el: HTMLSpanElement | undefined;
-  onMount(() => {
+  onSettled(() => {
     if (!el || !props.entra || reducido()) return;
     gsap.from(el, { y: -36, opacity: 0, duration: 0.4, ease: "power2.out" });
   });
   return (
     <span
       ref={el}
-      class={`grid h-14 place-items-center rounded-xl border-[1.5px] font-mono text-base font-semibold transition-colors duration-200 ${
+      class={[
+        "grid h-14 place-items-center rounded-xl border-[1.5px] font-mono text-base font-semibold transition-colors duration-200",
         props.foco
           ? "border-gold bg-gold/25"
           : props.leida
             ? "border-border opacity-40"
-            : "border-border bg-card"
-      }`}
+            : "border-border bg-card",
+      ]}
     >
       {props.valor}
     </span>

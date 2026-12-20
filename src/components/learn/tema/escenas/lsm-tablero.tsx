@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { gsap } from "gsap";
 import {
@@ -6,9 +6,8 @@ import {
   Show,
   createEffect,
   createMemo,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   type Accessor,
 } from "solid-js";
 import type { Amplificaciones, Politica } from "@lib/study/escenas/lsm-medidas";
@@ -128,9 +127,10 @@ function Marco(props: {
         stroke-width={props.fila.activa ? 2 : 1}
         data-foco={props.fila.activa ? "" : undefined}
         data-elegible={props.fila.elegible ? "" : undefined}
-        class={`escena-cubeta transition-colors duration-200 ${
-          props.fila.mal ? "fill-destructive/15! stroke-destructive!" : ""
-        }`}
+        class={[
+          "escena-cubeta transition-colors duration-200",
+          props.fila.mal ? "fill-destructive/15! stroke-destructive!" : "",
+        ]}
       />
       <text
         x={g().angosto ? 10 : 14}
@@ -172,23 +172,21 @@ function Pieza(props: {
   });
   const pos = () => props.g().ficha.get(props.id);
   const inicio = pos();
-  onMount(() => {
+  onSettled(() => {
     if (!el || !inicio) return;
     gsap.set(el, { x: inicio.x, y: inicio.y });
     if (!reducido())
       gsap.from(el, { opacity: 0, duration: 0.35, clearProps: "opacity" });
   });
   createEffect(
-    on(
-      () => pos(),
-      (q) => {
-        if (!el || !q) return;
-        gsap.killTweensOf(el, "x,y");
-        if (reducido()) gsap.set(el, q);
-        else gsap.to(el, { ...q, duration: DURA, ease: "power2.inOut" });
-      },
-      { defer: true },
-    ),
+    () => pos(),
+    (q) => {
+      if (!el || !q) return;
+      gsap.killTweensOf(el, "x,y");
+      if (reducido()) gsap.set(el, q);
+      else gsap.to(el, { ...q, duration: DURA, ease: "power2.inOut" });
+    },
+    { defer: true },
   );
   onCleanup(() => {
     if (el) gsap.killTweensOf(el);
@@ -204,16 +202,25 @@ function Pieza(props: {
         stroke-width={lapida() ? 1.5 : 1}
         stroke-dasharray={lapida() ? "4 3" : undefined}
         data-foco={p()?.tono === "foco" ? "" : undefined}
-        class={`escena-cubeta transition-colors duration-200 ${
-          mal() ? "fill-destructive/20! stroke-destructive!" : ""
-        } ${lapida() && !mal() ? "stroke-foreground!" : p()?.tono === "foco" ? "" : "stroke-foreground/25!"}`}
+        class={[
+          "escena-cubeta transition-colors duration-200",
+          mal() ? "fill-destructive/20! stroke-destructive!" : "",
+          lapida() && !mal()
+            ? "stroke-foreground!"
+            : p()?.tono === "foco"
+              ? ""
+              : "stroke-foreground/25!",
+        ]}
       />
       <text
         x={props.g().fw / 2}
         y={(props.g().fh - 6) / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`fill-foreground font-mono font-semibold ${props.g().angosto ? "text-[13px]" : "text-[18px]"}`}
+        class={[
+          "fill-foreground font-mono font-semibold",
+          props.g().angosto ? "text-[13px]" : "text-[18px]",
+        ]}
       >
         {p()?.clave}={p()?.valor}
       </text>
@@ -229,7 +236,6 @@ export function TableroLsm(props: {
   const g = createMemo(() => geo(props.foto(), props.angosto()));
   const piezas = createMemo(
     () => props.foto().filas.flatMap((r) => r.fichas.map((p) => p.id)),
-    undefined,
     { equals: (a, b) => a.join() === b.join() },
   );
   const zonas = () => [...g().zonaY.entries()];
@@ -245,7 +251,10 @@ export function TableroLsm(props: {
           <text
             x={2}
             y={y + 15}
-            class={`font-mono text-[12.5px] font-semibold ${z === "memoria" ? "fill-gold-text" : "fill-foreground"}`}
+            class={[
+              "font-mono text-[12.5px] font-semibold",
+              z === "memoria" ? "fill-gold-text" : "fill-foreground",
+            ]}
           >
             {TITULO_ZONA[z]}
           </text>

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   archivoDe,
   geometriaCinta,
@@ -337,7 +337,7 @@ export default function EscenaExterno(props: { capitulo: Capitulo }) {
           }}
         </For>
 
-        <Index each={paso().tramos}>
+        <For each={paso().tramos} keyed={false}>
           {(t) => (
             <For each={segmentos(t())}>
               {(s, i) => (
@@ -364,7 +364,7 @@ export default function EscenaExterno(props: { capitulo: Capitulo }) {
               )}
             </For>
           )}
-        </Index>
+        </For>
 
         <For each={ids()}>
           {(id) => (

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { PasoS } from "@lib/study/escenas/sucintas-foto";
 import {
   guionComprimir,
@@ -77,10 +77,11 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
   const [valor, setValor] = createSignal<number>();
   const [tocado, setTocado] = createSignal<number>();
   createEffect(
-    on(r.paso, () => {
+    () => r.paso(),
+    () => {
       setValor(undefined);
       setTocado(undefined);
-    }),
+    },
   );
   const vista = createMemo<PasoS>(() => {
     const p = r.paso();

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   trazarConteo,
@@ -129,6 +129,7 @@ export default function EscenaConteo(props: { capitulo: Capitulo }) {
   };
   const elegir = (v: Colocacion) => {
     setColocacion(v);
+    flush();
     r.cargar(trazar(claves()));
   };
   const lineas = () =>
@@ -153,7 +154,7 @@ export default function EscenaConteo(props: { capitulo: Capitulo }) {
             {(o) => (
               <button
                 type="button"
-                aria-pressed={colocacion() === o.id}
+                aria-pressed={colocacion() === o.id ? "true" : "false"}
                 class={colocacion() === o.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(o.id)}
               >
@@ -323,7 +324,7 @@ function Tablero(props: {
       <text x={0} y={Y_CLAVES} class="fill-muted-foreground text-[12px]">
         clave
       </text>
-      <Index each={paso().c}>
+      <For keyed={false} each={paso().c}>
         {(cuantos, v) => (
           <g>
             <text
@@ -381,7 +382,7 @@ function Tablero(props: {
             </text>
           </g>
         )}
-      </Index>
+      </For>
 
       <Show when={paso().i !== undefined}>
         <Vuelo x={() => xDe(paso().i ?? 0) + celda() / 2} y={() => Y_PUNTERO}>

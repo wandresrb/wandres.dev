@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Show } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show } from "solid-js";
 import type { FilaEsqui } from "@lib/study/escenas/en-linea";
 import { Vuelo } from "./alg-pasos";
 
@@ -30,7 +30,7 @@ export function Cinta(props: {
       <text x={0} y={12} class="fill-muted-foreground text-[12px]">
         Peticiones, en orden
       </text>
-      <Index each={props.cinta()}>
+      <For each={props.cinta()} keyed={false}>
         {(v, k) => (
           <g class={k > props.pos() && v() !== undefined ? "opacity-60" : ""}>
             <rect
@@ -54,13 +54,13 @@ export function Cinta(props: {
             </text>
           </g>
         )}
-      </Index>
+      </For>
       <Show when={props.pos() >= 0}>
         <Vuelo x={() => centro(props.pos())} y={() => Y_PUNTERO}>
           <path d="M0 0 L6 8 L-6 8 Z" class="fill-gold" />
         </Vuelo>
       </Show>
-      <Index each={props.lineas()}>
+      <For each={props.lineas()} keyed={false}>
         {(l, j) => (
           <g>
             <Show when={props.conNombres?.()}>
@@ -72,23 +72,26 @@ export function Cinta(props: {
                 {l().corto}
               </text>
             </Show>
-            <Index each={l().marcas}>
+            <For each={l().marcas} keyed={false}>
               {(m, k) => (
                 <Show when={m() !== undefined}>
                   <text
                     x={centro(k)}
                     y={Y_MARCA + j * PASO_MARCA}
                     text-anchor="middle"
-                    class={`text-[12px] font-semibold ${m() ? "fill-muted-foreground" : "fill-current"}`}
+                    class={[
+                      "text-[12px] font-semibold",
+                      m() ? "fill-muted-foreground" : "fill-current",
+                    ]}
                   >
                     {m() ? "✓" : "✕"}
                   </text>
                 </Show>
               )}
-            </Index>
+            </For>
           </g>
         )}
-      </Index>
+      </For>
     </g>
   );
 }
@@ -123,7 +126,10 @@ export function TablaCorridas(props: {
         <For each={props.filas()}>
           {(f, k) => (
             <tr
-              class={`border-t border-border ${k() === props.actual() ? "bg-gold/15 font-semibold" : ""}`}
+              class={[
+                "border-t border-border",
+                k() === props.actual() ? "bg-gold/15 font-semibold" : "",
+              ]}
             >
               <th scope="row" class="px-2 py-1 text-left font-normal">
                 {f.etiqueta}

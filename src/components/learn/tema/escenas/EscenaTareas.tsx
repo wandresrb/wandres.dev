@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Show, createMemo, createSignal } from "solid-js";
 import { aTexto, leerMochila } from "@lib/study/escenas/mochila";
 import {

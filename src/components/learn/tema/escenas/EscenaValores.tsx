@@ -1,7 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Match,
   Show,
   Switch,
@@ -304,7 +303,7 @@ function Valores() {
           y={yTabla() + 19}
           texto="A × B"
         />
-        <Index each={paso().filas}>
+        <For each={paso().filas} keyed={false}>
           {(f, k) => {
             const y = () => yTabla() + fila * (k + 1);
             const celda = (
@@ -335,7 +334,7 @@ function Valores() {
               </>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <CampoDatos
@@ -570,7 +569,7 @@ function Plan(props: { capitulo: "entero" | "tamano" }) {
         <Rotulo x={colPunto() + colValor() / 2} y={16} texto="A" />
         <Rotulo x={colPunto() + 1.5 * colValor()} y={16} texto="B" />
         <Rotulo x={colPunto() + 2.5 * colValor()} y={16} texto="A × B" />
-        <Index each={paso().filas}>
+        <For each={paso().filas} keyed={false}>
           {(f, k) => {
             const y = () => CIMA + k * fila;
             const activa = () => paso().activa === k;
@@ -612,7 +611,7 @@ function Plan(props: { capitulo: "entero" | "tamano" }) {
               </>
             );
           }}
-        </Index>
+        </For>
         <Fila
           y={yCoef()}
           nombre="c"
@@ -783,7 +782,7 @@ function Redondeo() {
           y={16}
           texto="redondear"
         />
-        <Index each={paso().crudo}>
+        <For each={paso().crudo} keyed={false}>
           {(v, k) => {
             const visto = () => k < paso().visibles;
             const y = () => CIMA + k * FILA;
@@ -829,7 +828,7 @@ function Redondeo() {
               </>
             );
           }}
-        </Index>
+        </For>
       </svg>
 
       <p class="m-0 type-caption text-muted-foreground">

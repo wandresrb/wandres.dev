@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,7 +6,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
 } from "solid-js";
 import type { PasoAnillo, Valor } from "@lib/study/escenas/buffer-y-deque";
@@ -77,7 +76,8 @@ function Texto(props: {
   let el: SVGTextElement | undefined;
   const [ultimo, setUltimo] = createSignal("");
   createEffect(
-    on(props.valor, (v, antes) => {
+    () => props.valor(),
+    (v, antes) => {
       if (!el || v === antes) return;
       gsap.killTweensOf(el);
       if (v !== null) {
@@ -104,7 +104,7 @@ function Texto(props: {
           duration: 0.35,
           svgOrigin: "0 0",
         });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(el ?? []));
   return (
@@ -142,9 +142,12 @@ function MarcaGiro(props: {
   const [a, setA] = createSignal(0);
   const giro = { a: 0 };
   createEffect(
-    on([props.k, props.n], ([k], antes) => {
-      if (k === null || k < 0 || k >= props.n()) return;
-      const meta = angulo(k);
+    () => {
+      const k = props.k();
+      return { k, n: props.n(), meta: k === null ? 0 : angulo(k) };
+    },
+    ({ k, n, meta }, antes) => {
+      if (k === null || k < 0 || k >= n) return;
       const destino =
         meta + 2 * Math.PI * Math.round((giro.a - meta) / (2 * Math.PI));
       gsap.killTweensOf(giro);
@@ -159,7 +162,7 @@ function MarcaGiro(props: {
         ease: "power2.inOut",
         onUpdate: () => setA(giro.a),
       });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(giro));
 
@@ -206,9 +209,10 @@ function MarcaGiro(props: {
         y={lugar().y}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono text-[13px] font-semibold ${
-          props.dentro ? "fill-foreground" : "fill-background"
-        }`}
+        class={[
+          "font-mono text-[13px] font-semibold",
+          props.dentro ? "fill-foreground" : "fill-background",
+        ]}
       >
         {props.nombre}
       </text>
@@ -243,13 +247,14 @@ function Fila(props: {
               stroke-dasharray={
                 v() === null && !props.foco(k) ? "4 4" : undefined
               }
-              class={`transition-colors duration-200 ${
+              class={[
+                "transition-colors duration-200",
                 props.reservada?.() === k
                   ? "fill-muted stroke-muted-foreground"
                   : v() === null && !props.foco(k)
                     ? "fill-none stroke-border"
-                    : "escena-cubeta"
-              }`}
+                    : "escena-cubeta",
+              ]}
             />
             <Texto
               x={() => x() + props.g.cw / 2}
@@ -323,25 +328,23 @@ export function Figura(props: {
   const [t, setT] = createSignal(props.paso().forma === "anillo" ? 1 : 0);
   const doblez = { t: t() };
   createEffect(
-    on(
-      () => props.paso().forma,
-      (forma) => {
-        const meta = forma === "anillo" ? 1 : 0;
-        gsap.killTweensOf(doblez);
-        if (reducido()) {
-          doblez.t = meta;
-          setT(meta);
-          return;
-        }
-        gsap.to(doblez, {
-          t: meta,
-          duration: 1.3,
-          ease: "power2.inOut",
-          onUpdate: () => setT(doblez.t),
-        });
-      },
-      { defer: true },
-    ),
+    () => props.paso().forma,
+    (forma) => {
+      const meta = forma === "anillo" ? 1 : 0;
+      gsap.killTweensOf(doblez);
+      if (reducido()) {
+        doblez.t = meta;
+        setT(meta);
+        return;
+      }
+      gsap.to(doblez, {
+        t: meta,
+        duration: 1.3,
+        ease: "power2.inOut",
+        onUpdate: () => setT(doblez.t),
+      });
+    },
+    { defer: true },
   );
   onCleanup(() => gsap.killTweensOf(doblez));
 
@@ -502,15 +505,17 @@ export function Figura(props: {
                   stroke-width="1.5"
                   stroke-linejoin="round"
                   stroke-dasharray={vacia() ? "4 4" : undefined}
-                  class={`transition-colors duration-200 ${
+                  class={[
+                    "transition-colors duration-200",
                     props.paso().reservada === k
                       ? "fill-muted stroke-muted-foreground"
                       : vacia()
                         ? props.tocable()
                           ? "escena-cubeta fill-transparent"
                           : "fill-card stroke-border"
-                        : "escena-cubeta"
-                  } ${props.tocable() ? "cursor-pointer focus-ring" : ""}`}
+                        : "escena-cubeta",
+                    { "cursor-pointer focus-ring": props.tocable() },
+                  ]}
                   onClick={elegir}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {

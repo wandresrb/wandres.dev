@@ -1,11 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  Index,
-  Show,
-  createMemo,
-  createSignal,
-  createUniqueId,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   leerBits,
@@ -279,11 +273,11 @@ export default function EscenaSorteo(props: { capitulo: Capitulo }) {
       </Show>
 
       <div class="flex flex-wrap items-stretch gap-2">
-        <Index each={paso().datos}>
+        <For keyed={false} each={paso().datos}>
           {(d) => (
             <Dato nombre={d().nombre} valor={d().valor} activa={d().activa} />
           )}
-        </Index>
+        </For>
       </div>
 
       <Show when={paso().tiras.length > 0}>
@@ -304,7 +298,7 @@ export default function EscenaSorteo(props: { capitulo: Capitulo }) {
           class="h-auto w-full text-foreground"
         >
           <Rayado id={hueco} />
-          <Index each={paso().tiras}>
+          <For keyed={false} each={paso().tiras}>
             {(t, i) => (
               <g>
                 <text
@@ -314,7 +308,7 @@ export default function EscenaSorteo(props: { capitulo: Capitulo }) {
                 >
                   {t().titulo}
                 </text>
-                <Index each={partes(t(), W())}>
+                <For keyed={false} each={partes(t(), W())}>
                   {(s) => (
                     <g>
                       <rect
@@ -324,7 +318,12 @@ export default function EscenaSorteo(props: { capitulo: Capitulo }) {
                         height={ALTO_TIRA}
                         stroke-width="1.5"
                         fill={s().falla ? `url(#${hueco})` : undefined}
-                        class={`transition-all duration-500 ${s().falla ? "stroke-destructive" : "fill-gold/25 stroke-gold"}`}
+                        class={[
+                          "transition-all duration-500",
+                          s().falla
+                            ? "stroke-destructive"
+                            : "fill-gold/25 stroke-gold",
+                        ]}
                       />
                       <Show when={s().ancho >= s().nombre.length * 8 + 6}>
                         <text
@@ -346,12 +345,12 @@ export default function EscenaSorteo(props: { capitulo: Capitulo }) {
                       </Show>
                     </g>
                   )}
-                </Index>
+                </For>
               </g>
             )}
-          </Index>
+          </For>
           <Show when={conTiros()}>
-            <Index each={paso().tiros}>
+            <For keyed={false} each={paso().tiros}>
               {(u) => (
                 <circle
                   cx={u() * W()}
@@ -360,7 +359,7 @@ export default function EscenaSorteo(props: { capitulo: Capitulo }) {
                   class="fill-foreground"
                 />
               )}
-            </Index>
+            </For>
           </Show>
         </svg>
       </Show>

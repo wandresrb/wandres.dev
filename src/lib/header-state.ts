@@ -48,29 +48,35 @@ export function startHeaderState() {
   window.addEventListener("focus", wake);
 
   createRoot(() => {
-    createEffect(() => {
-      if (!apiActive()) return;
-      const reloaded = apiTick() !== firstTick;
-      if (!reloaded && untrack(fresh)) return;
-      const streak = achievements();
-      const queue = reviewQueue();
-      if (streak?.status !== "ok" && queue?.status !== "ok") return;
-      const next: HeaderCache = {
-        a: account,
-        s: cache?.s ?? 0,
-        t: cache?.t ?? false,
-        d: cache?.d ?? 0,
-        at: cache?.at ?? 0,
-      };
-      if (streak?.status === "ok") Object.assign(next, streakOf(streak.data));
-      if (queue?.status === "ok") next.d = dueOf(queue.data);
-      if (streak?.status === "ok" && queue?.status === "ok")
-        next.at = Date.now();
-      cache = next;
-      writeHeaderCache(storage(), next);
-      applyHeaderCache(root, next);
-      labelStreak(next);
-    });
+    createEffect(
+      () => {
+        if (!apiActive()) return undefined;
+        const reloaded = apiTick() !== firstTick;
+        if (!reloaded && untrack(fresh)) return undefined;
+        return { streak: achievements(), queue: reviewQueue() };
+      },
+      (value) => {
+        if (!value) return;
+        const { streak, queue } = value;
+        if (streak?.status !== "ok" && queue?.status !== "ok") return;
+        const next: HeaderCache = {
+          a: account,
+          s: cache?.s ?? 0,
+          t: cache?.t ?? false,
+          d: cache?.d ?? 0,
+          at: cache?.at ?? 0,
+        };
+        if (streak?.status === "ok")
+          Object.assign(next, streakOf(streak.data));
+        if (queue?.status === "ok") next.d = dueOf(queue.data);
+        if (streak?.status === "ok" && queue?.status === "ok")
+          next.at = Date.now();
+        cache = next;
+        writeHeaderCache(storage(), next);
+        applyHeaderCache(root, next);
+        labelStreak(next);
+      },
+    );
   });
   if (cache) labelStreak(cache);
 }

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal, flush } from "solid-js";
 import {
   BancoCaja,
   CAPITULOS,
@@ -49,7 +49,7 @@ export default function EscenaCaja(props: { capitulo: Capitulo }) {
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
   const operar = (op: Operacion) => {
     t.anadir([banco.operar(op)]);
-    setLogrados(new Set([...logrados(), ...banco.logros]));
+    setLogrados((prev) => new Set([...prev, ...banco.logros]));
   };
   return (
     <EscenaFichas
@@ -70,6 +70,7 @@ export default function EscenaCaja(props: { capitulo: Capitulo }) {
           opciones={COPIAS}
           alCambiar={(v) => {
             setCopia(v);
+            flush();
             t.reiniciar();
           }}
         />

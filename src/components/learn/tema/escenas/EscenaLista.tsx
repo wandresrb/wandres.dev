@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,9 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
+  flush,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   CODIGO,
@@ -280,36 +280,33 @@ function Flecha(props: {
   };
 
   createEffect(
-    on(
-      () => props.geo()?.join(" "),
-      () => {
-        const g = props.geo();
-        gsap.killTweensOf(v);
-        if (!g) {
-          dibujada = false;
-          grupo?.setAttribute("opacity", "0");
-          return;
-        }
-        if (!dibujada || reducido()) {
-          dibujada = true;
-          return fijar(g);
-        }
-        const [a, b, c, d, e, f, g2, h] = g;
-        gsap.to(v, {
-          a,
-          b,
-          c,
-          d,
-          e,
-          f,
-          g: g2,
-          h,
-          duration: MUEVE,
-          ease: "power2.inOut",
-          onUpdate: pintar,
-        });
-      },
-    ),
+    () => props.geo(),
+    (g) => {
+      gsap.killTweensOf(v);
+      if (!g) {
+        dibujada = false;
+        grupo?.setAttribute("opacity", "0");
+        return;
+      }
+      if (!dibujada || reducido()) {
+        dibujada = true;
+        return fijar(g);
+      }
+      const [a, b, c, d, e, f, g2, h] = g;
+      gsap.to(v, {
+        a,
+        b,
+        c,
+        d,
+        e,
+        f,
+        g: g2,
+        h,
+        duration: MUEVE,
+        ease: "power2.inOut",
+        onUpdate: pintar,
+      });
+    },
   );
   onCleanup(() => gsap.killTweensOf(v));
 
@@ -348,7 +345,8 @@ function NodoVista(props: {
   const x = (t: number) => c().x + t * c().w;
 
   createEffect(
-    on(hay, (ahora, antes) => {
+    () => hay(),
+    (ahora, antes) => {
       if (!el) return;
       if (antes === undefined || reducido())
         return void gsap.set(el, { opacity: ahora ? 1 : 0, scale: 1 });
@@ -359,7 +357,7 @@ function NodoVista(props: {
           { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" },
         );
       else gsap.to(el, { opacity: 0, duration: 0.35 });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
 
@@ -411,13 +409,14 @@ function NodoVista(props: {
         stroke-dasharray={roto() ? "5 4" : undefined}
         data-foco={props.foco() ? "" : undefined}
         data-elegible={props.elegible() ? "" : undefined}
-        class={`escena-cubeta transition-colors duration-200 ${
+        class={[
+          "escena-cubeta transition-colors duration-200",
           roto()
             ? "fill-destructive/10 stroke-destructive"
             : n()?.centinela
               ? "fill-muted"
-              : ""
-        }`}
+              : "",
+        ]}
       />
       <path
         d={`M${x(f().siguiente[0]!)} ${c().y} v${c().h}`}
@@ -433,7 +432,7 @@ function NodoVista(props: {
           y={c().y + c().h / 2}
           text-anchor="middle"
           dominant-baseline="central"
-          class={`font-mono text-[12px] ${enlaceClase("anterior")}`}
+          class={["font-mono text-[12px]", enlaceClase("anterior")]}
         >
           {texto(n()?.anterior)}
         </text>
@@ -443,9 +442,11 @@ function NodoVista(props: {
         y={c().y + c().h / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono font-semibold ${
-          valor().length > 3 ? "text-[13px]" : "text-[18px]"
-        } ${n()?.centinela ? "fill-muted-foreground" : "fill-foreground"}`}
+        class={[
+          "font-mono font-semibold",
+          valor().length > 3 ? "text-[13px]" : "text-[18px]",
+          n()?.centinela ? "fill-muted-foreground" : "fill-foreground",
+        ]}
       >
         {valor()}
       </text>
@@ -454,7 +455,7 @@ function NodoVista(props: {
         y={c().y + c().h / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`font-mono text-[13px] ${enlaceClase("siguiente")}`}
+        class={["font-mono text-[13px]", enlaceClase("siguiente")]}
       >
         {texto(n()?.siguiente)}
       </text>
@@ -469,9 +470,10 @@ function NodoVista(props: {
         x={c().x + c().w - 2}
         y={c().y - 5}
         text-anchor="end"
-        class={`text-[12px] font-semibold ${
-          roto() ? "fill-destructive" : "fill-muted-foreground"
-        }`}
+        class={[
+          "text-[12px] font-semibold",
+          roto() ? "fill-destructive" : "fill-muted-foreground",
+        ]}
       >
         {estado()}
       </text>
@@ -489,7 +491,8 @@ function Marca(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       gsap.killTweensOf(el);
       if (!d) return void gsap.set(el, { opacity: 0 });
@@ -502,7 +505,7 @@ function Marca(props: {
           duration: 0.55,
           ease: "power2.inOut",
         });
-    }),
+    },
   );
   onCleanup(() => el && gsap.killTweensOf(el));
   const w = anchoPildora(props.nombre);
@@ -539,17 +542,18 @@ function Tira(props: {
   const w = () => (props.angosto() ? 58 : 66);
   const indices = createMemo(() => props.arreglo().valores.map((_, k) => k));
   createEffect(
-    on(props.arreglo, (a) => {
+    () => ({ a: props.arreglo(), b: props.antes(), ancho: w() }),
+    ({ a, b, ancho }, previo) => {
+      if (previo && previo.a === a) return;
       const k = a.foco;
-      const b = props.antes();
       if (k === undefined || k < 1 || !b || reducido()) return;
       if (b.valores[k - 1] !== a.valores[k] || a.valores[k] === null) return;
       gsap.fromTo(
         textos[k]!,
-        { x: -w() },
+        { x: -ancho },
         { x: 0, duration: 0.5, ease: "power2.inOut" },
       );
-    }),
+    },
   );
   return (
     <g>
@@ -573,9 +577,10 @@ function Tira(props: {
                 stroke-width="1.5"
                 stroke-dasharray={valor() === null ? "4 4" : undefined}
                 data-foco={props.foco() === k ? "" : undefined}
-                class={`escena-cubeta transition-colors duration-200 ${
-                  valor() === null ? "fill-none stroke-border" : ""
-                }`}
+                class={[
+                  "escena-cubeta transition-colors duration-200",
+                  valor() === null ? "fill-none stroke-border" : "",
+                ]}
               />
               <text
                 ref={(el) => (textos[k] = el)}
@@ -768,8 +773,10 @@ export default function EscenaLista(props: { capitulo: Capitulo }) {
   };
 
   const lograr = (...ids: string[]) => {
-    const nuevos = ids.filter((id) => !logrados().has(id));
-    if (nuevos.length) setLogrados(new Set([...logrados(), ...nuevos]));
+    setLogrados((s) => {
+      const nuevos = ids.filter((id) => !s.has(id));
+      return nuevos.length ? new Set([...s, ...nuevos]) : s;
+    });
   };
   const revisarRetos = (hizo: string, habia: number, antes: Dir | null) => {
     const f = lista.foto();
@@ -825,17 +832,18 @@ export default function EscenaLista(props: { capitulo: Capitulo }) {
         ? { [clave]: true }
         : {};
     setErrores(e);
+    flush();
     if (libre) lista.errores = e;
     else reiniciar();
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const lineas = () => {
@@ -1028,8 +1036,8 @@ export default function EscenaLista(props: { capitulo: Capitulo }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                inputMode="numeric"
-                maxLength={5}
+                inputmode="numeric"
+                maxlength={5}
                 autocomplete="off"
                 placeholder="42"
               />

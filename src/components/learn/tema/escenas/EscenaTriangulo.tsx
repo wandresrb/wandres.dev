@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   leerPalabras,
@@ -149,7 +149,11 @@ function Rejilla(props: {
                   elegir();
                 }
               }}
-              class={`${clic ? "cursor-pointer focus-ring" : ""} ${apagada() ? "opacity-30" : ""} transition-opacity duration-300`}
+              class={[
+                clic ? "cursor-pointer focus-ring" : "",
+                apagada() ? "opacity-30" : "",
+                "transition-opacity duration-300",
+              ]}
             >
               <rect
                 x={g.cx(j) - g.lado() / 2 + 2}

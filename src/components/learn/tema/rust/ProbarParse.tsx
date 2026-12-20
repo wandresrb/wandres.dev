@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
 import {
   debugDe,
@@ -38,7 +38,7 @@ export default function ProbarParse(props: {
   inicial: string;
   ejemplos: string[];
 }) {
-  const [texto, setTexto] = createSignal(props.inicial);
+  const [texto, setTexto] = createSignal(() => props.inicial);
   const [tipo, setTipo] = createSignal<TipoEntero>("u32");
   const resultado = createMemo(() => parseEntero(texto(), tipo()));
   const mensaje = createMemo(() => {
@@ -56,7 +56,7 @@ export default function ProbarParse(props: {
             type="text"
             value={texto()}
             onInput={(e) => setTexto(e.currentTarget.value)}
-            spellcheck={false}
+            spellcheck="false"
             autocomplete="off"
             autocapitalize="off"
             class="probar-parse-entrada focus-ring"
@@ -89,7 +89,7 @@ export default function ProbarParse(props: {
             <button
               type="button"
               class="probar-parse-ejemplo focus-ring"
-              aria-pressed={texto() === e}
+              aria-pressed={texto() === e ? "true" : "false"}
               onClick={() => setTexto(e)}
             >
               {e === "" ? "vacío" : literal(e)}

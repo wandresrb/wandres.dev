@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Index, Match, Show, Switch, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   dec,
@@ -74,7 +74,7 @@ function Bits(props: {
   const xDe = (i: number) =>
     x0() + i * s() + (props.corte && i >= props.corte ? 10 : 0);
   return (
-    <Index each={[...props.bits()]}>
+    <For keyed={false} each={[...props.bits()]}>
       {(b, i) => {
         const tras = () => {
           const p = props.primero();
@@ -82,7 +82,10 @@ function Bits(props: {
         };
         return (
           <g
-            class={`transition-opacity duration-300 ${tras() ? "opacity-40" : ""}`}
+            class={[
+              "transition-opacity duration-300",
+              tras() ? "opacity-40" : "",
+            ]}
           >
             <rect
               x={xDe(i) + 2}
@@ -106,7 +109,7 @@ function Bits(props: {
           </g>
         );
       }}
-    </Index>
+    </For>
   );
 }
 
@@ -123,7 +126,7 @@ function Fila(props: {
   const ALTO = props.alto ?? 56;
   const w = () => (props.lienzo() - izq()) / props.valores().length;
   return (
-    <Index each={props.valores()}>
+    <For keyed={false} each={props.valores()}>
       {(v, j) => (
         <g>
           <Show when={props.rotulo}>
@@ -157,7 +160,7 @@ function Fila(props: {
           </text>
         </g>
       )}
-    </Index>
+    </For>
   );
 }
 
@@ -216,7 +219,7 @@ function Rango() {
         <text x={0} y={72} class="fill-muted-foreground text-[13px]">
           Cada rango, la mitad de probable
         </text>
-        <Index each={[1, 2, 3, 4, 5, 6, 7, 8, 9]}>
+        <For keyed={false} each={[1, 2, 3, 4, 5, 6, 7, 8, 9]}>
           {(k, i) => (
             <g>
               <rect
@@ -225,13 +228,14 @@ function Rango() {
                 width={columna() - 6}
                 height={barra(i)}
                 rx="3"
-                class={`transition-colors duration-200 ${
+                class={[
+                  "transition-colors duration-200",
                   k() === paso().R
                     ? "fill-gold"
                     : k() === paso().rango && !r.espera()
                       ? "fill-gold/40"
-                      : "fill-muted-foreground/30"
-                }`}
+                      : "fill-muted-foreground/30",
+                ]}
               />
               <text
                 x={i * columna() + columna() / 2}
@@ -243,7 +247,7 @@ function Rango() {
               </text>
             </g>
           )}
-        </Index>
+        </For>
       </svg>
       <Show when={paso().historial.length}>
         <ol
@@ -442,7 +446,7 @@ function Barra(props: {
         stroke-width="1.5"
         class="escena-cubeta"
       />
-      <Index each={props.valores()}>
+      <For keyed={false} each={props.valores()}>
         {(_, k) => (
           <Show when={k <= props.j()}>
             <rect
@@ -451,9 +455,10 @@ function Barra(props: {
               width={Math.max(1, anchoDe(k) - 1)}
               height={36}
               rx="4"
-              class={`transition-colors duration-200 ${
-                k === props.j() ? "fill-gold" : "fill-muted-foreground/40"
-              }`}
+              class={[
+                "transition-colors duration-200",
+                k === props.j() ? "fill-gold" : "fill-muted-foreground/40",
+              ]}
             />
             <Show when={anchoDe(k) >= 52}>
               <text
@@ -468,7 +473,7 @@ function Barra(props: {
             </Show>
           </Show>
         )}
-      </Index>
+      </For>
     </>
   );
 }

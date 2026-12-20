@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   gauss,
@@ -102,12 +100,13 @@ function Cuadro(props: {
 }) {
   let el: SVGRectElement | undefined;
   createEffect(
-    on(props.destino, (d, antes) => {
+    () => props.destino(),
+    (d, antes) => {
       if (!el) return;
       if (!antes || reducido()) gsap.set(el, { x: d.x, y: d.y });
       else
         gsap.to(el, { x: d.x, y: d.y, duration: 0.75, ease: "power2.inOut" });
-    }),
+    },
   );
   return (
     <rect
@@ -116,7 +115,10 @@ function Cuadro(props: {
       height={LADO - 4}
       rx="7"
       stroke-width="1.5"
-      class={`transition-colors duration-200 ${props.movida() ? "fill-gold/30 stroke-gold" : "fill-card stroke-border"}`}
+      class={[
+        "transition-colors duration-200",
+        props.movida() ? "fill-gold/30 stroke-gold" : "fill-card stroke-border",
+      ]}
     />
   );
 }
@@ -214,13 +216,13 @@ export function EscenaMonedas() {
     raiz: () => raiz,
     inicial: monedas,
   });
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medirme = () => setAngosto(raiz!.clientWidth < 620);
     medirme();
     const observador = new ResizeObserver(medirme);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   const ancho = () => (angosto() ? ANGOSTO_M : ANCHO_M);
   const w = () => ancho() / 8;
@@ -234,18 +236,24 @@ export function EscenaMonedas() {
 
   let capa: SVGGElement | undefined;
   createEffect(
-    on(r.i, (i, antes) => {
-      const vuelos = p().vuelos;
-      if (!vuelos || !capa || reducido() || (antes ?? -1) >= i) return;
+    () => ({
+      i: r.i(),
+      vuelos: p().vuelos?.map((v) => ({
+        de: x(v.de) + w() / 2,
+        a: x(v.a) + w() / 2,
+      })),
+    }),
+    ({ i, vuelos }, antes) => {
+      if (!vuelos || !capa || reducido() || (antes?.i ?? -1) >= i) return;
       const fichas = [...capa.children];
       vuelos.forEach((v, k) => {
         const el = fichas[k];
         if (!el) return;
         gsap.fromTo(
           el,
-          { attr: { cx: x(v.de) + w() / 2, cy: FILA_A + 14 }, opacity: 1 },
+          { attr: { cx: v.de, cy: FILA_A + 14 }, opacity: 1 },
           {
-            attr: { cx: x(v.a) + w() / 2, cy: FILA_B + 34 },
+            attr: { cx: v.a, cy: FILA_B + 34 },
             opacity: 0,
             delay: k * 0.12,
             duration: 0.8,
@@ -253,7 +261,7 @@ export function EscenaMonedas() {
           },
         );
       });
-    }),
+    },
   );
 
   const lineas = () =>
@@ -340,7 +348,10 @@ export function EscenaMonedas() {
                 height={ALTO}
                 rx="9"
                 stroke-width="1.5"
-                class={`escena-cubeta ${c.valor === null ? "" : "fill-card stroke-border"}`}
+                class={[
+                  "escena-cubeta",
+                  { "fill-card stroke-border": c.valor !== null },
+                ]}
               />
               <text
                 x={x(i()) + (w() - 4) / 2}

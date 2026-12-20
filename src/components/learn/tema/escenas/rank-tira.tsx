@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect, createMemo } from "solid-js";
 import type { FotoTira } from "@lib/study/escenas/sucintas-foto";
 import { reducido } from "./comun";
 
@@ -68,14 +68,12 @@ function Cursor(props: {
 }) {
   let grupo: SVGGElement | undefined;
   createEffect(
-    on(
-      () => [props.x(), props.y()] as const,
-      ([x, y], antes) => {
-        if (!grupo) return;
-        if (antes === undefined || reducido()) gsap.set(grupo, { x, y });
-        else gsap.to(grupo, { x, y, duration: 0.42, ease: "power3.inOut" });
-      },
-    ),
+    () => [props.x(), props.y()] as const,
+    ([x, y], antes) => {
+      if (!grupo) return;
+      if (antes === undefined || reducido()) gsap.set(grupo, { x, y });
+      else gsap.to(grupo, { x, y, duration: 0.42, ease: "power3.inOut" });
+    },
   );
   const ancla = () =>
     props.x() < 28
@@ -131,7 +129,10 @@ function CuentaDirectorio(props: {
         y={props.y + props.alto / 2}
         text-anchor="middle"
         dominant-baseline="central"
-        class={`pointer-events-none fill-foreground font-mono ${props.grande ? "text-[15px] font-semibold" : "text-[13px]"}`}
+        class={[
+          "pointer-events-none fill-foreground font-mono",
+          props.grande ? "text-[15px] font-semibold" : "text-[13px]",
+        ]}
       >
         {props.texto}
       </text>
@@ -294,7 +295,10 @@ export function Tira(props: {
                 dominant-baseline="central"
                 data-uno={b().valor ? "" : undefined}
                 data-tono={b().tono}
-                class={`rank-digito pointer-events-none font-mono font-semibold ${b().valor > 1 ? "text-[17px]" : "text-[22px]"}`}
+                class={[
+                  "rank-digito pointer-events-none font-mono font-semibold",
+                  b().valor > 1 ? "text-[17px]" : "text-[22px]",
+                ]}
               >
                 {b().valor}
               </text>

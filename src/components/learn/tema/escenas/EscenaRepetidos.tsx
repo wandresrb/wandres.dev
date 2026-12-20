@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { trazarRepetidos } from "@lib/study/escenas/costo-total";
@@ -142,7 +142,10 @@ export default function EscenaRepetidos() {
           <For each={Array.from({ length: pares() }, (_, k) => k)}>
             {(k) => (
               <span
-                class={`block size-3.5 rounded-full ${k < paso().comparaciones ? "bg-gold" : "bg-foreground/10"}`}
+                class={[
+                  "block size-3.5 rounded-full",
+                  k < paso().comparaciones ? "bg-gold" : "bg-foreground/10",
+                ]}
               />
             )}
           </For>

@@ -1,12 +1,12 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  flush,
+  onSettled,
 } from "solid-js";
 import {
   medirCorte,
@@ -120,16 +120,20 @@ export default function EscenaMedida(props: { capitulo: Capitulo }) {
   });
 
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    const clave = crece ? String(desorden()) : entrada();
-    g.pintar(m, clave !== pintada, !reducido());
-    pintada = clave;
-  });
+  createEffect(
+    () => ({
+      g: grafica(),
+      m: medida(),
+      clave: crece ? String(desorden()) : entrada(),
+    }),
+    ({ g, m, clave }) => {
+      if (!g) return;
+      g.pintar(m, clave !== pintada, !reducido());
+      pintada = clave;
+    },
+  );
 
-  onMount(() => {
+  onSettled(() => {
     if (!lienzo) return;
     const nodo = lienzo;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -140,20 +144,22 @@ export default function EscenaMedida(props: { capitulo: Capitulo }) {
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 
   const elegir = (d: Desorden) => {
     setDesorden(d);
+    flush();
     r.cargar(pasosDe());
   };
   const elegirEntrada = (e: "azar" | "casi") => {
     setEntrada(e);
+    flush();
     r.cargar(pasosDe());
   };
 
@@ -195,7 +201,7 @@ export default function EscenaMedida(props: { capitulo: Capitulo }) {
               {(e) => (
                 <button
                   type="button"
-                  aria-pressed={entrada() === e.id}
+                  aria-pressed={entrada() === e.id ? "true" : "false"}
                   class={entrada() === e.id ? PRINCIPAL : BOTON}
                   onClick={() => elegirEntrada(e.id)}
                 >
@@ -209,7 +215,7 @@ export default function EscenaMedida(props: { capitulo: Capitulo }) {
             {(d) => (
               <button
                 type="button"
-                aria-pressed={desorden() === d.id}
+                aria-pressed={desorden() === d.id ? "true" : "false"}
                 class={desorden() === d.id ? PRINCIPAL : BOTON}
                 onClick={() => elegir(d.id)}
               >

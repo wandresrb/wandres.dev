@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   maximoDeVueltas,
@@ -63,7 +63,8 @@ export function EscenaLibre() {
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
 
   const lograr = (id: string) => {
-    if (!logrados().has(id)) setLogrados(new Set([...logrados(), id]));
+    if (!logrados().has(id))
+      setLogrados((prev) => new Set([...prev, id]));
   };
   const leer = () => {
     const x = Number(valor());
@@ -148,8 +149,8 @@ export function EscenaLibre() {
               class={CAMPO}
               value={valor()}
               onInput={(e) => setValor(e.currentTarget.value)}
-              inputMode="numeric"
-              maxLength={3}
+              inputmode="numeric"
+              maxlength={3}
               autocomplete="off"
             />
           </label>

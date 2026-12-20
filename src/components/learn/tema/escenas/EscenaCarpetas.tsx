@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,7 +6,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
 } from "solid-js";
 import {
   CARPETA_HONDA,
@@ -101,25 +100,33 @@ export default function EscenaCarpetas(props: { capitulo: Capitulo }) {
   };
 
   createEffect(
-    on(
-      () => paso().vuelo,
-      (v) => {
-        if (!chip || !v || reducido()) return;
-        gsap.killTweensOf(chip);
-        gsap.fromTo(
-          chip,
-          { x: xDe(v.desde), y: yDe(v.desde) + altoC() / 2, opacity: 1 },
-          {
-            x: xDe(v.hasta),
-            y: yDe(v.hasta) + altoC() / 2,
-            duration: 0.55,
-            ease: "power2.inOut",
-            onComplete: () =>
-              void gsap.to(chip!, { opacity: 0, duration: 0.15 }),
-          },
-        );
-      },
-    ),
+    () => {
+      const step = paso();
+      const v = step.vuelo;
+      if (!v) return { step };
+      return {
+        step,
+        from: { x: xDe(v.desde), y: yDe(v.desde) + altoC() / 2 },
+        to: { x: xDe(v.hasta), y: yDe(v.hasta) + altoC() / 2 },
+      };
+    },
+    (next, prev) => {
+      if (next.step === prev?.step) return;
+      const { from, to } = next;
+      if (!chip || !from || !to || reducido()) return;
+      gsap.killTweensOf(chip);
+      gsap.fromTo(
+        chip,
+        { x: from.x, y: from.y, opacity: 1 },
+        {
+          x: to.x,
+          y: to.y,
+          duration: 0.55,
+          ease: "power2.inOut",
+          onComplete: () => void gsap.to(chip!, { opacity: 0, duration: 0.15 }),
+        },
+      );
+    },
   );
 
   const linea = (): number | undefined => {
@@ -214,7 +221,7 @@ export default function EscenaCarpetas(props: { capitulo: Capitulo }) {
               <g
                 role="button"
                 tabindex="0"
-                aria-pressed={elegida() === c.id}
+                aria-pressed={elegida() === c.id ? "true" : "false"}
                 aria-label={`Carpeta ${c.id}, ${c.archivos} archivos sueltos`}
                 class="cursor-pointer focus-ring"
                 transform={`translate(${xDe(c.id) - anchoC() / 2} ${yDe(c.id)})`}

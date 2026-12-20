@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo } from "solid-js";
 import type { PasoInsercion } from "@lib/study/escenas/insercion";
 import { Vuelo } from "./alg-pasos";

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { Show, createSignal } from "solid-js";
 import { Lsm } from "@lib/study/escenas/lsm";
 import { fotoLsm, lineas, type PasoLsm } from "@lib/study/escenas/lsm-foto";
@@ -68,7 +68,7 @@ export function EscenaLibre() {
     tiempo: 900,
   });
   const angosto = usarAngosto(() => raiz);
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) => setLogrados((s) => new Set([...s, id]));
   const foto = () => r.paso().foto ?? fotoLsm(lsm);
 
   const leerClave = () => {
@@ -186,7 +186,7 @@ export function EscenaLibre() {
             Clave
             <input
               class={CAMPO}
-              maxLength={1}
+              maxlength={1}
               autocomplete="off"
               value={clave()}
               onInput={(e) => setClave(e.currentTarget.value)}
@@ -196,8 +196,8 @@ export function EscenaLibre() {
             Valor
             <input
               class={CAMPO}
-              inputMode="numeric"
-              maxLength={1}
+              inputmode="numeric"
+              maxlength={1}
               autocomplete="off"
               value={valor()}
               onInput={(e) => setValor(e.currentTarget.value)}

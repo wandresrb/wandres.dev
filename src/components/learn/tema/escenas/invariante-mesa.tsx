@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
-import { For, Show, createEffect, createMemo, on } from "solid-js";
+import { For, Show, createEffect, createMemo } from "solid-js";
 import type { Campo, Fila } from "@lib/study/escenas/invariantes-mesa";
 import {
   guionMesa,
@@ -17,21 +17,23 @@ function Estado(props: {
 }) {
   let el: HTMLDivElement | undefined;
   createEffect(
-    on(props.campos, () => {
+    () => props.campos(),
+    () => {
       if (el && !reducido())
         gsap.fromTo(
           el,
           { opacity: 0.35, y: 6 },
           { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
         );
-    }),
+    },
   );
   return (
     <div
       ref={el}
-      class={`escena-estacion flex min-w-0 flex-1 flex-col gap-2 rounded-2xl p-3 ${
-        props.mal?.() ? "outline-2 outline-destructive" : ""
-      }`}
+      class={[
+        "escena-estacion flex min-w-0 flex-1 flex-col gap-2 rounded-2xl p-3",
+        props.mal?.() ? "outline-2 outline-destructive" : "",
+      ]}
     >
       <span class="type-caption text-muted-foreground">{props.titulo}</span>
       <Show
@@ -65,11 +67,12 @@ function Estado(props: {
                   <For each={c.celdas}>
                     {(v) => (
                       <span
-                        class={`rounded-lg border px-2 py-0.5 font-mono text-sm font-semibold ${
+                        class={[
+                          "rounded-lg border px-2 py-0.5 font-mono text-sm font-semibold",
                           v === "basura"
                             ? "border-destructive text-destructive"
-                            : "border-border"
-                        }`}
+                            : "border-border",
+                        ]}
                       >
                         {v}
                       </span>
@@ -173,9 +176,10 @@ export function InvarianteMesa(props: { capitulo: CapituloMesa }) {
               return (
                 <tr
                   aria-current={ahora() ? "true" : undefined}
-                  class={`border-t border-border transition-colors duration-200 ${
-                    ahora() ? "bg-gold/15" : ""
-                  }`}
+                  class={[
+                    "border-t border-border transition-colors duration-200",
+                    ahora() ? "bg-gold/15" : "",
+                  ]}
                 >
                   <th
                     scope="row"
@@ -226,11 +230,12 @@ export function InvarianteMesa(props: { capitulo: CapituloMesa }) {
 
       <p
         role="status"
-        class={`m-0 min-h-6 type-body-sm font-semibold ${
+        class={[
+          "m-0 min-h-6 type-body-sm font-semibold",
           visto().veredicto?.bien === false
             ? "text-destructive"
-            : "text-gold-text"
-        }`}
+            : "text-gold-text",
+        ]}
       >
         {visto().veredicto?.texto}
       </p>

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { For, Show, createMemo } from "solid-js";
 import {
@@ -25,7 +25,10 @@ function Medidor(props: {
       </div>
       <div class="progreso-pista h-2.5 overflow-hidden rounded-full">
         <div
-          class={`h-full rounded-full transition-[width] duration-500 ${props.dorado ? "progreso-hecho" : "bg-foreground/60"}`}
+          class={[
+            "h-full rounded-full transition-[width] duration-500",
+            props.dorado ? "progreso-hecho" : "bg-foreground/60",
+          ]}
           ref={styled(() => ({
             width: `${(props.valor / Math.max(1, props.mayor)) * 100}%`,
           }))}

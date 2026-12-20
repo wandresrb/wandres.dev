@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import type { Foto, Id, NodoFoto } from "@lib/study/escenas/tries";
 import { reducido } from "./comun";
@@ -69,14 +68,14 @@ function etiqueta(n: NodoFoto) {
 
 export function usarAngosto(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }
@@ -289,11 +288,9 @@ export function Arbol(props: {
   };
 
   createEffect(
-    on(
-      () => [trazo(), props.vista().cursor] as const,
-      () => mover(),
-      { defer: true },
-    ),
+    () => [trazo(), props.vista().cursor] as const,
+    () => mover(),
+    { defer: true },
   );
   onCleanup(() => tween?.kill());
 
@@ -354,7 +351,11 @@ export function Arbol(props: {
                 opacity={p.b.o}
                 stroke-width={camino().has(id) ? 2.5 : 1.5}
                 stroke-dasharray={condena().has(id) ? "5 4" : undefined}
-                class={`transition-colors duration-200 ${tono()} ${apagado(id) ? "opacity-30" : ""}`}
+                class={[
+                  "transition-colors duration-200",
+                  tono(),
+                  apagado(id) ? "opacity-30" : "",
+                ]}
               />
             );
           }}
@@ -398,26 +399,28 @@ export function Arbol(props: {
                   height={alto()}
                   rx="6"
                   stroke-width={camino().has(id) ? 1.75 : 1}
-                  class={`transition-colors duration-200 ${
+                  class={[
+                    "transition-colors duration-200",
                     condena().has(id)
                       ? "fill-destructive/15 stroke-destructive"
                       : ahora()
                         ? "fill-gold/25 stroke-gold"
                         : camino().has(id)
                           ? "fill-foreground/10 stroke-foreground"
-                          : "fill-transparent stroke-muted-foreground/40"
-                  }`}
+                          : "fill-transparent stroke-muted-foreground/40",
+                  ]}
                 />
                 <text
                   text-anchor="middle"
                   dominant-baseline="central"
-                  class={`fill-foreground font-mono font-semibold ${
+                  class={[
+                    "fill-foreground font-mono font-semibold",
                     trazo().R < 8
                       ? "text-[12px]"
                       : trazo().R > 11
                         ? "text-[16px]"
-                        : "text-[14px]"
-                  }`}
+                        : "text-[14px]",
+                  ]}
                 >
                   {texto()}
                 </text>
@@ -458,7 +461,11 @@ export function Arbol(props: {
                     elegir();
                   }
                 }}
-                class={`transition-opacity duration-300 ${tocar() ? "cursor-pointer focus-ring" : ""} ${apagado(id) ? "opacity-30" : ""}`}
+                class={[
+                  "transition-opacity duration-300",
+                  tocar() ? "cursor-pointer focus-ring" : "",
+                  apagado(id) ? "opacity-30" : "",
+                ]}
               >
                 <Show when={tocar()}>
                   <rect
@@ -474,13 +481,14 @@ export function Arbol(props: {
                   r={R()}
                   stroke-width="1.5"
                   data-elegible={tocar() ? "" : undefined}
-                  class={`transition-colors duration-200 ${
+                  class={[
+                    "transition-colors duration-200",
                     condena().has(id)
                       ? "fill-destructive/20 stroke-destructive"
                       : fin()
                         ? "fill-foreground stroke-foreground"
-                        : "escena-cubeta"
-                  }`}
+                        : "escena-cubeta",
+                  ]}
                   stroke-dasharray={condena().has(id) ? "4 3" : undefined}
                 />
                 <Show when={fin() && !condena().has(id)}>

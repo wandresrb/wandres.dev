@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import { styled } from "@ui/solid/style";
 import { For, Show, createEffect, createMemo, onCleanup } from "solid-js";
@@ -123,16 +123,20 @@ export function EscenaBisect() {
   const angosto = usarAngosto(() => raiz);
   const ancho = () => (angosto() ? 340 : 760);
   const x = (commit: number) => (commit / COMMITS) * ancho();
-  createEffect(() => {
-    const p = visto();
-    if (!viva) return;
-    const attr = {
-      x: x(p.lo),
-      width: Math.max(3, x(p.hi) - x(p.lo)),
-    };
-    if (reducido()) return void gsap.set(viva, { attr });
-    gsap.to(viva, { attr, duration: 0.6, ease: "power2.inOut" });
-  });
+  createEffect(
+    () => {
+      const p = visto();
+      return {
+        x: x(p.lo),
+        width: Math.max(3, x(p.hi) - x(p.lo)),
+      };
+    },
+    (attr) => {
+      if (!viva) return;
+      if (reducido()) return void gsap.set(viva, { attr });
+      gsap.to(viva, { attr, duration: 0.6, ease: "power2.inOut" });
+    },
+  );
   onCleanup(() => viva && gsap.killTweensOf(viva));
   const lineas = () =>
     CODIGO_BISECT.map((texto, k) => ({

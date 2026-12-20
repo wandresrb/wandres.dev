@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import type { PasoSkip } from "@lib/study/escenas/skiplist-foto";
 import {
@@ -65,7 +65,7 @@ export function EscenaLibre() {
     tiempo: 900,
   });
   const angosto = usarAngosto(() => raiz);
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) => setLogrados((s) => new Set([...s, id]));
   const foto = () => r.paso().foto ?? aperturaLibre(lista, "").foto!;
   const leer = () => {
     const v = Number(entrada());
@@ -143,7 +143,7 @@ export function EscenaLibre() {
               value={entrada()}
               inputmode="numeric"
               autocomplete="off"
-              maxLength={3}
+              maxlength={3}
               placeholder="25"
               onInput={(e) => setEntrada(e.currentTarget.value)}
             />

@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Match,
@@ -6,8 +6,7 @@ import {
   Switch,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   leerValor,
@@ -258,7 +257,8 @@ function Anillo(props: { capitulo: CapituloRing }) {
 
   const lograr = (ps: readonly PasoAnillo[]) => {
     const nuevos = ps.flatMap((p) => p.logros ?? []);
-    if (nuevos.length) setLogrados(new Set([...logrados(), ...nuevos]));
+    if (nuevos.length)
+      setLogrados((prev) => new Set([...prev, ...nuevos]));
   };
   const operar = (ps: readonly PasoAnillo[]) => {
     setAviso("");
@@ -299,13 +299,13 @@ function Anillo(props: { capitulo: CapituloRing }) {
     r.poner(guionPolitica(p));
   };
 
-  onMount(() => {
+  onSettled(() => {
     if (!raiz) return;
     const medir = () => setAngosto(raiz!.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(raiz);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
 
   const estaciones = () => {
@@ -387,13 +387,14 @@ function Anillo(props: { capitulo: CapituloRing }) {
       class="escena vidrio not-prose flex flex-col gap-4 p-3 sm:p-5"
     >
       <div
-        class={`grid gap-1.5 sm:gap-2 ${
+        class={[
+          "grid gap-1.5 sm:gap-2",
           !conCuenta
             ? estaciones().length === 3
               ? "grid-cols-3"
               : "grid-cols-4"
-            : "grid-cols-4 sm:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.7fr)_minmax(0,1fr)]"
-        }`}
+            : "grid-cols-4 sm:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.7fr)_minmax(0,1fr)]",
+        ]}
       >
         <For each={estaciones()}>{(e) => <Estacion {...e} />}</For>
         <Show when={conCuenta}>
@@ -477,7 +478,7 @@ function Anillo(props: { capitulo: CapituloRing }) {
             {(d) => (
               <button
                 type="button"
-                aria-pressed={diseno() === d.id}
+                aria-pressed={diseno() === d.id ? "true" : "false"}
                 class={diseno() === d.id ? PRINCIPAL : BOTON}
                 onClick={() => elegirDiseno(d.id)}
               >
@@ -494,7 +495,7 @@ function Anillo(props: { capitulo: CapituloRing }) {
             {(p) => (
               <button
                 type="button"
-                aria-pressed={politica() === p.id}
+                aria-pressed={politica() === p.id ? "true" : "false"}
                 class={politica() === p.id ? PRINCIPAL : BOTON}
                 onClick={() => elegirPolitica(p.id)}
               >
@@ -550,7 +551,7 @@ function Anillo(props: { capitulo: CapituloRing }) {
                 class={CAMPO}
                 value={entrada()}
                 onInput={(e) => setEntrada(e.currentTarget.value)}
-                maxLength={6}
+                maxlength={6}
                 autocomplete="off"
                 placeholder={String(siguiente())}
               />

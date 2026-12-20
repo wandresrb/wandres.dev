@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   cifra,
@@ -171,7 +171,10 @@ function Construida(props: { capitulo: Exclude<Capitulo, "contraste"> }) {
   const r = usarPasos(() => raiz, trazar);
   const ancho = usarAncho(() => raiz);
   const paso = r.paso;
-  const recargar = () => r.cargar(trazar());
+  const recargar = () => {
+    flush();
+    r.cargar(trazar());
+  };
 
   const enviar = (texto: string) => {
     const l = leerN(texto);
@@ -305,6 +308,7 @@ function Contraste() {
     if (!l.ok) return setError(l.error);
     setError("");
     setN(l.valores[0]!);
+    flush();
     r.cargar(trazarContraste(n()));
   };
 

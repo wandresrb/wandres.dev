@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 export type LiveMessage = { type: "progress" | "review"; at: string };
 
 export class UserHub extends DurableObject {
-  async fetch(request: Request): Promise<Response> {
+  override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
       return new Response("expected websocket", { status: 426 });
     const { 0: client, 1: server } = new WebSocketPair();
@@ -24,5 +24,5 @@ export class UserHub extends DurableObject {
     return sockets.length;
   }
 
-  async webSocketMessage() {}
+  override async webSocketMessage() {}
 }

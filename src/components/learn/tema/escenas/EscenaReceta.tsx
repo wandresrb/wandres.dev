@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -83,7 +83,7 @@ function Selector(props: {
         {(a) => (
           <button
             type="button"
-            aria-pressed={props.actual() === a.id}
+            aria-pressed={props.actual() === a.id ? "true" : "false"}
             data-activa={props.actual() === a.id ? "" : undefined}
             class="escena-estacion min-h-11 flex-1 rounded-2xl px-3 py-2 text-sm whitespace-nowrap focus-ring"
             onClick={() => props.elegir(a.id)}

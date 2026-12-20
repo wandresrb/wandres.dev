@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import {
   Adivinanza,
@@ -118,7 +118,7 @@ function EscenaAdivina() {
       </div>
       <Lateral ancla={() => raiz} codigo={() => lineasDe(r.paso(), jugando())}>
         <div aria-live="polite" class="min-h-16 type-body">
-          <p class={`m-0 ${jugando() ? "font-semibold" : ""}`}>
+          <p class={["m-0", jugando() ? "font-semibold" : ""]}>
             {r.espera()?.enunciado ?? r.paso().texto}
           </p>
         </div>
@@ -263,8 +263,8 @@ function EscenaCinta(props: { capitulo: CapituloCinta }) {
             <input
               class="min-h-11 w-20 rounded-xl border border-(--glass-border) bg-(--glass) px-3 font-mono text-foreground focus-ring"
               value={x()}
-              inputMode="numeric"
-              maxLength={2}
+              inputmode="numeric"
+              maxlength={2}
               autocomplete="off"
               onInput={(e) => {
                 setX(e.currentTarget.value);

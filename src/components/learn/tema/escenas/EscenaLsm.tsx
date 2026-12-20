@@ -1,11 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
+  flush,
 } from "solid-js";
 import {
   guionCompactar,
@@ -75,7 +75,11 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     tiempo: 1700,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(error, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => [error(), guion()] as const,
+    ([, pasos]) => r.poner(pasos),
+    { defer: true },
+  );
 
   const alFinal = () => r.i() === r.pasos().length - 1;
   const [politica, setPolitica] = createSignal<Politica>("niveles");
@@ -179,6 +183,7 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
                       checked={politica() === p}
                       onChange={() => {
                         setPolitica(p);
+                        flush();
                         cambiarCostos();
                       }}
                     />
@@ -200,6 +205,7 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
               disabled={politica() === "nunca"}
               onInput={(e) => {
                 setRazon(Number(e.currentTarget.value));
+                flush();
                 cambiarCostos();
               }}
             />

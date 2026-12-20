@@ -1,12 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Index,
-  Show,
-  createMemo,
-  createSignal,
-  createUniqueId,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   EJEMPLO,
@@ -188,7 +181,7 @@ function Barras(props: { capitulo: "techo" | "suelo" }) {
           fill="none"
           class="stroke-border"
         />
-        <Index each={trozos()}>
+        <For keyed={false} each={trozos()}>
           {(t) => {
             const falla = () => paso().fallan?.[t().e] ?? false;
             const mejor = () => c === "suelo" && t().e === paso().mejor;
@@ -201,7 +194,15 @@ function Barras(props: { capitulo: "techo" | "suelo" }) {
                   height={ANCHO_BARRA}
                   stroke-width="1.5"
                   fill={falla() && !mejor() ? `url(#${hueco})` : undefined}
-                  class={`transition-all duration-500 ${falla() ? "stroke-destructive" : "stroke-gold"} ${falla() && !mejor() ? "" : mejor() ? "fill-gold" : "fill-gold/25"}`}
+                  class={[
+                    "transition-all duration-500",
+                    falla() ? "stroke-destructive" : "stroke-gold",
+                    falla() && !mejor()
+                      ? ""
+                      : mejor()
+                        ? "fill-gold"
+                        : "fill-gold/25",
+                  ]}
                 />
                 <Show when={t().ancho >= 26}>
                   <text
@@ -209,7 +210,10 @@ function Barras(props: { capitulo: "techo" | "suelo" }) {
                     y={Y_BARRA + ANCHO_BARRA / 2}
                     text-anchor="middle"
                     dominant-baseline="central"
-                    class={`font-mono text-[13px] font-semibold ${mejor() ? "fill-background" : "fill-current"}`}
+                    class={[
+                      "font-mono text-[13px] font-semibold",
+                      mejor() ? "fill-background" : "fill-current",
+                    ]}
                   >
                     {nombre(t().e)}
                   </text>
@@ -217,7 +221,7 @@ function Barras(props: { capitulo: "techo" | "suelo" }) {
               </g>
             );
           }}
-        </Index>
+        </For>
 
         <line
           x1={xTecho()}

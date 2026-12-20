@@ -1,15 +1,13 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
-  Index,
   Match,
   Show,
   Switch,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -74,14 +72,21 @@ function usarGrafica(
   const [grafica, setGrafica] =
     createSignal<ReturnType<typeof crearGraficaMedida>>();
   let pintada = "";
-  createEffect(() => {
-    const g = grafica();
-    if (!g) return;
-    const m = medida();
-    g.pintar(m, clave() !== pintada, !reducido());
-    pintada = clave();
-  });
-  onMount(() => {
+  createEffect(
+    () => {
+      const g = grafica();
+      if (!g) return undefined;
+      const m = medida();
+      return [g, m, clave()] as const;
+    },
+    (next) => {
+      if (!next) return;
+      const [g, m, key] = next;
+      g.pintar(m, key !== pintada, !reducido());
+      pintada = key;
+    },
+  );
+  onSettled(() => {
     const nodo = lienzo();
     if (!nodo) return;
     const observador = new ResizeObserver(() => grafica()?.medir());
@@ -92,12 +97,12 @@ function usarGrafica(
     void import("./alg-grafica").then(({ crearGraficaMedida }) => {
       if (vivo) setGrafica(crearGraficaMedida(nodo));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       observador.disconnect();
       tema.disconnect();
       grafica()?.cerrar();
-    });
+    };
   });
 }
 
@@ -213,7 +218,10 @@ function Escalera(props: { paso: () => PasoDoblar; ancho: () => number }) {
               rx="4"
               stroke-width="1.5"
               data-foco={h === paso().h ? "" : undefined}
-              class={`escena-cubeta transition-opacity duration-200 ${h > paso().h ? "opacity-30" : ""}`}
+              class={[
+                "escena-cubeta transition-opacity duration-200",
+                h > paso().h ? "opacity-30" : "",
+              ]}
             />
             <Show when={h % cada() === 0}>
               <text
@@ -352,7 +360,10 @@ function Tabla() {
               return (
                 <tr
                   aria-current={k() === hasta() - 1 ? "true" : undefined}
-                  class={`border-t border-border ${k() === hasta() - 1 ? "font-semibold" : ""}`}
+                  class={[
+                    "border-t border-border",
+                    k() === hasta() - 1 ? "font-semibold" : "",
+                  ]}
                 >
                   <td class="py-1 pr-2">{conEspacios(f.n)}</td>
                   <td class="py-1 pr-2">{vista() ? f.ordenes : "—"}</td>
@@ -503,7 +514,7 @@ function Barras(props: {
       viewBox={`0 0 ${lienzo()} ${ALTO_BARRAS}`}
       class="h-auto w-full text-foreground"
     >
-      <Index each={paso().factores}>
+      <For keyed={false} each={paso().factores}>
         {(f, k) => (
           <g>
             <rect
@@ -512,7 +523,7 @@ function Barras(props: {
               width={Math.max(1, col() - 2)}
               height={alto(f())}
               rx="3"
-              class={`transition-all duration-500 ${clase(f())}`}
+              class={["transition-all duration-500", clase(f())]}
             />
             <Show when={col() >= 22 && alto(f()) > 0}>
               <text
@@ -526,7 +537,7 @@ function Barras(props: {
             </Show>
           </g>
         )}
-      </Index>
+      </For>
       <Show when={!props.tapada()}>
         <line
           x1={0}
@@ -683,7 +694,7 @@ function Regla(props: { paso: () => PasoPromesa; ancho: () => number }) {
         stroke-width="1.5"
         class="stroke-border"
       />
-      <Index each={MARCAS}>
+      <For keyed={false} each={MARCAS}>
         {(m, k) => (
           <g>
             <line
@@ -704,7 +715,7 @@ function Regla(props: { paso: () => PasoPromesa; ancho: () => number }) {
             </text>
           </g>
         )}
-      </Index>
+      </For>
       <line
         x1={xPiso()}
         x2={xPiso()}
@@ -835,7 +846,10 @@ function Precio(props: { radix: boolean }) {
             {(f, k) => (
               <tr
                 aria-current={k() === hasta() - 1 ? "true" : undefined}
-                class={`border-t border-border ${k() === hasta() - 1 ? "font-semibold" : ""}`}
+                class={[
+                  "border-t border-border",
+                  k() === hasta() - 1 ? "font-semibold" : "",
+                ]}
               >
                 <td class="py-1 pr-2">{conEspacios(f.marca)}</td>
                 <td class="py-1 pr-2 text-right">

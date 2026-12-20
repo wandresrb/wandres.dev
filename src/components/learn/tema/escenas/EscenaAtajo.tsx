@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Match, Show, Switch, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import type { Arista, Caja } from "@lib/study/escenas/alg-grafo";
 import {
@@ -111,7 +111,7 @@ function Recta(props: {
         >
           más caro →
         </text>
-        <Index each={props.rutas()}>
+        <For each={props.rutas()} keyed={false}>
           {(ruta, k) => {
             const y = () => yFila(k);
             const paso = () => salto(props.largos()[k] ?? 1);
@@ -122,7 +122,10 @@ function Recta(props: {
                 <text
                   x={4}
                   y={y() + 15}
-                  class={`fill-foreground font-mono text-[13px] ${ruta().gana ? "font-bold" : ""}`}
+                  class={[
+                    "fill-foreground font-mono text-[13px]",
+                    ruta().gana ? "font-bold" : "",
+                  ]}
                 >
                   {ruta().etiqueta}
                   {ruta().gana ? " · la más barata" : ""}
@@ -137,7 +140,7 @@ function Recta(props: {
                     {cuantos()} aristas
                   </text>
                 </Show>
-                <Index each={ruta().tramos}>
+                <For each={ruta().tramos} keyed={false}>
                   {(w, i) => {
                     const desde = () => x(parada(ruta(), i));
                     const hasta = () => x(parada(ruta(), i) + w());
@@ -150,9 +153,10 @@ function Recta(props: {
                           width={Math.abs(hasta() - desde())}
                           height={4}
                           rx="2"
-                          class={`transition-[x,width] duration-300 motion-reduce:transition-none ${
-                            w() < 0 ? "fill-destructive" : "fill-foreground/50"
-                          }`}
+                          class={[
+                            "transition-[x,width] duration-300 motion-reduce:transition-none",
+                            w() < 0 ? "fill-destructive" : "fill-foreground/50",
+                          ]}
                         />
                         <Vuelo x={hasta} y={fila}>
                           <Show
@@ -188,7 +192,7 @@ function Recta(props: {
                       </g>
                     );
                   }}
-                </Index>
+                </For>
                 <Vuelo
                   x={() => x(ruta().total)}
                   y={() => y() + CABEZA + 16 + cuantos() * paso()}
@@ -214,7 +218,7 @@ function Recta(props: {
               </g>
             );
           }}
-        </Index>
+        </For>
       </svg>
     </div>
   );

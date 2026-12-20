@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createSignal, flush } from "solid-js";
 import { leerPalabra } from "@lib/study/escenas/filtros-de-bloom";
 import type { PasoBloom } from "@lib/study/escenas/filtros-de-bloom-foto";
 import {
@@ -57,7 +57,8 @@ export function EscenaLibre() {
     tiempo: 900,
   });
   const angosto = usarAngosto(() => raiz);
-  const lograr = (id: string) => setLogrados(new Set([...logrados(), id]));
+  const lograr = (id: string) =>
+    setLogrados((prev) => new Set([...prev, id]));
   const foto = () => r.paso().foto ?? aperturaLibre(filtro, "").foto!;
   const leer = () => {
     const p = leerPalabra(entrada());
@@ -130,7 +131,7 @@ export function EscenaLibre() {
               class={CAMPO}
               value={entrada()}
               onInput={(e) => setEntrada(e.currentTarget.value)}
-              maxLength={10}
+              maxlength={10}
               autocomplete="off"
               placeholder="gato"
             />
@@ -159,6 +160,7 @@ export function EscenaLibre() {
               class={CAMPO}
               onChange={(e) => {
                 setM(Number(e.currentTarget.value));
+                flush();
                 rehacer();
               }}
             >
@@ -180,6 +182,7 @@ export function EscenaLibre() {
               value={k()}
               onChange={(e) => {
                 setK(Number(e.currentTarget.value));
+                flush();
                 rehacer();
               }}
             />

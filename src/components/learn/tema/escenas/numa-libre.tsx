@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   CORTO,
@@ -44,7 +44,7 @@ export function EscenaLibre() {
     setE(nueva);
     const c = correrEleccion(nueva);
     r.poner([pasoDe(nueva, c)]);
-    setLogrados(new Set([...logrados(), ...logrosDe(nueva, c)]));
+    setLogrados((s) => new Set([...s, ...logrosDe(nueva, c)]));
     setMarcas(
       [
         {

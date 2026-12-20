@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createSignal } from "solid-js";
 import {
   BancoVista,
@@ -42,7 +42,7 @@ export default function EscenaVista(props: { capitulo: Capitulo }) {
   const [logrados, setLogrados] = createSignal<ReadonlySet<string>>(new Set());
   const operar = (op: OperacionVista) => {
     t.anadir([banco.operar(op)]);
-    setLogrados(new Set([...logrados(), ...banco.logros]));
+    setLogrados((s) => new Set([...s, ...banco.logros]));
   };
   return (
     <EscenaMemoria

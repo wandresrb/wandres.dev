@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, createSignal } from "solid-js";
 import {
   Red,
@@ -118,7 +118,7 @@ export function GrafoLibre() {
       hechos.push("simetria");
     if (memoriaLista(f) === memoriaMatriz(f)) hechos.push("empate");
     if (mienten(f).length) hechos.push("mentira");
-    setLogrados(new Set([...logrados(), ...hechos]));
+    setLogrados((s) => new Set([...s, ...hechos]));
   };
   const operar = (quitar: boolean) => {
     setToque(undefined);

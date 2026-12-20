@@ -1,12 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import {
   For,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
 } from "solid-js";
 import {
   EJE_TOTAL,
@@ -53,17 +52,22 @@ const CODIGO_TOTAL = [
 function Lienzo(props: { medida: () => Medida; etiqueta: () => string }) {
   let el: HTMLDivElement | undefined;
   const [grafica, setGrafica] = createSignal<ReturnType<typeof crearMedida>>();
-  onMount(() => {
+  onSettled(() => {
     let vivo = true;
     void import("./ed-grafica").then(({ crearMedida }) => {
       if (vivo && el) setGrafica(crearMedida(el));
     });
-    onCleanup(() => {
+    return () => {
       vivo = false;
       grafica()?.destruir();
-    });
+    };
   });
-  createEffect(() => grafica()?.pintar(props.medida()));
+  createEffect(
+    () => ({ g: grafica(), m: props.medida() }),
+    ({ g, m }) => {
+      g?.pintar(m);
+    },
+  );
   return (
     <div
       ref={el}
@@ -99,13 +103,14 @@ function Medio(props: { valores: readonly boolean[]; i: number }) {
       <For each={props.valores}>
         {(v, k) => (
           <li
-            class={`flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border transition-colors duration-200 ${
+            class={[
+              "flex h-9 min-w-0 flex-1 items-center justify-center rounded-md border transition-colors duration-200",
               k() === props.i
                 ? "border-gold bg-gold/25 font-semibold"
                 : v
                   ? "border-gold/60 bg-gold/10"
-                  : "border-border text-muted-foreground"
-            }`}
+                  : "border-border text-muted-foreground",
+            ]}
           >
             {k()}
           </li>
@@ -214,7 +219,7 @@ function EscenaPosicion() {
               {(o) => (
                 <button
                   type="button"
-                  aria-pressed={op() === o}
+                  aria-pressed={op() === o ? "true" : "false"}
                   class={op() === o ? PRINCIPAL : BOTON}
                   onClick={() => setOp(o)}
                 >
@@ -324,7 +329,7 @@ function EscenaTotal() {
               {(p) => (
                 <button
                   type="button"
-                  aria-pressed={plan() === p.plan}
+                  aria-pressed={plan() === p.plan ? "true" : "false"}
                   class={plan() === p.plan ? PRINCIPAL : BOTON}
                   onClick={() => setPlan(p.plan)}
                 >

@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { For, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
   NOMBRE_REP,
@@ -91,6 +91,7 @@ export default function EscenaDistintos() {
     if (!l.ok) return setError(l.error);
     setError("");
     setA(l.valores);
+    flush();
     r.cargar(trazar());
   };
   const x = () => paso().a[paso().k];
@@ -107,6 +108,7 @@ export default function EscenaDistintos() {
         actual={rep}
         alElegir={(id) => {
           setRep(id);
+          flush();
           r.cargar(trazar());
         }}
       />

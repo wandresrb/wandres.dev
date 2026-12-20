@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { styled } from "@ui/solid/style";
 import { For, Show, createMemo } from "solid-js";
 import {
@@ -59,7 +59,10 @@ export function Consola(props: {
                   fallback={
                     <div class="h-2 min-w-0 rounded-full bg-foreground/10">
                       <div
-                        class={`h-2 rounded-full transition-[width] duration-500 ${props.foco === id ? "bg-gold" : "bg-foreground/50"}`}
+                        class={[
+                          "h-2 rounded-full transition-[width] duration-500",
+                          props.foco === id ? "bg-gold" : "bg-foreground/50",
+                        ]}
                         ref={styled(() => ({
                           width: `${props.sinDecir ? 0 : anchoDe(valor(id), id === "n" ? 1_000_000 : 20_000)}%`,
                         }))}
@@ -257,7 +260,10 @@ export function Fichas(props: { fichas: readonly Ficha[] }) {
           >
             <span class="type-caption text-muted-foreground">{f.titulo}</span>
             <span
-              class={`font-mono text-sm font-semibold [overflow-wrap:anywhere] sm:text-base ${f.mal ? "text-destructive" : ""}`}
+              class={[
+                "font-mono text-sm font-semibold [overflow-wrap:anywhere] sm:text-base",
+                f.mal ? "text-destructive" : "",
+              ]}
             >
               {f.valor}
             </span>

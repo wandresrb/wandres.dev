@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { createSignal } from "solid-js";
 import {
   CAPITULOS,
@@ -51,7 +51,7 @@ export default function EscenaVtable(props: { capitulo: Capitulo }) {
   const llamar = () => {
     const p = probar(puntero(), objeto(), fn());
     t.anadir([p.paso]);
-    setLogrados(new Set([...logrados(), ...p.logros]));
+    setLogrados((s) => new Set([...s, ...p.logros]));
   };
   return (
     <EscenaFichas

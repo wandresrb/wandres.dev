@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { topicExperience } from "../../lib/study/topic-experiences";
 import { createSignal, For, Show } from "solid-js";
 import { useAccount } from "../../lib/account";

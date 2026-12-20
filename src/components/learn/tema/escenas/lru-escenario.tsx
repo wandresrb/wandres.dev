@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
@@ -6,9 +6,9 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
+  untrack,
 } from "solid-js";
 import {
   CAB,
@@ -194,36 +194,34 @@ function Flecha(props: {
   };
 
   createEffect(
-    on(
-      () => props.ruta()?.join(" "),
-      () => {
-        const r = props.ruta();
-        gsap.killTweensOf(v);
-        grupo?.setAttribute("opacity", r ? "1" : "0");
-        if (!r) {
-          dibujada = false;
-          return;
-        }
-        if (!dibujada || reducido()) {
-          dibujada = true;
-          return fijar(r);
-        }
-        const [a, b, c, d, e, f, g, h] = r;
-        gsap.to(v, {
-          a,
-          b,
-          c,
-          d,
-          e,
-          f,
-          g,
-          h,
-          duration: MUEVE,
-          ease: "power2.inOut",
-          onUpdate: pintar,
-        });
-      },
-    ),
+    () => props.ruta()?.join(" "),
+    () => {
+      const r = untrack(() => props.ruta());
+      gsap.killTweensOf(v);
+      grupo?.setAttribute("opacity", r ? "1" : "0");
+      if (!r) {
+        dibujada = false;
+        return;
+      }
+      if (!dibujada || reducido()) {
+        dibujada = true;
+        return fijar(r);
+      }
+      const [a, b, c, d, e, f, g, h] = r;
+      gsap.to(v, {
+        a,
+        b,
+        c,
+        d,
+        e,
+        f,
+        g,
+        h,
+        duration: MUEVE,
+        ease: "power2.inOut",
+        onUpdate: pintar,
+      });
+    },
   );
   onCleanup(() => gsap.killTweensOf(v));
 
@@ -254,7 +252,8 @@ function NodoVista(props: {
 }) {
   let el: SVGGElement | undefined;
   createEffect(
-    on(props.caja, (c, antes) => {
+    () => props.caja(),
+    (c, antes) => {
       if (!el || !c) return;
       if (!antes || reducido()) {
         gsap.set(el, { x: c.x, y: c.y, opacity: 1 });
@@ -274,7 +273,7 @@ function NodoVista(props: {
         ease: "power2.inOut",
         overwrite: true,
       });
-    }),
+    },
   );
   onCleanup(() => gsap.killTweensOf(el ?? {}));
   const w = () => props.caja()?.w ?? 80;
@@ -315,13 +314,14 @@ function NodoVista(props: {
         stroke-dasharray={
           props.centinela || props.tono() === "muerto" ? "5 4" : undefined
         }
-        class={`transition-colors duration-200 ${
+        class={[
+          "transition-colors duration-200",
           props.centinela
             ? "escena-cubeta"
             : accion()
               ? "fill-card stroke-gold"
-              : estilo()
-        }`}
+              : estilo(),
+        ]}
       />
       <Show
         when={!props.centinela && props.n()?.valor !== ""}
@@ -332,7 +332,10 @@ function NodoVista(props: {
             text-anchor="middle"
             dominant-baseline="central"
             font-size={String(props.centinela ? 14 : letra())}
-            class={`font-mono font-semibold ${props.centinela ? "fill-muted-foreground" : "fill-current"}`}
+            class={[
+              "font-mono font-semibold",
+              props.centinela ? "fill-muted-foreground" : "fill-current",
+            ]}
           >
             {texto()}
           </text>
@@ -386,9 +389,10 @@ function CasillaVista(props: {
         stroke-width="1.5"
         stroke-dasharray={props.entrada() ? undefined : "4 4"}
         data-foco={props.foco() ? "" : undefined}
-        class={`escena-cubeta transition-colors duration-200 ${
-          props.rota() ? "stroke-destructive!" : ""
-        }`}
+        class={[
+          "escena-cubeta transition-colors duration-200",
+          props.rota() ? "stroke-destructive!" : "",
+        ]}
       />
       <Show when={props.entrada()}>
         <text
@@ -718,14 +722,14 @@ export function Escenario(props: {
 
 export function usarAngostoLru(raiz: () => HTMLElement | undefined) {
   const [angosto, setAngosto] = createSignal(false);
-  onMount(() => {
+  onSettled(() => {
     const el = raiz();
     if (!el) return;
     const medir = () => setAngosto(el.clientWidth < 620);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    onCleanup(() => observador.disconnect());
+    return () => observador.disconnect();
   });
   return angosto;
 }

@@ -1,8 +1,9 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { STUDY_HOME } from "@lib/app-paths";
 import { BarChart } from "@ui/solid/bar-chart";
 import { DistributionBar } from "@ui/solid/distribution-bar";
-import { For, Show, type JSX } from "solid-js";
+import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type {
   EvidenceRow,
   RouteAdvance,

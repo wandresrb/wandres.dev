@@ -1,5 +1,5 @@
-/** @jsxImportSource solid-js */
-import { Index, Show, createMemo, createSignal } from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createMemo, createSignal, flush } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import { cifra } from "@lib/study/escenas/costo-total";
 import {
@@ -89,7 +89,7 @@ function Carrera() {
         </text>
       </Show>
       <g data-cinta>
-        <Index each={paso().a}>
+        <For each={paso().a} keyed={false}>
           {(v, id) => (
             <Vuelo
               x={() => x0() + p.c().orden.indexOf(id) * celda()}
@@ -115,9 +115,9 @@ function Carrera() {
               </text>
             </Vuelo>
           )}
-        </Index>
+        </For>
       </g>
-      <Index each={p.c().tramos}>
+      <For each={p.c().tramos} keyed={false}>
         {(t) => (
           <rect
             x={x0() + t()[0] * celda() + 1.5}
@@ -128,7 +128,7 @@ function Carrera() {
             class="fill-gold"
           />
         )}
-      </Index>
+      </For>
     </g>
   );
 
@@ -202,6 +202,7 @@ function Medicion(props: { capitulo: "tamano" | "corte" }) {
     oculta() ? "?" : cifra(paso().series[s]!.valores[k()] ?? 0);
   const otra = () => {
     setSemilla(semilla() + 1);
+    flush();
     r.cargar(medir());
   };
   const enviar = (texto: string) => {
@@ -214,6 +215,7 @@ function Medicion(props: { capitulo: "tamano" | "corte" }) {
     if (!l.ok) return setError(l.error);
     setError("");
     setN(l.valores[0]!);
+    flush();
     r.cargar(medir());
   };
   const lineas = () =>

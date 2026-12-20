@@ -1,13 +1,11 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { gsap } from "gsap";
 import {
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
 } from "solid-js";
 import {
@@ -152,9 +150,9 @@ function Dividir() {
         viewBox={`0 0 ${lienzo()} ${alto()}`}
         class="h-auto w-full text-foreground"
       >
-        <Index each={paso().ordenes.slice(0, -1)}>
+        <For each={paso().ordenes.slice(0, -1)} keyed={false}>
           {(orden, nivel) => (
-            <Index each={orden()}>
+            <For each={orden()} keyed={false}>
               {(k, pos) => (
                 <g class="opacity-50">
                   <Celda
@@ -166,10 +164,10 @@ function Dividir() {
                   />
                 </g>
               )}
-            </Index>
+            </For>
           )}
-        </Index>
-        <Index each={paso().a}>
+        </For>
+        <For each={paso().a} keyed={false}>
           {(v, k) => (
             <Vuelo
               x={() => xDe(posDe(k), bloqueDe(paso().nivel))}
@@ -193,7 +191,7 @@ function Dividir() {
               </text>
             </Vuelo>
           )}
-        </Index>
+        </For>
       </svg>
 
       <Show when={paso().comprobacion} keyed>
@@ -412,7 +410,8 @@ function Red(props: { paso: () => PasoRed; lienzo: () => number }) {
   let chispa1: SVGCircleElement | undefined;
   let chispa2: SVGCircleElement | undefined;
   createEffect(
-    on(paso, (p) => {
+    () => paso(),
+    (p) => {
       const m = p.actual;
       if (!chispa1 || !chispa2) return;
       gsap.killTweensOf([chispa1, chispa2]);
@@ -435,7 +434,7 @@ function Red(props: { paso: () => PasoRed; lienzo: () => number }) {
         );
       vuelo(chispa1, yp, yi);
       vuelo(chispa2, yi, yp);
-    }),
+    },
   );
   onCleanup(() => {
     if (chispa1 && chispa2) gsap.killTweensOf([chispa1, chispa2]);
@@ -469,9 +468,9 @@ function Red(props: { paso: () => PasoRed; lienzo: () => number }) {
           />
         )}
       </For>
-      <Index each={paso().columnas}>
+      <For each={paso().columnas} keyed={false}>
         {(col, c) => (
-          <Index each={col()}>
+          <For each={col()} keyed={false}>
             {(z, pos) => (
               <Celda
                 x={xDe(c)}
@@ -484,9 +483,9 @@ function Red(props: { paso: () => PasoRed; lienzo: () => number }) {
                 elegible={entrada(c, pos)}
               />
             )}
-          </Index>
+          </For>
         )}
-      </Index>
+      </For>
       <circle ref={chispa1} r="5" opacity="0" class="fill-gold" />
       <circle ref={chispa2} r="5" opacity="0" class="fill-gold" />
     </svg>

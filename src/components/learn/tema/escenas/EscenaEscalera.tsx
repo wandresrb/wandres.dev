@@ -1,4 +1,4 @@
-/** @jsxImportSource solid-js */
+/** @jsxImportSource @solidjs/web */
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerNumeros } from "@lib/study/escenas/alg-entrada";
 import {
@@ -130,13 +130,15 @@ function Carril(props: {
               rx="3"
               stroke-width="1.5"
               stroke-dasharray={q.tipo === "falta" ? "3 3" : undefined}
-              class={`transition-opacity duration-300 motion-reduce:transition-none ${
+              class={[
+                "transition-opacity duration-300 motion-reduce:transition-none",
                 q.tipo === "desplaza"
                   ? "fill-gold stroke-gold"
                   : q.tipo === "para"
                     ? "fill-card stroke-foreground"
-                    : "fill-transparent stroke-muted-foreground"
-              } ${q.vuelta <= props.hasta() ? "opacity-100" : "opacity-0"}`}
+                    : "fill-transparent stroke-muted-foreground",
+                q.vuelta <= props.hasta() ? "opacity-100" : "opacity-0",
+              ]}
             />
           )}
         </For>

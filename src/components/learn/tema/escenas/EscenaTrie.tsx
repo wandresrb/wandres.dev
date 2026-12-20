@@ -1,12 +1,5 @@
-/** @jsxImportSource solid-js */
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-} from "solid-js";
+/** @jsxImportSource @solidjs/web */
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import {
   ERRORES_MARCA,
   cuadroDe,
@@ -106,7 +99,13 @@ function EscenaGuion(props: { capitulo: Exclude<Capitulo, "libre"> }) {
     tiempo: 1500,
   });
   const angosto = usarAngosto(() => raiz);
-  createEffect(on(error, () => r.poner(guion()), { defer: true }));
+  createEffect(
+    () => guion(),
+    (steps) => {
+      r.poner(steps);
+    },
+    { defer: true },
+  );
 
   const separador = c === "secuencias" ? "/" : undefined;
   const fotos = createMemo(() =>
