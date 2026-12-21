@@ -7,19 +7,13 @@ position: "2.3"
 duration: "18 min"
 ---
 
-<Lead>
 Llegamos a la categoría más resbaladiza de las cuatro, y también a la más extendida en el software que usas todos los días. Una aplicación con caché optimista aplica tus cambios en la interfaz antes de que nadie los haya autorizado, y solo da marcha atrás si el servidor se niega. El resultado, desde el asiento del usuario, es exactamente la sensación que el manifiesto local-first prometía: pulsas y ocurre, sin ruleta, sin espera, sin señal alguna de que haya una red por medio. Y precisamente por eso este patrón se ha convertido en el gran productor de confusión taxonómica del sector, hasta el punto de que se ha acuñado un término —sync-first— que suena a categoría arquitectónica y en realidad solo describe una forma de mover bytes. Esta lección disecciona el patrón, aísla el punto exacto donde deja de ser local-first, y explica por qué la evidencia visual es aquí un testigo poco fiable.
-</Lead>
-
-<Goals>
 
 - Descomponer la mutación optimista en sus tres estados y entender cuál de ellos es un hecho.
 - Reconocer la reversión como la firma inequívoca de una autoridad que reside en otro sitio.
 - Situar el término sync-first en la capa que le corresponde: transporte, no autoridad.
 - Explicar por qué la experiencia de usuario no permite distinguir estas arquitecturas desde fuera.
 - Diseñar el manejo del rechazo de forma que la reversión no se convierta en pérdida de datos.
-
-</Goals>
 
 ## La mutación optimista es una predicción
 
@@ -31,12 +25,14 @@ Que este patrón se haya vuelto omnipresente tiene una explicación técnica y u
 
 Lo importante es lo que ese esquema implica sobre la naturaleza de lo que se muestra en pantalla durante la ventana intermedia. No es un hecho: es una predicción sobre el comportamiento futuro de una autoridad ajena. La aplicación está apostando a que el servidor dirá que sí, con muy buena información y una tasa de acierto que suele superar el noventa y nueve por ciento, pero apostando. Y una apuesta con un noventa y nueve por ciento de acierto sigue siendo una apuesta, con la particularidad de que el uno por ciento restante aparece justo cuando más importa: en conflictos de colaboración, en cambios de permisos, en reglas de negocio que se activan por casos raros.
 
-<Mermaid code={`stateDiagram-v2
+```mermaid
+stateDiagram-v2
   [*] --> confirmado
   confirmado --> optimista: el usuario actua
   optimista --> confirmado: el servidor acepta
   optimista --> revertido: el servidor rechaza
-  revertido --> confirmado: se restaura el respaldo`} />
+  revertido --> confirmado: se restaura el respaldo
+```
 
 El diagrama omite deliberadamente una arista que existe en todos los sistemas reales y que conviene tener presente: la que va de `optimista` a `optimista`, cuando llega un cambio ajeno sobre el mismo dato mientras tu predicción sigue pendiente. Esa transición obliga a recalcular la predicción sobre una base distinta de la que se emitió, y es donde se concentran los errores más difíciles de reproducir de este patrón, porque dependen de un orden de llegada que solo se da bajo condiciones de red concretas.
 
@@ -52,23 +48,23 @@ Conviene además separar dos causas de rechazo que suelen tratarse igual y no lo
 
 Si tuviera que darte un único detector, sería este: busca la ruta de código que deshace. Si existe un camino por el que el trabajo del usuario puede desaparecer porque una parte remota lo rechazó, el cliente no es autoritativo, y ninguna cantidad de almacenamiento local, de arranque instantáneo o de sincronización en segundo plano cambia esa conclusión. La reversión es la firma de la autoridad ajena; es la prueba documental de que había un tribunal.
 
-<Callout type="warn" title="La reversión silenciosa es el peor de los mundos">
+**La reversión silenciosa es el peor de los mundos**
+
 Hay un fallo de diseño casi universal en las implementaciones de este patrón: el rechazo se maneja restaurando el estado anterior y, como mucho, mostrando un aviso efímero. Ese aviso desaparece en tres segundos, y a menudo llega cuando el usuario ya está en otra pantalla o ha cerrado el portátil. El resultado es una clase de pérdida de datos que no aparece en ningún registro de errores y que el usuario descubre semanas después sin poder reconstruir qué pasó. Si tu arquitectura tiene derecho de veto, la obligación mínima es que el veto sea inescapable para el usuario y que su contenido —lo que él escribió— se conserve en algún sitio recuperable. Deshacer en silencio no es una degradación elegante, es una pérdida.
-</Callout>
 
 Del detector se derivan tres exigencias mínimas para cualquier sistema que conserve el veto, y merece la pena enunciarlas como requisitos y no como buenas prácticas.
 
-<Cards>
-  <Card icon="🧷" title="El rechazo debe ser inescapable">
-    Un aviso que caduca en tres segundos no es una notificación, es una formalidad. Si el sistema puede deshacer trabajo del usuario, la comunicación de ese hecho debe persistir hasta que él la reconozca, sobrevivir a un cierre de la aplicación y ser localizable después.
-  </Card>
-  <Card icon="🗄️" title="Lo revocado debe conservarse">
-    Deshacer no puede significar destruir. El contenido rechazado debe quedar en algún sitio recuperable —un borrador, un historial, un archivo local— para que el usuario pueda reintentar, copiar o al menos comprobar qué había escrito. La reversión que no conserva es pérdida.
-  </Card>
-  <Card icon="🧭" title="El motivo debe ser legible">
-    Rechazado no es un motivo. El usuario necesita saber si chocó con otra edición, si perdió un permiso o si infringió una regla, porque cada caso pide una acción distinta. Un veto sin razón obliga a adivinar, y adivinar mal cuesta más trabajo que el que se perdió.
-  </Card>
-</Cards>
+**El rechazo debe ser inescapable**
+
+Un aviso que caduca en tres segundos no es una notificación, es una formalidad. Si el sistema puede deshacer trabajo del usuario, la comunicación de ese hecho debe persistir hasta que él la reconozca, sobrevivir a un cierre de la aplicación y ser localizable después.
+
+**Lo revocado debe conservarse**
+
+Deshacer no puede significar destruir. El contenido rechazado debe quedar en algún sitio recuperable —un borrador, un historial, un archivo local— para que el usuario pueda reintentar, copiar o al menos comprobar qué había escrito. La reversión que no conserva es pérdida.
+
+**El motivo debe ser legible**
+
+Rechazado no es un motivo. El usuario necesita saber si chocó con otra edición, si perdió un permiso o si infringió una regla, porque cada caso pide una acción distinta. Un veto sin razón obliga a adivinar, y adivinar mal cuesta más trabajo que el que se perdió.
 
 Existe una variante que confunde todavía más porque parece devolver la autoridad al cliente: la que reejecuta las mutaciones del cliente en el servidor y solo rechaza cuando la comprobación falla. El motor de sincronización Zero, de Rocicorp, funciona explícitamente así, y su documentación es notablemente franca al respecto: el servidor vuelve a aplicar la mutación contra su propio estado y tiene la última palabra, de modo que el resultado local es provisional hasta ese momento. Esa franqueza es valiosa y poco común, y merece leerse como lo que es: una declaración deliberada de dónde está la autoridad, no una carencia. Un motor que coloca la autoridad en el servidor está eligiendo poder garantizar invariantes globales y permisos que ninguna arquitectura sin árbitro puede prometer.
 
@@ -82,17 +78,17 @@ Conviene apreciar la magnitud del cambio antes de relativizarlo, porque es genui
 
 Es un cambio real y muy provechoso. Elimina la ruleta de carga de casi toda la aplicación, unifica el manejo de la asincronía en un solo lugar, hace triviales las actualizaciones en vivo y reduce a la nada una clase entera de errores de sincronización manual. Pero es un cambio en la capa de transporte y de acceso a datos. No dice nada sobre quién decide. Un motor de sincronización puede empujar tablas hacia el cliente y seguir exigiendo que toda escritura pase por el camino tradicional y sea juzgada por el servidor; ElectricSQL, tras su rediseño de 2024, hace exactamente eso —transmite en continuo porciones de una base Postgres al cliente sin exigirle a este que use estructuras de datos convergentes— y es una arquitectura perfectamente coherente. La lectura se replica; la escritura sigue teniendo dueño.
 
-<Cards>
-  <Card icon="🚚" title="Lo que sync-first sí afirma">
-    Que existe una réplica local viva y actualizada de forma continua, que la interfaz consulta localmente en vez de pedir por pantalla, y que la propagación de cambios es responsabilidad de un motor y no del código de producto.
-  </Card>
-  <Card icon="🚫" title="Lo que sync-first no afirma">
-    Nada sobre quién resuelve un conflicto, ni sobre si tus escrituras pueden ser revocadas, ni sobre si tus datos siguen siendo legibles sin el proveedor, ni sobre si la réplica local contiene el conjunto completo o solo una porción autorizada.
-  </Card>
-  <Card icon="🧪" title="Cómo comprobarlo en diez minutos">
-    Corta la red y escribe. Reconecta desde otra sesión y escribe lo mismo. Observa cuál de las dos versiones sobrevive y si alguien te lo explica. La respuesta a esa pregunta sitúa el motor en el eje mejor que cualquier página de documentación.
-  </Card>
-</Cards>
+**Lo que sync-first sí afirma**
+
+Que existe una réplica local viva y actualizada de forma continua, que la interfaz consulta localmente en vez de pedir por pantalla, y que la propagación de cambios es responsabilidad de un motor y no del código de producto.
+
+**Lo que sync-first no afirma**
+
+Nada sobre quién resuelve un conflicto, ni sobre si tus escrituras pueden ser revocadas, ni sobre si tus datos siguen siendo legibles sin el proveedor, ni sobre si la réplica local contiene el conjunto completo o solo una porción autorizada.
+
+**Cómo comprobarlo en diez minutos**
+
+Corta la red y escribe. Reconecta desde otra sesión y escribe lo mismo. Observa cuál de las dos versiones sobrevive y si alguien te lo explica. La respuesta a esa pregunta sitúa el motor en el eje mejor que cualquier página de documentación.
 
 Que un término describa la capa de transporte no lo invalida; lo que lo hace peligroso es usarlo como si describiera la de autoridad. Y ocurre constantemente, porque sync-first suena más cercano a local-first que a caché, y la cercanía fonética hace un trabajo retórico que la técnica no respalda.
 
@@ -114,15 +110,15 @@ De ahí se sigue una regla de higiene profesional: la clasificación se hace ley
 
 Merece un último apunte el hecho de que esta indistinguibilidad no es simétrica en sus consecuencias. Un sistema local-first descrito con modestia pierde una oportunidad comercial; un sistema con veto descrito como soberano crea una expectativa que su arquitectura no puede honrar, y esa expectativa se convierte en la explicación que el usuario se dará a sí mismo cuando pierda trabajo. La asimetría del daño es la razón por la que la carga de la precisión recae sobre quien reclama la etiqueta más fuerte.
 
-<Callout type="dios" title="El estado optimista es una obligación condicional, y confundirlo con un hecho es el error de diseño central de esta categoría">
-Lo que la interfaz muestra durante una mutación optimista tiene la misma estructura lógica que una promesa condicionada: se cumplirá si el servidor la ratifica. La aplicación la pinta con el mismo aspecto que un hecho consumado porque esa es la fuente de su comodidad, pero al hacerlo introduce una divergencia deliberada entre lo que el usuario cree y lo que el sistema sabe, y esa divergencia es el terreno donde crecen los fallos más difíciles de este patrón. El usuario cierra el portátil convencido de haber guardado; el sistema sabe que había una condición pendiente y no tenía forma de decírselo. Un cliente autoritativo no vive esa tensión, no porque sea técnicamente superior sino porque ha aceptado un compromiso distinto: renuncia a garantizar invariantes globales a cambio de poder prometerle al usuario que lo escrito está escrito. Eso convierte la elección en un intercambio explícito y no en una escala de calidad. Un servidor autoritativo con mutaciones optimistas es la arquitectura correcta cuando hay reglas de negocio duras que alguien debe hacer cumplir, cuando los permisos son finos y cambiantes, o cuando la corrección global importa más que la soberanía del dato; el precio que paga es que el veto existe y hay que diseñarlo con dignidad. Lo que no es defendible es cobrar el precio y no prestar el servicio: presentarse como local-first, vender propiedad del dato, y conservar en silencio el derecho a deshacer el trabajo del usuario. La honestidad taxonómica no es un ejercicio de pureza terminológica; es lo que permite que un equipo sepa qué está prometiendo y que un usuario sepa qué está recibiendo.
-</Callout>
+**El estado optimista es una obligación condicional, y confundirlo con un hecho es el error de diseño central de esta categoría**
 
-<Challenge title="Encuentra la ruta de reversión">
+Lo que la interfaz muestra durante una mutación optimista tiene la misma estructura lógica que una promesa condicionada: se cumplirá si el servidor la ratifica. La aplicación la pinta con el mismo aspecto que un hecho consumado porque esa es la fuente de su comodidad, pero al hacerlo introduce una divergencia deliberada entre lo que el usuario cree y lo que el sistema sabe, y esa divergencia es el terreno donde crecen los fallos más difíciles de este patrón. El usuario cierra el portátil convencido de haber guardado; el sistema sabe que había una condición pendiente y no tenía forma de decírselo. Un cliente autoritativo no vive esa tensión, no porque sea técnicamente superior sino porque ha aceptado un compromiso distinto: renuncia a garantizar invariantes globales a cambio de poder prometerle al usuario que lo escrito está escrito. Eso convierte la elección en un intercambio explícito y no en una escala de calidad. Un servidor autoritativo con mutaciones optimistas es la arquitectura correcta cuando hay reglas de negocio duras que alguien debe hacer cumplir, cuando los permisos son finos y cambiantes, o cuando la corrección global importa más que la soberanía del dato; el precio que paga es que el veto existe y hay que diseñarlo con dignidad. Lo que no es defendible es cobrar el precio y no prestar el servicio: presentarse como local-first, vender propiedad del dato, y conservar en silencio el derecho a deshacer el trabajo del usuario. La honestidad taxonómica no es un ejercicio de pureza terminológica; es lo que permite que un equipo sepa qué está prometiendo y que un usuario sepa qué está recibiendo.
+
+**Encuentra la ruta de reversión**
+
 1. Toma un producto con caché optimista y provoca un rechazo real: edita el mismo registro desde dos sesiones a la vez, o retírate un permiso desde otra cuenta y luego intenta escribir.
 2. Observa qué hace la interfaz al recibir el rechazo. Cronometra cuánto tiempo está visible el aviso, si es que hay alguno, y comprueba si el contenido que escribiste se conserva en algún sitio recuperable.
 3. Repite el experimento con la red cortada y la escritura encolada. Mide cuánto tiempo transcurre entre tu acción y el veredicto. Ese intervalo es la ventana en la que la interfaz te está mostrando predicciones con cara de hechos.
 4. Escribe en dos frases cómo rediseñarías el manejo del rechazo para que la pérdida sea imposible: dónde guardarías lo revocado y cómo se lo presentarías al usuario sin interrumpirlo.
 5. Encadena cuatro acciones dependientes sin red y provoca el rechazo de la primera. Observa si el sistema revierte en cascada, si lo hace en el orden correcto y si conserva algo de las tres siguientes.
 6. Busca en la documentación del motor de sincronización que uses la frase que describe qué pasa con una escritura rechazada. Si no existe esa frase, has encontrado el hueco más importante de esa documentación.
-</Challenge>

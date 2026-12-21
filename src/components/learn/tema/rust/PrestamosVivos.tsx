@@ -125,9 +125,9 @@ export default function PrestamosVivos(props: {
 
   return (
     <figure class="pv not-prose">
-      <div class="wandres-code-block pv-bloque">
-        <div class="wandres-code-caption pv-cabeza">
-          <span class="wandres-code-name">{props.titulo ?? "src/main.rs"}</span>
+      <div class="code-figure pv-bloque">
+        <div class="code-caption pv-cabeza">
+          <span class="code-name">{props.titulo ?? "src/main.rs"}</span>
           <span class="pv-leyenda" aria-hidden="true">
             <span class="pv-muestra pv-lee" /> &amp; lee
             <span class="pv-muestra pv-escribe" /> &amp;mut escribe

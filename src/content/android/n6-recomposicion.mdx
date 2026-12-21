@@ -7,18 +7,12 @@ position: "6.3"
 duration: "19 min"
 ---
 
-<Lead>
 Si una función componible describe la interfaz para unos datos, cambiar los datos obliga a volver a describir. A eso se le llama recomposición, y la palabra engaña por lo simple: no significa que Compose reejecute tu pantalla entera, ni que la reejecute cuando tú crees, ni que lo haga en el orden en que la escribiste. El runtime tiene libertad para saltarse funciones completas, para ejecutar a los hermanos en cualquier orden, para hacerlo en paralelo y para abandonar a mitad un trabajo que ya no interesa. Todo lo que puedes dar por cierto es lo que el contrato promete, y conocer ese contrato con precisión es lo que evita escribir código que funciona por casualidad.
-</Lead>
-
-<Goals>
 
 - Definir el ámbito de recomposición y saber hasta dónde se propaga una invalidación.
 - Explicar cómo decide el runtime saltarse la ejecución de una función componible.
 - Entender la estabilidad de los tipos y el modo de salto fuerte activo por defecto.
 - Escribir código que sobreviva al orden arbitrario, al paralelismo y al abandono.
-
-</Goals>
 
 ## Qué se reejecuta exactamente
 
@@ -39,14 +33,16 @@ fun Pantalla(titulo: String, contador: Int) {   // ambito A
 
 En ese ejemplo, un cambio de `contador` invalida el ámbito A completo, porque la interpolación se evalúa en el cuerpo de `Pantalla`. Al reejecutarse A, el runtime vuelve a llamar a `Cabecera` y a `PieDePagina`, pero comprueba antes si sus argumentos han cambiado; como no lo han hecho, se salta ambos cuerpos y reutiliza lo que ya había. Si el mismo texto estuviera extraído en una función propia que recibiera el contador, el ámbito invalidado sería esa función pequeña y el resto ni se rozaría. Esa es toda la técnica de elevar la lectura al sitio más profundo posible: no cambia lo que se ve, cambia el tamaño de lo que se reejecuta.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Cambia un valor leido durante la composicion] --> B[Se invalida el ambito reiniciable que lo leyo]
   B --> C[El runtime encola la reejecucion para el siguiente fotograma]
   C --> D[Al reejecutar compara los argumentos de cada hijo]
   D -->|iguales y estables| E[Se salta el cuerpo y reutiliza los nodos]
   D -->|distintos| F[Reejecuta el cuerpo del hijo]
   class E t-green
-  class F t-yellow`} />
+  class F t-yellow
+```
 
 ## La recomposición inteligente
 
@@ -58,9 +54,9 @@ Existe una condición previa que a veces se olvida: para poder saltarse una func
 
 Hay un detalle que sorprende y que conviene retener: el salto no impide que se ejecuten los hijos. Compose puede saltarse el cuerpo de una función y aun así reejecutar un ámbito interno que fue invalidado por su cuenta. Es lo que suele llamarse el agujero del donut: la invalidación no viaja necesariamente por la jerarquía, viaja por las lecturas. Un ámbito profundo puede recomponerse mil veces sin que ninguno de sus antepasados se ejecute ni una sola.
 
-<Callout type="warn" title="Las lambdas que se recrean rompen el salto">
+**Las lambdas que se recrean rompen el salto**
+
 Una lambda literal escrita en el sitio de llamada era, históricamente, una instancia distinta en cada ejecución, y bastaba para que la comparación fallara y el hijo se recompusiera siempre. Con el modo de salto fuerte el compilador memoriza automáticamente esas lambdas cuando sus capturas son estables, de modo que el problema clásico desaparece en la mayoría de los casos. Sigue siendo cierto, en cambio, que una lambda que captura un valor cambiante no puede memorizarse.
-</Callout>
 
 ## Estabilidad y salto fuerte
 
@@ -83,20 +79,21 @@ Para el caso concreto de las colecciones existe además una salida limpia: las c
 
 Eso no elimina el trabajo de diseño, lo desplaza. Ahora el enemigo del salto no es tanto la inestabilidad como la construcción de instancias nuevas en cada composición del padre. Una lista recalculada, un objeto derivado creado al vuelo o una colección copiada por precaución producen instancias distintas con contenido idéntico, y con ellas el salto se pierde igual que antes.
 
-<Cards>
-  <Card icon="🧊" title="Inmutable">
-    Nada cambia nunca después de construirse. La comparación por contenido siempre es fiable.
-  </Card>
-  <Card icon="🔔" title="Estable">
-    Puede cambiar, pero cada cambio se notifica a la composición. La promesa la haces tú.
-  </Card>
-  <Card icon="🌀" title="Inestable">
-    Sin garantías. Con salto fuerte todavía se puede saltar, pero solo si llega la misma instancia.
-  </Card>
-  <Card icon="🏗️" title="Recién construido">
-    El caso que más salto destruye hoy: contenido igual, instancia nueva en cada ejecución del padre.
-  </Card>
-</Cards>
+**Inmutable**
+
+Nada cambia nunca después de construirse. La comparación por contenido siempre es fiable.
+
+**Estable**
+
+Puede cambiar, pero cada cambio se notifica a la composición. La promesa la haces tú.
+
+**Inestable**
+
+Sin garantías. Con salto fuerte todavía se puede saltar, pero solo si llega la misma instancia.
+
+**Recién construido**
+
+El caso que más salto destruye hoy: contenido igual, instancia nueva en cada ejecución del padre.
 
 ## El orden no está garantizado
 
@@ -123,18 +120,18 @@ La misma libertad explica una advertencia habitual: no debes suponer que un hijo
 
 Falta una pieza para cerrar el cuadro: el abandono. Una composición programada puede quedarse a medias si llega una invalidación que la deja obsoleta, y el trabajo hecho hasta ese punto se descarta sin llegar al árbol. Esto es una optimización valiosa —evita materializar estados intermedios que nadie llegaría a ver— y al mismo tiempo la razón definitiva de que no puedas confiar en que el cuerpo de tu función se haya ejecutado entero. Cualquier cosa que deba ocurrir sí o sí, y exactamente una vez, no pertenece al cuerpo de la descripción sino a las APIs de efectos, que existen precisamente porque el runtime necesita distinguir entre lo que puede repetir a voluntad y lo que no.
 
-<Callout type="note" title="Lo que sí puedes dar por cierto">
+**Lo que sí puedes dar por cierto**
+
 El contrato es corto: tu función se ejecutará con los argumentos que le pasaste, sus hijos se compondrán antes de que el fotograma llegue a pantalla, y las funciones marcadas como efecto se ejecutarán en un momento definido y fuera del cuerpo. Todo lo demás —cuántas veces, en qué orden, en qué hilo y si llega a terminar— es decisión del runtime.
-</Callout>
 
-<Callout type="dios" title="La recomposición no es una optimización: es la definición de lo que significa que la interfaz sea una función">
+**La recomposición no es una optimización: es la definición de lo que significa que la interfaz sea una función**
+
 Cuesta ver la recomposición como algo más que un mecanismo de actualización eficiente, y por eso tanta gente la vive como un enemigo al que hay que contener a base de trucos. El giro conceptual es aceptar que la recomposición no acompaña al modelo declarativo: **es** el modelo declarativo puesto en marcha. Si afirmas que la interfaz es una función de los datos, entonces cambiar los datos obliga a reevaluar la función, y la única pregunta que queda es cuánto de la función hay que reevaluar. Toda la maquinaria —los ámbitos reiniciables, las claves de posición, la comparación de argumentos, la estabilidad de los tipos— existe para responder a esa pregunta con la respuesta más pequeña posible sin dejar de ser correcta. Vista así, la lista de prohibiciones deja de ser un conjunto de reglas arbitrarias y se convierte en el precio explícito del contrato: si tu función no es pura, la reevaluación no es equivalente a la evaluación original y la premisa se rompe; si tu tipo no tiene una igualdad honesta, el sistema no puede saber que nada cambió y tiene que reejecutar por seguridad; si tu código depende del orden entre hermanos, estás asumiendo que la evaluación es un procedimiento cuando el modelo la trata como una expresión. Y hay una consecuencia que solo se aprecia con perspectiva: el orden no garantizado y el posible paralelismo no son limitaciones que el equipo de Compose no haya podido resolver, son grados de libertad que se han reservado a propósito para poder acelerar el runtime en el futuro sin romper el código correcto. Quien escribe respetando el contrato hereda gratis cada optimización que llegue; quien escribe apoyándose en el comportamiento observado hoy hereda un fallo silencioso mañana. Esa asimetría es la razón práctica de tomarse el contrato en serio incluso cuando saltárselo parece funcionar.
-</Callout>
 
-<Challenge title="Observar la recomposición de cerca">
+**Observar la recomposición de cerca**
+
 1. Activa la superposición de recomposiciones en Android Studio y localiza qué parte de tu pantalla se tiñe con más frecuencia.
 2. Extrae la lectura de un valor cambiante a una función componible más pequeña y comprueba cómo se reduce el área invalidada.
 3. Pasa a una función componible una clase sin `equals` sobrescrito y luego conviértela en tipo de datos; compara el número de recomposiciones.
 4. Genera los informes del compilador de Compose y localiza qué funciones aparecen marcadas como no saltables y por qué.
 5. Reproduce el ejemplo del contador global y explica por escrito los tres motivos distintos por los que es incorrecto.
-</Challenge>

@@ -7,18 +7,12 @@ position: "32.1"
 duration: "20 min"
 ---
 
-<Lead>
 Hay una pregunta que atraviesa toda la ingeniería de software y que casi nunca se formula de manera explícita: cuándo se responde cada pregunta que el programa necesita responder. Convertir un objeto a JSON exige saber qué propiedades tiene y cómo se llaman en el formato de salida. Inyectar una dependencia exige saber qué constructor invocar y con qué argumentos. Mapear una fila de base de datos a una clase exige saber la correspondencia entre columnas y campos. Ninguna de esas preguntas es difícil; lo interesante es que todas admiten al menos tres respuestas distintas según el momento en que se resuelvan, y que ese momento determina el rendimiento, la seguridad de tipos, el tamaño del binario, la velocidad de construcción y hasta la calidad de los mensajes de error que verá quien use tu librería. La generación de código no es una técnica exótica ni un truco de librería avanzada: es simplemente la decisión de responder esas preguntas mientras se compila, y viene con un intercambio muy concreto que conviene entender antes de escribir la primera anotación.
-</Lead>
-
-<Goals>
 
 - Situar cualquier decisión del programa en el eje de tres momentos: escritura, compilación y ejecución.
 - Comparar reflexión, generación de código y escritura manual según coste, seguridad y mantenimiento.
 - Reconocer la familia de problemas cuya solución natural es generar en lugar de reflexionar.
 - Formular el intercambio en términos medibles y no como preferencia estética.
-
-</Goals>
 
 ## Las tres épocas de una pregunta
 
@@ -44,19 +38,21 @@ fun Usuario.aMapaReflexivo(): Map<String, Any?> =
 data class Usuario(val id: Long, val nombre: String, val activo: Boolean)
 ```
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Pregunta del programa] --> B[Tiempo de escritura]
   A --> C[Tiempo de compilacion]
   A --> D[Tiempo de ejecucion]
   B --> E[Coste humano alto y verificado]
   C --> F[Coste de build y verificado]
-  D --> G[Coste por llamada y sin verificar]`} />
+  D --> G[Coste por llamada y sin verificar]
+```
 
 La tabla mental que conviene grabar es esta: lo que se decide antes se comprueba antes y cuesta menos por ejecución; lo que se decide después es más flexible y cuesta más cada vez que ocurre. La generación de código ocupa un punto muy particular de ese eje, porque conserva casi toda la comodidad de la reflexión sin pagar su precio en ejecución.
 
-<Callout type="note" title="El eje tiene un cuarto punto">
+**El eje tiene un cuarto punto**
+
 Existe un momento aún más temprano que el de escritura, que es el de diseño del lenguaje. Cuando Kotlin decide que la nulabilidad forma parte del tipo, está respondiendo en la propia gramática una pregunta que otros lenguajes dejan para la ejecución. Ver los cuatro momentos juntos ayuda a entender por qué ciertas características parecen gratuitas: alguien las pagó antes, en un sitio donde el coste se paga una sola vez para todo el mundo.
-</Callout>
 
 ## Qué compras y qué pagas
 
@@ -66,9 +62,9 @@ El segundo beneficio es la verificación. Un error en la configuración reflexiv
 
 El tercer beneficio, menos citado, es el tamaño y la poda. El código muerto que nunca se genera no pesa, mientras que la reflexión obliga a conservar metadatos de todo lo que podría consultarse, lo que arruina cualquier estrategia de minimización agresiva. Quien haya mantenido alguna vez una lista de reglas de conservación para un ofuscador reconocerá el síntoma: esa lista es la factura de haber decidido tarde.
 
-<Callout type="warn" title="El coste oculto de decidir tarde">
+**El coste oculto de decidir tarde**
+
 Una llamada reflexiva no solo cuesta más que una directa: cuesta de forma impredecible. Suele ser barata cuando el código está caliente y cara en el arranque, que es justo el momento en que el usuario está mirando. Medir en un banco de pruebas ya calentado oculta precisamente el coste que importa.
-</Callout>
 
 Hay un cuarto beneficio que solo se aprecia en librerías destinadas a otros, y es la calidad del diagnóstico. Un procesador puede exigir condiciones sobre el código anotado y explicarlas con un mensaje propio situado en la línea exacta. Esa capacidad convierte contratos que antes vivían en la documentación, y que por tanto se incumplían con regularidad, en reglas que el compilador impone. La diferencia entre una librería agradable y una desagradable suele estar casi entera en este punto.
 
@@ -76,9 +72,9 @@ Los costes son igual de reales. El primero es el tiempo de construcción: cada p
 
 La asimetría entre esos dos grupos es lo que hace la decisión difícil, y conviene enunciarla sin adornos: los beneficios los disfruta quien ejecuta el programa y los costes los paga quien lo desarrolla. Un usuario final jamás notará que su aplicación arranca rápido porque nadie reflexiona, pero el equipo notará todos los días los veinte segundos extra de cada compilación. Esa distribución explica por qué la generación se adopta con entusiasmo en librerías, donde el autor optimiza para miles de usuarios, y con reticencia en aplicaciones, donde el mismo equipo paga y cobra.
 
-<Callout type="info" title="La reflexión no está prohibida">
+**La reflexión no está prohibida**
+
 Nada de esto convierte la reflexión en un error. Sigue siendo la herramienta correcta cuando el conjunto de tipos no se conoce hasta ejecución, cuando construyes una consola de inspección o cuando cargas complementos externos. El argumento es de proporción: usar reflexión para algo que ya se sabe al compilar es pagar en cada llamada un precio que se podía pagar una sola vez.
-</Callout>
 
 ## La familia de problemas que pide generación
 
@@ -86,28 +82,29 @@ Existe un patrón común a casi todos los buenos casos de uso, y merece la pena 
 
 El criterio tiene una formulación negativa igual de útil. Cuando producir el resultado exige tomar decisiones que no están escritas en ninguna parte, generar obliga a inventar un lenguaje de configuración para expresar esas decisiones, y ese lenguaje acaba siendo más complicado que el código que pretendía ahorrar. Toda herramienta de generación que ha degenerado en un monstruo de opciones empezó exactamente así: intentando automatizar algo que no era mecánico.
 
-<Cards>
-  <Card icon="🔧" title="Serialización">
-    La forma del dato ya está en la clase. Escribir el codificador a mano es transcribir esa forma, y olvidarse de un campo nuevo es el fallo más frecuente del mundo.
-  </Card>
-  <Card icon="🧩" title="Inyección">
-    El grafo de dependencias es deducible de los constructores. Resolverlo al compilar convierte un fallo de arranque en un error de compilación.
-  </Card>
-  <Card icon="🗄️" title="Persistencia">
-    La correspondencia entre tabla y clase es mecánica, y generar permite además verificar las consultas contra el esquema antes de ejecutarlas.
-  </Card>
-  <Card icon="🌐" title="Clientes de red">
-    Una interfaz anotada describe por completo la llamada; el cuerpo que la implementa es puro andamiaje derivable.
-  </Card>
-</Cards>
+**Serialización**
+
+La forma del dato ya está en la clase. Escribir el codificador a mano es transcribir esa forma, y olvidarse de un campo nuevo es el fallo más frecuente del mundo.
+
+**Inyección**
+
+El grafo de dependencias es deducible de los constructores. Resolverlo al compilar convierte un fallo de arranque en un error de compilación.
+
+**Persistencia**
+
+La correspondencia entre tabla y clase es mecánica, y generar permite además verificar las consultas contra el esquema antes de ejecutarlas.
+
+**Clientes de red**
+
+Una interfaz anotada describe por completo la llamada; el cuerpo que la implementa es puro andamiaje derivable.
 
 Hay un criterio complementario que ayuda a decidir en los casos dudosos, y es el de la multiplicidad. Generar tiene un coste fijo importante, así que solo compensa cuando el patrón se repite muchas veces. Un solo adaptador se escribe a mano en diez minutos y se lee mejor; doscientos adaptadores idénticos escritos a mano son una fuente inagotable de erratas y de revisiones tediosas. La generación paga su coste fijo con volumen.
 
 A ese criterio conviene añadir el de la estabilidad. Un patrón que se repite mucho pero cambia de forma cada trimestre convierte el procesador en un proyecto paralelo con su propio ciclo de mantenimiento, y entonces el ahorro se evapora. Los casos donde generar sale claramente a cuenta combinan siempre las dos condiciones: mucha repetición y una forma que lleva años sin moverse, que es justamente la situación de la serialización o del mapeo entre tablas y clases.
 
-<Callout type="tip" title="Pregúntate quién es el autor natural">
+**Pregúntate quién es el autor natural**
+
 Antes de introducir un procesador, imagina que un compañero muy meticuloso escribe ese código a mano. Si su trabajo consistiría en copiar mecánicamente lo que ya está declarado, generar es correcto. Si tendría que tomar decisiones, elegir nombres o hacer excepciones, generar producirá una herramienta llena de opciones y de casos especiales.
-</Callout>
 
 ## Por qué en Kotlin importa más
 
@@ -125,14 +122,14 @@ Esta es la razón real de que el ecosistema multiplataforma de Kotlin esté cons
 
 Hay una segunda razón, propia del lenguaje y no de sus destinos. Kotlin tiene conceptos que la reflexión de la plataforma no sabe representar, como las propiedades, la nulabilidad declarada, los valores por defecto o las clases de valor, y consultarlos en ejecución exige leer metadatos auxiliares con heurísticas frágiles. Un procesador que trabaja sobre el fuente los tiene delante sin esfuerzo. Ese contraste es exactamente el tema del capítulo siguiente, que cuenta cómo se pasó de una herramienta prestada de Java a otra que habla en Kotlin desde el primer momento.
 
-<Callout type="dios" title="El eje temporal es la variable de diseño más infravalorada del oficio">
-Cuando uno lleva tiempo programando descubre que muchísimas discusiones aparentemente técnicas son en realidad discusiones sobre cuándo debe conocerse una cosa. Los tipos estáticos y los dinámicos no discrepan sobre qué es un tipo, sino sobre si la comprobación ocurre al compilar o al ejecutar. La configuración por fichero y la configuración por código no discrepan sobre qué hay que configurar, sino sobre si un error de configuración se detecta al arrancar o al construir. La reflexión y la generación de código responden exactamente las mismas preguntas y solo se diferencian en el instante en que las responden. Reconocer ese eje cambia la forma de leer cualquier tecnología nueva, porque en cuanto lo ves ya no preguntas qué hace una librería sino en qué momento decide, y esa segunda pregunta predice casi todo lo demás: su rendimiento, la calidad de sus mensajes de error, su comportamiento en plataformas restringidas y hasta el tipo de bug que producirá cuando falle. Hay además una asimetría moral en este eje que conviene tener presente. Mover trabajo hacia atrás, hacia la compilación, casi siempre traslada dolor desde el usuario de tu programa hacia ti, que esperas unos segundos más en cada construcción; mover trabajo hacia adelante, hacia la ejecución, traslada dolor desde ti hacia el usuario, que sufre arranques lentos y fallos en producción. Ninguna de las dos direcciones es universalmente correcta, pero la segunda es la que se toma por inercia, porque es la que no exige decidir nada. Los cuatro capítulos que siguen tratan de la maquinaria que permite tomar la primera dirección de forma deliberada, y del criterio, tratado en el último, para saber cuándo no vale la pena tomarla.
-</Callout>
+**El eje temporal es la variable de diseño más infravalorada del oficio**
 
-<Challenge title="Sitúa tus decisiones en el eje">
+Cuando uno lleva tiempo programando descubre que muchísimas discusiones aparentemente técnicas son en realidad discusiones sobre cuándo debe conocerse una cosa. Los tipos estáticos y los dinámicos no discrepan sobre qué es un tipo, sino sobre si la comprobación ocurre al compilar o al ejecutar. La configuración por fichero y la configuración por código no discrepan sobre qué hay que configurar, sino sobre si un error de configuración se detecta al arrancar o al construir. La reflexión y la generación de código responden exactamente las mismas preguntas y solo se diferencian en el instante en que las responden. Reconocer ese eje cambia la forma de leer cualquier tecnología nueva, porque en cuanto lo ves ya no preguntas qué hace una librería sino en qué momento decide, y esa segunda pregunta predice casi todo lo demás: su rendimiento, la calidad de sus mensajes de error, su comportamiento en plataformas restringidas y hasta el tipo de bug que producirá cuando falle. Hay además una asimetría moral en este eje que conviene tener presente. Mover trabajo hacia atrás, hacia la compilación, casi siempre traslada dolor desde el usuario de tu programa hacia ti, que esperas unos segundos más en cada construcción; mover trabajo hacia adelante, hacia la ejecución, traslada dolor desde ti hacia el usuario, que sufre arranques lentos y fallos en producción. Ninguna de las dos direcciones es universalmente correcta, pero la segunda es la que se toma por inercia, porque es la que no exige decidir nada. Los cuatro capítulos que siguen tratan de la maquinaria que permite tomar la primera dirección de forma deliberada, y del criterio, tratado en el último, para saber cuándo no vale la pena tomarla.
+
+**Sitúa tus decisiones en el eje**
+
 1. Elige tres librerías que uses a diario y determina para cada una si resuelve su problema por reflexión, por generación o por ambas cosas.
 2. Mide el arranque en frío de un módulo tuyo y estima qué fracción se va en inicializar maquinaria reflexiva.
 3. Busca en tu código un patrón repetido más de veinte veces y escribe a mano qué información necesitaría un generador para producirlo.
 4. Escribe el mismo mapeo de una clase a un mapa en las dos versiones del ejemplo y compara los mensajes de error al renombrar un campo.
 5. Enumera los costes de construcción actuales de tu proyecto y decide cuál sería tu presupuesto máximo aceptable para un procesador nuevo.
-</Challenge>

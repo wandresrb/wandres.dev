@@ -7,18 +7,12 @@ position: "25.2"
 duration: "20 min"
 ---
 
-<Lead>
 Durante los primeros años de Android compartir un fichero consistía en pasar su ruta. Era directo, era barato y era exactamente igual de seguro que dejar la puerta abierta: la ruta revelaba dónde vive tu aplicación, obligaba al receptor a tener permiso general de almacenamiento para poder leerla, no distinguía entre el fichero que querías compartir y sus vecinos del mismo directorio, y no caducaba jamás. El modelo actual sustituye esa ruta por una referencia opaca que no dice nada del sistema de ficheros, que apunta a un único elemento, que solo funciona para quien recibió permiso y que deja de funcionar sola al cabo de un rato. La pieza que fabrica esa referencia es un proveedor de contenidos especializado, y es probablemente el componente cuya configuración se copia y pega más veces sin entenderse, con el resultado previsible de aplicaciones que creen estar compartiendo un fichero y en realidad han abierto su directorio entero.
-</Lead>
-
-<Goals>
 
 - Explicar por qué el esquema de fichero produce una excepción y qué problemas concretos resolvía retirarlo.
 - Declarar un proveedor de ficheros con una autoridad correcta y un mapa de directorios mínimo.
 - Entender por qué el proveedor no se exporta y aun así puede entregar contenido a otras aplicaciones.
 - Manejar el ciclo de vida de una concesión temporal de URI y saber cuándo hay que concederla o revocarla a mano.
-
-</Goals>
 
 ## Por qué la ruta dejó de ser una opción
 
@@ -105,7 +99,8 @@ val pendiente = PendingIntent.getActivity(
 
 La duración es la parte que casi nadie mide. Una concesión otorgada por bandera vive mientras viva la tarea que la recibió, lo que puede ser mucho más de lo que imaginas: si el usuario deja la aplicación receptora abierta en segundo plano, el permiso sigue vigente. Una concesión explícita vive hasta que se revoque o hasta que el dispositivo se reinicie. En ningún caso sobrevive a la desinstalación del emisor, porque desaparece el proveedor que la sostenía.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Fichero en un directorio del mapa] --> B[getUriForFile]
   B --> C[Referencia opaca con autoridad propia]
   C --> D{Como se autoriza}
@@ -115,31 +110,33 @@ La duración es la parte que casi nadie mide. Una concesión otorgada por bander
   F --> G
   G --> H{Cuando caduca}
   H -->|bandera| I[Al terminar la tarea receptora]
-  H -->|explicita| J[Al revocar o al reiniciar]`} />
+  H -->|explicita| J[Al revocar o al reiniciar]
+```
 
-<Cards>
-  <Card icon="🔗" title="Autoridad derivada">
-    La autoridad se construye desde el identificador de aplicación: escrita a mano, colisiona y bloquea instalaciones.
-  </Card>
-  <Card icon="🗺️" title="El mapa es el límite">
-    Lo que no está en el recurso de rutas no puede exponerse; una ruta vacía expone el directorio entero.
-  </Card>
-  <Card icon="🚪" title="Cerrado y generoso">
-    No exportado impide consultas ajenas; la concesión de permisos habilita autorizaciones puntuales.
-  </Card>
-  <Card icon="⏳" title="El permiso caduca">
-    La concesión por bandera muere con la tarea receptora, no con tu pantalla ni con tu proceso.
-  </Card>
-</Cards>
+**Autoridad derivada**
 
-<Callout type="dios" title="Un proveedor de ficheros no comparte ficheros: publica un espacio de nombres">
+La autoridad se construye desde el identificador de aplicación: escrita a mano, colisiona y bloquea instalaciones.
+
+**El mapa es el límite**
+
+Lo que no está en el recurso de rutas no puede exponerse; una ruta vacía expone el directorio entero.
+
+**Cerrado y generoso**
+
+No exportado impide consultas ajenas; la concesión de permisos habilita autorizaciones puntuales.
+
+**El permiso caduca**
+
+La concesión por bandera muere con la tarea receptora, no con tu pantalla ni con tu proceso.
+
+**Un proveedor de ficheros no comparte ficheros: publica un espacio de nombres**
+
 La forma habitual de pensar en este componente es como en un traductor de rutas a referencias, y esa lectura funciona hasta el día en que causa un incidente. Lo que realmente ocurre al declarar el mapa de rutas es que estás definiendo un espacio de nombres público sobre una parte de tu almacenamiento privado, y ese espacio tiene todas las propiedades incómodas de cualquier interfaz pública. Tiene superficie: cada entrada del mapa amplía el conjunto de ficheros que, con la referencia adecuada, alguien podría llegar a abrir. Tiene compatibilidad: si otra aplicación guarda una referencia tuya y tú reorganizas tus directorios, la referencia se rompe sin previo aviso y el fallo aparece en un proceso que no controlas. Y tiene una relación peligrosa con los nombres, porque la referencia se construye a partir de la ruta relativa dentro del subdirectorio expuesto, de modo que cualquier código que fabrique esa ruta a partir de un nombre recibido de fuera introduce una vía de recorrido de directorios en el corazón de tu almacenamiento. Ese es el punto donde el componente pasa de ser una comodidad a ser una decisión arquitectónica: el subdirectorio expuesto debe existir para ese único fin, debe contener copias y no originales, sus nombres deben generarse por ti y no derivarse de datos ajenos, y su contenido debe poder desaparecer sin que nada de tu aplicación deje de funcionar. Quien lo trata así descubre además una propiedad útil que la lectura ingenua no ofrece: como lo compartido es una copia deliberada, se puede degradar antes de entregarla, reduciendo la resolución de una imagen, eliminando metadatos de localización o recortando un documento a las páginas que el usuario eligió. La referencia opaca deja de ser entonces un requisito impuesto por la plataforma y se convierte en lo que siempre debió ser: el punto exacto donde decides, con toda la información delante, qué parte de lo tuyo cruza la frontera.
-</Callout>
 
-<Challenge title="Configura mal el proveedor a propósito y mide el daño">
+**Configura mal el proveedor a propósito y mide el daño**
+
 1. Declara un mapa con una ruta vacía, obtén una referencia a tu propia base de datos y compruébalo abriéndola desde otra aplicación de prueba.
 2. Corrige el mapa a un subdirectorio dedicado y verifica que la llamada de traducción ahora lanza excepción para ficheros fuera de él.
 3. Comparte un documento sin la bandera de lectura y localiza la excepción de seguridad en el proceso receptor con `adb logcat`.
 4. Concede el permiso de forma explícita a un paquete, revócalo mientras la otra aplicación sigue abierta y observa qué pasa al releer.
 5. Construye la ruta del fichero a compartir a partir de un nombre recibido en un intent y demuestra el recorrido de directorios con una secuencia de dos puntos.
-</Challenge>

@@ -7,18 +7,12 @@ position: "20.2"
 duration: "20 min"
 ---
 
-<Lead>
 El trabajador es donde se paga la factura de todo lo anterior. La garantía de ejecución solo tiene valor si lo que se ejecuta está escrito para sobrevivir a las condiciones bajo las que se ejecutará, y esas condiciones son bastante más hostiles que las de una corrutina normal: el trabajador puede arrancar en un proceso recién creado en el que ninguna de tus variables globales está inicializada, puede arrancar horas después de que se encolara y con datos que ya no son válidos, puede ser detenido a mitad sin previo aviso porque el usuario dejó de estar en una red no medida, y puede volver a ejecutarse desde el principio después de haber completado parcialmente su efecto. Escribir un trabajador es, por tanto, un ejercicio distinto de escribir una función: no basta con que haga lo correcto, tiene que hacer lo correcto empezando desde cero, varias veces si hace falta, y tiene que saber decir con precisión si lo consiguió, si quiere que le den otra oportunidad o si es inútil insistir.
-</Lead>
-
-<Goals>
 
 - Escribir un `CoroutineWorker` con su constructor obligatorio y su función suspendida de trabajo.
 - Pasar datos de entrada y devolver datos de salida respetando el límite del contenedor serializable.
 - Elegir con criterio entre éxito, reintento y fallo, entendiendo qué provoca cada uno en el planificador.
 - Manejar la cancelación cooperativa, el límite de tiempo de ejecución y la elección del despachador.
-
-</Goals>
 
 ## La forma de un trabajador
 
@@ -56,9 +50,9 @@ De ese esqueleto conviene subrayar dos consecuencias que no se ven a simple vist
 
 El objeto de parámetros trae además información contextual que el trabajo puede consultar y que resulta valiosísima: el identificador único de esta ejecución, las etiquetas con las que se encoló y, sobre todo, el número de intento en curso. Ese contador es la base de cualquier política de rendición razonable, porque permite distinguir el primer intento del séptimo y decidir que a partir de cierto punto insistir ya no tiene sentido.
 
-<Callout type="tip" title="El trabajador no es el sitio donde vive la lógica">
+**El trabajador no es el sitio donde vive la lógica**
+
 Un trabajador bien escrito es delgado: lee su entrada, invoca una función de tu capa de dominio o de datos y traduce el resultado a uno de los tres valores. Toda la lógica que metas dentro deja de ser comprobable con un test normal y pasa a exigir el marco de pruebas de la librería. Tratarlo como un adaptador entre el planificador del sistema y tu código real es lo que mantiene ambos lados sanos.
-</Callout>
 
 ## Entrada y salida: un contenedor pequeño a propósito
 
@@ -85,17 +79,17 @@ La salida funciona igual y se entrega junto con el resultado de éxito. Su desti
 
 El valor devuelto tiene tres formas y cada una es una instrucción distinta para el planificador. Confundirlas es la fuente más común de trabajos que se reintentan eternamente y de trabajos que desaparecen sin dejar rastro.
 
-<Cards>
-  <Card icon="✅" title="Éxito">
-    El trabajo cumplió su propósito. El estado pasa a terminado con éxito, la salida queda disponible y, si hay cadena, los trabajos siguientes se desbloquean.
-  </Card>
-  <Card icon="🔁" title="Reintento">
-    No se pudo ahora, pero podría poderse luego. El trabajo vuelve a la cola con el retraso que dicte su política de retroceso y el contador de intentos aumenta.
-  </Card>
-  <Card icon="⛔" title="Fallo">
-    No se podrá nunca con esta entrada. El estado pasa a fallido de forma definitiva, no habrá más intentos y en una cadena los trabajos posteriores se cancelan en bloque.
-  </Card>
-</Cards>
+**Éxito**
+
+El trabajo cumplió su propósito. El estado pasa a terminado con éxito, la salida queda disponible y, si hay cadena, los trabajos siguientes se desbloquean.
+
+**Reintento**
+
+No se pudo ahora, pero podría poderse luego. El trabajo vuelve a la cola con el retraso que dicte su política de retroceso y el contador de intentos aumenta.
+
+**Fallo**
+
+No se podrá nunca con esta entrada. El estado pasa a fallido de forma definitiva, no habrá más intentos y en una cadena los trabajos posteriores se cancelan en bloque.
 
 La regla para elegir es más simple de lo que parece y se formula como una pregunta: ¿cambiar el momento cambiaría el resultado? Un fallo de red, un servidor caído, una respuesta de la familia quinientos o un almacenamiento momentáneamente lleno son condiciones transitorias y merecen reintento. Una entrada malformada, un archivo que ya no existe, una respuesta de la familia cuatrocientos que indica petición inválida o autenticación caducada son condiciones que se repetirán idénticas dentro de una hora y merecen fallo. Devolver reintento ante un error permanente construye un bucle que consume batería durante días sin ninguna posibilidad de éxito.
 
@@ -112,7 +106,8 @@ override suspend fun doWork(): Result {
 
 Una precaución final sobre las excepciones. Si tu función suspendida lanza una excepción no capturada, la librería la trata como fallo definitivo. Eso significa que un fallo de red no capturado se convierte silenciosamente en un trabajo perdido para siempre, que es justo lo contrario de lo que querías. Capturar de forma explícita y traducir a resultado es obligatorio, no una cuestión de estilo.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[doWork se ejecuta] --> B{Que ocurrio}
   B -->|Todo bien| C[Result success con datos de salida]
   B -->|Error transitorio| D[Result retry]
@@ -123,7 +118,8 @@ Una precaución final sobre las excepciones. Si tu función suspendida lanza una
   C --> G[Se desbloquea el siguiente de la cadena]
   E --> H[Se cancela el resto de la cadena]
   class C t-green
-  class E t-red`} />
+  class E t-red
+```
 
 ## Cancelación, tiempo límite y despachador
 
@@ -145,14 +141,14 @@ Sobre el límite de diez minutos conviene ser tajante: no es negociable para un 
 
 Por último, el despachador. La función suspendida se ejecuta por defecto en el despachador de cómputo, no en el principal, de modo que ya estás fuera del hilo de interfaz sin hacer nada. Pero cómputo no es lo mismo que entrada y salida: si vas a leer archivos o a esperar en un socket, corresponde envolver esa parte con el despachador de entrada y salida, exactamente igual que en cualquier otro código de corrutinas. La librería no te exime de pensar en el hilo, solo te garantiza que no será el principal.
 
-<Callout type="dios" title="El trabajador es una función de su entrada persistida, no de tu programa">
-La dificultad real de escribir trabajadores no está en la API, que se aprende en veinte minutos, sino en un cambio de mentalidad que cuesta bastante más y que casi nadie enuncia. Cuando escribes una función normal, esa función vive dentro de un programa en marcha: puede leer una variable global que alguien inicializó al arrancar, puede asumir que el usuario que abrió sesión hace un minuto sigue con la sesión abierta, puede confiar en que el archivo que acaba de crearse sigue ahí, puede dar por hecho que su contexto de ejecución es una continuación del contexto en el que fue invocada. Un trabajador no tiene nada de eso. Su invocación y su ejecución están separadas por un abismo que puede medirse en horas y que puede contener un reinicio del dispositivo, una actualización de la aplicación, un cambio de usuario, un vaciado de caché y la desaparición de todo lo que hubiera en memoria. Lo único que cruza ese abismo intacto son dos cosas: lo que escribiste en su contenedor de entrada y lo que hay en tu almacenamiento persistente. Todo lo demás es humo. De esa observación se derivan, sin necesidad de memorizar nada, casi todas las reglas de esta lección: por qué la entrada es pequeña y de tipos primitivos, porque tiene que caber en una fila de base de datos; por qué conviene pasar identificadores y no contenidos, porque el contenido de hace tres horas puede ser mentira y el identificador nunca lo es; por qué el trabajador debe ser idempotente, porque puede reejecutarse desde cero después de haber hecho la mitad; por qué la lógica no debe vivir dentro de él, porque un adaptador entre dos mundos no es el sitio donde poner las reglas de tu negocio. Escribir un trabajador es escribir una función pura de dos argumentos: su entrada congelada y el estado actual del disco. En cuanto empiezas a tratarlo así, deja de sorprenderte en producción; mientras lo trates como un trozo de tu programa que se ejecuta un poco más tarde, seguirá fallando exactamente en los casos que nunca reproduces en tu mesa.
-</Callout>
+**El trabajador es una función de su entrada persistida, no de tu programa**
 
-<Challenge title="Construye un trabajador honesto">
+La dificultad real de escribir trabajadores no está en la API, que se aprende en veinte minutos, sino en un cambio de mentalidad que cuesta bastante más y que casi nadie enuncia. Cuando escribes una función normal, esa función vive dentro de un programa en marcha: puede leer una variable global que alguien inicializó al arrancar, puede asumir que el usuario que abrió sesión hace un minuto sigue con la sesión abierta, puede confiar en que el archivo que acaba de crearse sigue ahí, puede dar por hecho que su contexto de ejecución es una continuación del contexto en el que fue invocada. Un trabajador no tiene nada de eso. Su invocación y su ejecución están separadas por un abismo que puede medirse en horas y que puede contener un reinicio del dispositivo, una actualización de la aplicación, un cambio de usuario, un vaciado de caché y la desaparición de todo lo que hubiera en memoria. Lo único que cruza ese abismo intacto son dos cosas: lo que escribiste en su contenedor de entrada y lo que hay en tu almacenamiento persistente. Todo lo demás es humo. De esa observación se derivan, sin necesidad de memorizar nada, casi todas las reglas de esta lección: por qué la entrada es pequeña y de tipos primitivos, porque tiene que caber en una fila de base de datos; por qué conviene pasar identificadores y no contenidos, porque el contenido de hace tres horas puede ser mentira y el identificador nunca lo es; por qué el trabajador debe ser idempotente, porque puede reejecutarse desde cero después de haber hecho la mitad; por qué la lógica no debe vivir dentro de él, porque un adaptador entre dos mundos no es el sitio donde poner las reglas de tu negocio. Escribir un trabajador es escribir una función pura de dos argumentos: su entrada congelada y el estado actual del disco. En cuanto empiezas a tratarlo así, deja de sorprenderte en producción; mientras lo trates como un trozo de tu programa que se ejecuta un poco más tarde, seguirá fallando exactamente en los casos que nunca reproduces en tu mesa.
+
+**Construye un trabajador honesto**
+
 1. Escribe un trabajador que suba un archivo pasando únicamente su identificador de base de datos y razona qué pasaría si pasaras el contenido.
 2. Intenta encolar un contenedor de más de diez kilobytes y observa exactamente en qué punto falla y con qué excepción.
 3. Provoca los tres resultados de forma deliberada y comprueba en cada caso qué hace el planificador con el trabajo.
 4. Escribe un bucle de cómputo largo sin comprobar la detención, cancélalo desde la interfaz y verifica con un registro que sigue trabajando.
 5. Añade una rendición basada en el contador de intentos y comprueba que el trabajo termina en fallo con un motivo legible en su salida.
-</Challenge>

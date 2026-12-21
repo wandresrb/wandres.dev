@@ -7,18 +7,12 @@ position: "11.3"
 duration: "17 min"
 ---
 
-<Lead>
 Hasta ahora cada primitiva se ha rellenado con un color uniforme, que es el caso degenerado de una idea mucho más general: lo que rellena una figura es un **pincel**, una función que asigna un color a cada punto del plano. Al abrir esa puerta aparecen los gradientes, las texturas y los efectos que hacen que una interfaz parezca cuidada. Y aparece también la pregunta que Compose no puede responder por ti: qué se combina con qué, en qué capa, y cuánta memoria de vídeo estás dispuesto a pagar por ello.
-</Lead>
-
-<Goals>
 
 - Construir pinceles de gradiente lineal, radial y de barrido, con paradas y modo de repetición.
 - Usar `ShaderBrush` para que un pincel se adapte al tamaño real del área de dibujo.
 - Componer píxeles con `blendMode` entendiendo por qué necesita una capa aislada.
 - Aplicar sombra, desenfoque y recorte conociendo el coste de cada uno.
-
-</Goals>
 
 ## El pincel como función de posición
 
@@ -53,9 +47,9 @@ val pincelAdaptativo = object : ShaderBrush() {
 }
 ```
 
-<Callout type="tip" title="El shimmer es un gradiente que se traslada">
+**El shimmer es un gradiente que se traslada**
+
 El efecto de carga que barre una tarjeta gris no necesita ninguna librería. Es un `Brush.linearGradient` estrecho con `TileMode.Clamp` cuyas coordenadas de inicio y fin se desplazan según un valor animado, leído dentro de la lambda de dibujo para que solo se invalide el repintado. Un `InfiniteTransition` que anime un desplazamiento y un `drawWithCache` que reconstruya el pincel al cambiar el tamaño bastan para reproducirlo con veinte líneas.
-</Callout>
 
 ```kotlin
 val transicion = rememberInfiniteTransition(label = "shimmer")
@@ -101,13 +95,15 @@ Box(
 )
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   N[contenido del nodo] --> B[buffer aislado offscreen]
   B --> M[se aplica el blendMode dentro del buffer]
   M --> W[el resultado se compone sobre la ventana]
   X[sin buffer aislado] --> Y[la mezcla afecta a todo lo pintado antes]
   class M t-green
-  class Y t-red`} />
+  class Y t-red
+```
 
 Ese búfer es potente y no es gratis: reserva memoria de vídeo proporcional al tamaño del nodo y añade una copia por frame. Es una herramienta de precisión —máscaras, recortes de degradado sobre texto, viñetas— y no algo que convenga esparcir por la jerarquía.
 
@@ -130,20 +126,21 @@ Modifier.graphicsLayer {
 
 Un matiz que sorprende: `alpha` por debajo de uno en `graphicsLayer` también fuerza una capa aislada, porque para atenuar el conjunto hay que componerlo antes como una unidad. Por eso un desvanecimiento sobre un contenedor grande es más caro de lo que parece, y a menudo compensa aplicar la transparencia a los colores de las primitivas en lugar de a la capa entera.
 
-<Cards>
-  <Card icon="🌫️" title="Modifier.blur">
-    Desenfoque real de contenido, disponible desde Android 12. En versiones anteriores no falla, simplemente no hace nada, así que un desenfoque decorativo degrada solo mientras que uno que oculta información sensible necesita alternativa explícita.
-  </Card>
-  <Card icon="🪟" title="Elevación tonal">
-    Material 3 sustituye buena parte de la sombra por un tinte de superficie proporcional a la elevación. Antes de dibujar una sombra a mano, comprueba si un `Surface` con la elevación correcta ya resuelve la jerarquía visual.
-  </Card>
-  <Card icon="✂️" title="Modifier.clip">
-    Recorta el contenido a un `Shape`. Con rectángulos y esquinas redondeadas el recorte lo hace el hardware y es casi gratis; con un contorno genérico obliga a un enfoque más costoso.
-  </Card>
-  <Card icon="🎯" title="clipPath en el dibujo">
-    Dentro del scope, `clipPath` y `clipRect` acotan lo que pinten las órdenes siguientes. Es la forma más barata de resolver un recorte local sin crear una capa para todo el nodo.
-  </Card>
-</Cards>
+**Modifier.blur**
+
+Desenfoque real de contenido, disponible desde Android 12. En versiones anteriores no falla, simplemente no hace nada, así que un desenfoque decorativo degrada solo mientras que uno que oculta información sensible necesita alternativa explícita.
+
+**Elevación tonal**
+
+Material 3 sustituye buena parte de la sombra por un tinte de superficie proporcional a la elevación. Antes de dibujar una sombra a mano, comprueba si un `Surface` con la elevación correcta ya resuelve la jerarquía visual.
+
+**Modifier.clip**
+
+Recorta el contenido a un `Shape`. Con rectángulos y esquinas redondeadas el recorte lo hace el hardware y es casi gratis; con un contorno genérico obliga a un enfoque más costoso.
+
+**clipPath en el dibujo**
+
+Dentro del scope, `clipPath` y `clipRect` acotan lo que pinten las órdenes siguientes. Es la forma más barata de resolver un recorte local sin crear una capa para todo el nodo.
 
 ## Lo que cuesta cada efecto
 
@@ -151,13 +148,13 @@ Conviene ordenar mentalmente los efectos por precio, porque la API los presenta 
 
 La herramienta para verificarlo no es la intuición sino la barra de renderizado de la GPU y el perfilador de Android Studio. Y la regla práctica que resiste bien: si un efecto se puede conseguir dibujando primitivas dentro de un único scope, casi siempre es preferible a conseguirlo apilando capas con propiedades especiales.
 
-<Callout type="dios" title="Cada efecto bonito es una promesa de memoria que alguien tiene que pagar">
-La estética de una interfaz moderna —cristal esmerilado, degradados que respiran, máscaras suaves, sombras difusas— se apoya en un mismo mecanismo físico: capturar el resultado intermedio de un dibujo en un búfer y volver a procesarlo. Ese mecanismo es invisible en la API, donde todo parece un modificador más de una línea, y por eso el desarrollador que no lo conoce compone efectos como quien apila adjetivos, sin percibir que cada uno reserva una textura del tamaño del nodo y añade un cambio de destino de render en la lista de órdenes de la GPU. En un móvil de gama alta la penalización se esconde; en el dispositivo de mil millones de usuarios con memoria compartida y ancho de banda escaso, se manifiesta como fotogramas perdidos exactamente en el momento en que el usuario desliza. La disciplina que separa al gráfico decorativo del gráfico profesional no es saber cuáles son los modos de mezcla, sino saber en qué se convierten: cada `blendMode` aislado, cada desenfoque y cada recorte de contorno arbitrario es una petición de memoria intermedia, y esas peticiones se suman por rama del árbol, no se comparten. Interiorizarlo cambia la manera de diseñar: en vez de preguntarte cómo consigues un efecto, empiezas a preguntarte cuál es la manera más barata de conseguir algo perceptualmente equivalente, y descubres que un degradado precalculado imita una viñeta cara, que un color con alfa sustituye a una mezcla compleja, y que muchas máscaras se resuelven con una regla de relleno en vez de con una capa entera. La belleza no está reñida con la eficiencia, pero tampoco viene con ella de serie: es el resultado de conocer el precio de cada píxel que pides y decidir, con criterio, cuáles merecen pagarse.
-</Callout>
+**Cada efecto bonito es una promesa de memoria que alguien tiene que pagar**
 
-<Challenge title="Paga solo por los efectos que se noten">
+La estética de una interfaz moderna —cristal esmerilado, degradados que respiran, máscaras suaves, sombras difusas— se apoya en un mismo mecanismo físico: capturar el resultado intermedio de un dibujo en un búfer y volver a procesarlo. Ese mecanismo es invisible en la API, donde todo parece un modificador más de una línea, y por eso el desarrollador que no lo conoce compone efectos como quien apila adjetivos, sin percibir que cada uno reserva una textura del tamaño del nodo y añade un cambio de destino de render en la lista de órdenes de la GPU. En un móvil de gama alta la penalización se esconde; en el dispositivo de mil millones de usuarios con memoria compartida y ancho de banda escaso, se manifiesta como fotogramas perdidos exactamente en el momento en que el usuario desliza. La disciplina que separa al gráfico decorativo del gráfico profesional no es saber cuáles son los modos de mezcla, sino saber en qué se convierten: cada `blendMode` aislado, cada desenfoque y cada recorte de contorno arbitrario es una petición de memoria intermedia, y esas peticiones se suman por rama del árbol, no se comparten. Interiorizarlo cambia la manera de diseñar: en vez de preguntarte cómo consigues un efecto, empiezas a preguntarte cuál es la manera más barata de conseguir algo perceptualmente equivalente, y descubres que un degradado precalculado imita una viñeta cara, que un color con alfa sustituye a una mezcla compleja, y que muchas máscaras se resuelven con una regla de relleno en vez de con una capa entera. La belleza no está reñida con la eficiencia, pero tampoco viene con ella de serie: es el resultado de conocer el precio de cada píxel que pides y decidir, con criterio, cuáles merecen pagarse.
+
+**Paga solo por los efectos que se noten**
+
 1. Crea un `ShaderBrush` que genere un gradiente diagonal adaptado al tamaño y compáralo con un `Brush.linearGradient` de coordenadas fijas al redimensionar el contenedor.
 2. Implementa un efecto de carga tipo shimmer con un gradiente desplazado por un `InfiniteTransition`, leyendo el desplazamiento dentro de la lambda de dibujo.
 3. Perfora un agujero circular en una tarjeta con `BlendMode.DstOut`; primero sin capa aislada y después con `CompositingStrategy.Offscreen`, y explica la diferencia.
 4. Mide con la barra de renderizado de la GPU una lista con veinte tarjetas que usan `Modifier.blur` frente a la misma lista sin él, y decide si el efecto merece su coste.
-</Challenge>

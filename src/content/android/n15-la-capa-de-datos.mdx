@@ -7,18 +7,12 @@ position: "15.3"
 duration: "21 min"
 ---
 
-<Lead>
 Si hay una pieza de la arquitectura recomendada que se aplica mal de forma sistemática, es el repositorio. La versión degradada aparece en casi todos los proyectos y es fácil de reconocer: una clase con el sufijo correcto cuyos métodos se corresponden uno a uno con los del cliente de red, cada uno reenviando la llamada y traduciendo el resultado. Esa clase no es una fuente de verdad ni una frontera ni una abstracción; es una capa de reenvío que añade un archivo y no elimina ninguna dependencia, porque quien la usa sigue estando acoplado a la forma del servidor, solo que con un intermediario por medio. El repositorio de verdad se define por otra cosa: es el único sitio del sistema que sabe responder qué es cierto sobre un tipo de dato, y esa responsabilidad implica decidir entre fuentes, resolver conflictos y sostener una respuesta cuando ninguna fuente está disponible.
-</Lead>
-
-<Goals>
 
 - Definir un repositorio por su responsabilidad sobre un tipo de dato y no por su correspondencia con un servicio remoto.
 - Descomponer la capa en fuentes concretas con un único origen y sin conocimiento mutuo.
 - Mantener modelos distintos por capa y ejecutar las traducciones en el lugar correcto.
 - Diseñar los errores como parte del contrato del repositorio en lugar de dejarlos escapar hacia arriba.
-
-</Goals>
 
 ## El repositorio manda sobre un tipo de dato
 
@@ -50,14 +44,13 @@ La fuente única no tiene por qué ser el disco en todos los casos. Para datos q
 
 Otra consecuencia que ordena mucho el diseño es que un repositorio debería ser único en el proceso para su tipo de dato. Dos instancias del mismo repositorio con cachés separadas son dos verdades con el mismo nombre, y el fallo que producen aparece meses después en forma de pantallas que discrepan sin motivo aparente. Por eso su ciclo de vida pertenece al ámbito de la aplicación y no al de una pantalla, y por eso conviene desconfiar de cualquier lugar donde se construya uno a mano.
 
-<Cards>
-  <Card icon="🏛️" title="Repositorio">
-    Público, uno por tipo de dato, dueño de las reglas. Es lo único que ven las capas superiores.
-  </Card>
-  <Card icon="🔌" title="Fuente de datos">
-    Privada, una por origen físico. Sabe hablar con su medio y nada más. Nunca conoce a otra fuente.
-  </Card>
-</Cards>
+**Repositorio**
+
+Público, uno por tipo de dato, dueño de las reglas. Es lo único que ven las capas superiores.
+
+**Fuente de datos**
+
+Privada, una por origen físico. Sabe hablar con su medio y nada más. Nunca conoce a otra fuente.
 
 ## Fuentes: una por origen y ciegas entre sí
 
@@ -65,21 +58,23 @@ Una fuente de datos encapsula exactamente un origen: la base local, el servicio 
 
 La regla de que las fuentes no se conocen entre sí es la que más se incumple y la que más caro se paga. En cuanto la fuente remota escribe en la local, la lógica de coordinación queda repartida entre dos clases que además dependen la una de la otra, y la pregunta de qué ocurre cuando falla la escritura después de una respuesta correcta deja de tener un único sitio donde responderse. Toda la orquestación pertenece al repositorio, sin excepciones que valgan la pena.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[ViewModel] --> B[ArticuloRepository]
   B --> C[Fuente local con base de datos]
   B --> D[Fuente remota con cliente de red]
   B --> E[Fuente de preferencias]
   C -.no se conocen.- D
-  class B t-green`} />
+  class B t-green
+```
 
 Conviene también resistirse a la simetría automática. Nada obliga a que cada repositorio tenga exactamente una fuente local y una remota: hay datos que solo viven en el dispositivo, como las preferencias de visualización, y datos que no tiene sentido guardar, como el resultado de una búsqueda libre. Crear una fuente vacía para cumplir con el patrón es exactamente el mismo error que crear un caso de uso que no hace nada, y se paga en el mismo tipo de moneda.
 
 Hay un segundo motivo para esta separación que solo se aprecia al probar. Una fuente con un único origen se sustituye por una implementación en memoria en cuatro líneas, y con eso el repositorio entero, que es donde está la lógica interesante, se prueba sin dispositivo, sin servidor de mentira y sin base de datos real. Cuando la orquestación vive dentro de las fuentes, esa prueba deja de ser posible y el equipo acaba probando la lógica de negocio a través de la interfaz, que es el sitio más caro y más frágil para hacerlo.
 
-<Callout type="tip" title="El nombre delata la responsabilidad">
+**El nombre delata la responsabilidad**
+
 Si tus fuentes se llaman igual que tus repositorios con un sufijo distinto y tienen los mismos métodos, la descomposición es cosmética. Una fuente local sana habla de entidades, consultas y transacciones; una fuente remota habla de rutas, cuerpos y códigos de respuesta. Que sus vocabularios sean distintos es la señal de que cada una está en su medio, y que el repositorio los traduzca a un tercero es la señal de que está haciendo su trabajo.
-</Callout>
 
 ## Un modelo por capa y las traducciones que lo sostienen
 
@@ -130,20 +125,20 @@ sealed interface ErrorDeDatos {
 
 Ese tipo cerrado tiene además una virtud que las excepciones no pueden ofrecer: obliga a que alguien decida. Una excepción se puede ignorar sin que nada avise, y de hecho se ignora por omisión hasta que alguien la ve en producción; una rama sin cubrir en una expresión exhaustiva no compila. La diferencia entre ambos regímenes es la diferencia entre confiar en la disciplina del equipo y confiar en el compilador.
 
-<Callout type="warn" title="Los reintentos también son una regla de negocio">
+**Los reintentos también son una regla de negocio**
+
 Dónde vive la política de reintentos es una pregunta que casi nunca se hace explícita y cuya respuesta por defecto suele ser la peor: el cliente de red, configurado globalmente para todo. Que una consulta de catálogo se reintente tres veces es sensato; que se reintente una orden de pago puede duplicar un cargo. La decisión pertenece al repositorio, que es quien sabe qué significa cada operación, y no a una capa de transporte que solo ve rutas.
-</Callout>
 
 Hay una distinción que conviene hacer explícita porque ordena todo lo demás. Los fallos esperados forman parte del dominio: que no haya conexión, que el recurso no exista, que el servidor rechace la operación. Son situaciones previstas y merecen un tipo en el contrato. Los fallos inesperados, en cambio, son errores de programación disfrazados y no deberían modelarse como casos: deben registrarse, notificarse y colapsar en un único caso genérico, porque enumerar sus variantes solo consigue que la pantalla tenga que manejar situaciones que nadie sabe explicar en lenguaje humano.
 
-<Callout type="dios" title="Una capa de datos es una teoría sobre qué significa que algo sea cierto">
-Vale la pena mirar esta capa con una lente que rara vez se usa y que explica de golpe casi todas sus decisiones de diseño. Un repositorio no es un mecanismo de acceso a datos: es la implementación de una teoría sobre qué cuenta como verdad en tu aplicación, y esa teoría es una decisión de producto disfrazada de decisión técnica. Cuando eliges que la base local sea la fuente única y la red solo la sincronice, estás afirmando que el usuario debe ver lo último que sabemos aunque no sea lo último que hay; cuando eliges lo contrario, estás afirmando que es preferible no mostrar nada antes que mostrar algo desactualizado. Ninguna de las dos afirmaciones es más correcta en abstracto: una aplicación de mensajería y una de precios bursátiles tienen respuestas opuestas y ambas son sensatas. Lo que no es sensato es no haber elegido, y ese es el estado real de la mayoría de las bases de código, donde la respuesta a qué es cierto depende de qué pantalla se abrió antes y de qué petición terminó primero. De aquí se sigue la razón profunda de que la fuente única de verdad sea la propiedad central de toda la capa y no una recomendación entre otras. En cuanto existen dos lugares que pueden contestar a la misma pregunta, existe la posibilidad de que contesten distinto, y la coherencia deja de ser una propiedad del sistema para convertirse en una coincidencia estadística que se sostiene mientras las latencias sean amables. Los fallos que produce esa situación son característicos y a la vez casi imposibles de reproducir: dos pantallas que muestran importes distintos del mismo pedido, un contador que baja al volver atrás, un elemento que reaparece después de borrarlo. Todos ellos comparten la misma causa, que no es un error de código sino una arquitectura que nunca decidió quién manda. Y hay una consecuencia final que conviene enunciar, porque es donde esta capa deja de ser un asunto de organización y pasa a ser un asunto de honestidad. Una vez que el repositorio es el único que puede responder qué es cierto, también es el único que puede decir no lo sé, y esa respuesta necesita existir en el contrato con la misma dignidad que las demás. Un sistema que solo sabe expresar tengo el dato o ha fallado algo es un sistema que mentirá en el caso intermedio, que además es el más frecuente: tengo un dato viejo y estoy intentando mejorarlo. Modelar bien ese caso es lo que separa una aplicación que se comporta con dignidad en el metro de una que se queda en blanco.
-</Callout>
+**Una capa de datos es una teoría sobre qué significa que algo sea cierto**
 
-<Challenge title="Convierte un reenviador en un repositorio">
+Vale la pena mirar esta capa con una lente que rara vez se usa y que explica de golpe casi todas sus decisiones de diseño. Un repositorio no es un mecanismo de acceso a datos: es la implementación de una teoría sobre qué cuenta como verdad en tu aplicación, y esa teoría es una decisión de producto disfrazada de decisión técnica. Cuando eliges que la base local sea la fuente única y la red solo la sincronice, estás afirmando que el usuario debe ver lo último que sabemos aunque no sea lo último que hay; cuando eliges lo contrario, estás afirmando que es preferible no mostrar nada antes que mostrar algo desactualizado. Ninguna de las dos afirmaciones es más correcta en abstracto: una aplicación de mensajería y una de precios bursátiles tienen respuestas opuestas y ambas son sensatas. Lo que no es sensato es no haber elegido, y ese es el estado real de la mayoría de las bases de código, donde la respuesta a qué es cierto depende de qué pantalla se abrió antes y de qué petición terminó primero. De aquí se sigue la razón profunda de que la fuente única de verdad sea la propiedad central de toda la capa y no una recomendación entre otras. En cuanto existen dos lugares que pueden contestar a la misma pregunta, existe la posibilidad de que contesten distinto, y la coherencia deja de ser una propiedad del sistema para convertirse en una coincidencia estadística que se sostiene mientras las latencias sean amables. Los fallos que produce esa situación son característicos y a la vez casi imposibles de reproducir: dos pantallas que muestran importes distintos del mismo pedido, un contador que baja al volver atrás, un elemento que reaparece después de borrarlo. Todos ellos comparten la misma causa, que no es un error de código sino una arquitectura que nunca decidió quién manda. Y hay una consecuencia final que conviene enunciar, porque es donde esta capa deja de ser un asunto de organización y pasa a ser un asunto de honestidad. Una vez que el repositorio es el único que puede responder qué es cierto, también es el único que puede decir no lo sé, y esa respuesta necesita existir en el contrato con la misma dignidad que las demás. Un sistema que solo sabe expresar tengo el dato o ha fallado algo es un sistema que mentirá en el caso intermedio, que además es el más frecuente: tengo un dato viejo y estoy intentando mejorarlo. Modelar bien ese caso es lo que separa una aplicación que se comporta con dignidad en el metro de una que se queda en blanco.
+
+**Convierte un reenviador en un repositorio**
+
 1. Elige un repositorio de tu proyecto y comprueba si sus métodos son una copia de los del cliente de red. Si lo son, escribe la lista de decisiones que debería estar tomando y no toma.
 2. Localiza cualquier fuente de datos que escriba en otra fuente o que la conozca, y traslada esa coordinación al repositorio.
 3. Sigue el rastro de un tipo generado por tu cliente de red y anota cuántos ficheros lo mencionan. Introduce un modelo de dominio y vuelve a contar.
 4. Sustituye una fuente local por una implementación en memoria y prueba la lógica del repositorio sin dispositivo. Anota qué te lo impide, porque eso es tu deuda real.
 5. Enumera los fallos que hoy suben como excepciones hasta la pantalla y clasifícalos en esperados e inesperados. Modela los primeros en el contrato y colapsa los segundos en un único caso.
-</Challenge>

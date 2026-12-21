@@ -7,19 +7,13 @@ position: "47.5"
 duration: "23 min"
 ---
 
-<Lead>
 Las cuatro lecciones anteriores han desmontado Git por dentro, y ahora toca la parte que justifica haberlo hecho en un recorrido que no trata de Git sino de aplicaciones que funcionan sin servidor. La pregunta no es cómo usar Git mejor, sino qué decisiones de su arquitectura son transferibles a un sistema local-first cualquiera y cuáles son específicas de versionar código escrito por personas. La respuesta se sostiene en tres piezas: la separación estricta entre un almacén inmutable direccionado por contenido y una capa mínima de punteros mutables, la sincronización planteada como diferencia entre dos grafos en lugar de como transferencia de ficheros, y una honestidad explícita sobre qué parte del problema queda fuera. Esta lección cierra el nivel poniendo esas tres piezas en forma de criterio de diseño, y nombrando con la misma claridad los lugares donde copiar el modelo de Git sin pensar produce sistemas peores que no copiarlo.
-</Lead>
-
-<Goals>
 
 - Formular la separación entre capa inmutable y capa mutable como criterio evaluable de un diseño propio.
 - Entender la sincronización como negociación de fronteras de un grafo y no como copia de datos.
 - Reconocer las operaciones de Git que ya son, literalmente, comparaciones de grafos.
 - Delimitar qué problemas de local-first el modelo de Git no resuelve y con qué se completan.
 - Extraer una lista corta de preguntas que aplicar a cualquier sincronizador antes de escribirlo.
-
-</Goals>
 
 ## Dos capas con propiedades opuestas y deliberadas
 
@@ -37,9 +31,9 @@ Aplicado a un sistema propio, el criterio se convierte en una pregunta que se pu
 
 Traducir esto a una aplicación cualquiera es más literal de lo que parece. Una operación del usuario, serializada de forma canónica y resumida criptográficamente, ya es un objeto inmutable con una dirección propia; si además incluye las direcciones de las operaciones que su autor había visto, ya es un nodo de un grafo causal idéntico en forma al que forman los commits. Con eso solo, el noventa por ciento del estado de la aplicación pasa a vivir en la capa que no requiere acuerdo, y lo que queda arriba es un puntero por documento que dice cuáles son sus puntas actuales.
 
-<Callout type="info" title="Inmutable no significa que el usuario no pueda editar">
+**Inmutable no significa que el usuario no pueda editar**
+
 Es una confusión frecuente y conviene despejarla pronto. Que el almacén sea inmutable no impide editar nada: editar produce objetos nuevos, y el puntero pasa a señalar el nuevo estado. Lo que la inmutabilidad prohíbe es que un dato ya publicado cambie bajo los pies de quien lo tiene. Esa prohibición es exactamente lo que permite cachear sin invalidar, replicar sin invalidar y verificar sin preguntar. La sensación de edición la produce la capa de punteros, que es diminuta y por eso barata de coordinar.
-</Callout>
 
 ## Sincronizar es comparar grafos, no comparar ficheros
 
@@ -73,7 +67,8 @@ git bundle verify /tmp/todo.bundle
 git clone /tmp/todo.bundle copia
 ```
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[replica A anuncia sus puntas] --> N[negociacion de frontera]
   B[replica B anuncia sus puntas] --> N
   N --> C[base comun deducida]
@@ -81,7 +76,8 @@ git clone /tmp/todo.bundle copia
   P --> U[union de almacenes sin resolver conflictos]
   U --> R[decidir donde apuntan los punteros]
   class U t-green
-  class R t-yellow`} />
+  class R t-yellow
+```
 
 ## Lo que Git no resuelve y tú sí tendrás que resolver
 
@@ -97,28 +93,29 @@ git clone --filter=blob:none /tmp/otro-repo copia-ligera
 git push --force-with-lease origin main
 ```
 
-<Cards>
-  <Card icon="🧩" title="Fusión de contenido">
-    Git delega en la persona; una aplicación local-first necesita una regla determinista, y de ahí vienen los CRDT del recorrido.
-  </Card>
-  <Card icon="🔬" title="Granularidad">
-    La unidad de Git es el fichero completo; un editor colaborativo necesita operar por carácter o por campo.
-  </Card>
-  <Card icon="🎒" title="Historia parcial">
-    Un dispositivo pequeño rara vez puede sostener toda la historia, y el modelo hay que adaptarlo para eso.
-  </Card>
-  <Card icon="🚦" title="Conflicto de punteros">
-    Git rechaza y avisa; un sistema sin interfaz para preguntar necesita decidir de antemano quién gana.
-  </Card>
-</Cards>
+**Fusión de contenido**
+
+Git delega en la persona; una aplicación local-first necesita una regla determinista, y de ahí vienen los CRDT del recorrido.
+
+**Granularidad**
+
+La unidad de Git es el fichero completo; un editor colaborativo necesita operar por carácter o por campo.
+
+**Historia parcial**
+
+Un dispositivo pequeño rara vez puede sostener toda la historia, y el modelo hay que adaptarlo para eso.
+
+**Conflicto de punteros**
+
+Git rechaza y avisa; un sistema sin interfaz para preguntar necesita decidir de antemano quién gana.
 
 La tercera tarjeta merece un comentario porque es la que más ha cambiado en los últimos años y la que más se parece al problema de un dispositivo modesto. La clonación parcial permite traer la topología sin traer los contenidos y pedir los blobs cuando de verdad se necesiten, lo cual es posible precisamente porque las direcciones son autónomas: se puede tener un árbol que menciona un blob que todavía no se ha descargado, y sigue siendo un árbol perfectamente válido y verificable. Un almacén donde la identidad dependiera de la presencia física del dato no podría ofrecer nada parecido.
 
 Puestos así, los huecos dibujan con precisión el reparto de responsabilidades que este recorrido lleva construyendo desde hace varios niveles. Del modelo de Git se toma la capa de abajo: almacén inmutable direccionado por contenido, grafo de causalidad, sincronización por diferencia de fronteras, compactación local revisable. De los CRDT y del grafo de eventos se toma la capa de arriba: la regla determinista que decide qué significa el estado actual cuando dos punteros discrepan, sin necesidad de preguntarle a nadie. Ninguna de las dos mitades funciona sola, y el error habitual es tratar de resolverlo todo con una de ellas.
 
-<Callout type="warn" title="Usar Git literalmente como base de datos de una aplicación casi nunca sale bien">
+**Usar Git literalmente como base de datos de una aplicación casi nunca sale bien**
+
 Existe la tentación de aprovechar la implementación en lugar del modelo, guardando el estado de la aplicación en un repositorio real. Suele acabar mal por motivos concretos y no ideológicos: el coste por escritura es alto porque cada cambio crea árboles nuevos hasta la raíz, la granularidad de fichero encaja fatal con datos estructurados, la fusión requiere intervención, el mantenimiento periódico bloquea, y la ventana de recuperación del registro de referencias es un comportamiento pensado para personas, no para procesos. Lo valioso es el diseño, y ese sí se reimplementa en unas pocas semanas sobre el almacén que ya tengas.
-</Callout>
 
 ## Las cuatro preguntas que conviene responder antes de escribir código
 
@@ -137,15 +134,15 @@ git count-objects -vH
 
 Ninguna de las cuatro respuestas exige elegir todavía una biblioteca, un formato ni un protocolo, y sin embargo las cuatro juntas determinan casi todo lo que vendrá después. Un diseño que las tiene claras puede cambiar de motor de almacenamiento, de transporte y hasta de algoritmo de fusión sin rehacerse; un diseño que las dejó implícitas descubrirá cada una de ellas tarde, en forma de error de sincronización que solo se reproduce con dos dispositivos y mala conexión.
 
-<Callout type="dios" title="Git demostró que un sistema distribuido puede no tener servidor si la mayor parte de su estado no necesita autoridad">
-Si este nivel deja una sola idea, que sea esta, porque es la que convierte cuatro lecciones de fontanería en un criterio de diseño. Durante décadas se asumió que un sistema con varias réplicas necesitaba un árbitro, y la discusión era qué protocolo de acuerdo usar. Git puso el problema del revés y probó a escala planetaria que la pregunta correcta es otra: **qué fracción de mi estado necesita autoridad para tener sentido**. La respuesta, cuando el modelo de datos se diseña para ello, es asombrosamente pequeña. Un contenido nombrado por su resumen no necesita que nadie autorice su existencia, ni que nadie decida quién llegó primero, ni que nadie resuelva un empate, porque no hay empate posible: o es el mismo objeto o es otro. Un grafo de causalidad donde cada nodo referencia a sus antecesores por dirección no necesita relojes sincronizados, porque **el orden que importa está inscrito en los propios datos**. Y una vez que esas dos cosas están en su sitio, lo único que queda por acordar es el puñado de punteros que dicen dónde está el presente. Ahí está el desplazamiento conceptual que hay que llevarse: **el trabajo de diseño no consiste en elegir un buen algoritmo de consenso, sino en reorganizar el modelo de datos para que casi nada necesite consenso**. Los sistemas que duelen no duelen por haber elegido mal el algoritmo, duelen por haber dejado que la parte que requiere acuerdo crezca hasta ser la mayoría del sistema, normalmente por decisiones que parecían inocentes en su momento: identificadores asignados por un servidor, contadores compartidos, orden global implícito, campos que se sobrescriben en lugar de acumularse. Por eso Git es la referencia obligada al diseñar sincronización, y no por sus comandos ni por su interfaz, que son mejorables y llevan discutiéndose veinte años. Es la referencia porque es la **demostración empírica más larga y más grande que existe de que la coordinación se puede acorralar hasta volverla marginal**, y de que cuando se consigue, el sistema resultante funciona sin red, escala sin servidor y sobrevive a sus autores. Cualquier diseño local-first que se proponga en serio debería poder responder dónde está su almacén inmutable, cuántos punteros mutables tiene, cómo se negocia su frontera y qué decide los empates. Si esas cuatro respuestas existen y son cortas, el sistema tiene futuro. Si alguna falta, lo que falta acabará apareciendo como un servidor obligatorio.
-</Callout>
+**Git demostró que un sistema distribuido puede no tener servidor si la mayor parte de su estado no necesita autoridad**
 
-<Challenge title="Somete tu propio diseño a las cuatro preguntas">
+Si este nivel deja una sola idea, que sea esta, porque es la que convierte cuatro lecciones de fontanería en un criterio de diseño. Durante décadas se asumió que un sistema con varias réplicas necesitaba un árbitro, y la discusión era qué protocolo de acuerdo usar. Git puso el problema del revés y probó a escala planetaria que la pregunta correcta es otra: **qué fracción de mi estado necesita autoridad para tener sentido**. La respuesta, cuando el modelo de datos se diseña para ello, es asombrosamente pequeña. Un contenido nombrado por su resumen no necesita que nadie autorice su existencia, ni que nadie decida quién llegó primero, ni que nadie resuelva un empate, porque no hay empate posible: o es el mismo objeto o es otro. Un grafo de causalidad donde cada nodo referencia a sus antecesores por dirección no necesita relojes sincronizados, porque **el orden que importa está inscrito en los propios datos**. Y una vez que esas dos cosas están en su sitio, lo único que queda por acordar es el puñado de punteros que dicen dónde está el presente. Ahí está el desplazamiento conceptual que hay que llevarse: **el trabajo de diseño no consiste en elegir un buen algoritmo de consenso, sino en reorganizar el modelo de datos para que casi nada necesite consenso**. Los sistemas que duelen no duelen por haber elegido mal el algoritmo, duelen por haber dejado que la parte que requiere acuerdo crezca hasta ser la mayoría del sistema, normalmente por decisiones que parecían inocentes en su momento: identificadores asignados por un servidor, contadores compartidos, orden global implícito, campos que se sobrescriben en lugar de acumularse. Por eso Git es la referencia obligada al diseñar sincronización, y no por sus comandos ni por su interfaz, que son mejorables y llevan discutiéndose veinte años. Es la referencia porque es la **demostración empírica más larga y más grande que existe de que la coordinación se puede acorralar hasta volverla marginal**, y de que cuando se consigue, el sistema resultante funciona sin red, escala sin servidor y sobrevive a sus autores. Cualquier diseño local-first que se proponga en serio debería poder responder dónde está su almacén inmutable, cuántos punteros mutables tiene, cómo se negocia su frontera y qué decide los empates. Si esas cuatro respuestas existen y son cortas, el sistema tiene futuro. Si alguna falta, lo que falta acabará apareciendo como un servidor obligatorio.
+
+**Somete tu propio diseño a las cuatro preguntas**
+
 1. Enumera en tu sistema qué entidades pueden nombrarse por su contenido y cuáles no, y explica por qué en cada caso.
 2. Cuenta los punteros mutables de tu modelo y comprueba si crecen con los documentos o con los campos.
 3. Escribe el protocolo de negociación de frontera que usarías, y compáralo con lo que hace `git fetch --negotiate-only`.
 4. Mide en un repositorio real la proporción entre objetos y referencias y compárala con la de tu diseño.
 5. Define qué regla determinista decide los empates de tus punteros y qué usuario podría quedar descontento con ella.
 6. Prueba a sincronizar dos réplicas sin red usando `git bundle` y traslada esa restricción a tu propio sincronizador.
-</Challenge>

@@ -7,18 +7,12 @@ position: "28.1"
 duration: "18 min"
 ---
 
-<Lead>
 Durante veintisiete niveles todo lo que has dibujado ocurría dentro de tu proceso: tú creabas los objetos, tú los medías, tú los pintabas y tú recibías los eventos que provocaban. Un widget de pantalla de inicio rompe esa unidad de un golpe. La superficie sobre la que aparece pertenece al lanzador, un proceso distinto, escrito por otro equipo, con su propia memoria, su propio hilo principal y su propia idea de cuándo merece la pena redibujar algo. Tu aplicación no dibuja ahí: describe. Fabrica un objeto que enumera qué vistas hay, con qué texto, qué imagen y qué acciones, lo serializa, lo entrega al sistema y se calla. Lo que el usuario ve es esa descripción reconstruida por un desconocido. Toda la incomodidad de esta tecnología, todas sus limitaciones aparentemente arbitrarias y toda la disciplina que exige nacen de esa única frontera entre procesos, y quien la interioriza deja de pelear con la API y empieza a diseñar contra ella.
-</Lead>
-
-<Goals>
 
 - Situar los cuatro actores de un widget: aplicación, sistema, lanzador anfitrión y usuario.
 - Entender `RemoteViews` como descripción serializable y no como jerarquía de vistas.
 - Declarar un proveedor y sus metadatos, y reconocer que es un receptor de emisiones.
 - Derivar el inventario de limitaciones a partir de la frontera entre procesos.
-
-</Goals>
 
 ## Cuatro actores y una frontera
 
@@ -26,7 +20,8 @@ El primer actor es tu aplicación, que aporta el proveedor: una clase que hereda
 
 Lo importante es que entre el primero y el tercero no hay memoria compartida, ni referencias, ni retorno de llamada directo. Solo hay mensajes.
 
-<Mermaid code={`sequenceDiagram
+```mermaid
+sequenceDiagram
   participant U as Usuario
   participant L as Lanzador anfitrion
   participant S as AppWidgetManager
@@ -38,7 +33,8 @@ Lo importante es que entre el primero y el tercero no hay memoria compartida, ni
   A->>S: Entrega el objeto serializado
   S->>L: Reenvia la descripcion
   L->>L: Infla las vistas en su jerarquia
-  L->>U: Pinta el resultado`} />
+  L->>U: Pinta el resultado
+```
 
 Merece la pena fijarse en quién falta en ese reparto: no hay ningún objeto que represente al widget dentro de tu aplicación. Lo único que existe por tu parte es un identificador entero que el sistema te entrega y que designa una instancia colocada en algún anfitrión. No puedes preguntarle nada a ese identificador salvo a través del gestor, no puedes conservarlo indefinidamente porque se recicla cuando el usuario retira el widget, y no puedes suponer que corresponde a algo visible, porque el anfitrión pudo haberlo apartado a una página del escritorio que nadie mira desde marzo.
 
@@ -79,9 +75,9 @@ El registro se hace en el manifiesto y añade un fichero de metadatos que el sis
 </receiver>
 ```
 
-<Callout type="info" title="El proveedor no es el widget: es quien responde por él">
+**El proveedor no es el widget: es quien responde por él**
+
 Resulta tentador pensar en `AppWidgetProvider` como en una `Activity` diminuta y guardar estado en sus campos. No lo hagas. Es un receptor de emisiones y obedece sus reglas: se instancia para atender una llamada, dispone de unos pocos segundos de hilo principal y desaparece. Cualquier cosa que sobreviva entre actualizaciones debe estar en almacenamiento persistente, y cualquier trabajo que tarde debe delegarse. Un proveedor que consulta la red desde `onUpdate` es un error de diseño que además puede terminar en aplicación no responde.
-</Callout>
 
 ## El ciclo de vida de una instancia
 
@@ -115,33 +111,34 @@ Hay además un momento anterior a todos: la actividad de configuración. Si el w
 
 Todas las restricciones siguientes son consecuencias mecánicas de la frontera. Ninguna es caprichosa y ninguna va a desaparecer.
 
-<Cards>
-  <Card icon="📋" title="Catálogo cerrado de vistas">
-    El anfitrión solo sabe inflar un conjunto fijo anotado como remoto: contenedores lineales y relativos, texto, imagen, botones, progreso y poco más. Una vista propia no existe fuera de tu proceso y por tanto no puede aparecer.
-  </Card>
-  <Card icon="📦" title="Límite de la transacción">
-    Todo el paquete viaja por `Binder`, cuyo búfer ronda un megabyte compartido por proceso. Un mapa de bits grande incrustado revienta la transacción y el widget se queda en blanco o muestra el error del anfitrión.
-  </Card>
-  <Card icon="👆" title="Solo intents pendientes">
-    No hay escuchadores de clic ni gestos. Un toque solo puede disparar un `PendingIntent`, que es la única forma de darle a otro proceso permiso para actuar en tu nombre más tarde.
-  </Card>
-  <Card icon="⏱️" title="Periodo mínimo de refresco">
-    El campo de periodo del fichero de metadatos se ignora por debajo de treinta minutos, y aun así el sistema puede retrasarlo. Nada de lo que declares te dará un reloj con segundero.
-  </Card>
-</Cards>
+**Catálogo cerrado de vistas**
+
+El anfitrión solo sabe inflar un conjunto fijo anotado como remoto: contenedores lineales y relativos, texto, imagen, botones, progreso y poco más. Una vista propia no existe fuera de tu proceso y por tanto no puede aparecer.
+
+**Límite de la transacción**
+
+Todo el paquete viaja por `Binder`, cuyo búfer ronda un megabyte compartido por proceso. Un mapa de bits grande incrustado revienta la transacción y el widget se queda en blanco o muestra el error del anfitrión.
+
+**Solo intents pendientes**
+
+No hay escuchadores de clic ni gestos. Un toque solo puede disparar un `PendingIntent`, que es la única forma de darle a otro proceso permiso para actuar en tu nombre más tarde.
+
+**Periodo mínimo de refresco**
+
+El campo de periodo del fichero de metadatos se ignora por debajo de treinta minutos, y aun así el sistema puede retrasarlo. Nada de lo que declares te dará un reloj con segundero.
 
 A esas cuatro conviene añadir una restricción de contexto que no aparece en ninguna lista oficial: no hay ciclo de vida propio y por tanto no hay ningún punto del código que pueda decir ahora el widget es visible. El anfitrión no informa de si su página del escritorio está en pantalla, ni de si el usuario tiene el dispositivo bloqueado, ni de si tu widget quedó tapado por una carpeta abierta. Cualquier diseño que dependa de saber si alguien está mirando es inviable.
 
 Hay una quinta limitación que suele descubrirse tarde y que conviene anticipar: las listas. Una lista con contenido dinámico no cabe en la descripción, porque el anfitrión necesita pedir elementos según desplaza. Para eso existe un servicio propio que actúa de fábrica de filas y al que el anfitrión llama por IPC elemento a elemento; es funcional, es lento y su ciclo de vida es una fuente clásica de datos obsoletos. La generación siguiente de esta tecnología, que estudiarás en la lección próxima, esconde ese mecanismo pero no lo elimina.
 
-<Callout type="dios" title="La distancia entre procesos convierte tu interfaz en un protocolo, y un protocolo se diseña de otra manera">
-Merece la pena detenerse en lo que realmente cambia cuando la interfaz cruza una frontera de proceso, porque no es una molestia técnica sino un cambio de categoría. Dentro de tu aplicación, la interfaz es una función del estado que se evalúa continuamente: el estado cambia, la interfaz se recompone, el usuario ve la consecuencia en el fotograma siguiente. Ese bucle es tan barato y tan inmediato que se te olvida que existe, y toda la programación declarativa moderna se apoya en olvidarlo. Un widget no tiene ese bucle. Tiene, en su lugar, un intercambio de mensajes entre dos partes que no comparten nada: tú emites una fotografía completa del estado visible y el anfitrión la muestra hasta que le llegue otra. Entre las dos fotografías no ocurre nada, aunque el mundo haya cambiado veinte veces. Eso es un protocolo, no un bucle de renderizado, y los protocolos se diseñan con criterios distintos. En un protocolo importa el tamaño del mensaje, porque hay un límite duro y superarlo no degrada el rendimiento sino que rompe la comunicación. Importa la frecuencia, porque cada mensaje despierta procesos y consume batería de un presupuesto que el usuario percibe aunque no sepa a qué atribuirlo. Importa la idempotencia, porque el mismo mensaje puede reenviarse tras un reinicio del anfitrión y no puedes suponer que tu descripción se pintó una sola vez. Y sobre todo importa la latencia percibida, porque entre el toque del usuario y tu reacción hay un despertar de proceso, y esa espera de cientos de milisegundos es visible y hay que diseñar para ella en vez de fingir que no está. La consecuencia práctica que ordena todo el nivel es esta: un widget no es una pantalla pequeña de tu aplicación, es una vista materializada de tu dominio, en el sentido exacto que ese término tiene en bases de datos. Se calcula en un momento concreto, se almacena fuera, se consulta muchas veces sin volver a calcularla y se invalida mediante señales explícitas que tú tienes que emitir. Quien la trata así escribe widgets que se sienten instantáneos y no gastan batería. Quien la trata como una pantalla escribe widgets que refrescan a destiempo, muestran datos viejos y aparecen en la lista de aplicaciones que consumen energía en segundo plano, que es la vía más rápida para que un usuario desinstale sin dar explicaciones.
-</Callout>
+**La distancia entre procesos convierte tu interfaz en un protocolo, y un protocolo se diseña de otra manera**
 
-<Challenge title="Toca la frontera con las manos">
+Merece la pena detenerse en lo que realmente cambia cuando la interfaz cruza una frontera de proceso, porque no es una molestia técnica sino un cambio de categoría. Dentro de tu aplicación, la interfaz es una función del estado que se evalúa continuamente: el estado cambia, la interfaz se recompone, el usuario ve la consecuencia en el fotograma siguiente. Ese bucle es tan barato y tan inmediato que se te olvida que existe, y toda la programación declarativa moderna se apoya en olvidarlo. Un widget no tiene ese bucle. Tiene, en su lugar, un intercambio de mensajes entre dos partes que no comparten nada: tú emites una fotografía completa del estado visible y el anfitrión la muestra hasta que le llegue otra. Entre las dos fotografías no ocurre nada, aunque el mundo haya cambiado veinte veces. Eso es un protocolo, no un bucle de renderizado, y los protocolos se diseñan con criterios distintos. En un protocolo importa el tamaño del mensaje, porque hay un límite duro y superarlo no degrada el rendimiento sino que rompe la comunicación. Importa la frecuencia, porque cada mensaje despierta procesos y consume batería de un presupuesto que el usuario percibe aunque no sepa a qué atribuirlo. Importa la idempotencia, porque el mismo mensaje puede reenviarse tras un reinicio del anfitrión y no puedes suponer que tu descripción se pintó una sola vez. Y sobre todo importa la latencia percibida, porque entre el toque del usuario y tu reacción hay un despertar de proceso, y esa espera de cientos de milisegundos es visible y hay que diseñar para ella en vez de fingir que no está. La consecuencia práctica que ordena todo el nivel es esta: un widget no es una pantalla pequeña de tu aplicación, es una vista materializada de tu dominio, en el sentido exacto que ese término tiene en bases de datos. Se calcula en un momento concreto, se almacena fuera, se consulta muchas veces sin volver a calcularla y se invalida mediante señales explícitas que tú tienes que emitir. Quien la trata así escribe widgets que se sienten instantáneos y no gastan batería. Quien la trata como una pantalla escribe widgets que refrescan a destiempo, muestran datos viejos y aparecen en la lista de aplicaciones que consumen energía en segundo plano, que es la vía más rápida para que un usuario desinstale sin dar explicaciones.
+
+**Toca la frontera con las manos**
+
 1. Declara un proveedor mínimo que solo pinte texto fijo, colócalo en la pantalla de inicio y confirma en el registro que tu proceso arranca solo cuando llega la emisión.
 2. Añade un registro con la marca de tiempo dentro del proveedor y observa cuántas veces se te llama al reiniciar el lanzador o al rotar el dispositivo.
 3. Intenta incrustar en la descripción un mapa de bits de varios megapíxeles y documenta el fallo exacto que produce la transacción.
 4. Fija el periodo de actualización en cinco minutos, deja el dispositivo quieto una hora y mide el intervalo real entre llamadas.
 5. Escribe en un campo de la clase del proveedor un contador que incremente en cada actualización, y explica por qué su valor nunca es el que esperabas.
-</Challenge>

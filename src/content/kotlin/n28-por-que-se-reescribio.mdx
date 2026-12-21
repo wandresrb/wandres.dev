@@ -7,18 +7,12 @@ position: "28.1"
 duration: "24 min"
 ---
 
-<Lead>
 Un compilador no se reescribe porque el código sea feo. Se reescribe cuando la forma en que representa el programa deja de admitir las preguntas que hay que hacerle. El frontend original de Kotlin funcionó durante una década y compiló todo Android, pero guardaba el significado del programa fuera del árbol, en un mapa lateral que se rellenaba bajo demanda, y esa decisión —razonable en 2011— acabó siendo la pared contra la que chocaban la velocidad, la paralelización, los plugins de compilador y la posibilidad de que el IDE y el `build` dijeran lo mismo. K2 no es el compilador antiguo optimizado: es otra representación del programa, con otras propiedades, y casi todo lo que Kotlin ha podido hacer desde 2024 cuelga de ese cambio.
-</Lead>
-
-<Goals>
 
 - Explicar por qué la arquitectura de descriptores y `BindingContext` limitaba estructuralmente al frontend antiguo.
 - Describir la duplicación entre el compilador y el IDE, y qué coste real tenía para el lenguaje.
 - Situar `FIR` como una representación con fases explícitas y por qué eso cambia las reglas del juego.
 - Enumerar qué capacidades concretas del ecosistema quedaron desbloqueadas por la reescritura.
-
-</Goals>
 
 ## La pared del compilador antiguo
 
@@ -28,9 +22,9 @@ Ese diseño tiene una virtud enorme y un defecto fatal. La virtud es la pereza: 
 
 De ahí salen tres consecuencias que se pagaron durante años. La primera es que paralelizar era inviable: un mapa global mutable rellenado por demanda recursiva no se reparte entre hilos sin reescribirlo. La segunda es que la reutilización entre compilaciones era muy limitada, porque no había un estado estable que guardar. La tercera, la más cara, es que extender el frontend desde fuera resultaba casi imposible: un plugin que quisiera declarar métodos nuevos tenía que fabricar descriptores sintéticos y colarlos en la red por rendijas no diseñadas para eso, y cada versión menor podía mover esas rendijas.
 
-<Callout type="info" title="El síntoma que veías tú">
+**El síntoma que veías tú**
+
 Los usuarios no percibían nada de esto como arquitectura, sino como rarezas: un `smart cast` que se negaba a aplicarse en un caso que parecía obvio, una inferencia que fallaba al pasar una lambda a un constructor genérico, un error que el IDE marcaba en rojo y el `build` aceptaba sin protestar. Todas esas anécdotas tienen la misma raíz.
-</Callout>
 
 Conviene aterrizar esto en algo que hayas sufrido. El siguiente fragmento era rechazado por el frontend antiguo y es aceptado por K2, y la diferencia no está en ninguna regla nueva del lenguaje sino en que el análisis de flujo pasó a vivir en el árbol y a poder acumular hechos a través de fronteras que antes lo cortaban.
 
@@ -50,13 +44,15 @@ El detalle que importa no es el ejemplo concreto, que además cambió a lo largo
 
 `FIR`, la representación del nuevo frontend, invierte la decisión central. El significado vive **dentro** del árbol, no en un mapa lateral, y el árbol atraviesa una secuencia de fases numeradas y públicas: primero se construye el `FIR` crudo, casi un calco de la sintaxis; luego se resuelven las importaciones; luego los supertipos; luego los tipos escritos explícitamente; luego el estado de cada declaración —visibilidad, modalidad, modificadores—; luego los contratos; luego los tipos implícitos de las declaraciones sin anotar; y por último los cuerpos. Cada fase deja el árbol en un estado que se puede nombrar, comprobar y, crucialmente, alcanzar para todo un módulo antes de pasar a la siguiente.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[PSI o LightTree] --> B[FIR crudo]
   B --> C[Importaciones y supertipos]
   C --> D[Tipos y estado]
   D --> E[Contratos y tipos implicitos]
   E --> F[Resolucion de cuerpos]
-  F --> G[Checkers y diagnosticos]`} />
+  F --> G[Checkers y diagnosticos]
+```
 
 Esa granularidad es lo que permite lo demás. Se puede resolver por fases en paralelo, se puede parar en una fase concreta y preguntar por el estado del árbol, se puede volcar a disco, y se pueden insertar generadores de declaraciones en un punto conocido del proceso en lugar de en un hueco improvisado.
 
@@ -70,26 +66,27 @@ Hay una asimetría en esa relación que explica por qué el problema no se resol
 
 De ahí sale la pieza que cierra el círculo y que suele quedarse fuera del relato: la API de análisis. No es un detalle de implementación del complemento de IntelliJ, es la interfaz pública mediante la cual cualquier herramienta —el propio IDE, un generador de documentación, un analizador estático, un plugin de otro proveedor— puede preguntarle al compilador qué significa un trozo de código sin formar parte de él. Esa interfaz solo puede existir si hay estados de resolución nombrables que ofrecer, y por eso no era construible sobre la arquitectura anterior.
 
-<Cards>
-  <Card icon="🏭" title="Una semántica, dos clientes">
-    K2 expone su análisis a través de una API de análisis pensada para consumo externo. El IDE deja de reimplementar reglas y pasa a preguntarle al mismo motor que compila.
-  </Card>
-  <Card icon="🧩" title="Fases con nombre">
-    Que el árbol pase por estados nombrados convierte al frontend en algo consultable a media resolución, que es justo lo que un editor necesita.
-  </Card>
-  <Card icon="⚡" title="Paralelismo posible">
-    Sin mapa global mutable, resolver declaraciones independientes en hilos distintos deja de ser una fantasía.
-  </Card>
-  <Card icon="🔌" title="Puntos de extensión">
-    Generar declaraciones, supertipos o funciones sintéticas pasa a ser una extensión declarada en una fase concreta, no un parche.
-  </Card>
-</Cards>
+**Una semántica, dos clientes**
+
+K2 expone su análisis a través de una API de análisis pensada para consumo externo. El IDE deja de reimplementar reglas y pasa a preguntarle al mismo motor que compila.
+
+**Fases con nombre**
+
+Que el árbol pase por estados nombrados convierte al frontend en algo consultable a media resolución, que es justo lo que un editor necesita.
+
+**Paralelismo posible**
+
+Sin mapa global mutable, resolver declaraciones independientes en hilos distintos deja de ser una fantasía.
+
+**Puntos de extensión**
+
+Generar declaraciones, supertipos o funciones sintéticas pasa a ser una extensión declarada en una fase concreta, no un parche.
 
 Conviene decir con precisión qué se reescribió y qué no. La reescritura de K2 es la del **frontend**. El backend ya se había rehecho antes: la migración al `IR` común y al backend de la JVM basado en él culminó en Kotlin 1.5, y fue la que hizo posible que los cuatro destinos compartieran transformaciones. K2 completó el otro extremo del tubo, y por eso Kotlin 2.0 es el punto en el que ambos extremos son, por fin, de la misma generación.
 
-<Callout type="dios" title="Una reescritura de compilador no compra rendimiento, compra opciones; y el verdadero producto de K2 no es la velocidad sino un modelo semántico que otras personas pueden preguntar sin pertenecer al equipo del compilador">
+**Una reescritura de compilador no compra rendimiento, compra opciones; y el verdadero producto de K2 no es la velocidad sino un modelo semántico que otras personas pueden preguntar sin pertenecer al equipo del compilador**
+
 La forma más común de contar K2 es la peor: decir que es el doble de rápido. Es cierto en la fase de análisis de muchos proyectos, y es irrelevante para entender por qué se hizo. Un equipo no dedica media década y decenas de personas a una reescritura de riesgo extremo —con la obligación absoluta de no romper el código existente de millones de usuarios— para recortar segundos en un `build`. Lo hace cuando descubre que su arquitectura ha dejado de admitir las preguntas del futuro. La pregunta que K1 no admitía no era «cuánto tardas», sino «puedo yo, que no soy tú, saber lo que tú sabes del programa». Esa pregunta la hacen el IDE, cada plugin de compilador, cada generador de código, cada herramienta de análisis estático, cada compilador de otro lenguaje que quiera interoperar. Un frontend que guarda la semántica en un mapa global rellenado por demanda solo puede responderla si el que pregunta forma parte de él, comparte su hilo y respeta su orden de invocación; es decir, solo puede responderla el propio compilador. Al mover el significado dentro del árbol y hacer explícitas las fases, K2 convierte el análisis en algo que se puede exponer, versionar y consumir desde fuera, y eso es un cambio de naturaleza, no de grado. La prueba está en lo que vino después: la API de análisis que sostiene el modo K2 del IDE, los plugins de compilador que hoy funcionan igual en JVM, Native, JS y Wasm, los `context parameters` que se estabilizaron en 2.4, la exhaustividad y los `smart casts` mejorados que dejaron de ser casos especiales para ser consecuencias del flujo de control resuelto en el árbol. Ninguna de esas cosas es «el compilador más rápido»; todas son «el compilador que ahora se deja preguntar». La lección general, que vale para cualquier sistema que mantengas, es que el techo de una arquitectura casi nunca aparece como lentitud: aparece como una lista creciente de cosas que serían fáciles si la representación fuese otra. Cuando esa lista deja de encogerse con esfuerzo y empieza a crecer sola, la reescritura ya no es una opción cara, es la única barata.
-</Callout>
 
 ## Qué quedó desbloqueado
 
@@ -118,9 +115,9 @@ La tercera es que el lenguaje volvió a moverse. Características que llevaban a
 
 La cuarta, la que se cita siempre y la que menos explica, es la velocidad. Las mediciones publicadas sobre proyectos reales sitúan la fase de análisis en torno al doble de rápida y la compilación completa en una mejora bastante menor, porque el backend no cambió y sigue costando lo que costaba. Ese matiz es importante para no llevarse una decepción: si tu build está dominado por procesado de anotaciones, por generación de código o por un grafo de módulos mal cortado, K2 no lo va a arreglar. Lo verás en la lección cuarta con datos propios.
 
-<Callout type="note" title="Qué significa exactamente por defecto">
+**Qué significa exactamente por defecto**
+
 Que K2 sea el compilador por defecto desde Kotlin 2.0 quiere decir que el frontend nuevo es el que se usa salvo que pidas explícitamente lo contrario, y que la versión del lenguaje pasó a ser 2.0 o superior. No quiere decir que todo el ecosistema migrase a la vez: cada plugin de compilador tuvo que adaptarse a las nuevas extensiones, y el modo K2 del IDE llegó después. Cuando alguien dice que «K2 le rompió algo», casi siempre está hablando de un plugin desactualizado y no del compilador.
-</Callout>
 
 ## La migración que no rompió nada
 
@@ -140,10 +137,10 @@ Hay un efecto secundario de esa disciplina que conviene conocer: existen casos, 
 
 El resultado merece enunciarse como lo que es: se sustituyó el componente central de una plataforma sin exigir un éxodo a sus usuarios. Ese es un logro de ingeniería de un tipo distinto al de la propia reescritura, y es el que más difícil resulta de imitar cuando te toque a ti reescribir algo que otras personas ya usan.
 
-<Challenge title="Reconstruye el argumento con las manos">
+**Reconstruye el argumento con las manos**
+
 1. Coge un módulo tuyo real y compílalo midiendo el tiempo total. Anota el dato: te servirá de línea base para las lecciones siguientes de este nivel.
 2. Busca en tu historial de proyecto un caso en el que el IDE y el `build` discrepasen. Explica, con lo aprendido, cuál de las dos implementaciones estabas viendo en cada caso.
 3. Escribe una función genérica con una lambda cuyo tipo dependa de la inferencia y razona qué fase de `FIR` tiene que haber terminado antes de poder resolver su cuerpo.
 4. Enumera los plugins de compilador que usa tu proyecto. Para cada uno, decide si actúa en el frontend, en el backend o en ambos.
 5. Redacta en un párrafo el argumento por el que reescribirías tú un sistema propio, sin usar la palabra rendimiento ni una sola vez.
-</Challenge>

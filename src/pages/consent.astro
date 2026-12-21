@@ -1,0 +1,86 @@
+---
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import SiteHeader from "../components/site/SiteHeader.astro";
+import Layout from "../layouts/Layout.astro";
+import { buttonVariants } from "@ui/solid/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@ui/solid/card";
+import { ShieldCheckIcon } from "@ui/solid/icons";
+import { signInHref } from "@lib/app-paths";
+import { authInstance } from "@lib/auth-instance";
+import { structureSearchIndex } from "@lib/structure/search";
+
+export const prerender = false;
+
+const query = Astro.url.search.replace(/^\?/, "");
+if (!Astro.locals.user) return Astro.redirect(signInHref(`/consent?${query}`));
+
+const { instance } = await authInstance();
+const headers = Astro.request.headers;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const oauthQuery = String(form.get("oauth_query") ?? "");
+  const result = await instance.api.oauth2Consent({
+    headers,
+    body: { accept: form.get("accept") === "yes", oauth_query: oauthQuery },
+  });
+  return Astro.redirect(result.url, 303);
+}
+
+const valid = query !== "" && (await verifyOAuthQueryParams(query, (await instance.$context).secret));
+const params = Astro.url.searchParams;
+const clientId = params.get("client_id");
+const client =
+  valid && clientId
+    ? await instance.api.getOAuthClientPublic({ headers, query: { client_id: clientId } }).catch(() => null)
+    : null;
+const scopeLabels: Record<string, string> = {
+  openid: "Saber quién eres",
+  profile: "Ver tu nombre",
+  email: "Ver tu correo",
+  offline_access: "Seguir conectado sin pedirte permiso cada vez",
+  "structure:read": "Leer la estructura: rutas, cursos, módulos y lecciones",
+  "structure:write": "Crear, editar, ordenar, publicar y borrar la estructura",
+};
+const scopes = (params.get("scope") ?? "").split(" ").filter(Boolean);
+const { url: searchIndexUrl } = await structureSearchIndex();
+---
+
+<Layout title="Autorizar acceso · wandres.dev" noindex>
+  <SiteHeader signInLink={false} searchIndexUrl={searchIndexUrl} />
+  <main class="flex flex-1 items-center justify-center px-4 py-12">
+    <Card class="w-full max-w-md">
+      {
+        client ? (
+          <>
+            <CardHeader>
+              <ShieldCheckIcon class="mb-2 size-6 text-muted-foreground" aria-hidden="true" />
+              <CardTitle class="type-title-sm">{client.client_name ?? "Una aplicación"} pide acceso</CardTitle>
+              <CardDescription>Como {Astro.locals.user.email}, le permitirás:</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul class="flex list-disc flex-col gap-1.5 pl-5 type-body-sm">
+                {scopes.map((s) => <li>{scopeLabels[s] ?? s}</li>)}
+              </ul>
+            </CardContent>
+            <CardFooter class="justify-end gap-2 border-t border-border pt-4">
+              <form method="post">
+                <input type="hidden" name="oauth_query" value={query} />
+                <button type="submit" name="accept" value="no" class={buttonVariants({ variant: "outline" })}>Rechazar</button>
+              </form>
+              <form method="post">
+                <input type="hidden" name="oauth_query" value={query} />
+                <button type="submit" name="accept" value="yes" class={buttonVariants()}>Autorizar</button>
+              </form>
+            </CardFooter>
+          </>
+        ) : (
+          <CardHeader>
+            <CardTitle class="type-title-sm">Este enlace no es válido</CardTitle>
+            <CardDescription>Vuelve a la aplicación que te trajo aquí e inicia la conexión otra vez.</CardDescription>
+          </CardHeader>
+        )
+      }
+    </Card>
+  </main>
+</Layout>

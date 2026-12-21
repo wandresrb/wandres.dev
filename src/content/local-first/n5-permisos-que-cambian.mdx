@@ -7,18 +7,12 @@ position: "5.3"
 duration: "21 min"
 ---
 
-<Lead>
 Hay una frase que resume esta lección entera y que conviene tener grabada antes de diseñar cualquier sistema replicado: revocar es una promesa sobre el futuro, jamás sobre el pasado. En una arquitectura centralizada esa distinción no se nota, porque el control de acceso se aplica en el momento de la lectura y quitarle el permiso a alguien tiene un efecto que se percibe como retroactivo: deja de poder pedir lo que antes pedía, y el efecto es inmediato y verificable. En una arquitectura donde el dato viaja al dispositivo, el control de acceso se aplica en el momento de la replicación, y ese momento ya pasó. Los bytes están ahí. No hay comando, protocolo ni actualización que los borre de un disco que no controlas, y toda la industria del cifrado y la rotación de claves no existe para negar esa realidad sino para acotar su alcance.
-</Lead>
-
-<Goals>
 
 - Entender por qué el control de acceso replicado se aplica en la entrega y no en la lectura.
 - Reconocer qué convierte el cifrado en una defensa útil y qué sigue sin resolver.
 - Enumerar con precisión lo que es técnicamente imposible por mucho que se prometa.
 - Usar la estabilidad de la audiencia como criterio para decidir qué se replica.
-
-</Goals>
 
 ## Revocar no es borrar: el modelo mental correcto
 
@@ -26,7 +20,8 @@ La asimetría es estructural. Un servidor comprueba el permiso cada vez que algu
 
 Merece la pena insistir en que esto no es un fallo del enfoque sino su definición. Un sistema donde el cliente tuviera que consultar al servidor para saber si aún puede leer su propia copia no sería local-first: sería una arquitectura centralizada con una caché delante y con las desventajas de ambas. La autonomía de la réplica y la aplicabilidad continua de la política son propiedades incompatibles, y quien promete las dos a la vez está describiendo un sistema que no ha construido.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[peticion de lectura] --> B[servidor evalua permiso ahora]
   B --> C[respuesta o denegacion]
   C --> D[revocar surte efecto en la siguiente lectura]
@@ -34,7 +29,8 @@ Merece la pena insistir en que esto no es un fallo del enfoque sino su definici�
   F --> G[bytes en el dispositivo del par]
   G --> H[revocar solo afecta a entregas futuras]
   class D t-green
-  class H t-red`} />
+  class H t-red
+```
 
 De ahí sale la reformulación que hay que interiorizar. En un sistema replicado, quitarle el acceso a alguien no significa que deje de tener el dato: significa que deja de recibir actualizaciones. La versión que conserva queda congelada en el instante de la revocación, y esa versión puede ser perfectamente suficiente para hacer daño. Un contrato, una lista de clientes, un histórico de conversaciones o un diseño no caducan por dejar de actualizarse. La pregunta de negocio no es cuándo se corta el flujo, sino cuánto vale la fotografía que la otra parte se queda para siempre.
 
@@ -42,9 +38,9 @@ Hay además un caso límite que conviene separar del resto porque cambia el aná
 
 Este es un buen momento para nombrar el sesgo que produce el error. Los ejemplos canónicos del enfoque local-first son documentos personales y equipos pequeños y estables, donde la audiencia de cada dato se decide al crearlo y no cambia nunca. Sobre ese caso, la revocación es un problema teórico. En cuanto el producto entra en una organización real —con rotación de personal, contratistas temporales, clientes que cambian de plan, colaboraciones que terminan mal— la audiencia de cada dato cambia varias veces al año, y el problema teórico se convierte en el problema principal.
 
-<Callout type="warn" title="Compartir por enlace es una revocación imposible disfrazada">
+**Compartir por enlace es una revocación imposible disfrazada**
+
 El enlace público con permiso de lectura es, en un sistema replicado, la peor combinación posible: una entrega a un destinatario desconocido, sin identidad, sin registro y sin ninguna forma de saber cuántas copias existen. Revocar el enlace impide nuevas entregas y no hace absolutamente nada respecto a las ya realizadas. Si tu producto ofrece esta función sobre datos sensibles, la política de acceso que estás aplicando de hecho es que cualquiera que haya tenido el enlace alguna vez conserva el contenido de forma permanente.
-</Callout>
 
 ## Lo que sí se puede hacer: cifrado, rotación y ámbito
 
@@ -70,24 +66,25 @@ Ese matiz final es el que separa una defensa real de un ritual. Recifrar el hist
 
 Hay un tercer coste de la rotación que casi nunca se presupuesta y que decide la viabilidad del diseño: la disponibilidad durante el cambio. Rotar una clave de grupo exige que todos los miembros reciban el material nuevo, y en un sistema donde los dispositivos pueden estar semanas sin conectarse, eso significa que durante un tiempo indeterminado coexisten miembros con la clave antigua y miembros con la nueva. Si el contenido nuevo solo se cifra con la nueva, los rezagados dejan de ver actualizaciones aunque sigan siendo miembros legítimos; si se cifra con ambas por compatibilidad, la expulsión no surte efecto hasta que todos hayan migrado. Se elige entre corrección inmediata y disponibilidad, y no hay una tercera opción escondida.
 
-<Callout type="note" title="El ámbito de replicación es la palanca más efectiva y la más ignorada">
-Antes de invertir en criptografía sofisticada conviene agotar una medida mucho más simple: reducir lo que se entrega. Replicar por proyecto en lugar de por organización, por año en lugar de por histórico completo, o solo lo abierto en las últimas semanas, recorta el material irrecuperable en una revocación en uno o dos órdenes de magnitud sin añadir una sola línea de protocolo. La mayoría de los sistemas replican de más porque es cómodo, no porque haga falta, y ese exceso es exactamente lo que se pierde el día que alguien se marcha.
-</Callout>
+**El ámbito de replicación es la palanca más efectiva y la más ignorada**
 
-<Cards>
-  <Card icon="🚫" title="Deshacer una lectura">
-    Nadie puede hacer que otro deje de saber lo que ya leyó. Toda promesa de revocación retroactiva sobre un dispositivo ajeno es, en el mejor caso, una cortesía que el software del otro puede ignorar.
-  </Card>
-  <Card icon="🚫" title="Permisos por campo">
-    Ver la ficha pero no la columna de salarios exige filtrar antes de entregar. Si la réplica lleva el registro entero, la interfaz que oculta el campo es maquillaje: el dato está en el disco del usuario.
-  </Card>
-  <Card icon="🚫" title="Auditar quién leyó">
-    Una lectura local no produce tráfico ni registro. Donde la norma exige la traza de acceso, la propiedad que da valor al enfoque es la que impide cumplirla.
-  </Card>
-  <Card icon="🚫" title="Probar el borrado">
-    Puedes emitir la orden y esperar. No puedes verificar que se ejecutó en un dispositivo apagado, reinstalado o simplemente modificado por su dueño.
-  </Card>
-</Cards>
+Antes de invertir en criptografía sofisticada conviene agotar una medida mucho más simple: reducir lo que se entrega. Replicar por proyecto en lugar de por organización, por año en lugar de por histórico completo, o solo lo abierto en las últimas semanas, recorta el material irrecuperable en una revocación en uno o dos órdenes de magnitud sin añadir una sola línea de protocolo. La mayoría de los sistemas replican de más porque es cómodo, no porque haga falta, y ese exceso es exactamente lo que se pierde el día que alguien se marcha.
+
+**Deshacer una lectura**
+
+Nadie puede hacer que otro deje de saber lo que ya leyó. Toda promesa de revocación retroactiva sobre un dispositivo ajeno es, en el mejor caso, una cortesía que el software del otro puede ignorar.
+
+**Permisos por campo**
+
+Ver la ficha pero no la columna de salarios exige filtrar antes de entregar. Si la réplica lleva el registro entero, la interfaz que oculta el campo es maquillaje: el dato está en el disco del usuario.
+
+**Auditar quién leyó**
+
+Una lectura local no produce tráfico ni registro. Donde la norma exige la traza de acceso, la propiedad que da valor al enfoque es la que impide cumplirla.
+
+**Probar el borrado**
+
+Puedes emitir la orden y esperar. No puedes verificar que se ejecutó en un dispositivo apagado, reinstalado o simplemente modificado por su dueño.
 
 ## Lo que no se puede hacer, digan lo que digan
 
@@ -108,9 +105,9 @@ La lectura correcta de esta tabla no es que el enfoque sea inseguro, sino que su
 
 Esa confusión de vocabularios tiene además una versión interna, dentro del propio equipo, que hace más daño que la externa. Cuando el modelo de permisos se hereda mentalmente de la arquitectura anterior, se escriben funciones que se llaman revocar, se prueban comprobando que el servidor deja de enviar datos, y todo el mundo queda convencido de que el acceso se retira. Nadie miente y sin embargo el sistema promete algo que no hace, porque la prueba verifica el comportamiento del canal y la promesa hablaba del dato. Renombrar esas funciones —dejar de sincronizar, retirar de futuras entregas— parece un detalle cosmético y en la práctica es lo que impide que alguien construya encima una funcionalidad que dependa de una garantía inexistente.
 
-<Callout type="tip" title="La regla de la copia ya filtrada">
+**La regla de la copia ya filtrada**
+
 Diseña asumiendo que todo lo que replicas a un dispositivo ajeno ya está fuera de tu control, hoy, aunque el destinatario sea de confianza. Esa suposición no es paranoia: es la única que produce decisiones correctas. Bajo esa lente, la pregunta deja de ser cómo revoco y pasa a ser qué estoy dispuesto a entregar de forma permanente a esta persona, que es la pregunta que un responsable de seguridad haría desde el principio.
-</Callout>
 
 ## Diseñar para permisos estables
 
@@ -141,14 +138,14 @@ Queda una capa que la ingeniería no cubre y que conviene no despreciar por ser 
 
 Cerrar bien esta lección exige además una decisión de producto que suele posponerse hasta que es tarde: qué dice tu interfaz cuando alguien pulsa revocar. Si el texto es acceso retirado, el sistema está afirmando algo que no puede cumplir y el usuario tomará decisiones con esa creencia. Si el texto dice que se han detenido las actualizaciones y que las copias descargadas permanecen en los dispositivos de esa persona, el usuario entiende la situación real y puede actuar en consecuencia, incluida la opción de recurrir a las capas operativa o legal. Esa frase no es un detalle de redacción: es donde el modelo de seguridad del sistema se hace visible o se oculta, y ocultarlo es la decisión que después se convierte en una queja fundada.
 
-<Callout type="dios" title="El control de acceso es una propiedad del canal, no del dato">
-El error conceptual que esta lección desmonta es tratar el permiso como si fuera un atributo que viaja pegado al dato, cuando en realidad es una propiedad del canal por el que ese dato se entrega. Mientras existe un punto donde alguien decide si responder o negarse, el permiso es una condición evaluada en el presente, revisable, auditable y revocable de verdad. En cuanto los bytes cruzan al dispositivo del otro, ese punto desaparece y con él desaparece la política: lo único que queda es la esperanza de que el software del destinatario siga respetando unas reglas que ya no puedes imponer. Por eso replicar es siempre un acto de delegación de confianza, y la única frontera de seguridad realmente sólida de cualquier sistema es la que los bytes nunca cruzaron. El cifrado no cambia esta verdad, la desplaza: convierte un problema de control de datos en uno de control de claves, y ahí sí puedes actuar, pero solo hacia adelante, porque una clave entregada tampoco vuelve. La consecuencia madura no es renunciar al enfoque, sino elegir con intención qué datos merecen ser entregados de forma irreversible a cada audiencia, aceptando que esa entrega es para siempre. Quien diseña así deja de escribir funciones de revocar que no revocan nada y empieza a escribir decisiones de compartir que significan lo que dicen, que es la única forma de que la promesa de privacidad de este movimiento sea algo más que un eslogan.
-</Callout>
+**El control de acceso es una propiedad del canal, no del dato**
 
-<Challenge title="Audita la estabilidad de tus audiencias">
+El error conceptual que esta lección desmonta es tratar el permiso como si fuera un atributo que viaja pegado al dato, cuando en realidad es una propiedad del canal por el que ese dato se entrega. Mientras existe un punto donde alguien decide si responder o negarse, el permiso es una condición evaluada en el presente, revisable, auditable y revocable de verdad. En cuanto los bytes cruzan al dispositivo del otro, ese punto desaparece y con él desaparece la política: lo único que queda es la esperanza de que el software del destinatario siga respetando unas reglas que ya no puedes imponer. Por eso replicar es siempre un acto de delegación de confianza, y la única frontera de seguridad realmente sólida de cualquier sistema es la que los bytes nunca cruzaron. El cifrado no cambia esta verdad, la desplaza: convierte un problema de control de datos en uno de control de claves, y ahí sí puedes actuar, pero solo hacia adelante, porque una clave entregada tampoco vuelve. La consecuencia madura no es renunciar al enfoque, sino elegir con intención qué datos merecen ser entregados de forma irreversible a cada audiencia, aceptando que esa entrega es para siempre. Quien diseña así deja de escribir funciones de revocar que no revocan nada y empieza a escribir decisiones de compartir que significan lo que dicen, que es la única forma de que la promesa de privacidad de este movimiento sea algo más que un eslogan.
+
+**Audita la estabilidad de tus audiencias**
+
 1. Lista las colecciones replicadas de un sistema y anota, para cada una, cuántas veces cambia su audiencia al año. Ordena por esa cifra.
 2. Toma la colección más inestable y describe qué se queda exactamente la persona revocada. Ponle valor en términos de negocio, no de bytes.
 3. Diseña la rotación de claves para un cambio de pertenencia y estima el coste de la variante ansiosa. Argumenta si el caso que cubre justifica el gasto.
 4. Comprueba si tu implementación conserva lápidas con contenido. Si lo hace, decide si eso es compatible con lo que tu política de privacidad promete.
 5. Escribe la frase exacta que aparecerá en tu interfaz al revocar un acceso. Si no menciona que las copias existentes permanecen, reescríbela.
-</Challenge>

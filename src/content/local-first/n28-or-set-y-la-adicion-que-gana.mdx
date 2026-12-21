@@ -7,18 +7,12 @@ position: "28.4"
 duration: "19 min"
 ---
 
-<Lead>
 El diagnóstico de la lección anterior era preciso y su corrección resulta casi decepcionante por lo pequeña: dejar de tratar el valor de un elemento como su identidad. Cada adición recibe un identificador propio, irrepetible y generado localmente sin preguntar a nadie, y una retirada deja de referirse al elemento para referirse a las adiciones concretas que quien retiraba tenía delante en ese momento. Ese cambio de una sola línea en el modelo de datos arregla todo lo que estaba roto: volver a añadir funciona, dos réplicas que añaden lo mismo a la vez siguen viendo un solo elemento, y una retirada concurrente con una adición ya no la alcanza. La estructura resultante se llama conjunto de observaciones y eliminaciones, y es la que hay debajo de los conjuntos de Automerge, de Yjs, de Riak y de prácticamente cualquier sistema que se tome esto en serio. No porque converja mejor —el conjunto de dos fases también converge— sino porque converge a lo que la gente esperaba.
-</Lead>
-
-<Goals>
 
 - Implementar un conjunto de observaciones y eliminaciones con etiquetas por adición y retirada de las observadas.
 - Comprobar que volver a añadir funciona y que la concurrencia entre alta y baja se resuelve a favor del alta.
 - Entender por qué esa asimetría no es arbitraria sino la única defendible ante el usuario.
 - Conocer la variante con vectores de versión que sustituye las etiquetas muertas por un resumen acotado.
-
-</Goals>
 
 ## Etiquetar el acto, no la cosa
 
@@ -88,14 +82,16 @@ contiene(s, "urgente");      // true: el usuario recupera su etiqueta
 
 El caso interesante no es el secuencial sino el concurrente, y es donde la estructura toma partido. Supón que una réplica retira un elemento mientras otra, sin haber visto esa retirada, lo añade de nuevo. La baja mata las etiquetas que observó; la etiqueta de la nueva alta no estaba entre ellas; al mezclar, el elemento sigue teniendo una etiqueta viva y por tanto permanece. La política se llama **gana la adición**, y no es un efecto colateral: es una consecuencia directa de haber definido la retirada sobre lo observado en lugar de sobre el valor.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A1[A anade cafe con etiqueta A uno] --> S[B recibe la etiqueta A uno]
   A2[A anade cafe otra vez con etiqueta A dos] --> M[mezcla final]
   S --> B1[B retira cafe y mata solo A uno]
   B1 --> M
   M --> R[cafe sigue vivo por la etiqueta A dos]
   class B1 t-yellow
-  class R t-green`} />
+  class R t-green
+```
 
 ```js
 const A = crear("A");
@@ -115,9 +111,9 @@ Que esta sea la política correcta no es evidente a priori, y conviene sostenerl
 
 El segundo es de intencionalidad, y es más fino. Quien añade está aportando información que no existía; quien retira actúa sobre información que ya conocía. Si ambas acciones son concurrentes, la retirada se tomó sobre un mundo que ya no era el actual, y respetar la adición equivale a decir que una decisión tomada con información incompleta no debe anular una aportación que nunca llegó a considerar. El tercero es de reparabilidad, y es el que zanja la discusión en la práctica: si el elemento permanece y no era eso lo que se quería, la persona vuelve a retirarlo y esta vez la retirada sí verá todas las etiquetas; si desaparece y tampoco era eso, tiene que recordar qué había, reconstruirlo y reescribirlo, suponiendo que se dé cuenta. Una política reparable en un gesto es preferible a una irreparable aunque acierte más a menudo.
 
-<Callout type="tip" title="Elige la etiqueta con cuidado, es el 90 por ciento del coste">
+**Elige la etiqueta con cuidado, es el 90 por ciento del coste**
+
 La forma del identificador determina casi todo lo que vendrá después. Un identificador aleatorio de 128 bits es cómodo, no exige coordinación y funciona el primer día, pero es opaco: no se puede comparar, no se puede resumir y no se puede podar salvo enumerándolo. Un par formado por identificador de réplica y contador local ocupa menos, se ordena, y sobre todo es *resumible*: un vector de versiones como el del nivel 22 describe con unas pocas entradas un número arbitrario de etiquetas consecutivas. Esa propiedad es la que hace posible la variante optimizada de la última sección y la que decide si tu conjunto ocupa lo que ocupan sus datos o varias veces más. Si vas a implementar uno, empieza por el par, aunque el primer día parezca innecesario.
-</Callout>
 
 ## El coste, y la variante que lo acota
 
@@ -143,35 +139,36 @@ estaMuerta(estado, "cafe", "A:9");   // false: aun no la hemos visto
 
 El cambio de escala es considerable: el registro de lo eliminado pasa de crecer con el número de retiradas a crecer con el número de réplicas, que es un orden de magnitud distinto y además está bajo control. Pero fíjate en lo que no ha ocurrido. El vector sigue sin poder desaparecer, sigue creciendo con cada dispositivo que escriba alguna vez, y sigue siendo imprescindible para no resucitar. Se ha cambiado la forma de la lápida y se ha comprimido muchísimo; no se ha eliminado. Esa distinción es el asunto entero de la lección que cierra el nivel.
 
-<Callout type="dios" title="La identidad se muda del dato al acto, y ese es el movimiento que abre el resto del track">
+**La identidad se muda del dato al acto, y ese es el movimiento que abre el resto del track**
+
 Merece la pena reconocer que lo que ha pasado en esta lección es mucho más grande que arreglar un conjunto, porque el mismo movimiento va a resolver, con adaptaciones menores, todos los problemas difíciles que quedan por delante. Un sistema con árbitro central puede permitirse identificar las cosas por su valor o por su posición, porque hay un lugar donde el valor y la posición son inequívocos: la fila de la tabla, el índice del array, la clave del documento. Cuando retiras el árbitro, esas identidades dejan de existir, y no porque se vuelvan ambiguas sino porque nunca fueron propiedades de los datos, eran propiedades del sitio donde estaban guardados. Lo único que sobrevive a la ausencia de un punto central es lo que cada réplica puede afirmar por sí sola sin consultar a nadie, y lo único que puede afirmar así es que *ella hizo algo*: esta réplica, en este momento de su historia local, ejecutó esta operación. Ese acto es la única entidad con identidad genuinamente distribuida, y por eso todo acaba colgando de él. Vuelve a mirar lo que viene y verás el mismo patrón repetido sin excepción: en las secuencias, el índice se sustituye por el identificador de la inserción, porque el índice es una posición y las posiciones se desplazan bajo concurrencia mientras que la inserción es un hecho que nadie puede mover; en los árboles, el padre de un nodo se define por el identificador del movimiento y no por dónde estaba, con lo que un ciclo se vuelve detectable en vez de fatal; en los contadores, cada incremento es un suceso con dueño y no un delta anónimo, y por eso se pueden sumar sin coordinar. En los tres casos la receta es idéntica a la de aquí. Y el precio también es idéntico en los tres, lo cual es la mejor prueba de que el mecanismo es el mismo: al convertir los actos en la unidad de identidad, el sistema deja de almacenar cosas y pasa a almacenar historia, y la historia, a diferencia de las cosas, no se sobrescribe. Lo que sigue después de este nivel no es una lista de estructuras distintas; es este único movimiento aplicado a datos cada vez más complicados, y una factura creciente por haberlo hecho.
-</Callout>
 
 ## Dónde gana la adición y no debería
 
 Cerrar la lección declarando que la política es la correcta sería repetir el error que el nivel 23 dedicó cinco lecciones a desmontar. Gana la adición es el valor por defecto acertado, y como todo valor por defecto acertado, existen dominios en los que es exactamente lo contrario de lo que hace falta, y conviene reconocerlos porque suelen ser los de mayor consecuencia.
 
-<Cards>
-  <Card icon="🔒" title="Permisos y accesos">
-    Retirar a alguien de una lista de acceso y que reaparezca por una concesión concurrente es un fallo de seguridad, no una molestia. Aquí gana la baja, y sin discusión.
-  </Card>
-  <Card icon="🧾" title="Consentimientos y suscripciones">
-    Una baja debe prevalecer sobre un alta concurrente por obligación legal en muchas jurisdicciones, con independencia de lo que resulte más cómodo.
-  </Card>
-  <Card icon="🚫" title="Listas de bloqueo">
-    Bloquear a alguien y que el bloqueo desaparezca porque otra réplica lo desbloqueó sin saberlo es el peor resultado posible de toda la tabla.
-  </Card>
-  <Card icon="⚖️" title="La regla práctica">
-    Cuando el daño de un falso positivo supera al de un falso negativo, invierte la política. Y documenta la inversión, porque contradice lo que cualquiera espera de la estructura.
-  </Card>
-</Cards>
+**Permisos y accesos**
+
+Retirar a alguien de una lista de acceso y que reaparezca por una concesión concurrente es un fallo de seguridad, no una molestia. Aquí gana la baja, y sin discusión.
+
+**Consentimientos y suscripciones**
+
+Una baja debe prevalecer sobre un alta concurrente por obligación legal en muchas jurisdicciones, con independencia de lo que resulte más cómodo.
+
+**Listas de bloqueo**
+
+Bloquear a alguien y que el bloqueo desaparezca porque otra réplica lo desbloqueó sin saberlo es el peor resultado posible de toda la tabla.
+
+**La regla práctica**
+
+Cuando el daño de un falso positivo supera al de un falso negativo, invierte la política. Y documenta la inversión, porque contradice lo que cualquiera espera de la estructura.
 
 La buena noticia es que invertir la política no exige otra estructura ni otra demostración: se cambia únicamente la función de lectura, que pasa a considerar muerto un elemento si tiene alguna etiqueta retirada aunque le queden vivas. El almacén no se toca, la convergencia no se toca, y las etiquetas siguen sirviendo para lo que servían. Es la confirmación práctica de lo que la primera lección adelantó: el almacén está resuelto y ya no volverá a discutirse; lo único que se discute a partir de aquí es qué función lo lee y cuánto cuesta guardar lo que esa función necesita.
 
-<Challenge title="Construye el conjunto y ponlo bajo presión">
+**Construye el conjunto y ponlo bajo presión**
+
 1. Implementa la estructura completa y escribe la prueba del caso concurrente: alta en una réplica, baja en otra que solo vio la etiqueta anterior, y comprobación de que el elemento sobrevive.
 2. Introduce a propósito el error de reemplazar en lugar de unir los conjuntos internos al mezclar y observa cuántas de tus pruebas siguen pasando.
 3. Mide el tamaño del estado tras diez mil ciclos de añadir y quitar el mismo elemento, y compáralo con el tamaño del valor visible.
 4. Sustituye el registro explícito de retiradas por el vector de versiones y vuelve a medir lo mismo.
 5. Recorre tu producto buscando la colección donde gana la adición sería un fallo de seguridad, invierte la lectura solo para ella y deja escrito por qué.
-</Challenge>

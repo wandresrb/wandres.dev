@@ -7,18 +7,12 @@ position: "10.2"
 duration: "15 min"
 ---
 
-<Lead>
 `lazy` es el delegado más usado de Kotlin y también el peor entendido. La versión de folleto dice que retrasa un cálculo caro hasta el primer acceso, y eso es cierto pero irrelevante: lo importante es que `lazy` introduce, sin pedir permiso, un objeto extra, una lectura volátil por acceso, una política de sincronización que casi nadie elige conscientemente y un instante de congelación del estado que rara vez coincide con el que el programador imaginaba. Entender esas cuatro cosas es la diferencia entre usar `lazy` como una herramienta de rendimiento y usarlo como una fuente silenciosa de bugs de concurrencia.
-</Lead>
-
-<Goals>
 
 - Distinguir la función `lazy` del tipo `Lazy` y del operador `getValue` que los une.
 - Elegir con criterio entre los modos `SYNCHRONIZED`, `PUBLICATION` y `NONE`.
 - Saber qué ocurre cuando el inicializador lanza una excepción.
 - Detectar los fallos clásicos: pereza sobre estado mutable, fugas de contexto y ciclos.
-
-</Goals>
 
 ## Qué es lazy exactamente
 
@@ -80,7 +74,8 @@ val c: Config by lazy(LazyThreadSafetyMode.NONE) { cargar() }
 - **`PUBLICATION`** permite que varios hilos ejecuten el inicializador a la vez, pero solo uno gana la publicación mediante una comparación e intercambio atómicos; todos los demás descartan su resultado y devuelven el ganador. Es correcto si el cálculo es puro e idempotente, y catastrófico si abre un fichero, registra un observador o incrementa una métrica.
 - **`NONE`** no sincroniza nada: sin volátil, sin monitor, sin garantías. Es el más rápido y el único que puede devolver un objeto **medio construido** a otro hilo. Solo es legítimo cuando puedes demostrar confinamiento a un único hilo, como el hilo principal de una interfaz.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Acceso a la propiedad] --> B[Lectura del campo volatil]
   B -->|ya inicializado| C[Devuelve el valor cacheado]
   B -->|sin inicializar| D[Entra en el monitor]
@@ -90,7 +85,8 @@ val c: Config by lazy(LazyThreadSafetyMode.NONE) { cargar() }
   F -->|retorna| G[Publica y anula la lambda]
   F -->|lanza| H[Sigue sin inicializar y se repetira]
   G --> C
-  class H t-red`} />
+  class H t-red
+```
 
 La regla práctica: no cambies de modo por intuición de rendimiento. El coste de `SYNCHRONIZED` se paga una vez en la contención inicial y luego se reduce a una lectura volátil; si eso aparece en tu perfilador, el problema casi nunca es `lazy`.
 
@@ -142,23 +138,22 @@ class InformeFijo(titulo: String) {
 }
 ```
 
-<Cards>
-  <Card icon="✅" title="lazy encaja aquí">
-    Cálculo puro y caro, resultado inmutable, momento irrelevante y valor compartido durante toda la vida del objeto.
-  </Card>
-  <Card icon="⚠️" title="lazy no encaja aquí">
-    El resultado depende de estado que puede cambiar, el inicializador tiene efectos, o hace falta poder invalidarlo.
-  </Card>
-</Cards>
+**lazy encaja aquí**
 
-<Callout type="dios" title="lazy no aplaza un cálculo: traslada una decisión de tiempo y de hilos a un sitio que no ves">
+Cálculo puro y caro, resultado inmutable, momento irrelevante y valor compartido durante toda la vida del objeto.
+
+**lazy no encaja aquí**
+
+El resultado depende de estado que puede cambiar, el inicializador tiene efectos, o hace falta poder invalidarlo.
+
+**lazy no aplaza un cálculo: traslada una decisión de tiempo y de hilos a un sitio que no ves**
+
 Cuando escribes `by lazy` crees estar tomando una decisión de rendimiento, y en realidad estás tomando tres decisiones de semántica. La primera es **cuándo** se evalúa la expresión, y la respuesta honesta es que no lo decides tú: lo decide el primer consumidor que toque la propiedad, que puede ser un test, un serializador recorriendo el objeto, un depurador mostrando campos o un log en producción. Todo lo que ese inicializador lea del entorno queda congelado en un instante que depende del comportamiento ajeno, y por eso mezclar pereza con estado mutable no produce un valor incorrecto sino un valor **impredecible**, que es una categoría distinta y mucho peor de depurar. La segunda decisión es **con qué garantías de memoria** se publica el resultado, y ahí el modo por defecto te protege precisamente de lo que casi nadie contempla: sin la barrera volátil, otro hilo puede ver la referencia al objeto ya asignada pero sus campos aún sin escribir, un fallo que no se reproduce en x86 y aparece en cuanto el código corre en ARM. La tercera es **cuántas veces** puede ejecutarse el bloque, y aquí hay dos sorpresas simétricas: `PUBLICATION` admite ejecuciones concurrentes descartables, y cualquier modo admite reejecución tras una excepción. Un `lazy` es, por tanto, una pequeña máquina de estados concurrente que has incrustado en tu objeto con dos palabras. Úsalo cuando el cálculo sea puro, caro y su momento sea irrelevante. En cuanto una de esas tres condiciones falle, el delegado adecuado no es `lazy`: es uno que hayas escrito tú con la política que tu problema necesita.
-</Callout>
 
-<Challenge title="Rompe lazy a propósito">
+**Rompe lazy a propósito**
+
 1. Escribe una clase con una propiedad `by lazy` cuyo inicializador imprima una traza y duerma medio segundo; léela desde cien hilos y cuenta cuántas veces se imprimió. Repite con `PUBLICATION` y con `NONE`.
 2. Haz que el inicializador lance una excepción la primera vez y devuelva un valor la segunda. Accede dos veces y explica el resultado a partir del código de `SynchronizedLazyImpl`.
 3. Reproduce la trampa del estado mutable: cambia el `titulo` antes y después de leer `encabezado` y documenta qué orden produce qué valor.
 4. Sustituye ese `lazy` por una propiedad con `get()` y razona en un comentario qué has ganado y qué has perdido.
 5. Guarda el `Lazy` en una variable y usa `isInitialized` para comprobar el estado sin forzar el cálculo.
-</Challenge>

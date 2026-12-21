@@ -7,31 +7,27 @@ position: "28.3"
 duration: "25 min"
 ---
 
-<Lead>
 La pregunta que separa a quien usa Kotlin multiplataforma de quien lo entiende es sencilla de formular y difícil de contestar: cuando escribes una función `suspend` y compilas para Android y para iOS, quién decide que en ambos casos se convierta en una máquina de estados equivalente. La respuesta no está en ninguna librería ni en ningún acuerdo entre equipos. Está en que existe una única representación intermedia por la que pasa todo el código, en que las transformaciones importantes se aplican ahí, antes de que ningún backend haya intervenido, y en que los cuatro generadores de código reciben un árbol al que ya se le ha quitado casi todo el lenguaje.
-</Lead>
-
-<Goals>
 
 - Explicar por qué una sola representación intermedia alimenta a los cuatro backends y qué gana el lenguaje con ello.
 - Enumerar las transformaciones principales que ocurren en el `IR` y distinguir las comunes de las específicas de cada destino.
 - Describir la relación entre el `IR`, los `klib` y la compilación multiplataforma.
 - Justificar por qué los plugins de compilador multiplataforma solo son viables sobre esta arquitectura.
 
-</Goals>
-
 ## Un árbol, cuatro salidas
 
 Después de `Fir2Ir` el programa ya no está escrito en Kotlin. Está escrito en una representación intermedia con nodos deliberadamente pobres: declaraciones, cuerpos, llamadas, accesos, bloques y valores, donde cada referencia apunta a un **símbolo** resuelto en lugar de a un nombre. Esa pobreza es la que permite que las cuatro salidas compartan el mismo punto de partida.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[FIR resuelto] --> B[Fir2Ir]
   B --> C[IR comun]
   C --> D[Bajadas compartidas]
   D --> E[Backend JVM: bytecode]
   D --> F[Backend Native: LLVM]
   D --> G[Backend JS]
-  D --> H[Backend Wasm]`} />
+  D --> H[Backend Wasm]
+```
 
 La historia importa para entender el porqué. Hasta la versión 1.5 el backend de la JVM era independiente y generaba bytecode directamente desde los descriptores del frontend antiguo, mientras que los destinos nuevos ya usaban el `IR`. Eso significaba que cada característica del lenguaje se implementaba dos veces con dos semánticas potencialmente distintas, y era exactamente el mismo problema que la lección primera describía para el frontend y el IDE, pero en el otro extremo del tubo. La unificación en el `IR` común cerró esa brecha: hoy una transformación del lenguaje se escribe una vez, y los cuatro destinos la heredan porque ninguno de ellos ve el código antes de que se haya aplicado.
 
@@ -57,20 +53,21 @@ Los cuatro destinos no son variantes del mismo problema. La JVM ofrece un modelo
 
 El trabajo interesante del backend no es generar código, es la secuencia de **bajadas**. Una bajada es una transformación que toma un `IR` con cierta construcción y devuelve otro `IR` equivalente pero sin ella, expresada en términos más primitivos. Encadenar decenas de bajadas es lo que convierte Kotlin en algo que un generador de bytecode o de `LLVM` puede recorrer sin saber qué es una corrutina.
 
-<Cards>
-  <Card icon="🔁" title="Suspensión a estados">
-    Una función `suspend` recibe un parámetro oculto de continuación y su cuerpo se reescribe como una máquina de estados con una etiqueta por punto de suspensión.
-  </Card>
-  <Card icon="✂️" title="Inserción de funciones inline">
-    El cuerpo de la lambda se copia en el punto de llamada y el objeto lambda deja de existir. De ahí que `forEach` no asigne y que el `return` no local funcione.
-  </Card>
-  <Card icon="📦" title="Value class y boxing">
-    La clase envolvente se sustituye por su valor subyacente donde se puede, y se reintroduce el boxing exactamente donde la firma lo exige.
-  </Card>
-  <Card icon="🎛️" title="Valores por defecto">
-    Los parámetros con valor por defecto generan una función sintética con una máscara de bits que decide qué argumentos se rellenan.
-  </Card>
-</Cards>
+**Suspensión a estados**
+
+Una función `suspend` recibe un parámetro oculto de continuación y su cuerpo se reescribe como una máquina de estados con una etiqueta por punto de suspensión.
+
+**Inserción de funciones inline**
+
+El cuerpo de la lambda se copia en el punto de llamada y el objeto lambda deja de existir. De ahí que `forEach` no asigne y que el `return` no local funcione.
+
+**Value class y boxing**
+
+La clase envolvente se sustituye por su valor subyacente donde se puede, y se reintroduce el boxing exactamente donde la firma lo exige.
+
+**Valores por defecto**
+
+Los parámetros con valor por defecto generan una función sintética con una máscara de bits que decide qué argumentos se rellenan.
 
 La primera de ellas es la que más lejos lleva la idea de empobrecer para simplificar, y merece verse escrita. Una función suspendida es, tras la bajada, una función ordinaria con un argumento extra y un cuerpo convertido en autómata.
 
@@ -99,9 +96,9 @@ Hay un criterio implícito en ese reparto que conviene enunciar: una transformac
 
 Cada backend añade después las suyas propias, y ahí es donde aparecen las diferencias que sí notas. En la JVM hay bajadas dedicadas a la interoperabilidad: nombres desfigurados, puentes de firma, anotaciones de metadatos, la representación de las propiedades como pares de métodos. En el destino nativo aparecen las bajadas relacionadas con el modelo de memoria y con la interoperabilidad con C. En JavaScript, las que sustituyen las operaciones de 64 bits y las que preparan la eliminación de código muerto. En WebAssembly, las que ajustan el modelo de tipos y las excepciones.
 
-<Callout type="warn" title="El orden de las bajadas no es un detalle">
+**El orden de las bajadas no es un detalle**
+
 Las bajadas se aplican en una secuencia fijada, y su orden es semántico, no cosmético. La inserción de funciones `inline` tiene que ocurrir antes que la transformación de corrutinas, porque si no, una lambda suspendida insertada quedaría fuera de la máquina de estados de su función anfitriona. Cuando un plugin de compilador se comporta distinto según la versión del compilador, el motivo casi siempre es que su transformación se registró en un punto de esa secuencia que ha cambiado.
-</Callout>
 
 Hay una consecuencia práctica muy concreta de todo esto para quien escribe Kotlin multiplataforma. Cuando una característica del lenguaje se comporta igual en Android y en iOS, no es porque alguien lo haya verificado en ambos: es porque la bajada es común y para cuando el backend interviene ya no queda ninguna decisión que tomar. Y cuando algo se comporta distinto —el tamaño de un entero en JavaScript, la identidad de un objeto tras cruzar a Objective-C, el coste de una excepción en WebAssembly— casi siempre estás tocando precisamente una bajada específica del destino.
 
@@ -125,20 +122,20 @@ Ese es literalmente el motivo por el que la serialización, Compose o las utilid
 
 El caso de la serialización lo ilustra con precisión. Su plugin necesita las dos mitades: en el frontend declara un miembro que tú no escribiste —el serializador asociado a la clase— para que el resto de tu código pueda referirse a él y para que el IDE lo vea; en el `IR` genera el cuerpo de ese serializador, con su descriptor de campos y sus métodos de lectura y escritura. Si esa segunda mitad se escribiese contra el generador de bytecode, existiría solo en la JVM. Escrita contra el `IR` común, existe en los cuatro destinos sin una línea adicional.
 
-<Callout type="note" title="Dónde engancharse decide qué puedes hacer">
+**Dónde engancharse decide qué puedes hacer**
+
 Una extensión de frontend puede añadir declaraciones, aportar diagnósticos y participar en la resolución, pero no puede cambiar el código que se ejecuta. Una extensión de `IR` puede reescribir cualquier cuerpo, pero llega cuando la comprobación de tipos ya terminó y nadie va a revisar lo que produzca. Los plugins que hacen las dos cosas necesitan que ambas mitades cuenten la misma historia, y esa coherencia es responsabilidad suya: si el frontend promete un miembro que el `IR` no genera, el fallo aparece en tiempo de ejecución.
-</Callout>
 
 Queda una consecuencia práctica para quien no escribe plugins pero los consume. Como la transformación ocurre sobre el `IR`, un plugin queda acoplado a la versión del compilador y no a la de tu proyecto. Por eso los plugins declaran compatibilidad con versiones concretas y por eso actualizar Kotlin puede exigir actualizar el plugin antes. No es una molestia de empaquetado: es que la representación sobre la que operan es interna y evoluciona.
 
-<Callout type="dios" title="Un IR común no es una comodidad de implementación sino una decisión de gobierno del lenguaje, porque desplaza el poder de definir qué significa Kotlin desde los generadores de código hacia un único lugar en el que todos pierden autonomía a la vez">
-La lectura ingenua del `IR` común es que ahorra trabajo: en vez de escribir cuatro veces la transformación de corrutinas, se escribe una. Es cierto y es lo de menos. Lo que realmente decide un `IR` común es **dónde reside la autoridad sobre la semántica del lenguaje**, y ese desplazamiento tiene consecuencias que se notan durante años. Con backends independientes, cada generador de código es soberano: puede implementar una característica un poco antes o un poco después, con un matiz distinto, con una optimización que el otro no tiene, y ninguna de esas divergencias es un fallo aislado porque nadie ha escrito en ningún sitio cuál era la versión canónica. El resultado inevitable es que el lenguaje deja de ser uno y pasa a ser el conjunto de sus implementaciones, con la especificación degradada a un documento que describe la intersección aproximada de lo que hacen. Con un `IR` común ocurre lo contrario: cuando la bajada de una característica se escribe una sola vez y todos los destinos la reciben ya aplicada, el generador de código pierde la capacidad de opinar, y esa pérdida es exactamente el objetivo. Ningún backend puede adelantarse ni quedarse atrás, porque para cuando le llega el árbol la decisión ya está tomada; y cualquier plugin externo hereda esa misma disciplina por construcción, sin necesidad de que su autor entienda cuatro plataformas. Ahí está la respuesta a la pregunta que casi nadie formula bien: el multiplataforma de Kotlin no funciona porque exista una librería estándar común ni porque `expect` y `actual` permitan rellenar huecos. Eso es la superficie. Funciona porque el punto en el que el lenguaje se convierte en código está antes de la bifurcación entre plataformas y no después, de modo que compartir comportamiento es lo que ocurre por defecto y divergir requiere una bajada específica que alguien tiene que escribir a propósito. Invierte esa asimetría —haz que compartir requiera esfuerzo y divergir sea gratis— y tendrás lo que han sido históricamente casi todos los intentos de escribir una vez y ejecutar en todas partes: un conjunto de dialectos parecidos que se van separando en cuanto nadie los vigila.
-</Callout>
+**Un IR común no es una comodidad de implementación sino una decisión de gobierno del lenguaje, porque desplaza el poder de definir qué significa Kotlin desde los generadores de código hacia un único lugar en el que todos pierden autonomía a la vez**
 
-<Challenge title="Mira el IR desde fuera">
+La lectura ingenua del `IR` común es que ahorra trabajo: en vez de escribir cuatro veces la transformación de corrutinas, se escribe una. Es cierto y es lo de menos. Lo que realmente decide un `IR` común es **dónde reside la autoridad sobre la semántica del lenguaje**, y ese desplazamiento tiene consecuencias que se notan durante años. Con backends independientes, cada generador de código es soberano: puede implementar una característica un poco antes o un poco después, con un matiz distinto, con una optimización que el otro no tiene, y ninguna de esas divergencias es un fallo aislado porque nadie ha escrito en ningún sitio cuál era la versión canónica. El resultado inevitable es que el lenguaje deja de ser uno y pasa a ser el conjunto de sus implementaciones, con la especificación degradada a un documento que describe la intersección aproximada de lo que hacen. Con un `IR` común ocurre lo contrario: cuando la bajada de una característica se escribe una sola vez y todos los destinos la reciben ya aplicada, el generador de código pierde la capacidad de opinar, y esa pérdida es exactamente el objetivo. Ningún backend puede adelantarse ni quedarse atrás, porque para cuando le llega el árbol la decisión ya está tomada; y cualquier plugin externo hereda esa misma disciplina por construcción, sin necesidad de que su autor entienda cuatro plataformas. Ahí está la respuesta a la pregunta que casi nadie formula bien: el multiplataforma de Kotlin no funciona porque exista una librería estándar común ni porque `expect` y `actual` permitan rellenar huecos. Eso es la superficie. Funciona porque el punto en el que el lenguaje se convierte en código está antes de la bifurcación entre plataformas y no después, de modo que compartir comportamiento es lo que ocurre por defecto y divergir requiere una bajada específica que alguien tiene que escribir a propósito. Invierte esa asimetría —haz que compartir requiera esfuerzo y divergir sea gratis— y tendrás lo que han sido históricamente casi todos los intentos de escribir una vez y ejecutar en todas partes: un conjunto de dialectos parecidos que se van separando en cuanto nadie los vigila.
+
+**Mira el IR desde fuera**
+
 1. Escribe una función `suspend` trivial con dos puntos de suspensión y dibuja a mano los estados de la máquina que la bajada tiene que producir.
 2. Declara la misma lambda pasada a una función `inline` y a una que no lo sea. Predice cuántos objetos se asignan en cada caso antes de comprobarlo.
 3. Coge una `value class` y colócala en tres posiciones distintas: parámetro, tipo genérico y valor nulable. Razona en cuáles sobrevive el desempaquetado.
 4. Compila el mismo módulo común para dos destinos distintos y comprueba que los `klib` intermedios son los mismos y que solo cambia la salida final.
 5. Elige un plugin de compilador que uses e identifica si su trabajo ocurre en el frontend, en el `IR` o en ambos, justificando la respuesta con lo que hace.
-</Challenge>

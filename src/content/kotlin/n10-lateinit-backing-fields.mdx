@@ -7,18 +7,12 @@ position: "10.5"
 duration: "15 min"
 ---
 
-<Lead>
 Las cuatro lecciones anteriores giraron alrededor de una misma idea: interponer código entre el mundo y el estado. Esta lección cierra el nivel por el otro extremo, con las dos herramientas que resuelven problemas parecidos **sin** delegación y con coste cero en tiempo de ejecución. `lateinit` responde a la pregunta de qué hacer cuando el valor llega después de la construcción, y lleva desde 2016 pagando esa comodidad con un agujero en el sistema de tipos. Los campos de respaldo explícitos responden a la pregunta de cómo exponer una vista de solo lectura sobre un estado mutable, y desde Kotlin 2.4 son estables y jubilan definitivamente el patrón más repetido de todo el ecosistema.
-</Lead>
-
-<Goals>
 
 - Saber qué código genera `lateinit` y por qué no admite tipos primitivos ni `val`.
 - Reconocer los usos legítimos de `lateinit` y los tres límites que no se pueden negociar.
 - Identificar el patrón de la propiedad duplicada y el precio real que cobra.
 - Usar los campos de respaldo explícitos de Kotlin 2.4 y conocer lo que no arreglan.
-
-</Goals>
 
 ## lateinit por dentro
 
@@ -115,7 +109,8 @@ class Documento {
 
 Desde fuera se asigna un `Set` cualquiera y la clase conserva **su** colección; nadie retiene una referencia al conjunto interno y nadie puede mutarlo por la puerta de atrás. Escribir eso con el patrón antiguo exigía dos propiedades, un setter con nombre distinto y una convención más que recordar.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Necesito un valor en una propiedad] --> B[Puedo pasarlo por el constructor]
   B -->|si| C[Parametro del constructor y val normal]
   B -->|no| D[Se calcula una vez y es puro]
@@ -125,35 +120,37 @@ Desde fuera se asigna un `Set` cualquiera y la clase conserva **su** colección;
   F -->|no| H[Expongo solo lectura sobre algo mutable]
   H -->|si| I[Campo de respaldo explicito]
   class I t-green
-  class G t-yellow`} />
+  class G t-yellow
+```
 
 Lo que **no** cambian conviene decirlo con la misma claridad. No hay copia defensiva: el objeto expuesto sigue siendo el mismo, y quien haga una conversión de tipo desde fuera alcanza el mutable, exactamente igual que con el patrón antiguo. Tampoco añaden seguridad entre hilos ni sustituyen a `lateinit`: son herramientas ortogonales que resuelven problemas distintos. Y no ahorran memoria, porque el patrón antiguo también tenía un único campo. Lo que eliminan es el **segundo nombre**, y con él una clase entera de errores de mantenimiento.
 
 ## Cómo elegir
 
-<Cards>
-  <Card icon="🏗️" title="Parámetro del constructor">
-    La opción por defecto siempre. Si el valor puede existir al construir el objeto, cualquier otra alternativa es una regresión.
-  </Card>
-  <Card icon="💤" title="by lazy">
-    Cálculo puro, caro y cuyo momento da igual. Recuerda que congela el resultado en el primer acceso ajeno.
-  </Card>
-  <Card icon="⏳" title="lateinit var">
-    Solo cuando un marco externo es el dueño de la inicialización. Comprueba con `isInitialized` si el orden no está garantizado.
-  </Card>
-  <Card icon="🔒" title="Campo de respaldo explícito">
-    Estado mutable dentro, vista inmutable fuera, un único nombre y comprobado por el compilador.
-  </Card>
-</Cards>
+**Parámetro del constructor**
 
-<Callout type="dios" title="Los campos de respaldo explícitos no son azúcar: cierran la brecha entre lo que una API dice y lo que su implementación necesita">
+La opción por defecto siempre. Si el valor puede existir al construir el objeto, cualquier otra alternativa es una regresión.
+
+**by lazy**
+
+Cálculo puro, caro y cuyo momento da igual. Recuerda que congela el resultado en el primer acceso ajeno.
+
+**lateinit var**
+
+Solo cuando un marco externo es el dueño de la inicialización. Comprueba con `isInitialized` si el orden no está garantizado.
+
+**Campo de respaldo explícito**
+
+Estado mutable dentro, vista inmutable fuera, un único nombre y comprobado por el compilador.
+
+**Los campos de respaldo explícitos no son azúcar: cierran la brecha entre lo que una API dice y lo que su implementación necesita**
+
 Merece la pena entender por qué el patrón del guion bajo sobrevivió tanto tiempo, porque la respuesta explica qué se ha arreglado de verdad. Ese patrón existía por una asimetría estructural del lenguaje: una propiedad tenía un solo tipo, y ese tipo servía a la vez para el contrato público y para el almacenamiento privado. Como esos dos papeles tienen requisitos opuestos —fuera quieres el tipo más restrictivo posible para no prometer capacidades que nadie debería usar, dentro quieres el más capaz posible para poder trabajar—, la única salida era partir el concepto en dos declaraciones y confiar en que un convenio de nombres mantuviese la relación. Es decir, se resolvía un problema de tipos con un problema de disciplina, que es siempre un mal cambio: la disciplina no se comprueba, no se refactoriza sola, no aparece en el mensaje de error y se degrada exactamente en el momento en que el equipo crece. Los campos de respaldo explícitos devuelven el problema al lugar donde se puede razonar: una única propiedad con dos tipos, uno por cada lado de la frontera de visibilidad, y un compilador que verifica que la relación de subtipado entre ambos es coherente con los accesores que has declarado. Ese cambio tiene un efecto de segundo orden que se aprecia con el tiempo: cuando exponer una vista de solo lectura deja de costar una declaración extra y un nombre feo, la gente lo hace por defecto en vez de hacerlo cuando se acuerda, y el estado mutable se queda dentro de sus objetos sin necesidad de una revisión de código que lo recuerde. La lección general de este nivel entero es esa. La delegación, `lazy`, `lateinit` y los campos explícitos son cuatro respuestas distintas a la misma pregunta —quién controla el acceso a un estado y bajo qué garantías—, y la calidad de un diseño en Kotlin se mide por lo poco que necesita apoyarse en promesas que el compilador no puede verificar.
-</Callout>
 
-<Challenge title="Jubila el guion bajo">
+**Jubila el guion bajo**
+
 1. Busca en tu código una pareja de propiedad privada mutable y propiedad pública de solo lectura, y reescríbela con un campo de respaldo explícito.
 2. Comprueba desde un test externo que la propiedad expuesta no permite mutación, y luego intenta alcanzarla con una conversión de tipo. Documenta el resultado.
 3. Coge una propiedad `lateinit` de tu proyecto y responde por escrito si el valor podría haberse pasado por el constructor. Si la respuesta es sí, cámbiala.
 4. Provoca una `UninitializedPropertyAccessException` a propósito y observa dónde apunta la traza frente a dónde está el error real.
 5. Sustituye un `lateinit var contador: Int` imposible por `Delegates.notNull` y explica qué cambia en el código generado.
-</Challenge>

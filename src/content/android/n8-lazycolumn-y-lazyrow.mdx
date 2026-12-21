@@ -7,18 +7,12 @@ position: "8.1"
 duration: "18 min"
 ---
 
-<Lead>
 Casi todo el mundo llega a `LazyColumn` creyendo que es un `Column` que además hace scroll, y con esa creencia se escriben listas que funcionan hasta que dejan de hacerlo. La diferencia entre ambos no es de comodidad ni de sintaxis: es una diferencia de *modelo de ejecución*. Un `Column` con scroll ejecuta el código de todos sus hijos, los mide todos y los coloca todos, y luego se limita a mover el resultado y recortar lo que sobresale. Una lista perezosa nunca llega a ejecutar el código de lo que no se ve. Esa asimetría explica el consumo de memoria, la latencia de apertura, el motivo por el que ciertos anidamientos revientan con una excepción y hasta la razón de que la posición del scroll se exprese en índices y no en píxeles. Entender qué se compone realmente es el requisito previo para todo lo demás en este nivel.
-</Lead>
-
-<Goals>
 
 - Contrastar el modelo de ejecución de un `Column` con scroll frente al de una lista perezosa.
 - Entender que el bloque de contenido no es componible sino un constructor de intervalos.
 - Describir cómo cada elemento visible obtiene su composición hija y su ámbito de recomposición.
 - Establecer el criterio para decidir cuándo una lista perezosa compensa y cuándo estorba.
-
-</Goals>
 
 ## El contenedor con scroll y su coste
 
@@ -50,9 +44,9 @@ Conviene fijarse en dos parámetros de esa llamada porque encapsulan decisiones 
 
 Hay una consecuencia inmediata y poco intuitiva: la lista **no conoce su altura total**. Como nunca ha medido lo que no ha compuesto, no puede saber cuánto ocupa el contenido completo. De ahí que la posición del scroll se exprese como un índice de elemento más un desplazamiento dentro de él, y no como un número de píxeles absoluto. Toda la API de estado que veremos más adelante hereda esa limitación, que en realidad es el precio honesto de no haber hecho el trabajo.
 
-<Callout type="warn" title="El anidamiento que revienta">
+**El anidamiento que revienta**
+
 Colocar un `LazyColumn` dentro de un contenedor con scroll vertical produce una excepción en tiempo de ejecución. El contenedor exterior ofrece a su hijo una altura máxima infinita para poder desplazarlo, y una lista perezosa necesita una altura acotada para saber cuántos elementos caben; sin ese dato, su premisa desaparece. La solución nunca es forzar una altura fija arbitraria: es aplanar la jerarquía en una sola lista perezosa que combine bloques `item` y `items`. Anidar en ejes cruzados, en cambio, es perfectamente legal: un `LazyRow` dentro de un `LazyColumn` funciona porque la restricción horizontal sí está acotada.
-</Callout>
 
 ## El bloque de contenido no es componible
 
@@ -60,14 +54,16 @@ Aquí está el detalle que casi nadie ve y que reordena la comprensión de todo 
 
 Esa descripción es una lista de *intervalos*. Cada llamada a `item` añade un intervalo de longitud uno; cada llamada a `items` añade un intervalo de longitud igual a la colección. Cada intervalo guarda tres funciones: la que produce la clave de un índice, la que produce el tipo de contenido de un índice, y la que produce la interfaz de ese índice. Esta última sí es componible, pero no se invoca en ese momento: se guarda para invocarla cuando el elemento entre en pantalla.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   BLOQUE[El bloque LazyListScope se ejecuta entero y rapido] --> INT[Construye la lista de intervalos con claves y tipos]
   INT --> TOTAL[La lista ya sabe cuantos elementos hay sin componer ninguno]
   TOTAL --> VIS[El layout decide que indices caben en la ventana]
   VIS --> SUB[Solo esos indices ejecutan su lambda componible]
   SUB --> POOL[Los que salen liberan su composicion o quedan en reserva]
   class SUB t-green
-  class POOL t-yellow`} />
+  class POOL t-yellow
+```
 
 De aquí se derivan tres reglas prácticas que suelen enunciarse sueltas y que en realidad son el mismo teorema. Primera: en el bloque de contenido no se puede llamar a funciones componibles fuera de un `item`, porque ese código no vive en una composición. Segunda: recorrer la colección con `forEach` y llamar a `item` en cada vuelta funciona, pero convierte una colección de mil elementos en mil intervalos en lugar de uno, y ese trabajo sí es proporcional a los datos. Tercera: cualquier cálculo caro escrito directamente en el bloque —ordenar, filtrar, agrupar— se paga entero en cada reconstrucción del bloque, y por tanto pertenece al modelo de datos, no a la interfaz.
 
@@ -112,9 +108,9 @@ fun FilaArticulo(articulo: Articulo) {
 
 Hay una tercera consecuencia menos evidente y que explica bastantes fallos raros: como la composición de un elemento nace y muere sin relación con el ciclo de vida de la pantalla, ningún trabajo con valor de negocio debería vivir ahí dentro. Registrar que un elemento se ha visto, marcar un mensaje como leído o disparar una descarga son operaciones que se ejecutarán tantas veces como el usuario pase por delante, y que se cancelarán a medias si arrastra deprisa. La regla operativa es sencilla de recordar: dentro de un elemento solo pertenece el trabajo que carece de sentido cuando el elemento no se ve.
 
-<Callout type="tip" title="Prefetch: el margen de reserva que no ves">
+**Prefetch: el margen de reserva que no ves**
+
 Mientras el usuario arrastra, la lista compone anticipadamente el siguiente elemento en la dirección del gesto, aprovechando el tiempo libre del hilo principal entre fotogramas. Ese trabajo adelantado es lo que hace que el scroll parezca continuo. También significa que un elemento desproporcionadamente caro no solo tarda en aparecer: interrumpe fotogramas que se estaban dibujando bien, porque su composición anticipada se cuela en el presupuesto de tiempo de un fotograma ajeno.
-</Callout>
 
 ## Cuándo la pereza no compensa
 
@@ -122,29 +118,30 @@ La maquinaria perezosa no es gratis. Mantener intervalos, calcular visibilidad, 
 
 El umbral exacto no se puede tabular porque depende del coste de cada elemento, pero el criterio cualitativo sí se puede enunciar: usa la lista perezosa cuando el número de elementos sea *desconocido en tiempo de diseño*. Una pantalla de ajustes tiene once secciones y siempre tendrá once; un formulario tiene los campos que tiene. Un feed, un historial o un catálogo tienen los que devuelva el servidor, que hoy son doce y mañana ocho mil. La pregunta correcta no es cuántos elementos hay ahora, sino si existe algún dato del mundo capaz de hacer crecer ese número sin que nadie toque el código.
 
-<Cards>
-  <Card icon="📋" title="Usa lista perezosa">
-    Cuando el número de elementos es grande, desconocido o crece con los datos del servidor, y cuando cada elemento tiene un coste de composición apreciable.
-  </Card>
-  <Card icon="🧱" title="Usa Column con scroll">
-    Cuando el contenido es un formulario, una pantalla de ajustes o un detalle: pocas secciones heterogéneas, todas necesarias, ninguna repetida.
-  </Card>
-  <Card icon="🚫" title="No mezcles">
-    Un contenedor con scroll no puede alojar una lista perezosa del mismo eje. Aplana la jerarquía en una sola lista con varios bloques en lugar de anidar.
-  </Card>
-  <Card icon="↔️" title="LazyRow para el eje corto">
-    Los carruseles horizontales dentro de una lista vertical son legales y frecuentes, pero cada uno es una lista completa con su propio estado y su propio coste.
-  </Card>
-</Cards>
+**Usa lista perezosa**
 
-<Callout type="dios" title="La pereza no es una optimizacion: es un cambio de invariante">
+Cuando el número de elementos es grande, desconocido o crece con los datos del servidor, y cuando cada elemento tiene un coste de composición apreciable.
+
+**Usa Column con scroll**
+
+Cuando el contenido es un formulario, una pantalla de ajustes o un detalle: pocas secciones heterogéneas, todas necesarias, ninguna repetida.
+
+**No mezcles**
+
+Un contenedor con scroll no puede alojar una lista perezosa del mismo eje. Aplana la jerarquía en una sola lista con varios bloques en lugar de anidar.
+
+**LazyRow para el eje corto**
+
+Los carruseles horizontales dentro de una lista vertical son legales y frecuentes, pero cada uno es una lista completa con su propio estado y su propio coste.
+
+**La pereza no es una optimizacion: es un cambio de invariante**
+
 Conviene resistirse a leer `LazyColumn` como la versión rápida de `Column`, porque esa lectura es cómoda y falsa, y produce código que falla justo cuando importa. Lo que cambia entre ambos no es la velocidad sino la *invariante* sobre la que puedes razonar. En un `Column` puedes dar por hecho que todo lo que declaraste existe: existe su composición, existe su estado recordado, existe su nodo, y existe su medida. Sobre esa base es legítimo escribir un `remember` dentro de un hijo y confiar en él, o calcular la altura total, o suponer que un efecto se lanzó. En una lista perezosa **ninguna de esas cosas es cierta**, y no lo son por accidente sino por diseño: el ahorro procede exactamente de haber renunciado a esas garantías. Un elemento que no se ve no tiene estado, no ha lanzado efectos, no ha medido nada y no ocupa memoria; y en el momento en que empiezas a depender de que sí lo tenga, lo que has construido no es una lista lenta sino una lista *incorrecta*, que mostrará una casilla marcada en la fila equivocada o perderá lo que el usuario escribió al desplazarse. Por eso todas las lecciones que siguen —claves, tipos de contenido, estado del scroll, medición del jank— no son técnicas independientes: son las herramientas que devuelven, una a una y de forma explícita, las garantías que la pereza retiró. Quien entiende esto deja de preguntar cuál de los dos es mejor y empieza a preguntar qué invariantes necesita su pantalla, que es la única pregunta que tiene respuesta.
-</Callout>
 
-<Challenge title="Mide la diferencia con tus manos">
+**Mide la diferencia con tus manos**
+
 1. Construye la misma pantalla de mil filas dos veces, una con `Column` y scroll y otra con `LazyColumn`, y compara el tiempo hasta el primer fotograma útil.
 2. Pon un contador con `remember` dentro de cada fila, increméntalo, desplázate hasta el final y vuelve: explica qué versión conserva el valor y por qué.
 3. Anida deliberadamente un `LazyColumn` dentro de un `Column` con scroll, lee el mensaje de la excepción y reescribe la pantalla con una sola lista.
 4. Sustituye un `items` por un `forEach` con `item` dentro y razona qué se ha vuelto proporcional al tamaño de los datos.
 5. Enuncia con tus palabras qué garantías pierde un elemento cuando sale de la ventana visible.
-</Challenge>

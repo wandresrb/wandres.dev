@@ -7,18 +7,12 @@ position: "12.2"
 duration: "20 min"
 ---
 
-<Lead>
 La sintaxis de las lambdas es tan ligera que induce una creencia falsa: que escribir `{ it * 2 }` es gratis, que ahí no hay nada, que el compilador simplemente coloca esas instrucciones donde hagan falta. La realidad de la JVM es más prosaica y bastante más interesante. La máquina virtual no tiene ningún concepto de función como valor; solo sabe de clases, objetos y llamadas a métodos. Cualquier lenguaje que quiera ofrecer funciones de primera clase sobre ella tiene que fabricar la ilusión con los materiales disponibles, y la forma concreta en que Kotlin lo hace determina cuánta memoria se asigna, cuántos objetos se crean por segundo en un bucle cerrado y por qué existe la palabra clave `inline`. Esta lección es la que convierte la intuición de que las lambdas cuestan algo en un conocimiento exacto de qué cuestan y cuándo.
-</Lead>
-
-<Goals>
 
 - Describir la familia de interfaces `FunctionN` y explicar cómo un tipo función se traduce a una de ellas.
 - Determinar en qué casos una lambda produce una asignación por evaluación y en cuáles se reutiliza una única instancia.
 - Explicar el mecanismo de captura de variables y por qué en Kotlin las capturadas pueden ser mutables.
 - Estimar el coste real de una lambda en un punto caliente y saber qué herramientas del lenguaje lo eliminan.
-
-</Goals>
 
 ## Una lambda es un objeto con un método
 
@@ -36,11 +30,13 @@ val comoInterfaz: Function1<Int, Int> = duplicar
 
 De esta representación se derivan tres consecuencias que no son obvias. La primera es que los parámetros de las interfaces `FunctionN` son genéricos, y en la JVM los genéricos se borran y trabajan sobre referencias; por tanto un `(Int) -> Int` sobre la plataforma Java empaqueta sus enteros en objetos en cada llamada, salvo que el compilador consiga evitarlo. La segunda es que una lambda puede tratarse como cualquier otro objeto: compararse por identidad, guardarse en una colección, tener un `toString`. La tercera es que el operador de llamada con paréntesis es una convención resuelta en tiempo de compilación hacia `invoke`, de modo que cualquier clase propia que declare un `operator fun invoke` se vuelve llamable con la misma sintaxis sin ser una función.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Codigo fuente: llave n flecha n por dos] --> B[Compilador Kotlin]
   B --> C[Instancia de Function1]
   C --> D[Metodo invoke con el cuerpo]
-  E[Llamada con parentesis] --> D`} />
+  E[Llamada con parentesis] --> D
+```
 
 Esa tercera consecuencia merece verse escrita, porque revela que el operador de llamada no distingue entre una lambda y cualquier otro objeto que declare la operación adecuada. La sintaxis con paréntesis no es un privilegio de las funciones: es una convención de operador como lo son la suma o el acceso por índice.
 
@@ -74,9 +70,9 @@ fun conCaptura(lista: List<Int>, prefijo: String) {
 
 La palabra clave del párrafo anterior es *evaluación*, no *llamada*. Si la expresión lambda está dentro de un bucle y captura la variable del bucle, se crea un objeto por vuelta. Si está fuera del bucle y se pasa a una función que la invoca muchas veces, hay un solo objeto y muchas llamadas a `invoke`. Esa diferencia entre asignar una vez e invocar mil veces, o asignar mil veces e invocar mil veces, es exactamente la que separa un código correcto de un código que llena el recolector de basura sin motivo.
 
-<Callout type="warn" title="El coste no es la lambda: es dónde está escrita">
+**El coste no es la lambda: es dónde está escrita**
+
 Antes de optimizar nada, localiza la expresión lambda, no la llamada. Una lambda declarada en el cuerpo de un método que se ejecuta sesenta veces por segundo produce sesenta objetos por segundo si captura algo, y cero si no captura nada. La corrección casi nunca consiste en eliminar la lambda, sino en sacarla del punto caliente, en eliminar la captura que la obliga a ser distinta cada vez, o en marcar `inline` la función que la recibe para que no llegue a existir ningún objeto.
-</Callout>
 
 Conviene añadir un matiz que evita conclusiones exageradas. La mayoría de las funciones de orden superior de la librería estándar que se usan a diario, como `forEach`, `map`, `filter`, `let`, `apply` o `run`, están marcadas como `inline`, y en ellas el cuerpo de la lambda se copia en el punto de llamada y no se crea ningún objeto en absoluto. El coste que estamos describiendo aparece cuando la función receptora no es `inline`: al almacenar la lambda en una propiedad, al pasarla a una API de Java, al enviarla a través de una frontera de corrutina o al guardarla en una colección de callbacks.
 
@@ -94,17 +90,17 @@ fun contarPares(numeros: List<Int>): Int {
 
 El mecanismo que hace posible esto es directo una vez se conoce. Una variable local vive en la pila del método y desaparece cuando el método retorna, mientras que la lambda puede sobrevivirle; por tanto la captura por referencia solo puede funcionar si la variable deja de vivir en la pila. Lo que hace el compilador es promocionarla al montículo dentro de un pequeño objeto envoltorio que contiene un único campo, y reescribir todos los accesos a esa variable, dentro y fuera de la lambda, como accesos a ese campo. Ambas partes miran el mismo objeto, así que ambas ven las mismas escrituras. Las variables capturadas que son inmutables no necesitan envoltorio: basta con copiar el valor dentro de la instancia de la lambda.
 
-<Cards>
-  <Card icon="λ" title="Captura de un `val`">
-    El valor se copia en un campo de la instancia de la lambda. Sin envoltorio, sin indirección extra y sin ninguna posibilidad de que las dos partes discrepen.
-  </Card>
-  <Card icon="📦" title="Captura de un `var`">
-    La variable se promociona a un objeto envoltorio con un campo mutable. Hay una asignación adicional y un salto de indirección en cada lectura y en cada escritura.
-  </Card>
-  <Card icon="🧵" title="El envoltorio no sincroniza">
-    Que dos flujos de ejecución vean la misma variable capturada no significa que la vean de forma segura. El envoltorio resuelve la vida útil, no la concurrencia: para eso hacen falta las herramientas de los niveles de corrutinas.
-  </Card>
-</Cards>
+**Captura de un `val`**
+
+El valor se copia en un campo de la instancia de la lambda. Sin envoltorio, sin indirección extra y sin ninguna posibilidad de que las dos partes discrepen.
+
+**Captura de un `var`**
+
+La variable se promociona a un objeto envoltorio con un campo mutable. Hay una asignación adicional y un salto de indirección en cada lectura y en cada escritura.
+
+**El envoltorio no sincroniza**
+
+Que dos flujos de ejecución vean la misma variable capturada no significa que la vean de forma segura. El envoltorio resuelve la vida útil, no la concurrencia: para eso hacen falta las herramientas de los niveles de corrutinas.
 
 Ese detalle explica una diferencia observable entre Kotlin y Java que muchos programadores atribuyen erróneamente a la generosidad del lenguaje. Java no prohíbe capturar variables mutables por rigidez, sino porque su modelo copia el valor dentro de la instancia y una copia no puede reflejar escrituras posteriores; permitirlo produciría un código que parece compartir y no comparte. Kotlin resuelve el mismo problema desde el otro lado, cambiando la representación de la variable en lugar de la de la captura, y por eso puede ofrecer una semántica compartida que es coherente en ambas direcciones. La comodidad tiene un precio en objetos y en indirección, y ese precio se paga aunque la lambda no llegue a escribir nunca.
 
@@ -137,14 +133,14 @@ fun acumularBarato(datos: List<Int>): Int = datos.fold(0) { acc, valor -> acc + 
 
 La conclusión operativa no es evitar las lambdas, que sería tirar el lenguaje por la ventana, sino saber dónde mirar cuando el perfilador señale presión de memoria. Casi siempre el hallazgo será una lambda con captura en un método llamado con mucha frecuencia, o una colección de callbacks que se reconstruye en cada ciclo de dibujado. Ambos casos se corrigen moviendo la expresión, no eliminándola.
 
-<Callout type="dios" title="Las funciones de primera clase son una ilusión sostenida por objetos, y saberlo es lo que permite confiar en ella">
-Hay una tentación pedagógica muy extendida que consiste en decir que las lambdas son funciones y detenerse ahí, y es una tentación que hay que resistir, porque el modelo mental que produce se rompe precisamente en los momentos en que más falta hace. En la JVM no existen las funciones como valores; existen objetos con métodos, y todo lo que parece una función de primera clase es una instancia de algo que implementa una interfaz con un método llamado `invoke`. Kotlin no oculta esa verdad, la envuelve: te deja escribir la flecha, te deja llamar con paréntesis, te deja pasar la lambda como si fuera un valor primitivo del lenguaje, pero por debajo siempre hay una clase, siempre hay una instancia y siempre hay un método. Entender eso convierte una docena de fenómenos aparentemente inconexos en un solo hecho con doce consecuencias. Explica por qué `inline` existe y por qué elimina la asignación en vez de acelerarla, porque no hay nada que optimizar cuando no hay objeto. Explica por qué las variables mutables capturadas necesitan un envoltorio, porque un campo de un objeto sobrevive al método que lo creó y una ranura de la pila no. Explica por qué comparar dos lambdas por igualdad casi nunca da lo que uno espera, porque se están comparando dos instancias. Explica por qué una lambda pasada a una API de Java funciona sin ceremonia, porque una interfaz con un único método abstracto y una `FunctionN` son la misma forma vista desde dos lenguajes. Y explica, sobre todo, por qué el consejo de rendimiento correcto nunca es dejar de usar lambdas: el coste no está en la abstracción sino en el lugar donde se instancia, y mover una expresión tres líneas más arriba puede eliminar millones de objetos sin cambiar ni una letra del diseño. Quien sabe qué hay debajo puede usar la abstracción sin miedo y sin superstición, que es exactamente el punto al que hay que llegar.
-</Callout>
+**Las funciones de primera clase son una ilusión sostenida por objetos, y saberlo es lo que permite confiar en ella**
 
-<Challenge title="Cuenta los objetos">
+Hay una tentación pedagógica muy extendida que consiste en decir que las lambdas son funciones y detenerse ahí, y es una tentación que hay que resistir, porque el modelo mental que produce se rompe precisamente en los momentos en que más falta hace. En la JVM no existen las funciones como valores; existen objetos con métodos, y todo lo que parece una función de primera clase es una instancia de algo que implementa una interfaz con un método llamado `invoke`. Kotlin no oculta esa verdad, la envuelve: te deja escribir la flecha, te deja llamar con paréntesis, te deja pasar la lambda como si fuera un valor primitivo del lenguaje, pero por debajo siempre hay una clase, siempre hay una instancia y siempre hay un método. Entender eso convierte una docena de fenómenos aparentemente inconexos en un solo hecho con doce consecuencias. Explica por qué `inline` existe y por qué elimina la asignación en vez de acelerarla, porque no hay nada que optimizar cuando no hay objeto. Explica por qué las variables mutables capturadas necesitan un envoltorio, porque un campo de un objeto sobrevive al método que lo creó y una ranura de la pila no. Explica por qué comparar dos lambdas por igualdad casi nunca da lo que uno espera, porque se están comparando dos instancias. Explica por qué una lambda pasada a una API de Java funciona sin ceremonia, porque una interfaz con un único método abstracto y una `FunctionN` son la misma forma vista desde dos lenguajes. Y explica, sobre todo, por qué el consejo de rendimiento correcto nunca es dejar de usar lambdas: el coste no está en la abstracción sino en el lugar donde se instancia, y mover una expresión tres líneas más arriba puede eliminar millones de objetos sin cambiar ni una letra del diseño. Quien sabe qué hay debajo puede usar la abstracción sin miedo y sin superstición, que es exactamente el punto al que hay que llegar.
+
+**Cuenta los objetos**
+
 1. Escribe dos funciones idénticas salvo en que una captura un parámetro y la otra no, y razona cuántas instancias produce cada una al llamarlas mil veces.
 2. Implementa un contador con `var` capturado y otro con `count`, y explica qué objeto adicional existe en el primero y en qué región de memoria vive.
 3. Declara una clase con `operator fun invoke` y pásala donde se espere un tipo función. Justifica por qué la sintaxis de llamada coincide.
 4. Localiza en tu código una lambda escrita dentro de un bucle que capture la variable del bucle, sácala fuera si es posible y explica por qué a veces no lo es.
 5. Argumenta por qué el envoltorio de una variable capturada mutable no aporta ninguna garantía de seguridad frente a accesos concurrentes.
-</Challenge>

@@ -7,18 +7,12 @@ position: "17.4"
 duration: "19 min"
 ---
 
-<Lead>
 Una migración de almacenamiento no se parece a ninguna otra refactorización, y la diferencia es que aquí el estado inicial no lo controlas tú. Está en millones de dispositivos, escrito por versiones de tu propia aplicación que ya no existen, en dispositivos que llevan tres años sin actualizarse, con ficheros a medio escribir por procesos que murieron, con contenidos restaurados desde copias de seguridad de otro terminal y con claves que alguien introdujo en 2018 y cuyo significado ya no recuerda nadie. Todo eso tiene que llegar entero al otro lado, y si algo se pierde el usuario no verá un error: verá su sesión cerrada, sus ajustes reiniciados o su compra desaparecida. Por eso la migración se diseña antes de escribirse, y su primera regla es que solo se ejecuta una vez por instalación y nadie puede volver atrás.
-</Lead>
-
-<Goals>
 
 - Ejecutar la migración con el mecanismo de la biblioteca, sabiendo en qué momento exacto se dispara.
 - Cumplir la regla de acceso exclusivo al fichero antiguo y entender qué se rompe al incumplirla.
 - Migrar de forma selectiva, transformando o descartando claves en lugar de copiarlas ciegamente.
 - Planificar el despliegue por fases y decidir cuándo es seguro eliminar el origen.
-
-</Goals>
 
 ## El mecanismo y el instante en que ocurre
 
@@ -37,7 +31,8 @@ El instante en que se ejecuta es la parte que hay que interiorizar: la migració
 
 Cada migración lleva asociada una condición de necesidad que la biblioteca consulta antes de ejecutarla, y una marca de terminación que se guarda tras completarla. Gracias a eso la operación es idempotente: en el segundo arranque ya no se ejecuta. La combinación de ambas propiedades, ejecución perezosa y marca persistente, garantiza que la copia ocurre exactamente una vez por instalación aunque el proceso muera a mitad, porque la marca solo se escribe cuando la transacción de destino se ha confirmado.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Primer acceso al nuevo almacen] --> B{Migracion ya marcada}
   B -->|si| F[Servir datos normalmente]
   B -->|no| C[Leer el fichero antiguo completo]
@@ -45,7 +40,8 @@ Cada migración lleva asociada una condición de necesidad que la biblioteca con
   D --> E[Marcar la migracion como hecha]
   E --> F
   D -.->|fallo o muerte del proceso| G[Sin marca: se reintenta al siguiente arranque]
-  class G t-yellow`} />
+  class G t-yellow
+```
 
 ## La regla que no admite excepciones
 
@@ -53,9 +49,9 @@ Desde el momento en que la migración existe en el código, el fichero de prefer
 
 Si un módulo sigue escribiendo en el fichero viejo después de que la migración se haya completado, ese valor no llegará nunca al nuevo almacén, porque la migración ya está marcada y no se volverá a ejecutar. El resultado es un dato fantasma: se escribe, se lee desde el mismo sitio antiguo por el módulo que lo escribió, y es invisible para todo lo demás. La aplicación se comporta como si tuviera dos verdades sobre el mismo asunto, y el síntoma que llega a soporte es que un ajuste cambia de valor según la pantalla desde la que se mire.
 
-<Callout type="warn" title="Las librerías de terceros también escriben ahí">
+**Las librerías de terceros también escriben ahí**
+
 El caso más difícil de detectar es el de una dependencia compilada que guarda su propia configuración en el fichero por defecto de la aplicación, que es precisamente el que muchos equipos eligen migrar. Antes de declarar la migración conviene inspeccionar el contenido real del XML en un dispositivo con la aplicación usada de verdad, y no fiarse del conjunto de claves que aparecen en tu código. Lo que encuentres ahí que no reconozcas probablemente pertenece a alguien que seguirá escribiéndolo.
-</Callout>
 
 La consecuencia operativa es que la migración debe introducirse en un mismo cambio que elimine todos los accesos antiguos, y que ese cambio debe protegerse. Una regla de análisis estático que prohíba `getSharedPreferences` en el módulo, o simplemente una prueba que falle si el símbolo aparece, cuesta diez minutos y evita que alguien lo reintroduzca dentro de seis meses con toda la buena intención del mundo.
 
@@ -93,17 +89,17 @@ El bloque de transformación es además el único sitio del proyecto donde convi
 
 Cuando el destino es un esquema tipado la operación es la misma con otra forma: se implementa la interfaz de migración sobre el tipo generado y se construye el objeto nuevo a partir del contenido antiguo. La dificultad añadida no es técnica sino de modelado, porque hay que decidir qué hacer con las claves ausentes: el mapa antiguo admite que un valor no exista y el objeto nuevo no, así que cada ausencia debe resolverse en un valor por defecto de dominio elegido conscientemente.
 
-<Cards>
-  <Card icon="✅" title="Viaja tal cual">
-    Ajustes que el usuario eligió y que siguen significando lo mismo. Copia directa, sin pensar.
-  </Card>
-  <Card icon="🔧" title="Viaja transformado">
-    Nombres antiguos, tipos que cambiaron, valores fuera de los límites actuales. La migración es el sitio donde se corrigen.
-  </Card>
-  <Card icon="🗑️" title="No viaja">
-    Cachés, testigos caducados, banderas de experimentos terminados y todo lo que nadie lee. Se queda atrás y desaparece.
-  </Card>
-</Cards>
+**Viaja tal cual**
+
+Ajustes que el usuario eligió y que siguen significando lo mismo. Copia directa, sin pensar.
+
+**Viaja transformado**
+
+Nombres antiguos, tipos que cambiaron, valores fuera de los límites actuales. La migración es el sitio donde se corrigen.
+
+**No viaja**
+
+Cachés, testigos caducados, banderas de experimentos terminados y todo lo que nadie lee. Se queda atrás y desaparece.
 
 ## Desplegar por fases y borrar el origen al final
 
@@ -117,32 +113,32 @@ La telemetría de la fase intermedia es lo que convierte el plan en algo verific
 
 Conviene además fijar de antemano el criterio de reversión, porque decidirlo en caliente nunca sale bien. Una migración que falla en una fracción apreciable de los dispositivos no se arregla publicando un parche rápido: se detiene el despliegue por etapas, se retira la versión y se investiga con la certeza de que los datos originales siguen ahí. Esa tranquilidad es precisamente lo que compra la fase intermedia, y es la razón por la que renunciar a ella para ahorrarse un ciclo de publicación es un mal negocio incluso cuando todo sale bien.
 
-<Cards>
-  <Card icon="1️⃣" title="Copiar sin borrar">
-    Se introduce la migración y se retiran todos los accesos antiguos. El origen permanece intacto y revertir sigue siendo seguro.
-  </Card>
-  <Card icon="2️⃣" title="Observar y esperar">
-    Semanas de telemetría hasta que la práctica totalidad de la base instalada ha migrado. Ningún cambio de código.
-  </Card>
-  <Card icon="3️⃣" title="Borrar el origen">
-    Meses después, con la cifra sobre la mesa. A partir de aquí ya no hay vuelta atrás y por eso va la última.
-  </Card>
-</Cards>
+**Copiar sin borrar**
+
+Se introduce la migración y se retiran todos los accesos antiguos. El origen permanece intacto y revertir sigue siendo seguro.
+
+**Observar y esperar**
+
+Semanas de telemetría hasta que la práctica totalidad de la base instalada ha migrado. Ningún cambio de código.
+
+**Borrar el origen**
+
+Meses después, con la cifra sobre la mesa. A partir de aquí ya no hay vuelta atrás y por eso va la última.
 
 Hay un último detalle que decide la calidad percibida del cambio y que no aparece en ninguna documentación: qué ve el usuario mientras la migración ocurre. Como se dispara en el primer acceso y la primera pantalla suele depender de ella, existe una ventana en la que la interfaz no tiene datos que mostrar. Modelar ese instante como un estado explícito de carga, y no como un estado con los valores por defecto ya pintados, evita el parpadeo característico en el que el usuario ve durante un segundo la aplicación configurada de fábrica antes de que aparezcan sus propios ajustes. Ese parpadeo se interpreta como pérdida de datos aunque no haya pérdida alguna, y genera más informes de error que cualquier fallo real de la migración.
 
-<Callout type="info" title="Fallos que solo existen en dispositivos reales">
+**Fallos que solo existen en dispositivos reales**
+
 El almacenamiento lleno durante la escritura de destino, el usuario que restaura una copia de seguridad hecha antes de la migración sobre una instalación que ya migró, el fichero antiguo corrupto que hace fallar el parseo del XML, el arranque en un contexto de dispositivo cifrado antes del primer desbloqueo, y el proceso que muere justo entre la escritura del destino y la marca. Ninguno se reproduce en el emulador y todos aparecen en cuanto la base instalada es suficientemente grande.
-</Callout>
 
-<Callout type="dios" title="La migración es la única parte de tu código que se ejecuta una sola vez y no admite corrección">
+**La migración es la única parte de tu código que se ejecuta una sola vez y no admite corrección**
+
 Vale la pena aislar lo que hace de una migración de datos un artefacto distinto de todo lo demás que escribimos, porque el hábito profesional que se construye con el resto del código es aquí activamente peligroso. Todo el software que producimos habitualmente se ejecuta muchas veces y en condiciones que podemos reproducir; si algo va mal, se corrige y la siguiente ejecución ya es correcta, y el estado del mundo se repara solo con el uso. Una migración invierte las dos propiedades a la vez. Se ejecuta exactamente una vez en cada dispositivo, en un instante que no controlas, sobre un estado de partida que no has visto nunca y que fue producido por versiones de tu propio programa cuyo código quizá ya no existe en el repositorio. Y no se puede corregir después, porque la única entrada válida era el estado anterior y esa entrada ya no está: si copiaste mal, el original desapareció con la actualización, y ninguna versión posterior podrá reconstruir lo que se perdió porque no queda nada de donde reconstruirlo. Esa asimetría tiene una consecuencia metodológica que rara vez se enuncia: en una migración, el fallo por omisión es infinitamente preferible al fallo por corrupción. Una migración que no se ejecuta deja al usuario donde estaba y se puede reintentar mañana con el código arreglado; una migración que se ejecuta a medias produce un estado que nunca existió, indistinguible de un estado legítimo, y contra el que ya no hay reintento posible. De ahí se deriva todo lo que hemos visto: la marca que solo se escribe cuando la transacción de destino se confirmó, el acceso exclusivo al origen, el borrado diferido por meses y la resistencia a publicar la limpieza junto con la copia. Todo eso parece exceso de cautela y no lo es. Es el reconocimiento de que estás manipulando información que pertenece a otras personas, que no tienes copia, que no vas a poder pedirla otra vez y que ellos no van a entender qué pasó. En cualquier otro sitio del código, la respuesta correcta ante la duda es probar y medir. Aquí, ante la duda, la respuesta correcta es no borrar todavía.
-</Callout>
 
-<Challenge title="Ensaya la migración antes de que la ensaye tu base instalada">
+**Ensaya la migración antes de que la ensaye tu base instalada**
+
 1. Vuelca el XML real de un dispositivo con la aplicación usada durante meses y clasifica cada clave en las tres categorías, anotando quién la escribe.
 2. Escribe un test instrumentado que prepare un fichero antiguo con datos, ejecute la migración y verifique el contenido resultante clave por clave.
 3. Introduce deliberadamente una escritura al fichero antiguo después de migrar y observa el dato fantasma que produce. Después añade la regla que lo impide.
 4. Simula la muerte del proceso entre la escritura del destino y la marca, y comprueba que el siguiente arranque reintenta sin duplicar nada.
 5. Redacta el plan de tres fases con los eventos de telemetría concretos y el umbral numérico que autorizará el borrado del origen.
-</Challenge>

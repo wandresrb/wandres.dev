@@ -7,18 +7,12 @@ position: "19.5"
 duration: "18 min"
 ---
 
-<Lead>
 Llega el momento en que algo va mal y descubres que la habilidad que has usado durante años para arreglar aplicaciones ya no funciona. No es una impresión: es una consecuencia estructural del patrón que acabas de construir. Depurar consiste en observar el estado y retroceder hasta la causa, y esa operación presupone algo que aquí ha dejado de ser cierto —que exista un punto desde el que se vea todo el estado—. En esta arquitectura el estado está repartido entre el hilo de la interfaz, el Worker que posee la base, el disco que sobrevive a ambos y, si el usuario ha abierto varias pestañas, otros tantos hilos de interfaz con sus propias proyecciones. Ninguna consola del navegador ve ese conjunto. La conclusión de esta última lección del bloque es incómoda pero liberadora: el problema no es de depuración sino de observabilidad, y la vista global que te falta tienes que fabricarla tú, por adelantado y a propósito.
-</Lead>
-
-<Goals>
 
 - Entender por qué las herramientas del navegador no cubren esta arquitectura y qué falta exactamente.
 - Instrumentar con identificadores de traza, identidad de pestaña y un reloj comparable entre contextos.
 - Reconocer las ocho trampas que atrapan a todo el mundo la primera vez.
 - Convertir un fallo irrepetible en un fallo reproducible mediante registro y reproducción de mensajes.
-
-</Goals>
 
 ## Por qué las herramientas no te ayudan
 
@@ -53,7 +47,8 @@ function trazar(evento, traza, extra) {
 
 Dos decisiones de ese fragmento merecen justificación. El **búfer circular** guarda siempre los últimos cientos de eventos en memoria y puede volcarse a petición: es la respuesta al hecho de que el fallo casi siempre ocurre antes de que a alguien se le ocurra abrir las herramientas, y un registro que solo existe cuando estás mirando no sirve para nada. Y el **canal de trazas separado** permite que una pestaña recoja los eventos de todos los contextos y los ordene por instante, fabricando la línea de tiempo unificada que las herramientas no te dan.
 
-<Mermaid code={`sequenceDiagram
+```mermaid
+sequenceDiagram
   participant U as Interfaz pestana A
   participant L as Worker lider
   participant B as Interfaz pestana B
@@ -62,15 +57,16 @@ Dos decisiones de ese fragmento merecen justificación. El **búfer circular** g
   L-->>U: respuesta traza a91
   L->>B: aviso version 42 traza a91
   L->>U: aviso version 42 traza a91
-  Note over U,B: la misma traza aparece en cuatro registros distintos`} />
+  Note over U,B: la misma traza aparece en cuatro registros distintos
+```
 
-<Callout type="tip" title="Cuatro contadores valen más que cien registros">
+**Cuatro contadores valen más que cien registros**
+
 Antes de instrumentar nada sofisticado, expón cuatro números en algún rincón visible durante el desarrollo: peticiones en vuelo, profundidad de la cola del Worker, número de secuencia de la última versión aplicada por esta pestaña y cruces de frontera desde el último pintado. Casi todas las patologías de esta arquitectura se ven en esos cuatro valores antes de manifestarse como un fallo: las peticiones en vuelo que solo suben delatan promesas que nadie resuelve, la cola que crece delata un productor más rápido que el consumidor, una versión estancada delata avisos perdidos y los cruces disparados delatan una consulta dentro de un bucle.
-</Callout>
 
-<Callout type="info" title="Registra transiciones, no valores">
+**Registra transiciones, no valores**
+
 La tentación al instrumentar es volcar el contenido de los mensajes, y produce un registro voluminoso e inútil. Lo que necesitas para diagnosticar esta arquitectura no son los datos sino los **eventos de frontera**: petición emitida, petición recibida, transacción confirmada, aviso difundido, aviso aplicado, promesa resuelta. Seis eventos con su traza y su instante reconstruyen la historia completa de cualquier operación y ocupan una fracción. Los argumentos, si acaso, resumidos a su tamaño y a las claves afectadas, nunca al contenido, que además es dato del usuario y no debe salir de su dispositivo por un canal de diagnóstico.
-</Callout>
 
 ## Las trampas más comunes
 
@@ -83,9 +79,9 @@ La tentación al instrumentar es volcar el contenido de los mensajes, y produce 
 - **No haber datos y no haberlos todavía.** Si tu proyección representa ambas situaciones con el mismo valor vacío, la interfaz mostrará el mensaje de lista vacía durante el arranque y confundirá al usuario y luego a ti. Son tres estados distintos: sin cargar, cargando y cargado vacío.
 - **El entorno que no reproduce.** Una ventana privada o un perfil distinto tienen otro almacén: ahí tu fallo dependiente de datos nunca aparecerá. Y las propias herramientas abiertas alteran el comportamiento, empezando por desactivar la caché de retroceso, que es justo donde vive uno de tus casos límite.
 
-<Callout type="warn" title="No confundas un fallo del canal con un fallo de la base">
+**No confundas un fallo del canal con un fallo de la base**
+
 La primera pregunta ante cualquier síntoma debe ser en qué frontera se ha perdido la información, y solo después qué hizo mal el motor. Un dato que no aparece puede ser una escritura que no se ejecutó, una escritura ejecutada cuyo aviso no se emitió, un aviso emitido que ningún receptor escuchaba, un aviso recibido que se descartó por versión, o una proyección que se actualizó sin que el componente se volviera a pintar. Son cinco causas con cinco arreglos completamente distintos y un único síntoma. Recorrerlas en orden, comprobando en cada frontera si el mensaje pasó, encuentra la causa en minutos; empezar por el SQL encuentra la causa en horas y a veces por casualidad.
-</Callout>
 
 ## Reproducir lo que solo pasa una vez
 
@@ -113,30 +109,31 @@ La técnica tiene un límite honesto que hay que declarar: reproduce el comporta
 
 Hay tres condiciones que rompen el determinismo y que conviene vigilar porque son fáciles de introducir sin darse cuenta: las marcas de tiempo tomadas dentro del Worker, los valores aleatorios generados ahí dentro y cualquier lectura de estado externo que no llegue por el canal. Las tres se resuelven de la misma forma, que además mejora el diseño por otros motivos: **inyectar el tiempo y la aleatoriedad como argumentos de la operación** en lugar de obtenerlos dentro. Un Worker cuya única entrada son los mensajes es un Worker reproducible, comprobable y razonable.
 
-<Cards>
-  <Card icon="🎞️" title="Graba la cinta en producción">
-    Un búfer circular con los últimos mensajes, volcado junto al informe de fallo, convierte una incidencia indescifrable en un caso reproducible sin pedirle nada al usuario.
-  </Card>
-  <Card icon="🧪" title="Prueba con dos pestañas siempre">
-    Toda comprobación de esta arquitectura que se ejecute con una sola pestaña está midiendo el caso fácil. El relevo del líder solo aparece con dos.
-  </Card>
-  <Card icon="🎲" title="Inyecta el fallo a propósito">
-    Termina el Worker, retrasa las respuestas, descarta un aviso, agota la cuota. Lo que no se ensaya no funciona, y estos cuatro son los que van a ocurrir.
-  </Card>
-  <Card icon="📏" title="Vigila los cuatro números">
-    Peticiones en vuelo, cola, versión aplicada y cruces por pintado. Publicados en el desarrollo diario, delatan la mayoría de las regresiones antes de que nadie las note.
-  </Card>
-</Cards>
+**Graba la cinta en producción**
 
-<Callout type="dios" title="Aquí se cierra el bloque: has construido un sistema distribuido y su límite es lo que viene después">
+Un búfer circular con los últimos mensajes, volcado junto al informe de fallo, convierte una incidencia indescifrable en un caso reproducible sin pedirle nada al usuario.
+
+**Prueba con dos pestañas siempre**
+
+Toda comprobación de esta arquitectura que se ejecute con una sola pestaña está midiendo el caso fácil. El relevo del líder solo aparece con dos.
+
+**Inyecta el fallo a propósito**
+
+Termina el Worker, retrasa las respuestas, descarta un aviso, agota la cuota. Lo que no se ensaya no funciona, y estos cuatro son los que van a ocurrir.
+
+**Vigila los cuatro números**
+
+Peticiones en vuelo, cola, versión aplicada y cruces por pintado. Publicados en el desarrollo diario, delatan la mayoría de las regresiones antes de que nadie las note.
+
+**Aquí se cierra el bloque: has construido un sistema distribuido y su límite es lo que viene después**
+
 Merece la pena mirar hacia atrás desde aquí, porque este es el final de un recorrido largo y su conclusión no es la que parecía al empezar. En el nivel 6 la pregunta era dónde guardar unos datos en el navegador, y sonaba a elección de biblioteca. Trece niveles después, lo que tienes delante es un sistema con un recurso exclusivo, un proceso propietario elegido por votación implícita, varios clientes sin autoridad que mantienen réplicas parciales, un protocolo de peticiones correlacionadas, un canal de notificaciones con números de secuencia y detección de huecos, una máquina de estados de arranque, una ruta de recuperación por transferencia completa y un problema de observabilidad que exige trazas distribuidas. Cada una de esas piezas tiene un nombre propio en la literatura de sistemas distribuidos y ninguna se puede quitar, porque no las puso nadie por gusto: las impuso, una por una, la cadena de restricciones que empezó con una línea de una especificación sobre dónde puede vivir un manejador síncrono. Esa es la primera moraleja del bloque, y no es pequeña: **el almacenamiento local serio no es una capa de persistencia, es un sistema distribuido en miniatura**, y quien lo trata como lo primero acaba descubriendo lo segundo en producción. La segunda moraleja es la que abre lo que viene. Todo lo que has construido descansa sobre un privilegio del que no eras consciente hasta ahora: existe un escritor único, y por eso existe un orden total de las escrituras, y por eso un simple contador incremental basta para versionar el estado, detectar lo que falta y decidir quién va por delante. Ese privilegio se sostiene porque todas las partes viven en la misma máquina, comparten reloj, comparten disco y pueden acordar un líder mediante un bloqueo que el navegador arbitra y libera con fiabilidad. Quítale una sola de esas condiciones —dos dispositivos del mismo usuario, uno de ellos apagado durante una semana, sin ningún árbitro que pueda decidir cuál escribió antes— y todo el edificio se desmonta en su punto exacto: no hay siguiente número porque no hay un único siguiente, el orden total se degrada en un orden parcial y la pregunta de qué versión gana deja de tener respuesta. Ahí termina lo que puede resolver la coordinación y empieza lo que solo puede resolver la estructura de los datos. Los niveles siguientes no son un tema nuevo: son la continuación exacta de esta frase, y responden a la única pregunta que este bloque ha dejado abierta —cómo se versiona el estado cuando nadie tiene autoridad para asignar el número—. La respuesta se llama tiempo lógico, causalidad y convergencia algebraica, y ya sabes por qué hacen falta.
-</Callout>
 
-<Challenge title="Fabrica tu vista global">
+**Fabrica tu vista global**
+
 1. Implementa el identificador de traza y propágalo por los cuatro saltos: petición, ejecución, respuesta y aviso. Filtra por una traza real y lee su historia completa.
 2. Corrige tus mediciones sumando el origen temporal de cada contexto y comprueba si tus cifras anteriores estaban desplazadas.
 3. Monta el búfer circular en ambos contextos con volcado a petición. Provoca un fallo, ciérralo todo y recupera la historia después.
 4. Publica los cuatro contadores en el desarrollo diario y deja pasar una semana. Anota qué regresión detectaste con ellos antes que con nada más.
 5. Graba la cinta de mensajes de una sesión y reprodúcela contra un Worker limpio. Verifica que el resultado es idéntico y elimina las fuentes de indeterminismo que aparezcan.
 6. Recorre las ocho trampas de esta lección y comprueba cuáles reproduce hoy tu aplicación. Escribe una prueba para cada una que hayas sufrido.
-</Challenge>

@@ -10,18 +10,15 @@ import {
 import {
   ArrowRightIcon,
   BookOpenIcon,
-  ChartNoAxesColumnIcon,
   CornerDownLeftIcon,
   LightbulbIcon,
   LogInIcon,
   MoonIcon,
-  RotateCcwIcon,
   SearchIcon,
   SquareTerminalIcon,
   SunIcon,
   XIcon,
 } from "@ui/solid/icons";
-import { PROGRESS, REVIEW } from "@lib/app-paths";
 import {
   createEffect,
   createMemo,
@@ -95,15 +92,7 @@ export function loadStudySearch(url: string) {
 }
 
 type IconKind =
-  | "route"
-  | "lesson"
-  | "exercise"
-  | "moment"
-  | "review"
-  | "progress"
-  | "theme"
-  | "signIn"
-  | "more";
+  "route" | "lesson" | "exercise" | "moment" | "theme" | "signIn" | "more";
 
 interface Row {
   label: string;
@@ -141,12 +130,6 @@ function RowIcon(props: { row: Row; dark: boolean }) {
       </Match>
       <Match when={props.row.icon === "moment"}>
         <LightbulbIcon class={cls} />
-      </Match>
-      <Match when={props.row.icon === "review"}>
-        <RotateCcwIcon class={cls} />
-      </Match>
-      <Match when={props.row.icon === "progress"}>
-        <ChartNoAxesColumnIcon class={cls} />
       </Match>
       <Match when={props.row.icon === "theme"}>
         {props.dark ? <SunIcon class={cls} /> : <MoonIcon class={cls} />}
@@ -274,20 +257,7 @@ export default function LearnSearchPalette(props: {
         ],
       });
     const actions: Row[] = props.signedIn
-      ? [
-          {
-            label: "Ir a Repaso",
-            icon: "review",
-            plain: true,
-            run: go(REVIEW),
-          },
-          {
-            label: "Ver mi progreso",
-            icon: "progress",
-            plain: true,
-            run: go(PROGRESS),
-          },
-        ]
+      ? []
       : [
           {
             label: "Iniciar sesión",
@@ -337,9 +307,7 @@ export default function LearnSearchPalette(props: {
   createEffect(
     () => rowId(activeIndex()),
     (id) => {
-      list
-        ?.querySelector(`[id="${id}"]`)
-        ?.scrollIntoView({ block: "nearest" });
+      list?.querySelector(`[id="${id}"]`)?.scrollIntoView({ block: "nearest" });
     },
   );
 

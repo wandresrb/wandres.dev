@@ -1,0 +1,152 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminDialog from "../../components/admin/AdminDialog.astro";
+import { Alert, AlertDescription, AlertTitle } from "@ui/solid/alert";
+import { Badge } from "@ui/solid/badge";
+import { buttonVariants } from "@ui/solid/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@ui/solid/card";
+import { Field, FieldLabel } from "@ui/solid/field";
+import { CircleCheckIcon, PlusIcon } from "@ui/solid/icons";
+import { Input } from "@ui/solid/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@ui/solid/table";
+import { MCP_SCOPES } from "@api/auth";
+import { handlePost } from "@lib/admin/form";
+import { mcpSettings, updateMcpClients } from "@lib/admin/mcp-clients";
+
+export const prerender = false;
+
+const headers = Astro.request.headers;
+
+if (Astro.request.method === "POST")
+  return handlePost(Astro.request, Astro.url, (fields, intent) => updateMcpClients(headers, fields, intent));
+
+const { resource, clients } = await mcpSettings();
+const created = Astro.url.searchParams.get("created");
+const date = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" });
+const DEFAULT_PORT = 33418;
+const command = (clientId: string, redirect: string | undefined) => {
+  const url = redirect ? new URL(redirect) : null;
+  const port = url && url.port ? ` --callback-port ${url.port}` : "";
+  return `claude mcp add --transport http --scope user --client-id ${clientId}${port} wandres ${resource}`;
+};
+const newClient = created ? clients.find((c) => c.client_id === created) : undefined;
+---
+
+<AdminLayout title="Ajustes" description="Configuración de la plataforma. Solo la ven los admins.">
+  <Card>
+    <CardHeader>
+      <CardTitle class="type-title-sm">Servidor MCP</CardTitle>
+      <CardDescription>
+        Deja que Claude u otro modelo lea y edite la estructura: rutas, cursos y proyectos, módulos y lecciones. Cada cliente entra con OAuth, a nombre de un admin, y deja de funcionar si esa cuenta pierde el rol.
+      </CardDescription>
+    </CardHeader>
+    <CardContent>
+      <dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3">
+        <dt class="text-muted-foreground">URL</dt>
+        <dd><code class="type-code">{resource}</code></dd>
+        <dt class="text-muted-foreground">Permisos</dt>
+        <dd class="flex flex-wrap gap-1.5">{MCP_SCOPES.map((s) => <Badge variant="secondary">{s}</Badge>)}</dd>
+        <dt class="text-muted-foreground">Herramientas</dt>
+        <dd>Leer la estructura; crear, editar, ordenar, publicar y borrar rutas, cursos y proyectos, módulos y lecciones.</dd>
+      </dl>
+    </CardContent>
+  </Card>
+
+  {
+    newClient && (
+      <Alert>
+        <CircleCheckIcon aria-hidden="true" />
+        <AlertTitle>Cliente registrado</AlertTitle>
+        <AlertDescription class="flex min-w-0 flex-col gap-2">
+          <p>Ejecuta esto en tu terminal y luego, dentro de Claude Code, usa <code class="type-code">/mcp</code> para autorizarlo:</p>
+          <pre class="rounded-lg bg-well p-3 type-code break-all whitespace-pre-wrap text-foreground">{command(newClient.client_id, newClient.redirectUris[0])}</pre>
+        </AlertDescription>
+      </Alert>
+    )
+  }
+
+  <Card class="pb-0">
+    <CardHeader>
+      <CardTitle class="type-title-sm">Clientes</CardTitle>
+      <CardDescription>Cada aplicación que se conecta al MCP necesita su propio cliente.</CardDescription>
+      <CardAction>
+        <button type="button" commandfor="nuevo-cliente" command="show-modal" class={buttonVariants()}>
+          <PlusIcon aria-hidden="true" />
+          Registrar cliente
+        </button>
+      </CardAction>
+    </CardHeader>
+    {
+      clients.length === 0 ? (
+        <p class="border-t border-border px-4 py-6 type-body-sm text-muted-foreground">Todavía no hay clientes registrados.</p>
+      ) : (
+        <Table class="border-t border-border">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nombre</TableHead>
+              <TableHead>ID del cliente</TableHead>
+              <TableHead>URI de regreso</TableHead>
+              <TableHead>Registrado por</TableHead>
+              <TableHead>Último acceso</TableHead>
+              <TableHead class="w-px" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {clients.map((c) => (
+              <TableRow>
+                <TableCell class="font-medium">{c.name ?? "Sin nombre"}</TableCell>
+                <TableCell class="type-data text-muted-foreground">{c.client_id}</TableCell>
+                <TableCell class="type-data text-muted-foreground">{c.redirectUris.join(", ")}</TableCell>
+                <TableCell class="text-muted-foreground">{c.owner ?? "—"}</TableCell>
+                <TableCell class="text-muted-foreground tabular-nums">{c.last_used ? date.format(new Date(c.last_used)) : "Nunca"}</TableCell>
+                <TableCell>
+                  <div class="flex justify-end gap-1">
+                    <button type="button" commandfor={`cliente-${c.client_id}`} command="show-modal" class={buttonVariants({ variant: "ghost", size: "sm" })}>Conectar</button>
+                    <form method="post">
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="client_id" value={c.client_id} />
+                      <button type="submit" class={buttonVariants({ variant: "destructive", size: "sm" })}>Revocar</button>
+                    </form>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )
+    }
+  </Card>
+
+  {
+    clients.map((c) => (
+      <AdminDialog id={`cliente-${c.client_id}`} title={`Conectar ${c.name ?? "el cliente"}`} description="En Claude Code:">
+        <ol class="flex list-decimal flex-col gap-3 pl-5 type-body-sm">
+          <li>
+            Agrega el servidor:
+            <pre class="mt-2 rounded-lg bg-well p-3 type-code break-all whitespace-pre-wrap text-foreground">{command(c.client_id, c.redirectUris[0])}</pre>
+          </li>
+          <li>Dentro de Claude Code, abre <code class="type-code">/mcp</code>, elige <code class="type-code">wandres</code> y autoriza con tu cuenta de admin.</li>
+        </ol>
+      </AdminDialog>
+    ))
+  }
+
+  <AdminDialog id="nuevo-cliente" title="Registrar cliente" description="Un cliente público con PKCE: no tiene secreto.">
+    <form method="post" class="flex flex-col gap-4">
+      <input type="hidden" name="intent" value="create" />
+      <Field>
+        <FieldLabel for="nc-name">Nombre</FieldLabel>
+        <Input id="nc-name" name="name" required value="Claude Code" />
+      </Field>
+      <Field>
+        <FieldLabel for="nc-redirect">URI de regreso</FieldLabel>
+        <Input id="nc-redirect" name="redirect_uri" required type="url" value={`http://localhost:${DEFAULT_PORT}/callback`} />
+        <p class="type-caption text-muted-foreground">Para Claude Code, déjala así: el puerto se pasa con <code class="type-code">--callback-port</code>. Otros clientes indican la suya; fuera de localhost debe ser https.</p>
+      </Field>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" commandfor="nuevo-cliente" command="close" class={buttonVariants({ variant: "outline" })}>Cancelar</button>
+        <button type="submit" class={buttonVariants()}>Registrar</button>
+      </div>
+    </form>
+  </AdminDialog>
+</AdminLayout>

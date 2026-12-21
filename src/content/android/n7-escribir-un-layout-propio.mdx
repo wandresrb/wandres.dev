@@ -7,18 +7,12 @@ position: "7.3"
 duration: "20 min"
 ---
 
-<Lead>
 Llega un momento en toda pantalla no trivial en el que ninguna combinación de contenedores estándar produce la disposición que se necesita: etiquetas que deben fluir a la línea siguiente cuando no caben, una rejilla cuyas columnas dependen del contenido, un carrusel en arco. La reacción habitual es apilar contenedores hasta aproximar el resultado, y el precio se paga en un árbol profundo, frágil y difícil de razonar. La alternativa es escribir la política de medida directamente, y es mucho menos exótico de lo que parece: son las mismas tres operaciones de la primera lección —recibir `Constraints`, obtener `Placeable`, colocar— expresadas en una lambda. Un contenedor propio bien escrito suele ser más corto, más rápido y más legible que la torre de contenedores que sustituye.
-</Lead>
-
-<Goals>
 
 - Leer y escribir la firma completa de una política de medida con sus dos bloques anidados.
 - Construir un contenedor de flujo respetando la regla de una única medida por hijo.
 - Adjuntar datos por hijo con `parentData` y exponerlos mediante un ámbito propio.
 - Distinguir cuándo hace falta un contenedor completo y cuándo basta un modificador de layout.
-
-</Goals>
 
 ## La firma: dos bloques anidados y una regla
 
@@ -26,20 +20,21 @@ La primitiva recibe el contenido y una lambda que es la política de medida. Esa
 
 Los dos parámetros de entrada tienen naturalezas distintas y conviene no confundirlas. Los medibles son objetos de un solo uso: cada uno admite exactamente una llamada de medida por pasada, y esa llamada devuelve el `Placeable` correspondiente. Los `Constraints` son el rango dentro del cual debes elegir tu propio tamaño; puedes transformarlos libremente antes de pasarlos a los hijos, pero el tamaño que declares al final tiene que caber en los originales, y si no cabe el sistema lo recortará por ti.
 
-<Cards>
-  <Card icon="🧩" title="Measurable">
-    Un hijo aún sin medir. Expone su `parentData` y las consultas intrínsecas. Su método de medida se puede invocar una sola vez por pasada.
-  </Card>
-  <Card icon="🧾" title="Placeable">
-    El resultado de esa medida. Tiene anchura y altura ya decididas y espera órdenes de colocación. Colocarlo varias veces es legal; medir de nuevo su origen no lo es.
-  </Card>
-  <Card icon="📏" title="Constraints">
-    Cuatro enteros en píxeles. Se transforman con copias parciales para relajar mínimos, imponer techos o fijar medidas exactas antes de entregarlos a cada hijo.
-  </Card>
-  <Card icon="📐" title="Bloque de colocación">
-    Una lambda diferida. Se ejecuta en la fase de colocación y puede volver a ejecutarse sin remedir, que es de donde salen las animaciones de posición baratas.
-  </Card>
-</Cards>
+**Measurable**
+
+Un hijo aún sin medir. Expone su `parentData` y las consultas intrínsecas. Su método de medida se puede invocar una sola vez por pasada.
+
+**Placeable**
+
+El resultado de esa medida. Tiene anchura y altura ya decididas y espera órdenes de colocación. Colocarlo varias veces es legal; medir de nuevo su origen no lo es.
+
+**Constraints**
+
+Cuatro enteros en píxeles. Se transforman con copias parciales para relajar mínimos, imponer techos o fijar medidas exactas antes de entregarlos a cada hijo.
+
+**Bloque de colocación**
+
+Una lambda diferida. Se ejecuta en la fase de colocación y puede volver a ejecutarse sin remedir, que es de donde salen las animaciones de posición baratas.
 
 Hay dos decisiones que casi siempre hay que tomar antes de medir a nadie. La primera es relajar los mínimos: los `Constraints` que llegan pueden traer un mínimo impuesto por el padre, y propagarlo a los hijos les obligaría a ser al menos tan grandes como todo el contenedor; salvo que quieras exactamente eso, entrega a los hijos una copia con los mínimos a cero. La segunda es qué techo dar en cada eje, que es donde vive la personalidad del contenedor: el mismo techo para todos produce hijos independientes, el sobrante produce un reparto secuencial y un techo fijo produce columnas iguales.
 
@@ -47,7 +42,8 @@ Hay dos decisiones que casi siempre hay que tomar antes de medir a nadie. La pri
 
 El contenedor de flujo coloca a sus hijos en línea y salta a la línea siguiente cuando el siguiente hijo no cabe. Es el caso de estudio ideal porque obliga a enfrentarse a la regla de una sola medida: la tentación natural es medir a todos para saber sus anchuras, decidir el reparto en filas y volver a medir, y eso está prohibido. La solución es un único recorrido que mida y agrupe a la vez, acumulando `Placeable` en la fila en curso y cerrándola en cuanto el ancho acumulado supera el techo.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Tomar el siguiente medible] --> B[Medirlo una sola vez con el techo del contenedor]
   B --> C[Cabe en la fila en curso]
   C -- Si --> D[Anadirlo a la fila y acumular ancho]
@@ -57,7 +53,8 @@ El contenedor de flujo coloca a sus hijos en línea y salta a la línea siguient
   F -- Si --> A
   F -- No --> G[Cerrar la ultima fila y calcular altura total]
   class B t-green
-  class G t-blue`} />
+  class G t-blue
+```
 
 ```kotlin
 @Composable
@@ -115,9 +112,9 @@ fun Flujo(
 
 Merece la pena señalar tres decisiones del ejemplo que son de diseño y no de sintaxis. La primera es que el contenedor se ajusta a su contenido en lugar de ocupar todo el ancho: su anchura declarada es la de la fila más larga, recortada al rango admisible. Cambiar eso por el techo recibido es una línea, y produce un contenedor que llena el espacio; ninguna de las dos opciones es más correcta, pero elegir sin darse cuenta sí es un error. La segunda es la alineación vertical dentro de cada fila, resuelta con una resta en el bloque de colocación: cualquier otra alineación es otra aritmética en ese mismo punto. La tercera es el uso de la colocación relativa a la dirección de lectura, que hace que el contenedor se espeje solo en configuraciones de derecha a izquierda.
 
-<Callout type="warn" title="Un techo infinito rompe cualquier contenedor de flujo">
+**Un techo infinito rompe cualquier contenedor de flujo**
+
 El algoritmo anterior compara el ancho acumulado con el techo recibido. Si el contenedor se coloca dentro de un desplazamiento horizontal, ese techo es infinito y la comparación nunca se cumple: todos los hijos acaban en una sola fila interminable. No es un fallo del código sino la respuesta correcta a una pregunta mal planteada, porque fluir exige un ancho donde fluir. Un contenedor propio robusto detecta ese caso y decide explícitamente qué hacer: rendirse a una sola línea, usar un ancho de referencia recibido por parámetro o fallar con un mensaje claro. Lo que no debe hacer es ignorarlo, porque el síntoma aparecerá lejos del origen.
-</Callout>
 
 ## Datos por hijo: parentData y un ámbito propio
 
@@ -156,18 +153,18 @@ fun Modifier.primeraLineaArriba(desde: Dp) = layout { medible, constraints ->
 }
 ```
 
-<Callout type="tip" title="Elige el nodo mas barato que resuelva el problema">
+**Elige el nodo mas barato que resuelva el problema**
+
 Ante una disposición inusual, el orden de preferencia razonable es: primero un modificador de layout si solo hay un hijo implicado, después un contenedor propio si hay que coordinar varios, y solo al final la subcomposición de la última lección. Cada escalón añade nodos, invalidaciones potenciales y superficie de error. Un contenedor propio con veinte líneas de política sustituye con frecuencia a tres niveles de contenedores anidados con modificadores de compensación, y el árbol resultante no solo es más rápido: es el único que alguien podrá leer dentro de un año.
-</Callout>
 
-<Callout type="dios" title="Escribir un contenedor no es bajar de nivel, es dejar de imitar">
+**Escribir un contenedor no es bajar de nivel, es dejar de imitar**
+
 Existe una frontera imaginaria que casi todo el mundo respeta durante demasiado tiempo: la que separa usar la biblioteca de escribir lo que la biblioteca escribe. En Compose esa frontera no existe, y comprobarlo cambia la forma de abordar cualquier pantalla difícil. Los contenedores lineales no disponen de ninguna capacidad que tú no tengas; su política de medida es una lambda con las mismas operaciones que acabas de usar, y su única ventaja es haber sido escrita antes. La consecuencia práctica es un cambio en el orden de las preguntas. Ante una disposición que no encaja, la pregunta habitual es qué combinación de contenedores la aproxima, y produce árboles profundos donde cada nivel corrige un efecto secundario del anterior; la pregunta correcta es qué reglas de medida y colocación la describen, y produce un nodo con una política explícita. La segunda formulación es más honesta porque obliga a decidir cosas que la primera dejaba al azar: qué hago cuando el techo es infinito, cómo alineo dentro de cada fila, me ajusto al contenido o lleno el espacio. Ese conjunto de decisiones es exactamente la especificación del componente, y escribirla en una política de medida es escribirla una sola vez, en un lugar, con nombres. La torre de contenedores también contiene esas decisiones, pero dispersas en modificadores de compensación que nadie se atreverá a tocar. Escribir contenedores propios, en definitiva, no es una técnica avanzada reservada para casos exóticos: es la forma de sustituir aproximaciones acumuladas por una descripción.
-</Callout>
 
-<Challenge title="De la torre de contenedores a una politica">
+**De la torre de contenedores a una politica**
+
 1. Implementa el contenedor de flujo del ejemplo y añádele un parámetro de alineación vertical por fila con tres valores posibles. Comprueba que solo cambia aritmética dentro del bloque de colocación.
 2. Añade un ámbito propio con un modificador que fuerce a un hijo a ocupar una fila entera y compruébalo con el `parentData` desde la política de medida.
 3. Verifica en tiempo de ejecución que un segundo intento de medir el mismo medible lanza excepción, y reescribe una versión ingenua en dos recorridos para ver exactamente dónde falla.
 4. Sustituye una disposición existente de tu proyecto construida con tres niveles de contenedores anidados por un único contenedor propio y compara el número de nodos del árbol resultante.
 5. Convierte uno de tus contenedores propios de un solo hijo en un modificador de layout y razona qué has ganado en nodos y qué has perdido en expresividad.
-</Challenge>

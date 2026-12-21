@@ -7,18 +7,12 @@ position: "35.5"
 duration: "20 min"
 ---
 
-<Lead>
 Un procesador de propósito general ofrece unos dieciséis registros enteros para usar libremente, y una función escrita por una persona normal maneja cuarenta o cincuenta valores distintos. Los que no caben viven en memoria, y cada lectura desde memoria cuesta entre cuatro y cien veces lo que leer un registro, según dónde caiga en la jerarquía de caché. De ahí que decidir qué valores comparten registro sea, medido en tiempo de ejecución acumulado, una de las decisiones más rentables que toma un compilador. La observación que la resolvió, hace ya cincuenta años, es que dos valores pueden compartir registro exactamente cuando nunca están vivos a la vez. Eso es una relación de conflicto, y ya se sabe qué hacer con las relaciones de conflicto.
-</Lead>
-
-<Goals>
 
 - Construir el grafo de interferencia de un fragmento a partir de sus rangos de vida.
 - Traducir registros, volcados y convenios de llamada al vocabulario del coloreado.
 - Reconocer en el algoritmo de Chaitin el orden menor al final de la lección 35.4.
 - Enumerar en qué se aparta un asignador real del modelo de coloreado puro.
-
-</Goals>
 
 ## Vivo a la vez
 
@@ -43,18 +37,20 @@ function mezcla(a: number, b: number) {
 
 Cruzando la tabla salen las interferencias: `a` con `b`, `a` con `s`, `b` con `s`, `s` con `d` y `s` con `p`. Ninguna más, porque `a` ya está muerto cuando nace `d`, y `d` cuando nace `p`.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A["a"] --- B["b"]
   A --- S["s"]
   B --- S
   S --- D["d"]
-  S --- P["p"]`} />
+  S --- P["p"]
+```
 
 Ese es el **grafo de interferencia**, y a partir de aquí el código fuente no hace falta. Tiene una clique de tamaño 3, formada por `a`, `b` y `s`, así que por la lección 35.2 hacen falta al menos tres registros; y con tres basta, metiendo `d` y `p` en el que dejó libre `a`. Con dos no hay coloreado y algo tiene que ir a memoria.
 
-<Callout type="info" title="Interferir no es exactamente solaparse, y la diferencia se nota">
+**Interferir no es exactamente solaparse, y la diferencia se nota**
+
 La definición operativa que usan los compiladores es algo más fina que «los rangos se cruzan»: dos valores interfieren cuando uno está vivo en el punto donde se define el otro. Las dos coinciden casi siempre y no en un caso que aparece mucho, el de la copia. Si una instrucción hace `y = x` y a partir de ahí solo se usa `y`, los rangos se tocan pero los dos contienen el mismo valor, de modo que compartir registro no solo es legal sino que hace desaparecer la copia entera. Con la definición gruesa se pierde esa oportunidad en todas las copias del programa, que son muchas porque las genera el propio compilador al traducir. El modelo puede ser correcto y la traducción a él admitir grados, y el grado elegido decide la calidad del resultado antes de que ningún algoritmo arranque.
-</Callout>
 
 ## Los registros son los colores
 
@@ -86,9 +82,9 @@ El algoritmo clásico es de 1981 y sigue siendo el esqueleto de casi todos. Tien
 
 De ahí sale el criterio limpio que este nivel permite enunciar: **si el grafo de interferencia es $(k-1)$-degenerado, la simplificación no se atasca y no hay ningún volcado**. Con dieciséis registros, cualquier grafo de degeneración quince o menos se resuelve sin tocar memoria, y eso no depende del grado máximo ni del tamaño de la función.
 
-<Callout type="warn" title="Un volcado cambia el grafo, así que hay que reconstruirlo y empezar otra vez">
+**Un volcado cambia el grafo, así que hay que reconstruirlo y empezar otra vez**
+
 El error clásico es tratar el volcado como una anotación al margen y seguir coloreando el grafo que quedaba. No sirve, porque volcar un valor no lo elimina del programa: mete una escritura tras cada definición y una lectura antes de cada uso, y cada lectura crea un rango de vida nuevo, cortísimo pero real, que necesita un registro un instante e interfiere con lo que esté vivo ahí. El grafo no se ha simplificado: se ha sustituido por otro, y los asignadores serios recalculan la vivacidad y repiten el ciclo hasta que no hay más volcados. La segunda trampa está en elegir qué volcar: si la función de coste solo mira el número de usos, volcará el valor que se lee cinco veces dentro de un bucle en lugar del que se lee ocho fuera. El coste se pesa por profundidad de bucle, y sin ese peso el asignador produce código correcto y más lento que el ingenuo.
-</Callout>
 
 ## Por qué en la práctica sale mejor de lo que la teoría permite
 
@@ -106,39 +102,40 @@ Con saltos y bucles el grafo deja de ser de intervalos, pero conserva más estru
 
 La tercera fila trae una consecuencia que sorprende: sobre SSA, cuántos registros hacen falta se sabe de antemano, porque coincide con la clique máxima, el máximo de valores vivos a la vez en un punto. Lo difícil se traslada a las otras decisiones, que es el desplazamiento que la lección 35.4 describía con el orden.
 
-<Callout type="tip" title="Si tus rangos son intervalos, no construyas el grafo">
+**Si tus rangos son intervalos, no construyas el grafo**
+
 El atajo vale más allá de los compiladores y aparece en cualquier reparto de recursos con horarios: salas para reuniones, pistas para vuelos, conexiones para un pool, turnos con hora de inicio y de fin. Ahí los conflictos son solapamientos de intervalos en una recta temporal, el grafo es de intervalos y la respuesta se obtiene sin construirlo: se ordenan por comienzo y a cada uno se le da el recurso libre más pequeño, devolviendo al montón los de los que ya han terminado. El número que sale es el óptimo exacto y coincide con el máximo de intervalos solapados en un instante. Construir el grafo ahí es tirar la información que hacía fácil el problema, y además cuesta un cuadrado.
-</Callout>
 
 ## Lo que un asignador hace además de colorear
 
 Un asignador de producción dedica al coloreado una fracción modesta de su código. El resto son transformaciones que cambian el grafo, y todas existen porque el modelo puro deja fuera algo que importa.
 
-<Cards>
-  <Card icon="🔗" title="Fusión de copias">
-    Dos valores unidos por una copia y que no interfieren se funden en un vértice, y la copia desaparece del programa. Cada fusión ahorra una instrucción y sube el grado del vértice resultante, así que puede provocar un volcado que antes no había.
-  </Card>
-  <Card icon="✂️" title="Partición de rangos">
-    La inversa: cortar el rango de vida de un valor en dos, con una copia entre medias, para que cada mitad interfiera con menos cosas. Convierte un vértice de grado alto en dos de grado bajo y a menudo evita un volcado, pagando una instrucción.
-  </Card>
-  <Card icon="♻️" title="Recálculo">
-    Para un valor barato de obtener y cuyos operandos siguen vivos —una constante, la dirección de una global—, recalcularlo donde haga falta cuesta menos que guardarlo y recargarlo. Es un volcado sin memoria.
-  </Card>
-  <Card icon="🧩" title="Clases y solapamiento">
-    Los registros no son intercambiables: hay clases distintas para enteros y para coma flotante, y en varias arquitecturas un registro pequeño es la mitad de uno grande, así que ocupar uno inhabilita al otro. El color deja de ser atómico.
-  </Card>
-</Cards>
+**Fusión de copias**
+
+Dos valores unidos por una copia y que no interfieren se funden en un vértice, y la copia desaparece del programa. Cada fusión ahorra una instrucción y sube el grado del vértice resultante, así que puede provocar un volcado que antes no había.
+
+**Partición de rangos**
+
+La inversa: cortar el rango de vida de un valor en dos, con una copia entre medias, para que cada mitad interfiera con menos cosas. Convierte un vértice de grado alto en dos de grado bajo y a menudo evita un volcado, pagando una instrucción.
+
+**Recálculo**
+
+Para un valor barato de obtener y cuyos operandos siguen vivos —una constante, la dirección de una global—, recalcularlo donde haga falta cuesta menos que guardarlo y recargarlo. Es un volcado sin memoria.
+
+**Clases y solapamiento**
+
+Los registros no son intercambiables: hay clases distintas para enteros y para coma flotante, y en varias arquitecturas un registro pequeño es la mitad de uno grande, así que ocupar uno inhabilita al otro. El color deja de ser atómico.
 
 Las cuatro dicen lo mismo desde ángulos distintos: el coloreado da el esqueleto y las decisiones de verdad están en cómo se construye y se retoca el grafo. El detalle pertenece al track de compiladores; de aquí lo que corresponde llevarse es el mapa.
 
-<Callout type="dios" title="El coloreado no resolvió la asignación de registros: le dio un lenguaje en el que la pregunta tenía respuesta">
-Conviene mirar qué ocurrió cuando alguien se dio cuenta de que asignar registros era colorear un grafo, porque es el patrón que este track lleva treinta y cinco niveles preparando. Antes de esa observación el problema se atacaba con reglas heredadas de la experiencia —guarda los índices de bucle, prefiere lo que se usa más, no toques el acumulador— que funcionaban razonablemente y no se podían discutir, porque no había ningún marco en el que dos reglas rivales pudieran compararse. Lo que la traducción a coloreado aportó no fue un algoritmo mejor: aportó preguntas con respuesta. Cuántos registros hacen falta como mínimo pasó a ser una cota inferior demostrable, la clique. Cuántos bastan seguro pasó a ser una cota superior demostrable, la degeneración. Por qué esta función necesita volcados y aquella no dejó de ser un misterio y se volvió una propiedad medible del grafo. Y décadas más tarde, notar que la forma SSA lo vuelve cordal hizo desaparecer la dificultad de una parte entera del problema, algo impensable sin el vocabulario, porque para ver que un grafo es cordal hay que estar mirando un grafo. Esa es la ganancia de reconocer una estructura, y no es heredar un algoritmo, que suele necesitar retoques: es heredar un idioma en el que se enuncian cotas, certificados e imposibilidades, y en el que las mejoras futuras las puede encontrar cualquiera que lo hable.
-</Callout>
+**El coloreado no resolvió la asignación de registros: le dio un lenguaje en el que la pregunta tenía respuesta**
 
-<Challenge title="Colorea una función">
+Conviene mirar qué ocurrió cuando alguien se dio cuenta de que asignar registros era colorear un grafo, porque es el patrón que este track lleva treinta y cinco niveles preparando. Antes de esa observación el problema se atacaba con reglas heredadas de la experiencia —guarda los índices de bucle, prefiere lo que se usa más, no toques el acumulador— que funcionaban razonablemente y no se podían discutir, porque no había ningún marco en el que dos reglas rivales pudieran compararse. Lo que la traducción a coloreado aportó no fue un algoritmo mejor: aportó preguntas con respuesta. Cuántos registros hacen falta como mínimo pasó a ser una cota inferior demostrable, la clique. Cuántos bastan seguro pasó a ser una cota superior demostrable, la degeneración. Por qué esta función necesita volcados y aquella no dejó de ser un misterio y se volvió una propiedad medible del grafo. Y décadas más tarde, notar que la forma SSA lo vuelve cordal hizo desaparecer la dificultad de una parte entera del problema, algo impensable sin el vocabulario, porque para ver que un grafo es cordal hay que estar mirando un grafo. Esa es la ganancia de reconocer una estructura, y no es heredar un algoritmo, que suele necesitar retoques: es heredar un idioma en el que se enuncian cotas, certificados e imposibilidades, y en el que las mejoras futuras las puede encontrar cualquiera que lo hable.
+
+**Colorea una función**
+
 1. Con papel, calcula los rangos de vida y el grafo de interferencia de una función tuya de diez líneas sin llamadas ni bucles.
 2. Sobre ese grafo, halla la clique máxima y la degeneración, y di cuántos registros hacen falta como mínimo y con cuántos basta seguro.
 3. Ejecuta a mano la simplificación de Chaitin con $k = 3$ sobre el grafo de la lección y anota la pila resultante; luego selecciona desapilando y comprueba el coloreado.
 4. Repite el punto anterior con $k = 2$, elige un vértice para volcar y dibuja el grafo nuevo tras insertar la escritura y las lecturas.
 5. Compila una función con muchas variables vivas con y sin optimizaciones, lee el ensamblador y cuenta los accesos a la pila; identifica qué valor se volcó y por qué.
-</Challenge>

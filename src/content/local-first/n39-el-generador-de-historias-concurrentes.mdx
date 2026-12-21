@@ -7,18 +7,12 @@ position: "39.3"
 duration: "24 min"
 ---
 
-<Lead>
 La propiedad de convergencia necesita un sujeto sobre el que hablar, y ese sujeto no es la función de fusión sino un sistema completo: varias réplicas con estado propio, una red que transporta mensajes con retrasos arbitrarios y un planificador que decide qué ocurre a continuación. Escribir ese simulador es el trabajo central del nivel y la parte que casi nadie hace, porque parece infraestructura y en realidad es especificación: el simulador es el documento donde queda escrito qué le concedes a la red y qué no. Si tu simulador no duplica mensajes, has decidido que tu transporte nunca los duplica, y esa decisión estará ahí aunque nadie la haya discutido. Lo que sigue es un simulador completo en unas ochenta líneas, con el tipo replicado como parámetro para que sirva igual a un conjunto, a un contador o a una secuencia, y con la red expresada como una función que puede negarse a entregar.
-</Lead>
-
-<Goals>
 
 - Reducir un CRDT basado en estado a cuatro funciones puras y hacer del simulador un código independiente del tipo.
 - Escribir el bucle de eventos que aplica operaciones locales, encola mensajes y entrega en orden arbitrario.
 - Modelar particiones como un predicado sobre pares de réplicas y una ventana temporal.
 - Definir con precisión el estado de reposo y entender por qué su implementación ingenua esconde los fallos.
-
-</Goals>
 
 ## El modelo mínimo: réplicas, red y planificador
 
@@ -45,9 +39,9 @@ const orSet = {
 
 La red se modela como una lista de mensajes en vuelo. Cada mensaje lleva su emisor y una copia del estado de ese emisor en el instante del envío, y permanece en la lista hasta que alguien lo entrega. Esa lista es la fuente de todo el desorden: entregar el mensaje que está en la posición cero es una red que preserva el orden, entregar uno cualquiera es una red que reordena, y entregar sin sacarlo de la lista es una red que duplica. El planificador, por su parte, es la historia misma: en lugar de decidir sobre la marcha con azar, el generador produce una lista de eventos y el simulador la ejecuta paso a paso. Esa separación no es estética, es lo que permite que un contraejemplo sea un dato serializable, reproducible y reducible, en vez de una traza que solo existió una vez.
 
-<Callout type="info" title="Por qué el simulador ejecuta un guion en lugar de sortear sobre la marcha">
+**Por qué el simulador ejecuta un guion en lugar de sortear sobre la marcha**
+
 Si el simulador consulta un generador aleatorio dentro de su bucle, la ejecución deja de ser una función pura de un dato y pasa a depender del número de llamadas al azar, que cambia en cuanto tocas cualquier cosa. El reductor de la lección siguiente necesita justo lo contrario: quitar un evento del guion y volver a ejecutar debe producir exactamente la misma ejecución menos ese evento. Con azar interno, quitar un evento desplaza toda la secuencia de sorteos posteriores y el contraejemplo se desvanece al primer intento de reducirlo. Guion fuera, ejecución determinista dentro.
-</Callout>
 
 ## El simulador entero
 
@@ -87,7 +81,8 @@ Merece la pena señalar tres decisiones del código porque cada una responde a u
 
 El parámetro `alcanzable` es donde vive el modelo de fallos, y su firma toma emisor, destino y un reloj lógico que no es más que la posición del evento en el guion. Con esa firma se expresan todas las patologías interesantes sin tocar el simulador.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   E[evento de entrega] --> A{alcanzable de a en t}
   A -->|no| P[mensaje descartado, la particion lo bloquea]
   A -->|si| D[fusion en la replica destino]
@@ -96,7 +91,8 @@ El parámetro `alcanzable` es donde vive el modelo de fallos, y su firma toma em
   M -->|si| K[el mensaje sigue en la red]
   M -->|no| Q[el mensaje se retira de la red]
   class P t-red
-  class D t-green`} />
+  class D t-green
+```
 
 Una partición se escribe como un predicado que aísla un subconjunto de réplicas durante una ventana del guion. La versión más simple separa una réplica del resto entre dos instantes, y basta para provocar la situación que más fallos revela: una réplica que sigue operando a ciegas y reaparece con un lote grande de cambios antiguos.
 
@@ -125,20 +121,21 @@ function generarHistoria(r, n = 3, largo = 40) {
 }
 ```
 
-<Cards>
-  <Card icon="🎲" title="Cinco valores, no cinco mil">
-    El rango estrecho de `valor` fuerza que dos réplicas operen sobre el mismo elemento a la vez, que es donde vive el conflicto. Un rango ancho produce historias sin interacción.
-  </Card>
-  <Card icon="🧬" title="La etiqueta es única siempre">
-    Combinar réplica e instante da un identificador irrepetible sin recurrir al azar, y hace que dos añadidos concurrentes del mismo valor sean elementos distintos, como exige el OR-Set.
-  </Card>
-  <Card icon="📮" title="Índice acotado, no ilimitado">
-    Sortear el índice sobre un rango pequeño y aplicarle el módulo concentra las entregas en los mensajes recientes, que es lo que hace una red real con reintentos.
-  </Card>
-  <Card icon="👯" title="Duplicados con probabilidad baja">
-    Un quince por ciento basta para ejercitar la idempotencia sin llenar la historia de eventos que no cambian nada.
-  </Card>
-</Cards>
+**Cinco valores, no cinco mil**
+
+El rango estrecho de `valor` fuerza que dos réplicas operen sobre el mismo elemento a la vez, que es donde vive el conflicto. Un rango ancho produce historias sin interacción.
+
+**La etiqueta es única siempre**
+
+Combinar réplica e instante da un identificador irrepetible sin recurrir al azar, y hace que dos añadidos concurrentes del mismo valor sean elementos distintos, como exige el OR-Set.
+
+**Índice acotado, no ilimitado**
+
+Sortear el índice sobre un rango pequeño y aplicarle el módulo concentra las entregas en los mensajes recientes, que es lo que hace una red real con reintentos.
+
+**Duplicados con probabilidad baja**
+
+Un quince por ciento basta para ejercitar la idempotencia sin llenar la historia de eventos que no cambian nada.
 
 ## El estado de reposo y la aserción final
 
@@ -161,14 +158,14 @@ function convergen(tipo, n, historia, alcanzable) {
 }
 ```
 
-<Callout type="dios" title="El simulador es la especificación del modelo de fallos, y por eso vale más que la prueba que lo usa">
-Hay una inversión de valor en este código que conviene ver con claridad, porque decide dónde poner el esfuerzo durante los próximos años del proyecto. La intuición dice que lo valioso es la propiedad y que el simulador es andamiaje. Es exactamente al revés. La propiedad de convergencia es una línea que no cambia nunca y que además está publicada en la literatura desde hace veinte años; el simulador, en cambio, es el único artefacto de tu repositorio donde queda escrito **qué crees que puede hacerle la red a tu sistema**. Cada omisión suya es una hipótesis tácita ascendida a hecho: si no hay duplicados, has afirmado que tu transporte no los produce; si no hay particiones asimétricas, has afirmado que cuando dos nodos se separan lo hacen en los dos sentidos a la vez, cosa que las redes reales incumplen constantemente; si el reposo entrega todo, has afirmado que ningún mensaje se pierde para siempre. Ninguna de esas afirmaciones aparecerá jamás en un documento de diseño, y las tres gobiernan la corrección del producto. De ahí se siguen dos prácticas que cuestan poco y cambian mucho. La primera es tratar el archivo del simulador como un documento de arquitectura y no como código de pruebas: se revisa en pareja, se comenta cada patología con la razón por la que se incluye o se excluye, y cuando alguien cambia el transporte lo primero que se pregunta es si el simulador sigue siendo una cota superior del comportamiento nuevo. La segunda, más rentable todavía: cada vez que aparezca en producción una anomalía de sincronización, la reparación no empieza por el algoritmo sino por el simulador, añadiendo la patología que la produjo hasta que la propiedad falle. Solo entonces se arregla el código. Un equipo que trabaja así acumula, incidente tras incidente, un modelo de fallos cada vez más fiel a su red concreta, y ese modelo es un activo que sobrevive a los cambios de biblioteca, de tipo de dato y de personas, porque describe el mundo y no la implementación.
-</Callout>
+**El simulador es la especificación del modelo de fallos, y por eso vale más que la prueba que lo usa**
 
-<Challenge title="Construye el simulador y hazle daño">
+Hay una inversión de valor en este código que conviene ver con claridad, porque decide dónde poner el esfuerzo durante los próximos años del proyecto. La intuición dice que lo valioso es la propiedad y que el simulador es andamiaje. Es exactamente al revés. La propiedad de convergencia es una línea que no cambia nunca y que además está publicada en la literatura desde hace veinte años; el simulador, en cambio, es el único artefacto de tu repositorio donde queda escrito **qué crees que puede hacerle la red a tu sistema**. Cada omisión suya es una hipótesis tácita ascendida a hecho: si no hay duplicados, has afirmado que tu transporte no los produce; si no hay particiones asimétricas, has afirmado que cuando dos nodos se separan lo hacen en los dos sentidos a la vez, cosa que las redes reales incumplen constantemente; si el reposo entrega todo, has afirmado que ningún mensaje se pierde para siempre. Ninguna de esas afirmaciones aparecerá jamás en un documento de diseño, y las tres gobiernan la corrección del producto. De ahí se siguen dos prácticas que cuestan poco y cambian mucho. La primera es tratar el archivo del simulador como un documento de arquitectura y no como código de pruebas: se revisa en pareja, se comenta cada patología con la razón por la que se incluye o se excluye, y cuando alguien cambia el transporte lo primero que se pregunta es si el simulador sigue siendo una cota superior del comportamiento nuevo. La segunda, más rentable todavía: cada vez que aparezca en producción una anomalía de sincronización, la reparación no empieza por el algoritmo sino por el simulador, añadiendo la patología que la produjo hasta que la propiedad falle. Solo entonces se arregla el código. Un equipo que trabaja así acumula, incidente tras incidente, un modelo de fallos cada vez más fiel a su red concreta, y ese modelo es un activo que sobrevive a los cambios de biblioteca, de tipo de dato y de personas, porque describe el mundo y no la implementación.
+
+**Construye el simulador y hazle daño**
+
 1. Implementa las cuatro funciones puras para tu tipo replicado y comprueba que el simulador funciona sin conocer nada de él.
 2. Ejecuta trescientas historias generadas y verifica que ninguna diverge, imprimiendo cuántas tuvieron concurrencia real sobre el mismo valor.
 3. Sustituye el reposo rotado por el ingenuo y comprueba que un registro de última escritura sin desempate por réplica pasa la prueba.
 4. Vuelve al reposo rotado, confirma que ese mismo registro ahora falla y guarda la semilla del primer fallo.
 5. Añade una partición asimétrica en la que la réplica cero recibe pero no envía, y extiende luego el simulador con pérdida definitiva de mensajes: decide por escrito si tu propiedad de convergencia sigue siendo válida bajo ese modelo.
-</Challenge>

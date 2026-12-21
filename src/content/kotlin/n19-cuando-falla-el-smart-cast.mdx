@@ -7,24 +7,19 @@ position: "19.2"
 duration: "20 min"
 ---
 
-<Lead>
 El error más citado del lenguaje dice que un valor no puede estrecharse porque es una propiedad mutable que podría haber cambiado en ese momento. Casi todo el mundo lo lee como una limitación del compilador y responde con un operador de aserción, que es precisamente la peor respuesta posible. La lectura correcta es la inversa: ese mensaje no describe una carencia del análisis sino una propiedad verdadera del programa, y en cada uno de los cinco casos que lo producen existe un contraejemplo concreto, escribible en veinte líneas, donde el código que querías escribir habría sido incorrecto. Esta lección construye esos contraejemplos uno por uno, porque la única manera de dejar de pelearse con la estabilidad es verla como lo que es, que es una condición necesaria para que una demostración siga siendo válida un instante después de haberse hecho.
-</Lead>
-
-<Goals>
 
 - Enunciar la condición de estabilidad y derivar de ella el catálogo completo de denegaciones.
 - Construir el contraejemplo que justifica cada caso: propiedad abierta, getter propio, delegada, `var` de otro módulo y variable capturada.
 - Elegir el rodeo adecuado entre copia local, elvis con salida, `let` y aserción con causa, según la forma del uso.
 - Reconocer cuándo la denegación señala una condición de carrera real y no un simple estorbo sintáctico.
 
-</Goals>
-
 ## La condición única de la que todo se deduce
 
 Un valor solo puede estrecharse si el compilador puede probar que la lectura del punto de uso devolverá lo mismo que la lectura del punto de comprobación. A esa propiedad se la llama estabilidad, y no admite grados: o el compilador la puede probar dentro de la unidad que analiza, o no. El catálogo de negativas no es una lista arbitraria memorizable, sino el conjunto de situaciones en las que esa prueba se vuelve imposible.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Valor comprobado] --> B{Que clase de valor es}
   B -->|val local o parametro| S[Estable: estrechamiento concedido]
   B -->|var local sin captura modificadora| S
@@ -35,7 +30,8 @@ Un valor solo puede estrecharse si el compilador puede probar que la lectura del
   B -->|var declarada en otro modulo| N
   B -->|var capturada y modificada por un cierre| N
   N --> R[Fija el valor en un val local]
-  R --> S`} />
+  R --> S
+```
 
 Las tres primeras filas de la rama negativa comparten una raíz que conviene nombrar con precisión: en los tres casos, lo que parece un acceso a un campo es en realidad una invocación. Una propiedad abierta puede tener en la subclase un getter que devuelva algo distinto en cada llamada; una propiedad con getter explícito ya es una función aunque se lea como un campo; y una propiedad delegada convierte cada lectura en una llamada al operador de lectura del delegado. Leer dos veces significa llamar dos veces, y nadie garantiza que dos llamadas devuelvan lo mismo.
 
@@ -125,30 +121,30 @@ fun renovar(estado: EstadoSesion) = when (estado) {
 
 Conviene también nombrar el remedio que no lo es. El operador de doble exclamación no aporta ninguna prueba: convierte una denegación en tiempo de compilación en una excepción en tiempo de ejecución, y lo hace en el punto exacto donde el compilador acababa de advertir que el valor podía cambiar. Su uso legítimo se reduce a la frontera con código que no expresa nulidad, y aun ahí conviene sustituirlo por una validación con mensaje.
 
-<Cards>
-  <Card icon="🔮" title="Copia local con guarda">
-    Preferible siempre que haya más de un uso o haga falta salir. Convierte un valor inestable en un `val` estable y documenta cuál es el valor sobre el que razona el bloque.
-  </Card>
-  <Card icon="🧪" title="Bloque con `let`">
-    Adecuado para un uso único con efecto. Recuerda que el receptor pasa como argumento y que por tanto ya no es la propiedad sino una copia.
-  </Card>
-  <Card icon="⚠️" title="Aserción con causa">
-    `requireNotNull` y `checkNotNull` estrechan gracias a su contrato y dejan un mensaje. El operador de doble exclamación hace lo mismo sin explicar nada, y por eso es el último recurso.
-  </Card>
-</Cards>
+**Copia local con guarda**
 
-<Callout type="warn" title="Un cambio ajeno puede retirarte un smart cast que ya tenías">
+Preferible siempre que haya más de un uso o haga falta salir. Convierte un valor inestable en un `val` estable y documenta cuál es el valor sobre el que razona el bloque.
+
+**Bloque con `let`**
+
+Adecuado para un uso único con efecto. Recuerda que el receptor pasa como argumento y que por tanto ya no es la propiedad sino una copia.
+
+**Aserción con causa**
+
+`requireNotNull` y `checkNotNull` estrechan gracias a su contrato y dejan un mensaje. El operador de doble exclamación hace lo mismo sin explicar nada, y por eso es el último recurso.
+
+**Un cambio ajeno puede retirarte un smart cast que ya tenías**
+
 La estabilidad depende de la declaración, no del uso. Marcar una propiedad como `open`, moverla a otro módulo, añadirle un getter calculado o convertirla en delegada retira el estrechamiento de todos los llamantes a la vez, incluidos los que no cambiaron una sola línea. Conviene tenerlo presente al diseñar una API pública: la forma de una propiedad es parte de su contrato observable.
-</Callout>
 
-<Callout type="dios" title="La estabilidad es la traducción, al lenguaje de tipos, de una vieja regla de la programación concurrente">
+**La estabilidad es la traducción, al lenguaje de tipos, de una vieja regla de la programación concurrente**
+
 Merece la pena reconocer de dónde viene realmente esta exigencia, porque no nació con Kotlin. La familia de fallos que llamamos comprobar y luego usar es una de las más antiguas y más caras de la historia del software: se comprueba una condición sobre un estado compartido, se actúa en función de ella, y en el intervalo entre ambas cosas el estado cambia. Ocurre con ficheros, con permisos, con sesiones, con referencias nulas y con casi cualquier recurso que no esté bajo control exclusivo del hilo que razona. Durante décadas la única defensa fue la disciplina: los manuales de estilo repetían que un campo compartido debía copiarse a una variable local antes de examinarlo, y quien no lo hacía descubría su error meses después en un informe irreproducible. Lo que hace Kotlin es tomar esa regla de estilo y convertirla en una condición del sistema de tipos, con la particularidad de que no la impone en abstracto sino exactamente allí donde importa, que es allí donde el programador pretende usar un hecho demostrado sobre un valor. Y va más lejos, porque generaliza el argumento más allá de la concurrencia: un getter sobrescrito, un delegado que recalcula, una lambda almacenada que reescribe la variable son formas distintas del mismo problema, la de un estado que puede cambiar en un intervalo que el programador creía cerrado. Al tratarlas todas con la misma regla, el lenguaje logra algo poco frecuente, que es que la solución obligatoria coincida con la solución que un experto habría escrito voluntariamente. Por eso conviene resistir la tentación de callar al compilador con una aserción: cada vez que lo haces estás afirmando, sin prueba y sin dejar constancia, que ese intervalo es seguro. A veces lo es. La cuestión es que, cuando dejes de serlo, no habrá nada en el código que lo señale, y el compilador ya te habrá dicho una vez lo que ahora nadie recuerda.
-</Callout>
 
-<Challenge title="Fabrica los contraejemplos">
+**Fabrica los contraejemplos**
+
 1. Escribe la subclase alternante del primer ejemplo y demuestra con una prueba que la aserción falla de forma intermitente.
 2. Convierte un `val` con campo de respaldo en un `val` con getter calculado y observa qué llamantes pierden el estrechamiento sin haber cambiado.
 3. Captura una variable mutable en una lambda que asigne, y comprueba que la denegación aparece incluso si la lambda se define después del uso.
 4. Toma una propiedad `var` compartida de tu código, aplica la copia local con guarda y cuenta cuántas relecturas del getter has eliminado.
 5. Sustituye todos los operadores de doble exclamación de un archivo tuyo por `requireNotNull` con mensaje y valora qué información habrías tenido en la última incidencia.
-</Challenge>

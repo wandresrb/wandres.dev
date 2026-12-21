@@ -7,19 +7,13 @@ position: "49.2"
 duration: "22 min"
 ---
 
-<Lead>
 La primera lección dejó planteado el problema y su suelo teórico; esta desarrolla la respuesta más simple que existe y que, precisamente por simple, es la que usan casi todas las bibliotecas de edición colaborativa que se despliegan hoy. La idea cabe en una frase: si cada operación se identifica por el par formado por quién la hizo y en qué número de secuencia suya, y cada réplica recuerda hasta qué número ha recibido de cada uno de los demás, entonces intercambiar esos resúmenes basta para que ambos lados calculen exactamente lo que le falta al otro, sin ambigüedad, sin probabilidad de error y en una sola ida y vuelta. No hay descenso, no hay filtros, no hay estimaciones: hay una resta. La pregunta interesante no es por qué funciona, que es evidente, sino qué obligaciones contrae quien lo adopta, porque esa resta solo da la respuesta correcta mientras se cumplan dos condiciones silenciosas que el código no comprueba y que el tiempo erosiona: que el historial detrás del vector siga intacto y que el número de participantes no crezca sin control. Esta lección desarrolla el mecanismo, mide su coste real y delimita con precisión los dos escenarios donde deja de servir.
-</Lead>
-
-<Goals>
 
 - Derivar el cálculo de la diferencia como resta de dos vectores de versiones.
 - Entender por qué la exactitud exige contigüidad por actor y qué hacer cuando no la hay.
 - Cuantificar el coste en metadatos según el número de réplicas y de objetos versionados.
 - Reconocer las dos formas en que el mecanismo falla: explosión de actores y poda del historial.
 - Diseñar la vía de escape que todo protocolo basado en vectores necesita tener.
-
-</Goals>
 
 ## La resta que responde a la pregunta
 
@@ -49,14 +43,16 @@ async function sincronizar(remoto) {
 
 Este es exactamente el protocolo que implementan las bibliotecas de edición colaborativa más extendidas: se codifica el vector de estado, se envía, y el otro extremo responde con una actualización que contiene solo lo que falta y que se puede aplicar sin más contexto. La eficiencia es notable porque el coste del mensaje inicial no depende del tamaño del documento ni del número de operaciones acumuladas, sino solamente de cuántos actores distintos han escrito en él alguna vez. Y el resultado es exacto: no hay falsos positivos que reparar ni segundas pasadas que programar.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[replica A envia su vector] --> B[replica B resta entrada a entrada]
   B --> C[B envia los rangos que faltan a A]
   B --> D[B pide los rangos que le faltan a el]
   C --> E[convergencia en una ida y vuelta]
   D --> E
   class A t-blue
-  class E t-green`} />
+  class E t-green
+```
 
 ## Lo que hay que conservar para que la resta valga
 
@@ -66,9 +62,9 @@ Esa lista de excepciones, que en la literatura aparece con nombres como nube de 
 
 La segunda condición silenciosa es más grave porque no se manifiesta en el tamaño de nada, sino en la corrección. La resta devuelve intervalos, y alguien tiene que ser capaz de leer las operaciones de esos intervalos y transmitirlas. Es decir: el vector es un índice sobre un historial, y solo funciona mientras ese historial exista. Todo lo que el nivel de compactación estableció sobre podar el registro de operaciones choca de frente con esta obligación, porque podar por debajo del contador del participante más rezagado deja al vector apuntando a operaciones que ya nadie guarda.
 
-<Callout type="warn" title="Podar el historial invalida la resta sin avisar">
+**Podar el historial invalida la resta sin avisar**
+
 El escenario es concreto y frecuente. Una réplica se queda seis meses sin conectarse; el servidor compacta el historial y conserva solo una instantánea reciente; la réplica vuelve, envía su vector antiguo y la resta produce intervalos perfectamente calculados que apuntan a operaciones que ya no existen. Lo peligroso es lo que ocurre a continuación si nadie lo previó: la implementación ingenua envía lo que encuentra y calla lo que no, la réplica que vuelve actualiza su contador como si hubiera recibido todo y queda permanentemente incompleta, con un vector que afirma que está al día. La única manera correcta de gestionarlo es que el emisor detecte que el intervalo pedido cae por debajo de su horizonte de retención y responda con un error explícito que fuerce una reconciliación por otro mecanismo.
-</Callout>
 
 ## Cuando el vector crece: réplicas, clientes y poda
 
@@ -88,20 +84,21 @@ La última línea del cuadro es la que hunde los almacenes de clave y valor que 
 
 Queda entonces la tentación de podar el vector, quitando entradas de actores que llevan mucho tiempo inactivos. Es correcto solo bajo una condición que hay que poder demostrar: que todas las réplicas del sistema han visto ya todas las operaciones de ese actor, lo que la literatura llama estabilidad causal, y demostrarlo requiere saber quiénes son todas las réplicas y tener noticias recientes de cada una. En una topología abierta, donde cualquiera puede aparecer con una copia antigua, esa demostración no existe, y podar sin ella significa que la reaparición de una réplica antigua producirá reenvíos que ya no se pueden distinguir de operaciones nuevas.
 
-<Cards>
-  <Card icon="➖" title="Exacto y en una ronda">
-    La resta no estima ni se equivoca, y el saludo completo cabe en una ida y vuelta con un mensaje diminuto.
-  </Card>
-  <Card icon="🧾" title="Coste lineal en actores">
-    El resumen crece con cuántos han escrito alguna vez, no con cuánto se ha escrito, lo que suele ser buena noticia.
-  </Card>
-  <Card icon="🔗" title="Depende del historial">
-    El vector indexa un registro de operaciones y deja de ser válido en cuanto ese registro se poda por debajo.
-  </Card>
-  <Card icon="🚪" title="Necesita salida de emergencia">
-    Todo protocolo basado en vectores necesita un camino alternativo para el caso en que la resta no se pueda servir.
-  </Card>
-</Cards>
+**Exacto y en una ronda**
+
+La resta no estima ni se equivoca, y el saludo completo cabe en una ida y vuelta con un mensaje diminuto.
+
+**Coste lineal en actores**
+
+El resumen crece con cuántos han escrito alguna vez, no con cuánto se ha escrito, lo que suele ser buena noticia.
+
+**Depende del historial**
+
+El vector indexa un registro de operaciones y deja de ser válido en cuanto ese registro se poda por debajo.
+
+**Necesita salida de emergencia**
+
+Todo protocolo basado en vectores necesita un camino alternativo para el caso en que la resta no se pueda servir.
 
 ## Dónde encaja de verdad y por dónde se escapa
 
@@ -111,15 +108,15 @@ Fuera de ese territorio el mecanismo no se rompe de golpe sino que se degrada po
 
 Los dos flancos apuntan a lo mismo y anticipan la lección siguiente. Cuando el vector deja de servir, lo que hace falta es un mecanismo que no dependa ni de recordar nada sobre el interlocutor ni de conservar la historia, sino solo del estado actual de ambos lados. El árbol de hashes es exactamente eso, y por eso los sistemas serios llevan los dos: la resta para el noventa y nueve por ciento de las sincronizaciones y la comparación estructural para el uno por ciento en que la resta no se puede calcular o no se puede servir.
 
-<Callout type="dios" title="Un vector de versiones no es un resumen del estado: es un índice sobre una historia que te has comprometido a conservar">
-Aquí está la confusión que produce más incidentes en esta parte de un sistema replicado, y merece enunciarse sin rodeos. Un vector de versiones parece un resumen del estado, con el mismo aire que la raíz de un Merkle DAG, y no lo es en absoluto. La raíz es una función del contenido: dos réplicas con los mismos datos tienen la misma raíz, siempre, sin haber hablado nunca y sin conservar nada. **El vector es una función del camino recorrido**, no del contenido, y su significado no está en él sino en el registro de operaciones al que apunta. De esa diferencia se derivan todas sus virtudes y todos sus fallos. Sus virtudes: si dispones del registro, la resta es exacta, es barata y no necesita ni una segunda ronda. Sus fallos: **el vector no puede detectar que el registro que hay debajo ya no está**, ni que se podó, ni que la instantánea que lo sustituyó cubre otro rango, porque él solo sabe de números. Y de ahí la consecuencia práctica que hay que grabar antes de escribir la primera línea de un sincronizador: **el horizonte de retención del historial es un parámetro del protocolo de sincronización, no una decisión de almacenamiento**, y tratarlo como lo segundo es lo que produce esos dispositivos que juran estar al día y llevan meses incompletos. La regla operativa que se lleva uno de aquí vale para cualquier diseño distribuido, no solo para este: **cuando un metadato afirme algo sobre el estado, comprueba si lo afirma por sí mismo o por referencia a otra cosa**; si es por referencia, has creado un acoplamiento entre dos componentes que evolucionarán por separado, y hay que hacerlo explícito con un error detectable y una vía alternativa, porque la alternativa a un error detectable no es la ausencia de error sino la pérdida silenciosa de datos.
-</Callout>
+**Un vector de versiones no es un resumen del estado: es un índice sobre una historia que te has comprometido a conservar**
 
-<Challenge title="Rompe la resta a propósito y observa el daño">
+Aquí está la confusión que produce más incidentes en esta parte de un sistema replicado, y merece enunciarse sin rodeos. Un vector de versiones parece un resumen del estado, con el mismo aire que la raíz de un Merkle DAG, y no lo es en absoluto. La raíz es una función del contenido: dos réplicas con los mismos datos tienen la misma raíz, siempre, sin haber hablado nunca y sin conservar nada. **El vector es una función del camino recorrido**, no del contenido, y su significado no está en él sino en el registro de operaciones al que apunta. De esa diferencia se derivan todas sus virtudes y todos sus fallos. Sus virtudes: si dispones del registro, la resta es exacta, es barata y no necesita ni una segunda ronda. Sus fallos: **el vector no puede detectar que el registro que hay debajo ya no está**, ni que se podó, ni que la instantánea que lo sustituyó cubre otro rango, porque él solo sabe de números. Y de ahí la consecuencia práctica que hay que grabar antes de escribir la primera línea de un sincronizador: **el horizonte de retención del historial es un parámetro del protocolo de sincronización, no una decisión de almacenamiento**, y tratarlo como lo segundo es lo que produce esos dispositivos que juran estar al día y llevan meses incompletos. La regla operativa que se lleva uno de aquí vale para cualquier diseño distribuido, no solo para este: **cuando un metadato afirme algo sobre el estado, comprueba si lo afirma por sí mismo o por referencia a otra cosa**; si es por referencia, has creado un acoplamiento entre dos componentes que evolucionarán por separado, y hay que hacerlo explícito con un error detectable y una vía alternativa, porque la alternativa a un error detectable no es la ausencia de error sino la pérdida silenciosa de datos.
+
+**Rompe la resta a propósito y observa el daño**
+
 1. Implementa el saludo con vectores sobre un registro de operaciones y comprueba que converge en una ida y vuelta.
 2. Instrumenta el tamaño del vector y haz que cada reconexión genere un actor nuevo; grafica su crecimiento en cien sesiones.
 3. Poda el registro por debajo del contador de una réplica desconectada y observa qué hace tu implementación al reconectarla.
 4. Añade la detección del horizonte de retención y comprueba que ahora el fallo es un error explícito y no una ausencia.
 5. Introduce pérdidas y reordenaciones en el transporte y mide cuánto crece la lista de excepciones del vector.
 6. Cambia el actor del identificador de cliente al de servidor y vuelve a medir el tamaño del vector con mil clientes.
-</Challenge>

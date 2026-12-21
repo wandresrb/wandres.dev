@@ -7,18 +7,12 @@ position: "36.1"
 duration: "21 min"
 ---
 
-<Lead>
 Todo el que llega a Kotlin Multiplatform desde Android llega con una expectativa equivocada, y conviene deshacerla antes de escribir la primera línea. La expectativa dice que KMP sirve para escribir una aplicación y obtener dos, y la realidad dice que KMP sirve para dejar de escribir dos veces aquello que nunca tuvo motivo para escribirse dos veces. La diferencia parece retórica y es económica: la primera lectura conduce a intentar compartirlo todo, chocar contra la interfaz, contra el sistema de permisos y contra el arranque, y concluir a los seis meses que la tecnología no estaba madura; la segunda conduce a trazar una frontera deliberada, colocar en el lado común lo que es genuinamente común y descubrir que ese lado, medido en líneas que de verdad importan, suele ser mucho mayor de lo que la intuición sugiere. Esta lección trata exactamente de dónde cae esa frontera y de por qué cae ahí y no en otro sitio.
-</Lead>
-
-<Goals>
 
 - Situar KMP en el mapa: compilación de Kotlin a varios destinos, no un entorno de ejecución común.
 - Reconocer el gradiente de compartición que va del dominio puro a la interfaz de usuario.
 - Justificar por qué el dominio y la capa de datos son la zona natural de convergencia.
 - Identificar lo que debe quedarse nativo y aprender a defender esa frontera.
-
-</Goals>
 
 ## Qué es realmente KMP y qué no promete
 
@@ -38,15 +32,16 @@ class PoliticaDeReintento(private val maximo: Int, private val base: Duration) {
 
 Lo que KMP no promete es una biblioteca estándar universal de capacidades del dispositivo. Kotlin trae consigo su biblioteca estándar, las corrutinas y las colecciones, y el ecosistema aporta serialización, red y persistencia. Todo lo demás —cámara, biometría, notificaciones, ciclo de vida de la aplicación, gestión de permisos— sigue viviendo en cada plataforma y solo se alcanza declarando una interfaz común e implementándola dos veces. Esto no es un defecto pendiente de corregir: es la consecuencia de que esas capacidades no son las mismas en los dos sistemas, ni en su modelo de permisos, ni en su ciclo de vida, ni en sus garantías.
 
-<Callout type="info" title="El reparto típico no es simétrico">
+**El reparto típico no es simétrico**
+
 En bases de código maduras la proporción compartida se mueve entre el treinta y el setenta por ciento, y esa horquilla dice más de la aplicación que de la tecnología. Una aplicación cuyo valor está en la lógica —cálculo financiero, sincronización compleja, reglas de negocio densas— comparte mucho. Una aplicación cuyo valor está en la interacción —un editor gráfico, una cámara, un reproductor con controles del sistema— comparte poco y no por ello ha fracasado. Medir el éxito de KMP en porcentaje compartido es el equivalente a medir la calidad de un texto en número de palabras.
-</Callout>
 
 ## El gradiente: dominio, datos, presentación, interfaz
 
 La forma útil de razonar es imaginar la aplicación como capas ordenadas por su distancia respecto del sistema operativo, y observar que la facilidad de compartición decrece monótonamente conforme uno se acerca al dispositivo.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Dominio puro - reglas, entidades, casos de uso] --> B[Datos - red, cache, mapeo, sincronizacion]
   B --> C[Presentacion - estado de pantalla y eventos]
   C --> D[Interfaz - composicion, navegacion, gestos]
@@ -55,7 +50,8 @@ La forma útil de razonar es imaginar la aplicación como capas ordenadas por su
   B -.->|comparticion alta con bibliotecas KMP| F
   C -.->|comparticion posible con matices| F
   D -.->|decision abierta| G[Nativo o Compose Multiplatform]
-  E -.->|siempre nativo| H[androidMain e iosMain]`} />
+  E -.->|siempre nativo| H[androidMain e iosMain]
+```
 
 El dominio es trivialmente compartible porque no depende de nada: entidades, reglas de validación, cálculos, máquinas de estado, políticas de reintento. Si el precio con impuestos se calcula igual en los dos sistemas, escribirlo dos veces solo garantiza que algún día diverjan. La capa de datos es la que más beneficio produce, porque concentra la complejidad real —el mapeo de respuestas, la caché, la invalidación, la resolución de conflictos en sincronización— y es exactamente donde los errores se pagan caros y donde la duplicación produce bugs que solo aparecen en una plataforma.
 
@@ -118,35 +114,36 @@ La materialización del gradiente es un conjunto de módulos con dependencias di
 :iosApp              SwiftUI, navegacion, permisos, arranque
 ```
 
-<Callout type="note" title="El dominio no debe depender de nada, ni siquiera de tu propia infraestructura">
+**El dominio no debe depender de nada, ni siquiera de tu propia infraestructura**
+
 La prueba más rápida de que el reparto está bien hecho consiste en intentar compilar el módulo de dominio con las dependencias de red y de persistencia eliminadas del archivo de compilación. Si compila, la frontera es real y podrás mover el resto pieza a pieza con seguridad. Si no compila, lo que tienes no es un dominio sino una capa de servicios con nombre de dominio, y conviene arreglarlo antes de añadir una segunda plataforma, porque una arquitectura confusa duplicada sigue siendo confusa y además ahora tiene dos consumidores.
-</Callout>
 
 Los dos módulos de aplicación, el de Android y el de iOS, no son residuos ni envoltorios finos: son donde vive la identidad del producto en cada sistema y donde se concentra el trabajo que ningún usuario perdona si está mal hecho. Verlos como algo menor porque tienen menos líneas es el error de perspectiva que produce aplicaciones que funcionan y que nadie disfruta usando.
 
-<Cards>
-  <Card icon="🧮" title="Dominio: comparte siempre">
-    Reglas y cálculos sin dependencias son la victoria más barata y la que menos se discute.
-  </Card>
-  <Card icon="🗄️" title="Datos: comparte con ganas">
-    Aquí vive la complejidad real y aquí la duplicación produce los errores más caros.
-  </Card>
-  <Card icon="🎛️" title="Presentación: comparte con criterio">
-    Es posible y útil, pero exige un puente hacia las convenciones de cada plataforma.
-  </Card>
-  <Card icon="🔐" title="Sistema: no comparta nunca">
-    Permisos, arranque y notificaciones no son equivalentes, y fingir que lo son cuesta caro.
-  </Card>
-</Cards>
+**Dominio: comparte siempre**
 
-<Callout type="dios" title="Compartir código es compartir decisiones, y esa es la parte que nadie presupuesta">
+Reglas y cálculos sin dependencias son la victoria más barata y la que menos se discute.
+
+**Datos: comparte con ganas**
+
+Aquí vive la complejidad real y aquí la duplicación produce los errores más caros.
+
+**Presentación: comparte con criterio**
+
+Es posible y útil, pero exige un puente hacia las convenciones de cada plataforma.
+
+**Sistema: no comparta nunca**
+
+Permisos, arranque y notificaciones no son equivalentes, y fingir que lo son cuesta caro.
+
+**Compartir código es compartir decisiones, y esa es la parte que nadie presupuesta**
+
 La discusión pública sobre Kotlin Multiplatform se libra casi entera en el terreno técnico —cuánto se comparte, qué bibliotecas hay, cómo va el compilador— y por eso se pierde de vista lo único que determina si un proyecto KMP sobrevive: cuando dos plataformas comparten un módulo, dejan de poder tomar decisiones por separado sobre lo que ese módulo hace. Hasta ese momento, el equipo de Android podía cambiar el criterio de caducidad de la caché un martes sin avisar a nadie, y el de iOS podía decidir que su política de reintentos era distinta porque su base de usuarios se comportaba de otra manera. Ambas cosas eran deuda, sí, pero también eran autonomía, y la autonomía tiene un valor que no aparece en ninguna métrica de duplicación. El día en que ese criterio vive en `commonMain`, cambiarlo obliga a una conversación entre dos equipos que probablemente tienen prioridades distintas, calendarios de publicación distintos y jefes distintos. Lo que era una decisión local se convierte en una negociación, y las negociaciones se aplazan. El síntoma clásico de un KMP mal gobernado no es un fallo de compilación: es un parámetro que empieza a aceptar un valor para Android y otro para iOS, luego dos, luego una interfaz de configuración inyectada, y al cabo de un año un módulo común que ya no comparte lógica sino que aloja dos lógicas dentro del mismo archivo, con el coste de coordinación de compartir y ninguna de sus ventajas. Por eso la pregunta correcta antes de mover algo al lado común no es si el código es idéntico hoy, sino si estás dispuesto a que sea idéntico siempre; si la respuesta honesta es que las plataformas tendrán motivos legítimos para divergir, ese código no pertenece a `commonMain` aunque hoy se parezca letra por letra. Compartir lo que debe permanecer igual es lo que hace fuerte a KMP; compartir lo que solo casualmente coincide es lo que lo mata, y la diferencia entre ambas cosas nunca se lee en el código, se lee en la organización.
-</Callout>
 
-<Challenge title="Traza la frontera antes de tocar el proyecto">
+**Traza la frontera antes de tocar el proyecto**
+
 1. Toma tu aplicación Android actual y clasifica cada paquete en una de las cinco capas del gradiente, sin cambiar nada de código todavía.
 2. Para cada clase del dominio, comprueba si importa algo de `android.` o de `androidx.`; anota cuántas lo hacen y por qué motivo real.
 3. Elige la regla de negocio más compleja que tengas y escribe, en una frase, qué tendría que ocurrir en el negocio para que Android e iOS la calculasen distinto.
 4. Localiza tres puntos donde tu código toca permisos o notificaciones y verifica que ninguno de ellos aparece en tu candidata a capa compartida.
 5. Estima el porcentaje compartible resultante y compáralo con tu expectativa inicial; explica la diferencia sin recurrir a la madurez de la tecnología.
-</Challenge>

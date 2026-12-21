@@ -7,18 +7,12 @@ position: "25.2"
 duration: "22 min"
 ---
 
-<Lead>
 Un canal sin dueño es una fuga esperando a ocurrir. La pregunta que decide si tu código de canales sobrevive al contacto con producción no es cómo se envía ni cómo se recibe, sino quién es responsable de cerrar, qué ocurre con los elementos que ya estaban dentro cuando eso pasa y cómo se entera el consumidor de que el productor no terminó porque hubiera acabado su trabajo, sino porque explotó. Kotlin responde a las tres con una sola idea: hacer que el canal sea propiedad de una corrutina y que su ciclo de vida coincida con el de esa corrutina. El constructor `produce` es esa idea hecha función, y entenderlo bien es entender por qué cerrar a mano casi siempre es un síntoma.
-</Lead>
-
-<Goals>
 
 - Construir productores con `produce` y explicar qué garantiza su ámbito respecto al cierre del canal.
 - Distinguir con precisión iterar un canal con un bucle de consumirlo con `consumeEach` o `consume`.
 - Separar la operación de cerrar, que pertenece al emisor, de la de cancelar, que pertenece al receptor.
 - Trazar los dos caminos por los que un fallo del productor alcanza al consumidor y al ámbito padre.
-
-</Goals>
 
 ## El productor como corrutina: produce
 
@@ -47,9 +41,9 @@ Ese `use` dentro del bloque ilustra la propiedad más valiosa del constructor: c
 
 Que el tipo de retorno sea `ReceiveChannel` y no `Channel` tampoco es casualidad: el llamante no puede enviar ni cerrar, solo consumir. El único que envía es el bloque, y el único que cierra es el ciclo de vida de la corrutina.
 
-<Callout type="warn" title="Marcado como experimental desde siempre">
+**Marcado como experimental desde siempre**
+
 `produce` lleva años anotado como API experimental de corrutinas, no porque vaya a desaparecer sino porque su interacción con la concurrencia estructurada y el manejo de excepciones ha ido puliéndose. Necesitarás el `OptIn` correspondiente, y conviene saber que el compilador te lo está recordando por una razón real y no por burocracia.
-</Callout>
 
 ## Iterar, consumir y terminar
 
@@ -75,32 +69,35 @@ De ahí sale una regla que parece un detalle y no lo es: `consumeEach` es correc
 
 Queda una tentación que hay que desactivar de raíz: preguntar al canal si está cerrado antes de actuar. Las propiedades que informan de ello existen, pero consultarlas es una carrera contra el otro extremo, porque entre la pregunta y la acción cualquier cosa puede haber pasado. La forma correcta de saber si un canal terminó es intentar la operación y mirar su resultado, no consultar un estado que ya está caduco cuando lo lees.
 
-<Cards>
-  <Card icon="🚪" title="close pertenece al emisor">
-    Marca el final de la secuencia. Los elementos ya presentes en el buffer se entregan igualmente antes de que el receptor vea el final. Es idempotente y devuelve si fue el primero en cerrar.
-  </Card>
-  <Card icon="✂️" title="cancel pertenece al receptor">
-    Declara que ya no se quiere nada más. Descarta el buffer de inmediato y hace fallar los envíos pendientes. No es un cierre educado, es una interrupción.
-  </Card>
-  <Card icon="🧾" title="close con causa">
-    Adjunta una excepción al final de la secuencia. Todo receptor que llegue a ese punto la relanzará, lo que convierte el canal en un transporte de errores además de datos.
-  </Card>
-  <Card icon="🧹" title="onUndeliveredElement">
-    La única red bajo los elementos que ya entraron y nunca saldrán, porque un `cancel` llegó antes que su receptor. Sin él, cancelar es perder en silencio.
-  </Card>
-</Cards>
+**close pertenece al emisor**
+
+Marca el final de la secuencia. Los elementos ya presentes en el buffer se entregan igualmente antes de que el receptor vea el final. Es idempotente y devuelve si fue el primero en cerrar.
+
+**cancel pertenece al receptor**
+
+Declara que ya no se quiere nada más. Descarta el buffer de inmediato y hace fallar los envíos pendientes. No es un cierre educado, es una interrupción.
+
+**close con causa**
+
+Adjunta una excepción al final de la secuencia. Todo receptor que llegue a ese punto la relanzará, lo que convierte el canal en un transporte de errores además de datos.
+
+**onUndeliveredElement**
+
+La única red bajo los elementos que ya entraron y nunca saldrán, porque un `cancel` llegó antes que su receptor. Sin él, cancelar es perder en silencio.
 
 ## Cuando el productor falla
 
 Aquí está la parte que más código real rompe. Si el bloque de `produce` lanza una excepción, ocurren dos cosas a la vez y hay que tener las dos en la cabeza.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Excepcion dentro de produce] --> B[El canal se cierra con esa causa]
   A --> C[La corrutina hija falla]
   B --> D[El consumidor la relanza en receive]
   C --> E[El ambito padre se cancela]
   E --> F[Los demas hijos se cancelan tambien]
-  D --> G[Se maneja como una excepcion normal]`} />
+  D --> G[Se maneja como una excepcion normal]
+```
 
 La primera: el canal se cierra con esa excepción como causa, de modo que el consumidor la recibirá en su próximo `receive` o al final de su bucle. La segunda: la corrutina del productor es hija del ámbito, así que su fallo cancela al padre y con él al resto de hermanos, siguiendo las reglas normales de la concurrencia estructurada. El error de diseño clásico consiste en creer que el canal *sustituye* a la propagación estructural y envolver el bucle consumidor en un `try` esperando que eso contenga el fallo. No lo contiene: lo captura en un sitio mientras el ámbito ya se está desmontando por el otro.
 
@@ -132,18 +129,18 @@ fun CoroutineScope.registros(ruta: Path) = produce<Registro> {
 
 Es más código y bastante más honesto, porque hace visible en el tipo que esta secuencia puede contener fallos parciales sin que eso termine el trabajo. La distinción que estás codificando es la que separa un fallo *del elemento* de un fallo *de la fuente*: el primero es un dato y debe viajar como dato; el segundo es el final de la secuencia y debe viajar como cierre con causa. Mezclarlos —capturar la excepción de disco y enviarla como elemento, o dejar que un carácter mal codificado tumbe la lectura entera— es el origen de la mayoría de los productores que se comportan de forma incomprensible bajo datos reales.
 
-<Callout type="tip" title="Si escribes close a mano, pregúntate quién más podría cerrarlo">
+**Si escribes close a mano, pregúntate quién más podría cerrarlo**
+
 Un `close` explícito solo es correcto cuando hay exactamente un emisor y ese emisor conoce el final de la secuencia. En cuanto hay dos, cerrar es una carrera: el primero que termina apaga la luz para todos. La solución no es coordinar los cierres con banderas, es dejar que el ámbito que los contiene a todos sea quien decida el final.
-</Callout>
 
-<Callout type="dios" title="El cierre de un canal no es una operación de limpieza sino el último elemento de la secuencia, y tratarlo como tal resuelve de golpe la mitad de los problemas de ciclo de vida">
+**El cierre de un canal no es una operación de limpieza sino el último elemento de la secuencia, y tratarlo como tal resuelve de golpe la mitad de los problemas de ciclo de vida**
+
 La intuición que arruina el código de canales es la que hereda de los ficheros y los sockets: abrir, usar, cerrar en un bloque final. Bajo esa intuición, cerrar es higiene, algo que se hace después de que lo importante haya ocurrido, y por eso se escribe en el sitio donde uno recuerda escribirlo y se olvida en las tres rutas de salida que uno no había previsto. La intuición correcta es la contraria: en un canal, el cierre es información y viaja por el mismo carril que los datos. Cuando un productor cierra, no está liberando un recurso, está enviando el último mensaje de la conversación, un mensaje que dice *no habrá más* y que, si lleva causa adjunta, dice además *no habrá más porque esto se rompió*. Esa distinción tiene consecuencias inmediatas y muy concretas. Explica por qué el cierre no descarta el buffer: los elementos que ya estaban dentro fueron enviados **antes** que el mensaje de final, y entregarlos primero es simplemente respetar el orden de la secuencia. Explica por qué cancelar sí descarta: cancelar no es enviar un último mensaje sino declarar que la conversación entera dejó de importar, y ahí ya no hay orden que respetar. Explica por qué el cierre debe ser idempotente y por qué solo el emisor puede hacerlo: un mensaje de final que pudiera enviarse dos veces, o que pudiera enviar quien no está hablando, sería un mensaje sin significado. Y explica, sobre todo, por qué `produce` es superior a construir el canal a mano: al ligar el final de la secuencia al final de la corrutina, hace que ese último mensaje se envíe siempre y exactamente una vez, en cada ruta de salida imaginable, incluida la que tú no imaginaste. La consecuencia práctica es una regla que puedes aplicar sin pensar: si en tu código aparece un `close` fuera de un bloque cuya terminación *es* el final de la secuencia, no estás cerrando un canal, estás intentando sincronizar dos ciclos de vida a mano. Y sincronizar ciclos de vida a mano es precisamente el trabajo que la concurrencia estructurada existe para quitarte.
-</Callout>
 
-<Challenge title="Rompe y repara un productor">
+**Rompe y repara un productor**
+
 1. Escribe un `produce` que lea un fichero línea a línea y haz que falle a mitad. Comprueba dónde aparece la excepción en el consumidor y qué le ocurre al ámbito que los contiene.
 2. Sustituye el `consumeEach` por un bucle `for` con un `break` en el elemento diez. Verifica con un `finally` en el productor si llegó a ejecutarse y explica el resultado.
 3. Repite el punto anterior con `consume` y compara. Escribe en una frase la regla que has descubierto.
 4. Lanza dos consumidores sobre el mismo canal usando `consumeEach` en ambos y observa el desastre. Arréglalo cambiando a bucles `for` y cerrando desde el ámbito común.
 5. Reescribe el productor para que emita un tipo sellado con casos de éxito y de fallo en lugar de fallar. Compara qué garantiza cada versión y decide cuál querrías en un servicio que no puede caerse por una línea mal formada.
-</Challenge>

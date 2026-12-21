@@ -7,18 +7,12 @@ position: "19.1"
 duration: "18 min"
 ---
 
-<Lead>
 Hay una clase de decisión de arquitectura que se toma implícitamente, sin que nadie la formule, el día en que alguien escribe una consulta que devuelve una lista completa. Funciona con las cien filas de la base de datos de desarrollo, funciona con las mil del entorno de pruebas, y falla en producción tres meses después, cuando un usuario concreto acumula cuarenta mil registros y su aplicación tarda once segundos en abrir una pantalla o muere directamente sin dejar rastro útil. Lo interesante de ese fallo es que no es un error de programación en ningún sentido convencional: el código es correcto, los tests pasan, la lógica es impecable. Lo que falla es un supuesto no escrito —que el conjunto de datos cabe— y los supuestos no escritos son los que sobreviven a todas las revisiones. La paginación es la respuesta disciplinada a ese supuesto, y como toda disciplina tiene un coste que solo merece la pena pagar cuando el problema es real. Esta lección trata precisamente de saber cuándo lo es.
-</Lead>
-
-<Goals>
 
 - Cuantificar el coste de memoria, red y latencia de cargar un conjunto de datos completo.
 - Distinguir las tres capas donde el volumen se paga y entender que las listas perezosas solo cubren una.
 - Delimitar el contrato de la librería de paginación: qué garantiza, qué automatiza y qué deja en tus manos.
 - Decidir con criterio si un caso concreto justifica la complejidad de introducir `Paging`.
-
-</Goals>
 
 ## La aritmética que nadie hace
 
@@ -28,9 +22,9 @@ Empecemos por los números, porque la intuición engaña sistemáticamente en es
 
 Treinta megabytes no suenan alarmantes hasta que se recuerda cuál es el presupuesto real. Un dispositivo de gama media asigna a cada aplicación un montículo del orden de ciento veintiocho o doscientos cincuenta y seis megabytes, del que una parte considerable ya está ocupada por el propio marco de trabajo, por las imágenes en caché y por la maquinaria de la interfaz. Cargar un tercio del presupuesto disponible en una sola lista no es un fallo inmediato, sino algo peor: es una aplicación que funciona bien en tu dispositivo de desarrollo y que en manos del usuario con más datos —que suele ser también el más valioso— sufre expulsiones frecuentes del proceso, pausas largas del recolector de basura y un cierre inesperado ocasional que ningún informe explica bien.
 
-<Callout type="warn" title="El sesgo del conjunto de datos pequeno">
+**El sesgo del conjunto de datos pequeno**
+
 Los datos de desarrollo son siempre pequeños, limpios y recientes. Los de producción son grandes, sucios y antiguos. La distribución del tamaño de las colecciones por usuario no es normal sino de cola larga: la mediana puede ser de doscientos elementos mientras el percentil noventa y nueve supera los cincuenta mil. Si tu decisión de arquitectura solo contempla la mediana, has diseñado para el usuario que menos te importa perder.
-</Callout>
 
 Conviene además recordar que el montículo no es el único recinto que se llena. Cada cadena de esos cuarenta mil objetos es un objeto más con su propia cabecera, la deserialización crea estructuras intermedias que viven hasta la siguiente recolección, y la propia lista mantiene un vector de referencias que se redimensiona copiando. El pico de memoria durante la carga es sensiblemente mayor que el estado estable posterior, y es en ese pico donde ocurren los cierres inesperados: la aplicación no muere porque los datos ocupen mucho, sino porque durante un instante ocupan casi el doble.
 
@@ -56,17 +50,17 @@ Hay un último factor que agrava los tres anteriores y que se olvida al razonar 
 
 El error conceptual más extendido consiste en creer que el problema ya está resuelto porque se usa una lista perezosa. Conviene separar con nitidez las tres capas independientes en las que el volumen se manifiesta, porque cada una tiene su propia solución y resolver una no resuelve las otras. La confusión es comprensible: las tres se refieren a la misma lista y las tres hablan de mostrar solo una parte. Pero la parte a la que se refiere cada una es distinta, y las técnicas que las resuelven no se sustituyen entre sí.
 
-<Cards>
-  <Card icon="🌐" title="Capa de transporte">
-    Cuántos bytes viajan por la red y cuánto tarda la primera respuesta útil. Se resuelve pidiendo páginas al servidor, nunca conjuntos completos.
-  </Card>
-  <Card icon="🧠" title="Capa de memoria">
-    Cuántos objetos de dominio están vivos simultáneamente en el montículo. Se resuelve manteniendo una ventana deslizante y liberando lo que queda lejos.
-  </Card>
-  <Card icon="🖼️" title="Capa de composicion">
-    Cuántos nodos de interfaz existen a la vez. Es lo único que resuelve una lista perezosa por sí sola.
-  </Card>
-</Cards>
+**Capa de transporte**
+
+Cuántos bytes viajan por la red y cuánto tarda la primera respuesta útil. Se resuelve pidiendo páginas al servidor, nunca conjuntos completos.
+
+**Capa de memoria**
+
+Cuántos objetos de dominio están vivos simultáneamente en el montículo. Se resuelve manteniendo una ventana deslizante y liberando lo que queda lejos.
+
+**Capa de composicion**
+
+Cuántos nodos de interfaz existen a la vez. Es lo único que resuelve una lista perezosa por sí sola.
 
 Una `LazyColumn` alimentada con una lista de cuarenta mil elementos compone únicamente los veinte visibles, y en ese sentido su promesa se cumple. Pero los cuarenta mil objetos de dominio siguen en memoria, los cuarenta mil viajaron por la red y los cuarenta mil se deserializaron antes de pintar nada. La pereza de la interfaz es real y valiosa, y es exactamente ortogonal al problema de los datos. Confundirlas es el equivalente a creer que una ventana pequeña reduce el tamaño de la habitación.
 
@@ -78,7 +72,8 @@ Existe también una cuarta capa, menos citada y a veces determinante: la de las 
 
 Una consecuencia práctica de esta separación es que existen aplicaciones que hacen bien las tres capas y aplicaciones que hacen bien la tercera y creen haber hecho las tres. La forma de distinguirlas no es leer el código de la pantalla, sino mirar el tipo que viaja desde el repositorio: si es una colección completa, las dos primeras capas están sin resolver por muy perezosa que sea la lista que la consume.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   RED[Red o base de datos] --> CAPA1{Se piden paginas}
   CAPA1 -->|No| T1[Megabytes descargados y segundos de espera]
   CAPA1 -->|Si| MEM{Se libera lo lejano}
@@ -89,7 +84,8 @@ Una consecuencia práctica de esta separación es que existen aplicaciones que h
   class OK t-green
   class T1 t-red
   class T2 t-red
-  class T3 t-red`} />
+  class T3 t-red
+```
 
 ## Qué resuelve Paging y a qué precio
 
@@ -99,9 +95,9 @@ Esa distinción merece énfasis porque explica por qué tantos equipos abandonan
 
 Lo que aporta se puede enumerar con honestidad. Mantiene una ventana deslizante de páginas cargadas y descarta las que quedan suficientemente lejos, con lo que el consumo de memoria deja de crecer con el tiempo de sesión. Dispara la carga de la página siguiente exactamente una vez por umbral, sin las ráfagas de peticiones duplicadas que produce la detección ingenua. Expone un estado de carga por extremo, distinguiendo la carga inicial de la carga hacia delante y hacia atrás, con sus errores y su operación de reintento. Sobrevive a los cambios de configuración conservando la posición y las páginas ya cargadas. Y ofrece un mecanismo de invalidación coherente, de modo que cuando los datos subyacentes cambian la lista se reconstruye sin que el usuario pierda el sitio.
 
-<Callout type="info" title="Lo que hay debajo del nombre">
+**Lo que hay debajo del nombre**
+
 El paquete se compone de tres piezas conceptuales que veremos una a una en las lecciones siguientes. `PagingSource` sabe cargar una página dada una clave. `Pager` orquesta las cargas y produce un flujo de `PagingData`. `RemoteMediator` coordina una fuente local y una remota cuando quieres que la base de datos sea la única fuente de verdad. Todo lo demás son transformaciones y adaptadores alrededor de esas tres.
-</Callout>
 
 El precio también hay que enunciarlo sin adornos. El `PagingData` no es una lista: no se puede indexar, no se puede recorrer, no tiene tamaño y no se puede comparar con otro. Esa opacidad es deliberada —es lo que permite que la ventana deslice sin que nadie sostenga referencias— pero rompe todos los reflejos adquiridos. Las transformaciones son perezosas y se aplican por elemento a medida que se presenta, lo que hace que cualquier operación que necesite ver el conjunto completo, como ordenar o agrupar globalmente, sea imposible en esta capa y deba resolverse antes, en la consulta o en el servidor. Y la superficie de estados a manejar en la interfaz se multiplica: ya no hay cargando y cargado, sino carga inicial, anexado, prefijado, refresco, error por extremo y fin de paginación, cada uno con su representación visual.
 
@@ -109,9 +105,9 @@ Hay además un coste organizativo que rara vez se contabiliza y que conviene ant
 
 También conviene ser exacto sobre lo que la librería no hace, porque la expectativa contraria produce decepciones caras. No sincroniza: no sabe fusionar cambios locales con remotos ni resolver conflictos de escritura. No busca: un término de búsqueda cambia el conjunto y obliga a reconstruir el flujo entero, no a filtrar el existente. No ordena: el orden pertenece a la consulta o al servidor. No garantiza coherencia entre páginas: si el conjunto cambia en el servidor mientras navegas, verás duplicados o ausencias, y evitarlo es responsabilidad del diseño de las claves. Y no reduce por sí sola el número de peticiones totales; en un usuario que recorra la lista entera hará más peticiones, no menos. Lo que cambia es que ese usuario es raro y el que mira dos pantallas es la norma.
 
-<Callout type="tip" title="El indicador mas honesto de que la necesitas">
+**El indicador mas honesto de que la necesitas**
+
 Si en tu codigo actual existe alguna variante de cargar los primeros doscientos y ya veremos, ya has decidido paginar; simplemente lo has hecho con un limite arbitrario, sin forma de continuar y sin decírselo al usuario. Ese recorte silencioso es peor que cualquiera de las dos alternativas honestas, porque produce una aplicación que oculta datos sin que nadie sepa que lo hace.
-</Callout>
 
 Una advertencia sobre la interfaz que conviene hacer aquí y no más tarde: paginar cambia lo que el usuario puede saber de la lista. Deja de haber un total fiable, la barra de desplazamiento deja de representar la proporción recorrida y la búsqueda local deja de ser posible. Esas tres pérdidas son visibles y hay que compensarlas conscientemente —con un contador que venga del servidor, con una barra que no mienta sobre lo que no conoce, con una búsqueda que se resuelva en la fuente— o el usuario percibirá la aplicación como menos capaz aunque técnicamente sea más sólida.
 
@@ -131,14 +127,14 @@ Y conviene desactivar de antemano el argumento que aparece siempre en estas disc
 
 Las lecciones siguientes construyen el patrón completo en orden: primero la fuente de páginas y su sistema de claves, después el consumo en la interfaz con sus estados, luego la coordinación entre base de datos local y red, y por último las transformaciones y las pruebas. Antes de escribir la primera línea, sin embargo, conviene tener contestada la pregunta de esta lección, porque es la única que no se puede corregir después con más código.
 
-<Callout type="dios" title="Paginar es aceptar que el conjunto de datos es mas grande que el programa">
-Merece la pena detenerse en la naturaleza del cambio conceptual que se produce al paginar, porque es mucho mayor de lo que sugiere el aspecto del código y explica por qué la transición resulta incómoda incluso a programadores experimentados. Casi todo lo que aprendemos a hacer con colecciones descansa en una premisa silenciosa: que la colección cabe. Que podemos preguntarle su tamaño, recorrerla dos veces, ordenarla, buscarla, compararla con otra. Esa premisa es tan cotidiana que ni siquiera la registramos como premisa; es simplemente lo que una lista es. Paginar consiste en retirarla, y al retirarla se derrumba de golpe una familia entera de operaciones que dábamos por gratuitas. No hay tamaño porque el tamaño vive en el servidor y cambia mientras lo miras. No hay recorrido completo porque recorrerlo obligaría a materializar lo que precisamente no queremos materializar. No hay igualdad estructural porque dos flujos de datos paginados no son dos valores, sino dos procesos. Lo que queda en su lugar es algo distinto y más humilde: una ventana móvil sobre un conjunto potencialmente infinito, del que solo conoces con certeza lo que estás mirando ahora mismo y una vaga promesa de que hay más en ambas direcciones. Esa es exactamente la relación que un programa tiene con el mundo real, y ahí está el punto profundo: la lista completa en memoria nunca fue la representación fiel de los datos, sino una simplificación que funcionaba mientras los datos fueran pequeños. La paginación no añade complejidad artificial al modelo; retira una simplificación que había dejado de ser cierta. Por eso duele tanto y por eso es correcta. Y por eso también el criterio para adoptarla no es técnico sino epistemológico: la pregunta que hay que hacerse no es cuánto pesa la lista hoy, sino si tu programa tiene derecho a seguir creyendo que puede conocer el conjunto entero.
-</Callout>
+**Paginar es aceptar que el conjunto de datos es mas grande que el programa**
 
-<Challenge title="Mide antes de decidir">
+Merece la pena detenerse en la naturaleza del cambio conceptual que se produce al paginar, porque es mucho mayor de lo que sugiere el aspecto del código y explica por qué la transición resulta incómoda incluso a programadores experimentados. Casi todo lo que aprendemos a hacer con colecciones descansa en una premisa silenciosa: que la colección cabe. Que podemos preguntarle su tamaño, recorrerla dos veces, ordenarla, buscarla, compararla con otra. Esa premisa es tan cotidiana que ni siquiera la registramos como premisa; es simplemente lo que una lista es. Paginar consiste en retirarla, y al retirarla se derrumba de golpe una familia entera de operaciones que dábamos por gratuitas. No hay tamaño porque el tamaño vive en el servidor y cambia mientras lo miras. No hay recorrido completo porque recorrerlo obligaría a materializar lo que precisamente no queremos materializar. No hay igualdad estructural porque dos flujos de datos paginados no son dos valores, sino dos procesos. Lo que queda en su lugar es algo distinto y más humilde: una ventana móvil sobre un conjunto potencialmente infinito, del que solo conoces con certeza lo que estás mirando ahora mismo y una vaga promesa de que hay más en ambas direcciones. Esa es exactamente la relación que un programa tiene con el mundo real, y ahí está el punto profundo: la lista completa en memoria nunca fue la representación fiel de los datos, sino una simplificación que funcionaba mientras los datos fueran pequeños. La paginación no añade complejidad artificial al modelo; retira una simplificación que había dejado de ser cierta. Por eso duele tanto y por eso es correcta. Y por eso también el criterio para adoptarla no es técnico sino epistemológico: la pregunta que hay que hacerse no es cuánto pesa la lista hoy, sino si tu programa tiene derecho a seguir creyendo que puede conocer el conjunto entero.
+
+**Mide antes de decidir**
+
 1. Elige la pantalla con la lista más larga de tu aplicación y estima el tamaño en bytes de un elemento de dominio contando cabeceras, punteros y cadenas.
 2. Genera un conjunto sintético en el percentil noventa y nueve de tus usuarios reales y mide el montículo con el perfilador antes y después de cargarlo.
 3. Cronometra el tiempo desde la petición hasta el primer píxel útil con ese conjunto y con uno de veinte elementos; anota la diferencia.
 4. Clasifica todas las listas de tu aplicación en acotadas por diseño, de crecimiento ilimitado y de acceso no secuencial, y justifica cada clasificación.
 5. Para una lista acotada, escribe dónde queda documentado el límite y qué ocurre el día que alguien lo supere.
-</Challenge>

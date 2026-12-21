@@ -7,18 +7,12 @@ position: "51.2"
 duration: "22 min"
 ---
 
-<Lead>
 Hay una asimetría en el corazón de internet que ninguna biblioteca puede derogar: casi cualquier máquina puede iniciar una conexión hacia una máquina pública, y casi ninguna máquina pública puede iniciar una conexión hacia una máquina doméstica. La documentación de libp2p lo formula dividiendo los nodos en públicos y no públicos, y observando que la mayoría de los nodos de casa, de oficina y todos los móviles caen del lado no público. Perforar es el conjunto de trucos que convierte esa asimetría en una simetría temporal, y funciona por una razón sorprendentemente frágil: el router de cada lado guarda una entrada en su tabla de estado cuando sale un paquete, y si el paquete del otro extremo llega mientras esa entrada sigue viva, lo deja pasar creyendo que es una respuesta. Todo lo demás —sondeos, reservas, sincronización de relojes— existe para conseguir que esos dos paquetes salgan al mismo tiempo. Y todo lo demás falla lo bastante a menudo como para que el plan de reserva no sea una nota al pie.
-</Lead>
-
-<Goals>
 
 - Explicar el mecanismo de la perforación en términos de la tabla de estado del router.
 - Reconstruir la coreografía completa de libp2p, desde el sondeo de alcanzabilidad hasta la sincronización.
 - Identificar las configuraciones de red donde la perforación falla de forma sistemática.
 - Dimensionar el relevo de reserva como componente de diseño y no como excepción.
-
-</Goals>
 
 ## El router dice que no, y tiene sus razones
 
@@ -34,13 +28,14 @@ libp2p se inspira declaradamente en el protocolo de establecimiento interactivo 
 
 En la **fase de preparación**, el nodo empieza por averiguar si acaso necesita perforar. El protocolo de autodiagnóstico de alcanzabilidad —equivalente funcional del sondeo clásico— consiste en que el nodo pide a otros pares que intenten marcarle en las direcciones que sospecha que son suyas, direcciones que ha aprendido sobre todo mediante `identify`, y esos pares le informan del resultado. Con esos informes el nodo se hace una idea de si es marcable desde fuera. Si no lo es, descubre relevos de forma dinámica; en la red de ficheros distribuidos que le dio origen, esto se hace consultando en la tabla de Kademlia los relevos públicos más cercanos a su propio identificador. Con cada relevo descubierto negocia una **reserva**: le pide que escuche conexiones en su nombre, y si el relevo acepta, el nodo puede anunciarse como alcanzable a través de él.
 
-<Callout type="tip" title="La reserva con límites es lo que hace que haya relevos suficientes">
+**La reserva con límites es lo que hace que haya relevos suficientes**
+
 El detalle que sostiene todo el edificio es que el relevo puede acotar los recursos que dedica a cada reserva por número de conexiones, por tiempo y por bytes. Esa acotación es la razón por la que en una red como la de ficheros distribuidos **cualquier nodo público puede actuar de relevo sin consumo elevado**. Sin límites, ser relevo sería un acto de caridad que solo unos pocos podrían permitirse y la red tendría cuellos de botella escasos y frágiles; con límites, el relevo pasa a ser un servicio barato y abundante que se presta de paso. Cuando evalúes cualquier diseño de perforación, busca primero dónde están los límites de recurso del intermediario: si no los encuentras, el diseño no escala aunque el protocolo sea correcto.
-</Callout>
 
 La **fase de perforación** empieza cuando A quiere hablar con B y solo dispone de la dirección anunciada a través del relevo. A conecta directamente con el relevo, le pide un canal hacia B, el relevo reenvía la petición, B la acepta, y ambos extremos quedan unidos por un canal bidireccional que acto seguido se protege con TLS. Sobre ese canal ya seguro corre el protocolo de promoción a conexión directa, que es donde ocurre la sincronización fina.
 
-<Mermaid code={`sequenceDiagram
+```mermaid
+sequenceDiagram
   participant A
   participant R as relevo
   participant B
@@ -55,7 +50,8 @@ La **fase de perforación** empieza cuando A quiere hablar con B y solo dispone 
   Note over A: espera la mitad del tiempo medido
   A->>B: marcado directo
   B->>A: marcado directo al recibir la sincronizacion
-  Note over A,B: los dos paquetes se cruzan y perforan a la vez`} />
+  Note over A,B: los dos paquetes se cruzan y perforan a la vez
+```
 
 Ese cálculo de la mitad del tiempo de ida y vuelta es la pieza más bonita del protocolo y la más fácil de pasar por alto. A no puede decirle a B *marca ahora*, porque el mensaje tarda en llegar. Lo que hace es medir cuánto tarda un viaje completo a través del relevo, enviar la señal de sincronización y esperar exactamente la mitad de ese tiempo antes de marcar. B marca en cuanto recibe la señal. Si la medida fue buena, los dos marcados salen prácticamente a la vez y cada paquete encuentra al llegar la quíntupla que el otro acaba de crear. Toda la perforación se juega en esa estimación.
 
@@ -82,30 +78,31 @@ Merece la pena entender por qué se resiste ese diez o treinta por ciento restan
 
 De todo lo anterior se deduce una regla que conviene escribir en el documento de arquitectura antes que ninguna otra: **el relevo no es el modo degradado, es un modo de operación normal para una fracción conocida de tus usuarios**. Si la perforación acierta en el setenta por ciento de los casos, tres de cada diez conversaciones de tu producto irán por relevo de forma permanente, no transitoria. Diseñar como si eso fuera una excepción produce sistemas que funcionan de maravilla en la mesa del equipo y son inservibles en una oficina con cortafuegos.
 
-<Cards>
-  <Card icon="🚪" title="La quíntupla es todo">
-    Origen, destino, puertos y protocolo. La perforación existe porque esa entrada de la tabla dura un rato y deja pasar lo que parezca respuesta.
-  </Card>
-  <Card icon="🤝" title="Sincronizar es el arte">
-    Medir el viaje completo por el relevo y esperar la mitad. Sin esa estimación no hay simultaneidad y sin simultaneidad no hay agujero.
-  </Card>
-  <Card icon="📉" title="Setenta por ciento">
-    La cifra de libp2p en condiciones reales. iroh reporta cerca de nueve de cada diez sobre QUIC. Ninguna de las dos es cien.
-  </Card>
-  <Card icon="🛟" title="Relevo permanente">
-    Para la minoría que no perfora, el relevo no es transitorio. Presupuesta su ancho de banda como gasto recurrente, no como incidencia.
-  </Card>
-</Cards>
+**La quíntupla es todo**
 
-<Callout type="dios" title="La perforación no vence al cortafuegos: obtiene su permiso, y por eso siempre habrá un resto irreductible">
+Origen, destino, puertos y protocolo. La perforación existe porque esa entrada de la tabla dura un rato y deja pasar lo que parezca respuesta.
+
+**Sincronizar es el arte**
+
+Medir el viaje completo por el relevo y esperar la mitad. Sin esa estimación no hay simultaneidad y sin simultaneidad no hay agujero.
+
+**Setenta por ciento**
+
+La cifra de libp2p en condiciones reales. iroh reporta cerca de nueve de cada diez sobre QUIC. Ninguna de las dos es cien.
+
+**Relevo permanente**
+
+Para la minoría que no perfora, el relevo no es transitorio. Presupuesta su ancho de banda como gasto recurrente, no como incidencia.
+
+**La perforación no vence al cortafuegos: obtiene su permiso, y por eso siempre habrá un resto irreductible**
+
 Casi todo el material divulgativo sobre este tema usa el verbo equivocado y ese verbo contamina el razonamiento posterior. Se habla de *atravesar* la traducción de direcciones, de *saltarse* el cortafuegos, de *perforar* —el propio nombre de la técnica— como si hubiera algo que romper. No hay nada que romper. Lo que ocurre es exactamente lo contrario y el matiz es decisivo: **la perforación consigue que el cortafuegos autorice el tráfico aplicando su regla normal, no una excepción**. El router de B deja entrar el paquete de A porque encuentra una quíntupla que el propio B creó al enviar su paquete; desde el punto de vista del router, no ha ocurrido nada extraordinario, ha entregado lo que parecía una respuesta a una petición legítima de su usuario. La técnica no vulnera la política de seguridad, la satisface. De esa reformulación se derivan tres consecuencias que ordenan todo el nivel. La primera es que **el éxito depende por entero de la política del router, no de tu habilidad**: si el equipo del otro lado asigna puertos impredecibles o descarta por norma lo no solicitado, no hay astucia posible, y por eso el resto que no perfora es irreductible y no un defecto de implementación pendiente de arreglar. La segunda es que **la sincronización es el único parámetro que controlas**, y de ahí que protocolos enteros existan solo para estimar bien un tiempo de ida y vuelta; toda la ingeniería seria de perforación es, en el fondo, ingeniería de relojes. Y la tercera, la que más consecuencias tiene sobre el producto: si la perforación es una autorización y no un asalto, entonces **el relevo no es el fracaso de la perforación sino su complemento estructural**, la parte del diseño que atiende a los usuarios cuya política de red simplemente no concede ese permiso. Los sistemas que tratan el relevo como plan de emergencia acaban descubriendo, con el producto ya en manos de usuarios, que su plan de emergencia soporta a un tercio de la base instalada y no está dimensionado ni presupuestado para ello. Los que lo tratan desde el principio como un modo de operación de primera clase construyen algo que funciona en la oficina, en el móvil y en la red del hotel. La lección siguiente estudia una pila que hizo justo eso, y la posterior explica por qué su relevo puede permitirse ser barato.
-</Callout>
 
-<Challenge title="Mide tu propia tasa de perforación antes de creerte ninguna cifra">
+**Mide tu propia tasa de perforación antes de creerte ninguna cifra**
+
 1. Instrumenta tu aplicación para registrar, en cada conexión, si acabó siendo directa o por relevo, y guarda el dato con la clase de red.
 2. Recoge una semana de datos reales de usuarios y calcula tu porcentaje: casi con seguridad no coincidirá con el de ningún manual.
 3. Prueba la misma pareja de dispositivos varias veces en la misma red y comprueba la propiedad de determinismo que documenta iroh.
 4. Repite la prueba en una red móvil y en una red corporativa, que son los dos escenarios donde la documentación anticipa fallos.
 5. Estima el ancho de banda mensual de relevo que necesitarías si tu tasa de perforación cayera diez puntos.
 6. Escribe qué hace tu interfaz durante los segundos en que la conexión todavía va por relevo y aún no ha promocionado a directa.
-</Challenge>

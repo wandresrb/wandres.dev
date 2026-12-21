@@ -7,19 +7,13 @@ position: "55.4"
 duration: "24 min"
 ---
 
-<Lead>
 Un grupo estático es un problema resuelto: se genera una clave, se reparte y se acabó. Los grupos reales no son estáticos. Entra alguien nuevo el lunes, se va alguien el jueves, un dispositivo se pierde el viernes y hay que darlo de baja, y cada uno de esos sucesos exige que la clave con la que se cifra deje de ser la de antes. Hacerlo con dos personas es trivial; hacerlo con miles, de forma asíncrona, sin que nadie tenga que estar conectado, y garantizando que quien se fue no lea lo siguiente y que quien fue comprometido deje de serlo en la rotación siguiente, es un problema difícil que llevó años de trabajo académico y que hoy tiene un estándar del IETF. Esta lección explica qué resuelve ese estándar, sobre qué supuesto se apoya, por qué ese supuesto es exactamente el que un sistema local-first no puede pagar, y qué propiedad concreta hay que entregar a cambio de recuperarlo. La respuesta a esa última pregunta es lo más interesante del nivel entero.
-</Lead>
-
-<Goals>
 
 - Entender por qué cada cambio de composición del grupo obliga a una clave nueva y por qué recifrar todo no es la solución.
 - Distinguir secreto hacia atrás y seguridad tras compromiso, y saber qué protege cada una.
 - Conocer la estructura del estándar del IETF para mensajería en grupo y sus dos supuestos de confianza.
 - Identificar el orden total de épocas como el supuesto incompatible con la convergencia sin servidor.
 - Valorar el compromiso concreto entre tolerar concurrencia y conservar el secreto hacia atrás.
-
-</Goals>
 
 ## Cada cambio de miembros es un cambio de clave
 
@@ -49,7 +43,8 @@ Su organización descansa en dos conceptos, grupos y épocas. La historia de un 
 
 Debajo hay una estructura en árbol que es la que hace que el coste no crezca linealmente con el grupo. Los miembros ocupan las hojas de un árbol binario, cada nodo interno guarda material derivado de sus dos hijos y el secreto del grupo vive en la raíz. Renovar el material de un miembro consiste en recorrer el camino de su hoja hasta la raíz, actualizando los nodos de ese camino, que en un árbol equilibrado son del orden del logaritmo del número de miembros, con un caso peor lineal en ciertas condiciones.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   R[secreto de la epoca en la raiz] --> I1[nodo interno]
   R --> I2[nodo interno]
   I1 --> H1[hoja ana]
@@ -57,11 +52,12 @@ Debajo hay una estructura en árbol que es la que hace que el coste no crezca li
   I2 --> H3[hoja carla]
   I2 --> H4[hoja hueco tras una baja]
   class R t-green
-  class H4 t-red`} />
+  class H4 t-red
+```
 
-<Callout type="info" title="Dos supuestos de confianza, y solo uno es débil">
+**Dos supuestos de confianza, y solo uno es débil**
+
 La especificación es explícita sobre en quién confía y en quién no, y esa franqueza es lo que la hace útil como referencia de diseño. Asume un servicio de entrega en el que en general no se confía: el protocolo protege la confidencialidad y la integridad de los datos del grupo incluso frente a un servicio de entrega comprometido, del que solo se espera que entregue los mensajes con fiabilidad. En cambio asume un servicio de autenticación en el que sí se confía, encargado de que los miembros puedan verificar las credenciales que presentan los demás. Es decir, el problema de la lección anterior sigue exactamente donde estaba, y el estándar no finge lo contrario.
-</Callout>
 
 ## El supuesto que un sistema sin servidor no puede pagar
 
@@ -87,34 +83,35 @@ La comunidad ha explorado varias salidas y conviene conocerlas porque el espacio
 
 La tercera es la del proyecto Keyhive de Ink and Switch, cuyo planteamiento de partida es que en un contexto local-first no cabe dejar el control de acceso en manos de un proceso central y que la capa de autorización tiene que actuar como cimiento del resto. Su propuesta de acuerdo de claves se llama BeeKEM, está modelada sobre el árbol del estándar con ideas de la variante causal, no requiere servidor central, solo exige orden causal, mantiene el rendimiento logarítmico con caso peor lineal y se apoya únicamente en primitivas convencionales, intercambio de claves de Diffie Hellman y una función de resumen estándar.
 
-<Cards>
-  <Card icon="🌳" title="Árbol con orden total">
-    Rendimiento logarítmico y propiedades limpias, a cambio de un servidor que serialice las confirmaciones.
-  </Card>
-  <Card icon="🔗" title="Descentralizado lineal">
-    Sin servidor y con propiedades claras, a cambio de un coste que limita el grupo a un centenar de miembros.
-  </Card>
-  <Card icon="🐝" title="Árbol con orden causal">
-    Sin servidor y logarítmico, a cambio de retener material antiguo para poder leer las ramas concurrentes.
-  </Card>
-  <Card icon="🍴" title="Ataque entre ramas">
-    Comprometer a alguien en una rama y usar su estado contra secretos de otra rama concurrente es una amenaza propia de este escenario.
-  </Card>
-</Cards>
+**Árbol con orden total**
+
+Rendimiento logarítmico y propiedades limpias, a cambio de un servidor que serialice las confirmaciones.
+
+**Descentralizado lineal**
+
+Sin servidor y con propiedades claras, a cambio de un coste que limita el grupo a un centenar de miembros.
+
+**Árbol con orden causal**
+
+Sin servidor y logarítmico, a cambio de retener material antiguo para poder leer las ramas concurrentes.
+
+**Ataque entre ramas**
+
+Comprometer a alguien en una rama y usar su estado contra secretos de otra rama concurrente es una amenaza propia de este escenario.
 
 La cuarta tarjeta nombra una clase de ataque que sencillamente no existe cuando hay un servidor que serializa, porque sin ramas no hay ataques entre ramas. Comprometer a un miembro en una bifurcación y aprovechar su estado para atacar secretos definidos en otra bifurcación concurrente es posible contra varios de los esquemas descentralizados propuestos, y por eso el trabajo de formalización de BeeKEM introduce una propiedad específica que lo cubre y que no tiene análogo en los modelos centralizados.
 
 El compromiso de fondo se puede enunciar con precisión mediante un parámetro. Llámese al número de secretos individuales que cada miembro conserva en todo momento. Con uno solo, cada dispositivo guarda únicamente su material actual. Con más de uno, guarda también el anterior y el anterior a ese. Y aquí aparece la tensión: mantener más de uno elimina de hecho el secreto hacia atrás, porque quien se apodere del dispositivo obtiene material que abre secretos de grupo antiguos. Pero mantener más de uno es precisamente lo que hace falta para tolerar particiones, porque si Ana renueva su material mientras Bruno está desconectado y Bruno renueva el suyo a la vez, al reunirse ninguno podrá leer lo que el otro cifró salvo que haya conservado el material previo a la separación.
 
-<Callout type="dios" title="En este terreno el secreto hacia atrás y la tolerancia a la concurrencia son la misma magnitud repartida">
-Este es el resultado que conviene llevarse, y es incómodo porque no es un problema de implementación que alguien vaya a arreglar en la versión siguiente. En un sistema con servidor que serializa, no hay operaciones concurrentes que reconciliar, así que se puede olvidar el material antiguo en cuanto se rota, y de ahí sale un secreto hacia atrás limpio. En un sistema donde dos personas pueden trabajar tres semanas sin verse y luego juntarse, **alguien tiene que conservar la capacidad de descifrar lo que se escribió durante la separación, y esa capacidad es literalmente el material que el secreto hacia atrás exige destruir**. No son dos requisitos que compitan por recursos: son el mismo recurso pedido en dos direcciones opuestas. Se puede elegir dónde ponerse en esa recta y se puede parametrizar, pero no se puede estar en los dos extremos, y cualquier producto que prometa las dos cosas a la vez o bien no tolera la concurrencia real o bien no tiene el secreto hacia atrás que dice tener. Lo interesante es que la elección correcta no la dicta la criptografía sino el producto: para una aplicación de documentos colaborativos, que alguien no pueda leer su propio trabajo tras volver de un viaje es un fallo inaceptable, mientras que la pérdida de secreto hacia atrás es un riesgo tolerable si el dispositivo ya está cifrado en reposo; para una herramienta de comunicación de alto riesgo, la prioridad se invierte por completo. **El error, y es el error habitual, consiste en no darse cuenta de que se está eligiendo**, adoptar una biblioteca porque implementa un estándar respetado y descubrir meses después que el estándar suponía un serializador que el sistema propio no tiene, o que la variante sin serializador retenía material antiguo que la promesa escrita en la página de producto decía destruir. La disciplina que evita eso es sencilla de enunciar y rara de ver: **escribir primero, en una frase, cuánto tiempo de trabajo desconectado tiene que sobrevivir el sistema, y derivar de ahí la propiedad criptográfica que se puede prometer**, y no al revés.
-</Callout>
+**En este terreno el secreto hacia atrás y la tolerancia a la concurrencia son la misma magnitud repartida**
 
-<Challenge title="Bifurca un grupo y mira qué se rompe">
+Este es el resultado que conviene llevarse, y es incómodo porque no es un problema de implementación que alguien vaya a arreglar en la versión siguiente. En un sistema con servidor que serializa, no hay operaciones concurrentes que reconciliar, así que se puede olvidar el material antiguo en cuanto se rota, y de ahí sale un secreto hacia atrás limpio. En un sistema donde dos personas pueden trabajar tres semanas sin verse y luego juntarse, **alguien tiene que conservar la capacidad de descifrar lo que se escribió durante la separación, y esa capacidad es literalmente el material que el secreto hacia atrás exige destruir**. No son dos requisitos que compitan por recursos: son el mismo recurso pedido en dos direcciones opuestas. Se puede elegir dónde ponerse en esa recta y se puede parametrizar, pero no se puede estar en los dos extremos, y cualquier producto que prometa las dos cosas a la vez o bien no tolera la concurrencia real o bien no tiene el secreto hacia atrás que dice tener. Lo interesante es que la elección correcta no la dicta la criptografía sino el producto: para una aplicación de documentos colaborativos, que alguien no pueda leer su propio trabajo tras volver de un viaje es un fallo inaceptable, mientras que la pérdida de secreto hacia atrás es un riesgo tolerable si el dispositivo ya está cifrado en reposo; para una herramienta de comunicación de alto riesgo, la prioridad se invierte por completo. **El error, y es el error habitual, consiste en no darse cuenta de que se está eligiendo**, adoptar una biblioteca porque implementa un estándar respetado y descubrir meses después que el estándar suponía un serializador que el sistema propio no tiene, o que la variante sin serializador retenía material antiguo que la promesa escrita en la página de producto decía destruir. La disciplina que evita eso es sencilla de enunciar y rara de ver: **escribir primero, en una frase, cuánto tiempo de trabajo desconectado tiene que sobrevivir el sistema, y derivar de ahí la propiedad criptográfica que se puede prometer**, y no al revés.
+
+**Bifurca un grupo y mira qué se rompe**
+
 1. Implementa épocas con material fresco por rotación y comprueba que un miembro expulsado deja de leer lo siguiente.
 2. Mide cuántos nodos hay que actualizar al renovar el material de una hoja en árboles de diez, cien y mil miembros.
 3. Provoca dos confirmaciones concurrentes desde la misma época y describe qué haría un servidor y qué hace tu sistema.
 4. Reproduce el caso de Ana añadiendo a Carla mientras Bruno expulsa a Ana, y decide por escrito qué debe ocurrir.
 5. Simula una partición de tres semanas y comprueba si al reunirse ambos lados pueden leer lo que escribió el otro.
 6. Ajusta cuántos secretos individuales conserva cada dispositivo y documenta qué propiedad ganas y cuál pierdes.
-</Challenge>

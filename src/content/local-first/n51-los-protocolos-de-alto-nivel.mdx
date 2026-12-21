@@ -7,18 +7,12 @@ position: "51.5"
 duration: "24 min"
 ---
 
-<Lead>
 Una pila de red te da conexiones; una aplicación necesita conversaciones. Entre lo uno y lo otro hay un tramo de trabajo que todo el mundo subestima la primera vez: reanudar una descarga interrumpida sin volver a empezar y sin confiar ciegamente en el emisor, repartir un mensaje entre pares que entran y salen sin avisar, hacer converger dos copias de un mismo conjunto de datos sin enviarlas enteras. Cada uno de esos tres problemas tiene décadas de literatura detrás y ninguno se resuelve bien en una tarde. La propuesta de iroh es entregarlos ya resueltos como protocolos componibles que se registran sobre un mismo extremo: `iroh-blobs` para transferencias, `iroh-gossip` para difusión por temas y `iroh-docs` para sincronización clave-valor con estructuras convergentes. Esta lección explica qué hace cada uno por dentro, porque la decisión de usarlos o de escribir el tuyo depende por completo de si el modelo que imponen coincide con el de tu dominio.
-</Lead>
-
-<Goals>
 
 - Explicar cómo el árbol de hashes de BLAKE3 habilita verificación incremental, rangos y reanudación.
 - Situar la difusión epidémica por temas y las garantías que ofrece y que no ofrece.
 - Entender la reconciliación de conjuntos por rangos y por qué dos pares sincronizados apenas hablan.
 - Decidir con criterio cuándo estos protocolos encajan y cuándo conviene escribir uno propio.
-
-</Goals>
 
 ## Blobs: el árbol de hashes lo hace casi todo
 
@@ -26,9 +20,9 @@ El protocolo de blobs trabaja con secuencias opacas de bytes y es **direccionado
 
 Tener el árbol y no solo la raíz cambia lo que se puede hacer durante una transferencia. Permite **verificación incremental**: la integridad de cada trozo se comprueba tanto en el emisor como en el receptor mientras los bytes viajan, siguiendo el mecanismo de transmisión verificada descrito en la especificación de BLAKE3. Iroh guarda todos los hashes de trozos como metadatos externos, dejando el blob de entrada intacto como fuente canónica de bytes. Y permite **peticiones de rango**: recuperar una subsecuencia contigua verificable transmitiendo solo las porciones del árbol binario necesarias para verificarla.
 
-<Callout type="info" title="El tamaño de trozo es una palanca real y su valor por defecto tiene un precio medible">
+**El tamaño de trozo es una palanca real y su valor por defecto tiene un precio medible**
+
 El tamaño de trozo de BLAKE3 es una constante ajustable cuyo valor por defecto es un kibibyte, y la documentación cuantifica su coste sin rodeos: supone un seis por ciento de sobrecarga sobre el tamaño del blob de entrada. Aumentarlo reduce esa sobrecarga a cambio de exigir más datos transferidos antes de alcanzar el siguiente punto de verificación incremental. Lo notable es que la constante se puede modificar y recalcular **sin alterar el hash raíz**, de modo que el identificador del contenido no depende de esa decisión de ingeniería. Es un ejemplo poco común de parámetro de rendimiento que no contamina el modelo de datos, y merece la pena tenerlo presente si transfieres muchos ficheros pequeños o muy pocos enormes.
-</Callout>
 
 De ahí salen las dos propiedades que uno quiere de una transferencia seria y que rara vez vienen juntas. La **reanudación** es directa: si la descarga se corta, se conoce exactamente qué rangos ya están verificados y se pide el resto. Y la **desconfianza en el emisor** es gratuita: no hay que esperar al final para comprobar un hash global, porque cada trozo se valida contra el árbol según llega, y un emisor que envíe basura es detectado en el primer trozo y no después de gastar el ancho de banda entero.
 
@@ -71,7 +65,8 @@ El tercer protocolo es el más ambicioso y, no por casualidad, el que está cons
 
 El detalle que ordena toda la arquitectura es qué guarda una entrada como valor: **el hash BLAKE3 de su contenido**, junto con un tamaño y una marca de tiempo. Los bytes de verdad viven en el almacén de blobs. Por eso la documentación describe `iroh-docs` como un metaprotocolo: los documentos guardan metadatos de entradas y ejecutan la reconciliación, los blobs guardan el contenido al que apuntan esos hashes, y la difusión por temas transporta las notificaciones en vivo para que los pares se enteren de las entradas nuevas según aparecen y no solo al reconectar.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   DOCS[documentos guardan metadatos de entradas y reconcilian por rangos] --> BLOBS[blobs guardan los bytes referidos por cada hash]
   DOCS --> GOSSIP[difusion por temas lleva los avisos de cambio en vivo]
   BLOBS --> END[un unico extremo con enrutado por identificador de protocolo]
@@ -81,7 +76,8 @@ El detalle que ordena toda la arquitectura es qué guarda una entrada como valor
   class DOCS t-mauve
   class BLOBS t-blue
   class GOSSIP t-green
-  class QUIC t-yellow`} />
+  class QUIC t-yellow
+```
 
 La sincronización usa **reconciliación de conjuntos por rangos**: los pares parten recursivamente sus conjuntos de entradas y comparan huellas de las particiones para localizar dónde discrepan. La propiedad que hace valioso el algoritmo está enunciada en una sola línea de la documentación y vale la pena subrayarla: dos pares que ya están completamente sincronizados solo necesitan **intercambiar una huella** para confirmarlo. El caso común —no ha cambiado nada— cuesta un mensaje, no un recorrido del conjunto. Para persistencia, el almacén guarda todas las réplicas en un único fichero mediante un motor clave-valor empotrado.
 
@@ -91,30 +87,31 @@ Lo que estos tres protocolos te ahorran es fácil de enumerar y difícil de sobr
 
 Dicho eso, hay tres señales claras de que te conviene escribir el tuyo. La primera es un **modelo de datos que no encaje**: si tu unidad no es una clave con un valor opaco, o si necesitas consultar relaciones como un grafo, chocarás pronto con la limitación declarada de que las colecciones no se consultan anidadas. La segunda es una **autorización distinta**: el control de escritura de un documento se apoya en un par de claves por espacio de nombres, y los esquemas de permisos por campo o por rol hay que construirlos encima. La tercera es una **garantía de entrega que la difusión epidémica no da**: si necesitas orden total o confirmación de recepción, ese protocolo no es el que buscas.
 
-<Cards>
-  <Card icon="🌳" title="Árbol antes que hash">
-    Verificación incremental, rangos verificables y reanudación salen del árbol de BLAKE3, no del hash final. La raíz de 32 bytes es el identificador.
-  </Card>
-  <Card icon="📣" title="Epidemia con vista parcial">
-    Cada nodo conoce pocos vecinos y reenvía con redundancia. Más resistencia y más tráfico, sin pertenencia autoritativa al tema.
-  </Card>
-  <Card icon="🧾" title="Entrada igual a hash">
-    El documento guarda hash, tamaño y marca de tiempo; los bytes viven en blobs. Por eso documentos, blobs y difusión van juntos.
-  </Card>
-  <Card icon="🪶" title="Sincronizado cuesta un mensaje">
-    La reconciliación por rangos hace que dos pares idénticos confirmen su acuerdo con una sola huella intercambiada.
-  </Card>
-</Cards>
+**Árbol antes que hash**
 
-<Callout type="dios" title="Los tres protocolos son la misma idea aplicada tres veces: hacer que el caso frecuente no cueste nada">
+Verificación incremental, rangos verificables y reanudación salen del árbol de BLAKE3, no del hash final. La raíz de 32 bytes es el identificador.
+
+**Epidemia con vista parcial**
+
+Cada nodo conoce pocos vecinos y reenvía con redundancia. Más resistencia y más tráfico, sin pertenencia autoritativa al tema.
+
+**Entrada igual a hash**
+
+El documento guarda hash, tamaño y marca de tiempo; los bytes viven en blobs. Por eso documentos, blobs y difusión van juntos.
+
+**Sincronizado cuesta un mensaje**
+
+La reconciliación por rangos hace que dos pares idénticos confirmen su acuerdo con una sola huella intercambiada.
+
+**Los tres protocolos son la misma idea aplicada tres veces: hacer que el caso frecuente no cueste nada**
+
 Presentados en fila, blobs, difusión por temas y documentos parecen tres piezas independientes que comparten transporte por conveniencia de empaquetado. Hay, sin embargo, un principio único debajo de los tres, y reconocerlo convierte esta lección de catálogo en criterio de diseño. El principio es este: **cada uno identifica cuál es su caso frecuente y organiza su estructura de datos para que ese caso cueste lo mínimo posible, aceptando pagar más en los casos raros**. En blobs, el caso frecuente no es descargar un fichero entero desde cero, es *ya tengo casi todo esto* —la descarga que se cortó, el rango que falta, el fichero que otro par ya me pasó a medias—, y el árbol de hashes existe para que reanudar cueste proporcional a lo que falta y no a lo que hay. En documentos, el caso frecuente no es la fusión de dos historias divergentes, es *no ha cambiado nada desde la última vez*, y la reconciliación por rangos está construida para que ese caso se resuelva con una sola huella intercambiada mientras la partición recursiva solo se despliega allí donde de verdad hay discrepancia. En difusión, el caso frecuente no es la entrega garantizada a una lista conocida, es *un grupo cambiante donde nadie sabe quién está*, y la vista parcial con reenvío redundante está diseñada para que ese caso no requiera consenso sobre la pertenencia, pagando con tráfico duplicado lo que se ahorra en coordinación. Fíjate en lo que tienen en común esas tres decisiones: **ninguna optimiza el peor caso, todas optimizan el caso que de verdad ocurre**, y todas lo hacen eligiendo una estructura de datos —árbol de hashes, partición por huellas, vista parcial— en lugar de una heurística en tiempo de ejecución. Esa es exactamente la lección que el track lleva repitiendo desde los niveles de estructuras convergentes: decidir en tiempo de diseño sale gratis por conflicto y escala sin límite, decidir en tiempo de ejecución no. Y de ahí sale el criterio práctico para responder a la pregunta con la que termina el nivel, que es cuándo escribir tu propio protocolo. No lo escribas porque estos te resulten grandes o porque prefieras entenderlo todo; escríbelo cuando puedas nombrar con precisión **cuál es tu caso frecuente y por qué ninguno de los tres lo tiene como caso frecuente suyo**. Si sabes responder a eso, tu protocolo tendrá una estructura que lo justifique y un identificador propio en el enrutador junto a los demás. Si no sabes responder, lo que vas a escribir no es un protocolo nuevo: es una reimplementación peor de uno de estos tres, con los mismos costes y sin los años de pruebas de interoperabilidad.
-</Callout>
 
-<Challenge title="Elige protocolo por caso frecuente, no por afinidad">
+**Elige protocolo por caso frecuente, no por afinidad**
+
 1. Escribe en una línea cuál es el caso frecuente de tu aplicación y qué operación tendría que ser casi gratuita para que funcione bien.
 2. Transfiere un fichero grande con blobs, córtalo a la mitad y verifica que la reanudación solo pide los rangos que faltaban.
 3. Mide la sobrecarga real de los metadatos del árbol sobre un fichero tuyo y contrástala con el seis por ciento documentado.
 4. Levanta un enjambre de difusión con tres nodos, derriba uno y observa cuánto tarda la vista de los otros en reflejarlo.
 5. Sincroniza dos réplicas de un documento sin cambios y cuenta los mensajes intercambiados en la confirmación.
 6. Justifica por escrito si tu caso pide uno de estos tres protocolos, una combinación, o uno propio con su propio identificador.
-</Challenge>

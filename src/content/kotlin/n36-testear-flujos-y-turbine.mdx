@@ -7,18 +7,12 @@ position: "36.4"
 duration: "24 min"
 ---
 
-<Lead>
 Un flujo frío que emite tres elementos y termina se comprueba con una línea, y esa facilidad engaña. El código interesante produce flujos que no terminan nunca: estados de pantalla, sesiones abiertas, resultados de búsqueda que se reemplazan, canales de eventos. Contra uno de esos, la operación de recolección no es una función que devuelve un valor sino una suspensión perpetua, y un test que la invoca sin más no falla ni pasa, se cuelga. Todas las técnicas de esta lección son variantes de la misma respuesta: introducir en el test una condición de salida que el flujo bajo prueba no tiene, y hacerlo sin alterar el comportamiento que estás comprobando.
-</Lead>
-
-<Goals>
 
 - Explicar por qué recolectar un flujo infinito dentro de un test lo cuelga y qué condición de salida hay que introducir.
 - Aplicar las estrategias de la biblioteca estándar para acotar la recolección y conocer sus puntos ciegos.
 - Usar el modelo de cola de eventos de `Turbine` y entender qué garantiza su exigencia de consumo total.
 - Predecir qué emisiones de un `StateFlow` llegan a un colector y cuáles se pierden por conflación o por igualdad.
-
-</Goals>
 
 ## Por qué un test de flujo se cuelga
 
@@ -54,9 +48,9 @@ fun publicaLosEstadosEnOrden() = runTest {
 }
 ```
 
-<Callout type="warn" title="Suscribir antes de actuar">
+**Suscribir antes de actuar**
+
 El orden importa siempre: primero el colector, después la acción. Con un dispatcher no confinado el colector queda suscrito dentro de la propia llamada de lanzamiento; con el estándar necesitas ceder el control antes de disparar nada.
-</Callout>
 
 ## Turbine: emisiones como aserciones consumidas
 
@@ -77,22 +71,24 @@ fun emiteCargandoYDespuesElResultado() = runTest {
 
 La propiedad que hace valiosa a esta biblioteca no es la comodidad sintáctica sino una regla de higiene que impone sin pedir permiso: al cerrar el bloque, si quedan eventos sin consumir el test falla. Eso convierte una emisión de más —el bug clásico de un estado publicado dos veces, o de un `Cargando` que reaparece tras el resultado— en un fallo explícito, cuando con una lista y una comparación al final habría pasado desapercibido o habría producido un mensaje ilegible.
 
-<Cards>
-  <Card icon="🧪" title="Esperar un elemento">
-    `awaitItem` suspende hasta la siguiente emisión y la devuelve. Si no llega dentro del plazo configurado, falla con un mensaje que nombra el flujo.
-  </Card>
-  <Card icon="🏁" title="Esperar el final">
-    `awaitComplete` y `awaitError` afirman terminación normal o excepcional. Un flujo que debía terminar y no termina falla aquí, no en un cuelgue.
-  </Card>
-  <Card icon="🤐" title="Afirmar el silencio">
-    `expectNoEvents` comprueba que en este instante no hay nada pendiente. Es la aserción negativa que ninguna lista recolectada puede expresar.
-  </Card>
-  <Card icon="🧵" title="Varios flujos a la vez">
-    `turbineScope` junto a `testIn` permite abrir varias turbinas simultáneas y comprobar el entrelazado entre ellas dentro del mismo test.
-  </Card>
-</Cards>
+**Esperar un elemento**
 
-<Mermaid code={`flowchart TD
+`awaitItem` suspende hasta la siguiente emisión y la devuelve. Si no llega dentro del plazo configurado, falla con un mensaje que nombra el flujo.
+
+**Esperar el final**
+
+`awaitComplete` y `awaitError` afirman terminación normal o excepcional. Un flujo que debía terminar y no termina falla aquí, no en un cuelgue.
+
+**Afirmar el silencio**
+
+`expectNoEvents` comprueba que en este instante no hay nada pendiente. Es la aserción negativa que ninguna lista recolectada puede expresar.
+
+**Varios flujos a la vez**
+
+`turbineScope` junto a `testIn` permite abrir varias turbinas simultáneas y comprobar el entrelazado entre ellas dentro del mismo test.
+
+```mermaid
+flowchart TD
   A[Abrir bloque de prueba sobre el flujo] --> B[Suscripcion inmediata]
   B --> C[Cola de eventos]
   C --> D[awaitItem consume uno]
@@ -100,7 +96,8 @@ La propiedad que hace valiosa a esta biblioteca no es la comodidad sintáctica s
   E -->|No| F[Test correcto]
   E -->|Si| G[Fallo por evento no consumido]
   C --> H[awaitComplete o awaitError]
-  H --> F`} />
+  H --> F
+```
 
 ## StateFlow: conflación, igualdad y suscripción
 
@@ -129,18 +126,18 @@ De ahí se sigue una consecuencia de diseño que va más allá del test: un `Sta
 
 Queda el caso del estado derivado con `stateIn` y una política de suscripción, muy común en modelos de vista. Con la política que mantiene la fuente activa mientras haya suscriptores, el flujo de origen no arranca hasta que alguien colecta, y además sigue vivo durante un margen tras el último suscriptor. En un test eso significa que sin colector no ocurre absolutamente nada, y que el margen se mide en tiempo virtual y por tanto debes hacerlo avanzar si quieres observar el reinicio.
 
-<Callout type="tip" title="Comprueba el contrato, no la implementación">
+**Comprueba el contrato, no la implementación**
+
 Afirmar la secuencia completa de estados intermedios de un flujo conflado ata el test a un detalle que la conflación no garantiza. Afirma el estado inicial, los estados que tu contrato promete que serán observables y el estado final; lo demás es ruido que hará fallar el test al primer cambio de dispatcher.
-</Callout>
 
-<Callout type="dios" title="Un test de flujo no comprueba valores: comprueba que existe una secuencia observable, y la mitad de los errores de la programación reactiva consisten en creer que existe una que en realidad nadie garantiza">
+**Un test de flujo no comprueba valores: comprueba que existe una secuencia observable, y la mitad de los errores de la programación reactiva consisten en creer que existe una que en realidad nadie garantiza**
+
 El error conceptual que subyace a casi todos los tests de flujo mal escritos es tratar el flujo como si fuera una lista que llega poco a poco. Bajo esa metáfora, comprobar un flujo consiste en esperar a tenerlo entero y compararlo con la lista esperada, y toda la dificultad se reduce a saber cuándo parar. Pero un flujo no es una lista diferida: es un protocolo entre un productor y un consumidor cuya semántica depende de cuatro decisiones que casi nunca se hacen explícitas —si es frío o caliente, si aplica contrapresión o descarta, si conflaciona o preserva, si repite el último valor a quien llega tarde—, y cada una de esas decisiones determina qué secuencias son observables. La conflación de un `StateFlow` es el ejemplo más didáctico porque destruye la metáfora de golpe: los valores uno y dos se asignaron, ambos existieron, y sin embargo no hay ninguna garantía de que un colector vea el uno. No es una carrera que se pueda evitar con más sincronización, es la definición del tipo. Cuando un test afirma que el colector vio la secuencia completa, no está comprobando el código: está comprobando el planificador que casualmente estaba activo ese día, y por eso ese test pasa con un dispatcher no confinado y falla con el estándar, o pasa en la máquina del autor y falla en integración continua. La disciplina correcta empieza por escribir en algún sitio cuál es el contrato observable de cada flujo del sistema —qué se promete entregar siempre, qué se promete entregar al menos una vez, qué se puede perder— y solo después escribir aserciones sobre lo prometido. Ese ejercicio tiene un efecto secundario que vale más que los tests: obliga a descubrir cuántos flujos del sistema estaban transportando eventos por un canal diseñado para estado, que es el origen de esa clase de fallos que solo aparecen cuando el usuario pulsa rápido, cuando la red va lenta o cuando el dispositivo va justo de recursos. La herramienta que te obliga a consumir cada evento explícitamente no es cómoda por casualidad: es cómoda porque el consumo explícito es la única forma de que la ausencia y el exceso de emisiones dejen de ser invisibles.
-</Callout>
 
-<Challenge title="Haz visible lo que se pierde">
+**Haz visible lo que se pierde**
+
 1. Escribe un test que recolecte un flujo infinito con la operación directa y confirma que se cuelga hasta agotar el límite temporal. Anota el mensaje exacto que produce.
 2. Reescríbelo con acotación por número de elementos y provoca que el código emita una vez menos de lo esperado. Compara la calidad del diagnóstico con la del punto anterior.
 3. Convierte el mismo test al modelo de cola de eventos y añade una emisión duplicada en el código bajo prueba. Verifica que ahora falla y lee el mensaje.
 4. Construye un `MutableStateFlow` y asígnale mil valores en un bucle mientras un colector los recibe. Cuenta cuántos llegan con dispatcher estándar y cuántos con el no confinado, y explica la diferencia.
 5. Toma un flujo derivado con política de suscripción por presencia de colectores y comprueba qué ocurre en el test antes de suscribirse, durante el margen tras cancelar y después de que expire.
-</Challenge>

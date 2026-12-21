@@ -7,18 +7,12 @@ position: "16.3"
 duration: "17 min"
 ---
 
-<Lead>
 Entre tu `postMessage` y el manejador del otro lado se interpone un algoritmo del estándar HTML con nombre poco glamuroso y consecuencias enormes: la serialización estructurada. No es un formato de intercambio como JSON ni una copia superficial como el operador de propagación: es un recorrido completo del grafo de objetos que sale de tu valor, con un mapa de nodos ya visitados para no caer en ciclos, un catálogo cerrado de tipos que sabe reconstruir y un rechazo tajante de todo lo que no encaje. Entenderlo con precisión resuelve de golpe las dos preguntas que más tiempo hacen perder en la frontera entre hilos: por qué mi objeto llegó sin métodos, y por qué enviar un mensaje tarda más que calcular la respuesta.
-</Lead>
-
-<Goals>
 
 - Ver el algoritmo como lo que es: un copiador de grafos en memoria, no un serializador a texto.
 - Memorizar el catálogo de lo que sobrevive, lo que lanza `DataCloneError` y lo que se degrada en silencio.
 - Entender que el coste se cobra dos veces y de forma síncrona, una en cada hilo.
 - Diseñar la forma de los mensajes para que el recorrido sea barato en lugar de pelear con él.
-
-</Goals>
 
 ## Un copiador de grafos, no un serializador
 
@@ -38,7 +32,8 @@ copia.lider === usuario;                 // false: es otro objeto, claro
 
 Que esas dos propiedades se conserven no es un detalle de lujo: es lo que permite enviar estructuras de datos reales —listas con nodos compartidos, índices que apuntan a los mismos registros, árboles con referencias al padre— sin aplanarlas primero. Y explica por qué el algoritmo tiene que llevar un mapa de nodos visitados, con el coste que eso implica.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Valor en el hilo emisor] --> B[Recorrido nodo a nodo]
   B --> C[Mapa de nodos ya vistos]
   C --> D[Representacion interna del motor]
@@ -46,7 +41,8 @@ Que esas dos propiedades se conserven no es un detalle de lujo: es lo que permit
   E --> F[Reconstruccion nodo a nodo]
   F --> G[Grafo nuevo en el hilo receptor]
   class D t-mauve
-  class G t-green`} />
+  class G t-green
+```
 
 ## El catálogo: pasa, muere o se degrada
 
@@ -83,20 +79,21 @@ c.oculto;                                    // undefined: lo no enumerable se d
 Object.isFrozen(structuredClone(Object.freeze({})));  // false: se pierde el congelado
 ```
 
-<Cards>
-  <Card icon="🧬" title="El prototipo no viaja">
-    Toda instancia de clase llega como objeto plano. Métodos, getters heredados, campos privados e `instanceof` desaparecen. Si tu protocolo depende de clases, necesitas rehidratar a mano en el destino.
-  </Card>
-  <Card icon="🔍" title="Solo lo propio y enumerable">
-    Las propiedades no enumerables y las de clave simbólica se descartan sin ruido. Un accesor propio se invoca y se copia su *resultado*, convertido ya en dato inerte.
-  </Card>
-  <Card icon="🧨" title="Los errores mienten un poco">
-    `Error` y sus subclases estándar cruzan con nombre y mensaje, pero tu `ErrorDeValidacion` propio llega como un `Error` genérico. Serializa código y datos a mano si dependes de distinguirlos.
-  </Card>
-  <Card icon="🕳️" title="Lo que ya sabías de IndexedDB">
-    Es exactamente el mismo algoritmo que usa `put` para escribir en disco. Lo que aprendiste en el nivel 8 sobre qué sobrevive a una transacción vale letra por letra en el canal entre hilos.
-  </Card>
-</Cards>
+**El prototipo no viaja**
+
+Toda instancia de clase llega como objeto plano. Métodos, getters heredados, campos privados e `instanceof` desaparecen. Si tu protocolo depende de clases, necesitas rehidratar a mano en el destino.
+
+**Solo lo propio y enumerable**
+
+Las propiedades no enumerables y las de clave simbólica se descartan sin ruido. Un accesor propio se invoca y se copia su *resultado*, convertido ya en dato inerte.
+
+**Los errores mienten un poco**
+
+`Error` y sus subclases estándar cruzan con nombre y mensaje, pero tu `ErrorDeValidacion` propio llega como un `Error` genérico. Serializa código y datos a mano si dependes de distinguirlos.
+
+**Lo que ya sabías de IndexedDB**
+
+Es exactamente el mismo algoritmo que usa `put` para escribir en disco. Lo que aprendiste en el nivel 8 sobre qué sobrevive a una transacción vale letra por letra en el canal entre hilos.
 
 ## El precio se cobra dos veces
 
@@ -124,9 +121,9 @@ console.log('array tipado', (performance.now() - t).toFixed(1), 'ms');
 
 La diferencia entre esas dos mediciones suele ser de dos órdenes de magnitud, y explica la regla operativa de toda la lección: **el coste escala con el número de nodos del grafo, no con los bytes**. Cien mil objetos pequeños son cien mil asignaciones, cien mil consultas al mapa de visitados y cien mil reconstrucciones al otro lado; un array tipado de varios megabytes es un nodo y una copia de bloque que el procesador hace a velocidad de memoria. Por eso una lista de registros pesa mucho más de lo que su tamaño en disco sugiere, y por eso reorganizar los mismos datos en columnas —un array tipado por campo en lugar de un objeto por fila— puede cambiar el coste de un mensaje de decenas de milisegundos a fracciones de uno.
 
-<Callout type="warn" title="El emisor bloquea y el perfil no te lo cuenta">
+**El emisor bloquea y el perfil no te lo cuenta**
+
 Si en el hilo principal serializas un grafo de doscientos milisegundos para mandárselo a un Worker, has congelado la interfaz doscientos milisegundos, exactamente igual que si hubieras hecho el cálculo ahí mismo. La idea de haber movido el trabajo a otro hilo es entonces una ilusión: has movido el cálculo y te has quedado la copia. Mide siempre `postMessage` con el reloj alrededor de la propia llamada antes de convencerte de que has descargado el hilo principal.
-</Callout>
 
 ## Diseñar mensajes que no duelan
 
@@ -140,14 +137,14 @@ El tercero es **no mandar lo que no se va a leer**. Es tentador enviar el regist
 
 El cuarto es **medir antes de rediseñar**. `structuredClone` está disponible como función global precisamente para que puedas aislar el coste del recorrido sin montar un Worker. Si el clonado de tu mensaje típico es de microsegundos, no reorganices nada; si es de decenas de milisegundos, ya sabes dónde está tu problema y no era el disco ni la red.
 
-<Callout type="dios" title="El algoritmo dibuja la frontera entre datos y comportamiento, y esa frontera es la misma en todas partes">
-Vale la pena preguntarse por qué el catálogo es exactamente ese y no otro, porque la respuesta no es arbitraria ni histórica: es la única posible, y reconocerla te ahorra pelearte con el algoritmo durante años. Un objeto plano se puede copiar a otro agente porque su significado está enteramente contenido en él. Una función no, y no por una limitación de implementación —serializar el texto de una función es trivial— sino porque una función es un par formado por un código y un entorno léxico, y ese entorno encadena referencias a variables que viven en la memoria de *este* agente, memoria que por definición el otro no puede alcanzar. Copiar una clausura exigiría copiar el grafo entero al que alcanza, y ese grafo termina tocando el objeto global, el DOM, un socket abierto, algo intransportable. Lo mismo ocurre con el prototipo: no se pierde por descuido, se pierde porque un prototipo es comportamiento, y el comportamiento solo tiene sentido dentro del reino donde se definió. El algoritmo, por tanto, no está limitado: está trazando con exactitud la línea entre lo que es *dato* —forma pura, autocontenida, interpretable por cualquiera— y lo que es *código* —significado que depende de un contexto—. Y esa es exactamente la misma línea que separa el cuerpo de una petición HTTP de la lógica del servidor, la que hace que un CRDT deba ser una estructura de datos y no un objeto con métodos, la que obliga a que un esquema de base de datos describa formas y no operaciones, y la que hace que un fichero sobreviva cincuenta años mientras el programa que lo escribió no llega a cinco. Para una aplicación local-first el corolario es directo y bastante hermoso: si diseñas tus mensajes como datos puros que cruzan sin perder nada, has diseñado a la vez tu formato de persistencia y tu protocolo de sincronización, porque el clonado estructurado ya te obligó a la disciplina que esos dos exigen. El algoritmo parecía un peaje. Era un profesor.
-</Callout>
+**El algoritmo dibuja la frontera entre datos y comportamiento, y esa frontera es la misma en todas partes**
 
-<Challenge title="Perfila tu propia frontera">
+Vale la pena preguntarse por qué el catálogo es exactamente ese y no otro, porque la respuesta no es arbitraria ni histórica: es la única posible, y reconocerla te ahorra pelearte con el algoritmo durante años. Un objeto plano se puede copiar a otro agente porque su significado está enteramente contenido en él. Una función no, y no por una limitación de implementación —serializar el texto de una función es trivial— sino porque una función es un par formado por un código y un entorno léxico, y ese entorno encadena referencias a variables que viven en la memoria de *este* agente, memoria que por definición el otro no puede alcanzar. Copiar una clausura exigiría copiar el grafo entero al que alcanza, y ese grafo termina tocando el objeto global, el DOM, un socket abierto, algo intransportable. Lo mismo ocurre con el prototipo: no se pierde por descuido, se pierde porque un prototipo es comportamiento, y el comportamiento solo tiene sentido dentro del reino donde se definió. El algoritmo, por tanto, no está limitado: está trazando con exactitud la línea entre lo que es *dato* —forma pura, autocontenida, interpretable por cualquiera— y lo que es *código* —significado que depende de un contexto—. Y esa es exactamente la misma línea que separa el cuerpo de una petición HTTP de la lógica del servidor, la que hace que un CRDT deba ser una estructura de datos y no un objeto con métodos, la que obliga a que un esquema de base de datos describa formas y no operaciones, y la que hace que un fichero sobreviva cincuenta años mientras el programa que lo escribió no llega a cinco. Para una aplicación local-first el corolario es directo y bastante hermoso: si diseñas tus mensajes como datos puros que cruzan sin perder nada, has diseñado a la vez tu formato de persistencia y tu protocolo de sincronización, porque el clonado estructurado ya te obligó a la disciplina que esos dos exigen. El algoritmo parecía un peaje. Era un profesor.
+
+**Perfila tu propia frontera**
+
 1. Ejecuta las dos mediciones de esta lección con tus datos reales y anota la relación entre nodos y milisegundos en tu máquina.
 2. Coge el mensaje más grande que envía tu aplicación y cuenta sus nodos. Reescríbelo en forma columnar y vuelve a medir.
 3. Manda una instancia de una clase con métodos y getters a un Worker y comprueba en el destino exactamente qué ha llegado y qué falta.
 4. Provoca un `DataCloneError` metiendo una función dentro de un objeto anidado y observa qué dice el mensaje de error sobre dónde estaba.
 5. Envuelve tu `postMessage` más pesado entre dos marcas de `performance` y comprueba cuánto tiempo se pasa el emisor serializando antes de retornar.
-</Challenge>

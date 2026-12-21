@@ -7,18 +7,12 @@ position: "11.4"
 duration: "16 min"
 ---
 
-<Lead>
 Si el presupuesto es dinámico y el desalojo depende de decisiones ajenas, queda al menos una pregunta que sí puedes formular en tiempo de ejecución: cuánto estoy ocupando y cuánto me queda. La plataforma responde, y la respuesta es útil, pero está construida con una honestidad que conviene entender antes de apoyarse en ella. Los dos números que recibes no son una lectura del disco: son una estimación redondeada a propósito, calculada con criterios que incluyen consideraciones de privacidad, y ninguno de los dos constituye una promesa sobre si la siguiente escritura cabrá. La disciplina de esta lección consiste en extraer todo el valor posible de un número aproximado sin caer nunca en la tentación de tratarlo como exacto.
-</Lead>
-
-<Goals>
 
 - Usar la estimación del `StorageManager` para obtener uso y cuota, y componer con ellos una razón de ocupación.
 - Entender por qué esos valores son aproximados y qué clase de errores comete quien los toma al pie de la letra.
 - Convertir el número en un aviso al usuario con umbrales propios, elegidos por criterio y no copiados del navegador.
 - Establecer una cadencia de vigilancia razonable y combinarla con el manejo del fallo real de escritura.
-
-</Goals>
 
 ## La estimación y lo que devuelve
 
@@ -49,7 +43,8 @@ La llamada está disponible tanto en la ventana como en un *worker*, lo cual imp
 
 Y conviene interiorizar que ninguna de las dos cifras es tuya en el sentido en que lo sería un contador que tú llevaras. Ambas las produce el navegador con sus criterios, para todos los orígenes por igual y sin obligación de explicarse. La palabra del nombre de la API es literal, y hay al menos tres razones acumuladas para ello. La primera es de **privacidad**: un valor exacto del espacio libre en disco es una señal muy discriminante para identificar un dispositivo, de modo que los navegadores lo redondean, lo agrupan en escalones o le añaden ruido deliberado. La segunda es de **contabilidad**: lo que ocupa un registro en disco no es el tamaño de sus datos, sino ese tamaño más índices, metadatos, páginas parcialmente llenas y espacio pendiente de compactar. Y la tercera es de **temporalidad**: la cuota depende del espacio libre del sistema, así que el valor que leíste hace un minuto describe un mundo que ya cambió.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   E[estimate del StorageManager] --> U[uso aproximado del origen]
   E --> Q[cuota aproximada del origen]
   U --> R[razon de ocupacion]
@@ -58,15 +53,16 @@ Y conviene interiorizar que ninguna de las dos cifras es tuya en el sentido en q
   A --> M[mensaje al usuario y purga de lo prescindible]
   class E t-blue
   class R t-mauve
-  class M t-green`} />
+  class M t-green
+```
 
 Una manifestación concreta de la segunda razón desconcierta a mucha gente la primera vez que la observa: borras un volumen apreciable de registros, vuelves a consultar la estimación y el uso apenas ha bajado. No es un fallo de la API ni de tu código. Los motores de almacenamiento marcan el espacio como libre pero no lo devuelven al sistema de inmediato, sino cuando compactan, y ese momento lo eligen ellos. La conclusión práctica es que no debes encadenar un borrado con una medición inmediata para verificar que ha surtido efecto, ni mucho menos condicionar la siguiente decisión a que el número haya cambiado.
 
 De estas tres razones se sigue la regla que gobierna todo uso legítimo de la API: la estimación sirve para detectar **tendencias y proximidades**, no para autorizar operaciones concretas. Preguntar si quedan cien megas libres antes de escribir un fichero de noventa es un uso incorrecto, porque el margen de error puede ser mayor que la diferencia y porque entre la consulta y la escritura el sistema ha podido cambiar. Preguntar si llevas ocupado el 90% del presupuesto para avisar al usuario y empezar a purgar caché es un uso correcto, porque una imprecisión de unos pocos puntos porcentuales no altera la conclusión.
 
-<Callout type="warn" title="No conviertas la estimación en una comprobación previa">
+**No conviertas la estimación en una comprobación previa**
+
 El antipatrón más extendido consiste en envolver cada escritura en una consulta de espacio y abortar preventivamente si el número parece justo. Falla en las dos direcciones a la vez: rechaza escrituras que habrían cabido perfectamente, porque la estimación es conservadora, y deja pasar otras que fallarán igualmente, porque nada garantiza que el estado no cambie entre la consulta y la transacción. Además convierte cada escritura en dos operaciones asíncronas donde antes había una. La verificación real de si algo cabe no es una consulta: es el intento, y su respuesta es el `QuotaExceededError` que debes capturar.
-</Callout>
 
 Hay un uso más de la estimación que rara vez se menciona y que rinde mucho durante el desarrollo: como detector de fugas. Si registras la razón de ocupación al arrancar y al cerrar cada sesión de trabajo, una tendencia monótonamente creciente en un uso que debería ser estacionario delata que algo acumula sin liberar —una caché que nunca caduca, un histórico que jamás se poda, una tabla de eventos que crece con cada acción—. Ahí la imprecisión del valor no molesta en absoluto, porque lo que se observa es la pendiente y no el punto.
 
@@ -99,9 +95,9 @@ El contenido del aviso es tan importante como el momento. Un mensaje que diga qu
 
 Hay también una economía del aviso que conviene respetar. Un mensaje que reaparece en cada sesión sin que la situación haya cambiado deja de leerse a las dos veces, y a partir de la tercera enseña al usuario a descartar sin mirar precisamente el tipo de aviso que un día será importante. Registra que ya avisaste en cada nivel de umbral, no vuelvas a hacerlo hasta que el nivel cambie, y reserva la interrupción modal para el escalón crítico. En los demás, una marca discreta en la interfaz que el usuario pueda consultar cuando quiera comunica lo mismo sin gastar atención.
 
-<Callout type="info" title="Purgar lo prescindible es tu palanca más eficaz">
+**Purgar lo prescindible es tu palanca más eficaz**
+
 Antes de pedirle nada al usuario, mira si puedes resolverlo tú. La mayoría de los orígenes acumulan material que no es dato del usuario sino conveniencia: versiones antiguas de la caché de recursos, miniaturas regenerables, respuestas de red que podrías volver a pedir, resultados intermedios de un cálculo. Ese material es exactamente lo que debe desaparecer primero, y borrarlo no requiere permiso ni disculpas porque su pérdida no es pérdida. Un origen que sabe distinguir su caché de sus datos tiene una palanca de recuperación que se activa sola; uno que lo mezcla todo en la misma base de datos solo puede pedir ayuda.
-</Callout>
 
 Vale la pena además registrar la razón de ocupación en tu telemetría, si la tienes, agregada y sin identificar a nadie. La distribución de ese valor entre tus usuarios reales es la única información honesta sobre si tu aplicación cabe de verdad en el mundo, y suele desmentir las suposiciones del equipo: el percentil que importa no es el de la máquina de desarrollo, sino el de quienes conviven con el disco al límite y son los primeros en encontrarse el fallo.
 
@@ -121,30 +117,31 @@ Observa lo que no aparece en esa lista: ninguna llamada dentro del bucle de escr
 
 Y una advertencia sobre el temporizador de fondo: apágalo cuando la pestaña no esté visible. Una aplicación que sigue consultando el almacenamiento en segundo plano durante horas gasta batería sin ganar nada, porque nadie va a leer el aviso que produzca. Reanudarlo al volver a primer plano, con una medición inmediata, da el mismo resultado a coste cero.
 
-<Cards>
-  <Card icon="🚀" title="Al arrancar">
-    Una sola medición al inicio sitúa la sesión y permite decidir de entrada si conviene purgar o advertir antes de que el usuario empiece a trabajar.
-  </Card>
-  <Card icon="📦" title="Tras mover volumen">
-    Importaciones, descargas masivas y adjuntos son los eventos que de verdad cambian la razón de ocupación. Mide después de ellos, no antes.
-  </Card>
-  <Card icon="🐢" title="De fondo y espaciada">
-    Un intervalo largo basta para detectar la deriva lenta. La cuota puede bajar sin que escribas, y esa bajada solo se ve mirando de vez en cuando.
-  </Card>
-  <Card icon="🧯" title="Y siempre, capturar el fallo">
-    La vigilancia reduce la probabilidad del `QuotaExceededError`, no lo elimina. El manejo de la escritura fallida sigue siendo obligatorio.
-  </Card>
-</Cards>
+**Al arrancar**
 
-<Callout type="dios" title="Un número aproximado bien usado vale más que uno exacto mal interpretado">
+Una sola medición al inicio sitúa la sesión y permite decidir de entrada si conviene purgar o advertir antes de que el usuario empiece a trabajar.
+
+**Tras mover volumen**
+
+Importaciones, descargas masivas y adjuntos son los eventos que de verdad cambian la razón de ocupación. Mide después de ellos, no antes.
+
+**De fondo y espaciada**
+
+Un intervalo largo basta para detectar la deriva lenta. La cuota puede bajar sin que escribas, y esa bajada solo se ve mirando de vez en cuando.
+
+**Y siempre, capturar el fallo**
+
+La vigilancia reduce la probabilidad del `QuotaExceededError`, no lo elimina. El manejo de la escritura fallida sigue siendo obligatorio.
+
+**Un número aproximado bien usado vale más que uno exacto mal interpretado**
+
 Hay una lección de ingeniería aquí que trasciende el almacenamiento del navegador y que merece la pena extraer con cuidado, porque es la clase de idea que separa a quien programa contra una API de quien programa contra un sistema. La reacción habitual ante un valor deliberadamente impreciso es la decepción, seguida del intento de recuperar la precisión perdida: escribir un contador propio de bytes, cotejar tamaños serializados, construir un modelo paralelo del consumo que crees más fiable que el del navegador. Es tiempo perdido y, peor, es una fuente de errores nueva, porque tu contador ignora los índices, la sobrecarga del motor y el espacio pendiente de compactar, y diverge del real en una dirección que no puedes acotar. La actitud productiva es la contraria: preguntarse qué decisiones puede sostener honestamente un número con ese margen de error, y tomar solo esas. Un valor con una incertidumbre de unos pocos puntos porcentuales no puede autorizar una escritura concreta, pero sí puede disparar un aviso, decidir una purga o modular la agresividad con que sincronizas, porque ninguna de esas tres conclusiones cambia si el número se equivoca dentro de su margen. Esa es exactamente la operación intelectual que el software local-first exige una y otra vez en cada uno de sus frentes: trabajar con información parcial, sin un árbitro que dictamine la verdad, y construir decisiones cuya corrección no dependa de una precisión que nadie puede darte. La estimación de almacenamiento es el primer sitio del track donde ese hábito se practica en pequeño, y no será el último.
-</Callout>
 
-<Challenge title="Construye tu vigilancia de almacenamiento">
+**Construye tu vigilancia de almacenamiento**
+
 1. Implementa la función que consulta la estimación y devuelve uso, total y razón, contemplando el caso de que el navegador no ofrezca la API.
 2. Mide tu aplicación en dos máquinas distintas y compara las cuotas obtenidas: comprueba con datos que el número no es una constante.
 3. Elige tus umbrales y justifícalos por escrito en función de lo que tu aplicación guarda, sin copiar cifras de ningún navegador.
 4. Escribe los mensajes de aviso en lenguaje de usuario, cada uno con exactamente una acción concreta al lado.
 5. Separa en tu almacenamiento lo prescindible de lo irreemplazable e implementa la purga automática del primer grupo antes de molestar a nadie.
 6. Comprueba que, aun con toda esta vigilancia activa, cada escritura significativa sigue capturando el `QuotaExceededError`.
-</Challenge>

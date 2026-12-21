@@ -7,18 +7,12 @@ position: "15.4"
 duration: "18 min"
 ---
 
-<Lead>
 El cambio se detecta dentro del Worker, donde vive el motor, y hay que consumirlo fuera, donde vive la interfaz. Entre ambos puntos está la misma frontera que el nivel 10 obligó a levantar, con su clonado, su cola y su coste por mensaje, solo que ahora la atraviesa un tráfico de naturaleza distinta: no peticiones que alguien pidió, sino avisos que nadie pidió y que se generan al ritmo de las escrituras. Una importación de diez mil filas puede disparar diez mil ganchos, y si cada uno se convierte en un mensaje habrás construido un mecanismo que ahoga precisamente el hilo que intentabas mantener fluido. Esta lección trata de cómo se recoge ese torrente, cómo se comprime hasta que cabe en un aviso pequeño y cómo se reparte entre todas las pestañas sin que el coste se multiplique por su número.
-</Lead>
-
-<Goals>
 
 - Recoger los cambios en el gancho de fila y emitir un único resumen al confirmar, nunca antes.
 - Acotar el tamaño del aviso con agregación y degradación, de modo que no dependa del volumen escrito.
 - Repartir el aviso entre pestañas con un canal de difusión y evitar que las ocultas trabajen.
 - Diseñar el protocolo con un número de versión para que perder un aviso sea recuperable y no fatal.
-
-</Goals>
 
 ## Dónde nace el aviso y cuándo sale
 
@@ -73,9 +67,9 @@ function resumir(pendiente, version) {
 
 La degradación es una pérdida de precisión perfectamente aceptable porque cae del lado seguro: una tabla marcada entera provoca refrescos de más, que la comparación de resultados absorbe sin repintar nada. Lo que la degradación garantiza a cambio es que ninguna escritura, por grande que sea, pueda producir un mensaje desmesurado que bloquee el hilo receptor mientras se clona.
 
-<Callout type="tip" title="Devuelve el eco al que escribió, y devuélvelo pronto">
+**Devuelve el eco al que escribió, y devuélvelo pronto**
+
 Hay una asimetría que conviene explotar. El usuario que acaba de pulsar guardar espera ver el efecto de inmediato; los demás pueden esperar unas decenas de milisegundos sin que nadie lo note. Aprovecha que la respuesta de la escritura ya viaja hacia la pestaña que la originó y adjunta ahí mismo el resumen del cambio, en el propio mensaje de respuesta. Esa pestaña refresca sin esperar a ningún canal de difusión ni a ninguna ventana de agrupación, y el resto del reparto puede ser tan perezoso como quieras. Es una línea de código y elimina de golpe la percepción de retardo en el único sitio donde el usuario la estaba buscando.
-</Callout>
 
 ## Del Worker a todas las pestañas
 
@@ -83,7 +77,8 @@ Cómo se reparte el aviso depende de dónde viva el motor, y hay dos topologías
 
 En ambos casos la herramienta es la misma: un canal de difusión por origen, al que cualquier contexto de la aplicación puede escribir y del que todos los demás leen. Dos detalles suyos importan aquí. El primero es que **no entrega al emisor**, lo cual encaja exactamente con el eco directo de la sección anterior y evita el doble refresco. El segundo es que su carga también se clona, una vez por destinatario, lo cual refuerza la regla de mantener el aviso pequeño.
 
-<Mermaid code={`sequenceDiagram
+```mermaid
+sequenceDiagram
   participant W as Worker de datos
   participant P as Pestana que escribio
   participant C as Canal de difusion
@@ -93,7 +88,8 @@ En ambos casos la herramienta es la misma: un canal de difusión por origen, al 
   P->>P: refresca de inmediato solo lo afectado
   P->>C: difunde el mismo resumen
   C->>O: entrega a cada contexto salvo al emisor
-  O->>O: las visibles refrescan y las ocultas se marcan sucias`} />
+  O->>O: las visibles refrescan y las ocultas se marcan sucias
+```
 
 La tormenta que hay que evitar tiene una forma concreta y es fácil de calcular: con cuatro pestañas abiertas y veinte consultas vivas en cada una, una escritura puede desencadenar ochenta reejecuciones. La mitigación más rentable no es ninguna sofisticación del filtrado, sino una observación sobre para qué sirve refrescar: **una pestaña que nadie está mirando no necesita estar al día, solo necesita saber que ha dejado de estarlo**. Marcarla sucia con la versión pendiente y refrescar al volverse visible recorta el trabajo en proporción directa al número de pestañas de fondo, que en un navegador real suelen ser casi todas.
 
@@ -122,32 +118,33 @@ Conviene además coalescer en el receptor y no solo en el emisor. Si una pestañ
 
 ## El protocolo mínimo que sobrevive
 
-<Cards>
-  <Card icon="🔢" title="Versión monótona">
-    Un entero que crece con cada confirmación. Permite descartar duplicados, detectar huecos y responder sin consultar si una proyección está al día. Es la pieza que hace barato todo lo demás.
-  </Card>
-  <Card icon="📉" title="Resumen degradable">
-    Claves cuando son pocas, tabla entera cuando son muchas. El tamaño del mensaje deja de depender del tamaño de la escritura, que es la única forma de que las ráfagas no bloqueen a nadie.
-  </Card>
-  <Card icon="👁️" title="Sensible a la visibilidad">
-    Las pestañas ocultas anotan y no trabajan. Es la mitigación con mejor relación entre esfuerzo y ahorro de todo el subsistema, y no requiere tocar el filtrado.
-  </Card>
-  <Card icon="🩹" title="Recuperación por hueco">
-    Si la versión recibida no es la siguiente a la conocida, algo se perdió. La respuesta correcta no es investigar: es refrescar todo y seguir. Barato, simple y siempre correcto.
-  </Card>
-</Cards>
+**Versión monótona**
+
+Un entero que crece con cada confirmación. Permite descartar duplicados, detectar huecos y responder sin consultar si una proyección está al día. Es la pieza que hace barato todo lo demás.
+
+**Resumen degradable**
+
+Claves cuando son pocas, tabla entera cuando son muchas. El tamaño del mensaje deja de depender del tamaño de la escritura, que es la única forma de que las ráfagas no bloqueen a nadie.
+
+**Sensible a la visibilidad**
+
+Las pestañas ocultas anotan y no trabajan. Es la mitigación con mejor relación entre esfuerzo y ahorro de todo el subsistema, y no requiere tocar el filtrado.
+
+**Recuperación por hueco**
+
+Si la versión recibida no es la siguiente a la conocida, algo se perdió. La respuesta correcta no es investigar: es refrescar todo y seguir. Barato, simple y siempre correcto.
 
 Esa última tarjeta es la que decide si el diseño aguanta el mundo real, porque los avisos se pierden y no hay forma de impedirlo. Una pestaña congelada por el navegador para ahorrar batería no recibe nada mientras duerme. Una página restaurada desde la caché de retroceso vuelve a la vida con un estado de hace media hora y un canal que se cerró. Un Worker terminado por presión de memoria en un móvil se lleva por delante lo que tuviera acumulado. Un canal de difusión no ofrece ninguna garantía de entrega ni de orden entre contextos distintos. Diseñar suponiendo que ninguna de esas cosas pasa produce un sistema que funciona en desarrollo y se desincroniza en producción de formas que nadie consigue reproducir.
 
-<Callout type="dios" title="Diseña el aviso para poder perderlo">
-La conclusión de fondo de esta lección no es ninguna de sus técnicas, sino la inversión de perspectiva que las ordena, y es también la idea que más lejos llega fuera de este nivel. La tentación natural al construir un canal de notificación es tratarlo como el portador de la verdad: cada aviso lleva un hecho, los hechos hay que aplicarlos todos y en orden, y el estado de la interfaz es la suma de los avisos recibidos desde el principio. Ese diseño es un registro de replicación, y un registro de replicación es una cosa exigente: necesita entrega garantizada, orden total, detección de duplicados, reintentos y un mecanismo de reincorporación para el que se quedó atrás. Nada de eso te lo da un canal de difusión entre pestañas, ni te lo va a dar, ni merece la pena construirlo encima. La alternativa es renunciar a que el aviso sea la verdad y degradarlo deliberadamente a una pista: no dice qué pasó, solo dice que pasó algo por aquí, y la verdad sigue estando donde estaba desde el principio, en el disco, a una consulta de distancia. En cuanto aceptas eso, todos los requisitos duros se evaporan de golpe. El orden deja de importar porque el aviso no aporta contenido que pueda desordenarse. Los duplicados dejan de importar porque aplicar dos veces una pista es leer dos veces el mismo estado. La pérdida deja de ser fatal porque un número de versión revela el hueco y un barrido lo cierra. Y la agregación deja de ser una optimización arriesgada para convertirse en algo trivialmente seguro, porque fundir diez pistas en una no pierde ninguna información que alguien fuera a usar. Reconocerás este movimiento porque es exactamente el que hacen los sistemas de replicación serios cuando distinguen entre propagar el cambio y propagar la invalidación, y el que hace un protocolo de sincronización cuando decide que el mensaje periódico solo lleve un resumen y que el contenido se pida aparte. Es, en el fondo, la misma disciplina que gobierna todo el software local-first: la copia local es la autoridad, la red —aunque esa red mida cuatro milímetros y se llame canal de difusión— es un detalle de propagación, y ningún componente cuya corrección dependa de que un mensaje llegue sobrevive al contacto con el mundo.
-</Callout>
+**Diseña el aviso para poder perderlo**
 
-<Challenge title="Levanta el canal de avisos">
+La conclusión de fondo de esta lección no es ninguna de sus técnicas, sino la inversión de perspectiva que las ordena, y es también la idea que más lejos llega fuera de este nivel. La tentación natural al construir un canal de notificación es tratarlo como el portador de la verdad: cada aviso lleva un hecho, los hechos hay que aplicarlos todos y en orden, y el estado de la interfaz es la suma de los avisos recibidos desde el principio. Ese diseño es un registro de replicación, y un registro de replicación es una cosa exigente: necesita entrega garantizada, orden total, detección de duplicados, reintentos y un mecanismo de reincorporación para el que se quedó atrás. Nada de eso te lo da un canal de difusión entre pestañas, ni te lo va a dar, ni merece la pena construirlo encima. La alternativa es renunciar a que el aviso sea la verdad y degradarlo deliberadamente a una pista: no dice qué pasó, solo dice que pasó algo por aquí, y la verdad sigue estando donde estaba desde el principio, en el disco, a una consulta de distancia. En cuanto aceptas eso, todos los requisitos duros se evaporan de golpe. El orden deja de importar porque el aviso no aporta contenido que pueda desordenarse. Los duplicados dejan de importar porque aplicar dos veces una pista es leer dos veces el mismo estado. La pérdida deja de ser fatal porque un número de versión revela el hueco y un barrido lo cierra. Y la agregación deja de ser una optimización arriesgada para convertirse en algo trivialmente seguro, porque fundir diez pistas en una no pierde ninguna información que alguien fuera a usar. Reconocerás este movimiento porque es exactamente el que hacen los sistemas de replicación serios cuando distinguen entre propagar el cambio y propagar la invalidación, y el que hace un protocolo de sincronización cuando decide que el mensaje periódico solo lleve un resumen y que el contenido se pida aparte. Es, en el fondo, la misma disciplina que gobierna todo el software local-first: la copia local es la autoridad, la red —aunque esa red mida cuatro milímetros y se llame canal de difusión— es un detalle de propagación, y ningún componente cuya corrección dependa de que un mensaje llegue sobrevive al contacto con el mundo.
+
+**Levanta el canal de avisos**
+
 1. Conecta los ganchos de fila, confirmación y reversión de tu motor. Demuestra con una transacción abortada que no se emite absolutamente nada.
 2. Implementa el resumen con degradación por umbral y comprueba que el tamaño del mensaje no crece al importar diez mil filas.
 3. Añade la agrupación por ventana en el emisor y mide cuántos mensajes ahorra durante una ráfaga de sincronización.
 4. Adjunta el resumen a la respuesta de la escritura y comprueba que la pestaña que escribió refresca antes de que el canal de difusión entregue nada.
 5. Abre cuatro pestañas y cuenta las reejecuciones totales por escritura. Añade después la lógica de visibilidad y vuelve a contar.
 6. Simula un aviso perdido saltándote una versión a propósito. Verifica que el receptor detecta el hueco y se recupera con un barrido, sin intervención de nadie.
-</Challenge>

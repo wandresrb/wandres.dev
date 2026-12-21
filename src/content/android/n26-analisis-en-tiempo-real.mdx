@@ -7,18 +7,12 @@ position: "26.3"
 duration: "25 min"
 ---
 
-<Lead>
 Analizar imágenes en directo es el punto donde una aplicación de cámara deja de ser un visor y empieza a entender lo que ve: un código de barras en una estantería, una matrícula, una cara que hay que encuadrar, un texto que hay que traducir sobre la marcha. La tentación es tratarlo como un bucle sencillo —recibo un cuadro, lo proceso, dibujo el resultado— y esa lectura ingenua se rompe en cuanto se mide. Un cuadro de mil doscientos ochenta por setecientos veinte en formato de luminancia y croma ocupa más de un megabyte; a treinta cuadros por segundo, el sistema está moviendo decenas de megabytes por segundo a través de un conjunto finito de buffers reutilizados. Si tu análisis tarda más de lo que dura un cuadro, y casi cualquier análisis interesante tarda más, alguien tiene que decidir qué pasa con los cuadros que llegan mientras tanto. Esa decisión es la contrapresión, y entenderla es la diferencia entre un escáner que responde al instante y uno que acumula retardo hasta que la vista previa se congela y el usuario cierra la aplicación.
-</Lead>
-
-<Goals>
 
 - Configurar `ImageAnalysis` eligiendo la estrategia de contrapresión y el formato de salida adecuados al problema.
 - Conectar ML Kit para escanear códigos o detectar caras sin bloquear el hilo que alimenta la vista previa.
 - Gestionar correctamente el cierre de cada cuadro y diagnosticar los síntomas de no hacerlo.
 - Traducir coordenadas del espacio de análisis al espacio del visor y estabilizar el resultado en pantalla.
-
-</Goals>
 
 ## La manguera y la contrapresión
 
@@ -43,9 +37,9 @@ De ahí sale una regla práctica que ordena el diseño del analizador: reduce an
 
 El ejecutor debe ser propio y no el del hilo principal. Parece obvio y sin embargo es un error frecuente, porque el resultado del análisis suele necesitar actualizar la interfaz y resulta cómodo hacerlo todo en el mismo sitio. La regla correcta es analizar fuera y publicar dentro: el trabajo pesado en un hilo dedicado, y solo el resultado ya reducido cruzando al hilo principal.
 
-<Callout type="warn" title="Cerrar el cuadro no es opcional">
+**Cerrar el cuadro no es opcional**
+
 Cada cuadro que recibes es una vista sobre un buffer de un conjunto finito, y hasta que lo cierras ese buffer no vuelve a la circulación. Olvidar el cierre en cualquier rama del código —incluida la rama de error, incluida la salida temprana cuando el resultado no interesa— agota el conjunto en unos pocos cuadros y detiene la entrega para siempre. El síntoma es característico y engaña: la vista previa sigue viéndose porque va por otro flujo, pero el análisis deja de recibir nada y no aparece ningún error. Ante un analizador que se calla a los dos segundos, la primera hipótesis siempre es un cierre perdido.
-</Callout>
 
 ## ML Kit sobre el flujo de análisis
 
@@ -78,18 +72,17 @@ La detección de caras plantea el mismo compromiso en otra dimensión: el modo r
 
 Hay además una decisión de empaquetado que afecta al primer arranque y que conviene tomar conscientemente. Los modelos pueden viajar dentro del paquete de la aplicación, disponibles desde el primer segundo a cambio de varios megabytes, o descargarse bajo demanda a través de los servicios del dispositivo, lo que aligera la instalación pero introduce un estado en el que el detector todavía no existe. Ese estado hay que representarlo en la interfaz: un escáner que parece funcionar pero nunca reconoce nada, porque el modelo aún se está descargando, es peor que uno que dice explícitamente que se está preparando.
 
-<Callout type="tip" title="Un detector es un recurso, no una función">
-El cliente del detector mantiene modelos cargados en memoria y a menudo recursos del acelerador del dispositivo. Crearlo dentro del analizador significa construirlo y destruirlo treinta veces por segundo, lo que en el mejor caso desperdicia trabajo y en el peor agota memoria nativa. Constrúyelo una vez junto al ciclo de vida de la pantalla, ciérralo explícitamente al terminar, y trátalo con la misma disciplina que aplicarías a una conexión abierta.
-</Callout>
+**Un detector es un recurso, no una función**
 
-<Cards>
-  <Card icon="🔍" title="Modelos empaquetados">
-    Disponibles desde la primera ejecución, sin espera ni red, a cambio de tamaño en el paquete de la aplicación.
-  </Card>
-  <Card icon="☁️" title="Modelos por servicios">
-    Descargados bajo demanda a través de los servicios del dispositivo. Paquete más ligero, pero hay que contemplar el estado en el que el modelo todavía no está listo.
-  </Card>
-</Cards>
+El cliente del detector mantiene modelos cargados en memoria y a menudo recursos del acelerador del dispositivo. Crearlo dentro del analizador significa construirlo y destruirlo treinta veces por segundo, lo que en el mejor caso desperdicia trabajo y en el peor agota memoria nativa. Constrúyelo una vez junto al ciclo de vida de la pantalla, ciérralo explícitamente al terminar, y trátalo con la misma disciplina que aplicarías a una conexión abierta.
+
+**Modelos empaquetados**
+
+Disponibles desde la primera ejecución, sin espera ni red, a cambio de tamaño en el paquete de la aplicación.
+
+**Modelos por servicios**
+
+Descargados bajo demanda a través de los servicios del dispositivo. Paquete más ligero, pero hay que contemplar el estado en el que el modelo todavía no está listo.
 
 ## De las coordenadas del sensor a los píxeles de la pantalla
 
@@ -121,23 +114,25 @@ private fun matrizDeSalida(proxy: ImageProxy, frontal: Boolean): Matrix =
 
 Queda un segundo problema, que es perceptual y no geométrico: los detectores producen resultados ligeramente distintos en cada cuadro, de modo que un recuadro correcto tiembla. La solución habitual es un suavizado temporal, promediando la posición sobre una ventana corta, junto con una histéresis que evita que el recuadro desaparezca por un único cuadro sin detección. Un decaimiento de unos pocos cuadros elimina el parpadeo sin introducir un retardo perceptible.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Sensor entrega cuadro] --> B[Analizador en hilo propio]
   B --> C[Detector de ML Kit]
   C --> D[Resultados en coordenadas de analisis]
   D --> E[Transformacion al espacio del visor]
   E --> F[Suavizado temporal]
   F --> G[Dibujo sobre la vista previa]
-  C --> H[Cierre del cuadro al completar]`} />
+  C --> H[Cierre del cuadro al completar]
+```
 
-<Callout type="dios" title="Descartar es la operación honesta cuando el productor no se puede frenar">
+**Descartar es la operación honesta cuando el productor no se puede frenar**
+
 Hay un principio general escondido en la elección de contrapresión, y es de los que reordenan la intuición de quien viene de programar sistemas donde nada se pierde. La formación habitual enseña que descartar datos es un fallo: se encolan las peticiones, se reintentan los mensajes, se garantiza la entrega. Esa doctrina es correcta cuando el productor puede esperar y cuando cada elemento tiene valor por sí mismo, que es el caso de una petición de usuario o de una transacción. Pero un sensor no es un cliente: no espera, no reintenta y no le importa que estés ocupado. Y el valor de sus cuadros no es individual sino posicional en el tiempo, porque lo que el cuadro representa es el estado del mundo en un instante que ya pasó. En cuanto se acepta eso, encolar se revela como la opción destructiva: cada cuadro retenido en una cola es una imagen del pasado que empuja hacia atrás a todas las siguientes, de modo que el sistema no solo va más lento sino que acumula un desfase creciente entre lo que la persona ve y lo que la aplicación cree ver. El usuario apunta al código de barras, la aplicación está analizando lo que había medio segundo antes, y el intento de no perder nada acaba perdiendo lo único que importaba. Descartar el cuadro intermedio, en cambio, mantiene acotado el desfase por construcción: se pierde información redundante para preservar la propiedad que sí es crítica, que la respuesta corresponda al presente. La generalización es útil mucho más allá de la cámara y describe la diferencia entre dos familias enteras de sistemas: los que transportan hechos, donde cada elemento debe llegar, y los que transportan estado, donde solo el último elemento significa algo. Confundirlas produce colas que crecen sin límite en un caso y datos perdidos en el otro, y la pregunta que las distingue es una sola: si me retraso, quiero recuperar lo que me perdí o quiero ponerme al día.
-</Callout>
 
-<Challenge title="Un escáner que no se atasca">
+**Un escáner que no se atasca**
+
 1. Implementa un escáner de códigos con la estrategia de conservar solo el último y mide la latencia entre apuntar y reconocer.
 2. Cambia a la estrategia de bloqueo, introduce un retardo artificial en el analizador y observa cómo crece el desfase.
 3. Provoca deliberadamente un cierre de cuadro perdido en la rama de error y confirma que el análisis se detiene sin avisar.
 4. Dibuja los recuadros detectados sobre el visor y verifica la alineación girando el dispositivo y cambiando de cámara.
 5. Añade suavizado temporal e histéresis, y compara la sensación con la versión sin suavizar en una grabación de pantalla.
-</Challenge>

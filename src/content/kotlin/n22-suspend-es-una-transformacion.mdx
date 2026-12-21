@@ -7,18 +7,12 @@ position: "22.2"
 duration: "20 min"
 ---
 
-<Lead>
 Hay una prueba sencilla para comprobar si se ha entendido de verdad qué son las corrutinas, y consiste en responder qué firma tiene una función suspendida vista desde Java. Quien responde que la misma pero asíncrona no ha entendido nada todavía; quien responde que Java ni siquiera la ve tampoco. La respuesta correcta es incómoda y luminosa: desde Java esa función tiene un parámetro más del que nunca escribimos y devuelve un tipo distinto del que declaramos. Esa discrepancia entre lo que escribimos y lo que existe es toda la historia de este nivel condensada en una sola observación, porque demuestra que `suspend` no es una anotación que el compilador conserve para que alguien la interprete después, sino la orden de fabricar una función diferente. Lo que sigue es la lectura literal de esa función diferente.
-</Lead>
-
-<Goals>
 
 - Escribir la firma real que una función suspendida tiene en el bytecode a partir de su firma en Kotlin.
 - Explicar por qué el tipo de retorno se amplía y por qué el parámetro añadido va en última posición.
 - Describir los tres miembros de la interfaz `Continuation` y el papel de cada uno.
 - Justificar mediante el convenio de llamada por qué una función suspendida solo puede invocarse desde otra función suspendida.
-
-</Goals>
 
 ## La firma que existe de verdad
 
@@ -47,9 +41,9 @@ suspend fun List<Int>.c(): Int         // fun c(r: List<Int>, c: Continuation<In
 
 La tercera línea recuerda algo que ya sabíamos de los niveles de extensiones y que aquí se combina con lo nuevo: el receptor de una extensión también es un parámetro en la firma real, y ocupa la primera posición. Con la continuación al final y el receptor al principio, la firma generada encuadra a los parámetros declarados por el usuario entre dos argumentos que el usuario nunca escribió.
 
-<Callout type="tip" title="La posición del parámetro no es arbitraria">
+**La posición del parámetro no es arbitraria**
+
 El parámetro `Continuation` va siempre al final, después de los declarados por el usuario y después incluso de los parámetros sintéticos de valores por defecto cuando los hay. Ese convenio estable es lo que permite que la JVM lo trate como cualquier otro argumento y que herramientas externas, depuradores y bibliotecas de interoperabilidad puedan localizarlo sin ambigüedad. Cuando lees una traza de pila y ves un argumento de más al final de un método, ya sabes qué estás mirando.
-</Callout>
 
 ## La interfaz que lo sostiene todo
 
@@ -76,12 +70,14 @@ cont.resumeWithException(IllegalStateException("no encontrado"))
 
 Merece la pena señalar la varianza declarada en la interfaz, porque no es decorativa. La continuación es contravariante en su parámetro de tipo, lo cual tiene sentido inmediato en cuanto se recuerda para qué sirve: una continuación es un consumidor de resultados, no un productor, y cualquier cosa capaz de consumir un valor de un supertipo sirve también donde se espera consumir uno del subtipo. Esa es la razón de que en las firmas reales que aparecen en la interoperabilidad con Java el parámetro se vea con un comodín acotado por debajo.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Funcion suspendida] --> B[Parametro Continuation al final]
   B --> C[Propiedad context]
   B --> D[Metodo resumeWith con un Result]
   D --> E[Exito: se devuelve el valor]
-  D --> F[Fallo: se relanza la excepcion]`} />
+  D --> F[Fallo: se relanza la excepcion]
+```
 
 ## El convenio de llamada explica la restricción
 
@@ -95,17 +91,17 @@ fun c(): Int = b()              // error: no hay ninguna continuacion que pasar
 
 Cuando el compilador traduce el cuerpo de `a`, sabe que `a` recibió su propio parámetro `Continuation` porque él mismo se lo añadió, y por tanto puede construir a partir de él el que necesita `b`. Cuando traduce el cuerpo de `c`, no hay nada que pasar: `c` es un método ordinario cuyo marco desaparece al retornar, y no dispone de ningún objeto que represente lo que queda por hacer. El mensaje de error del compilador dice que solo se puede llamar dentro de una corrutina o de otra función suspendida, y lo que quiere decir es que solo se puede llamar allí donde ese argumento esté disponible.
 
-<Cards>
-  <Card icon="🧬" title="Es un convenio, no un tipo nuevo">
-    `suspend` no introduce ninguna categoría de tipos ajena a la JVM. Introduce una regla sobre cómo se declaran y se invocan ciertos métodos, verificada íntegramente en tiempo de compilación.
-  </Card>
-  <Card icon="🚪" title="Los constructores son la frontera">
-    Alguien tiene que fabricar la primera continuación. Eso hacen los constructores de corrutinas: son funciones ordinarias que crean el objeto raíz y desde ahí abren una región donde el argumento ya existe.
-  </Card>
-  <Card icon="🎨" title="El color de la función">
-    Que una función suspendida no pueda llamarse desde una ordinaria es la manifestación local de un fenómeno conocido: la propiedad se contagia hacia arriba por toda la cadena de llamantes hasta llegar a un constructor.
-  </Card>
-</Cards>
+**Es un convenio, no un tipo nuevo**
+
+`suspend` no introduce ninguna categoría de tipos ajena a la JVM. Introduce una regla sobre cómo se declaran y se invocan ciertos métodos, verificada íntegramente en tiempo de compilación.
+
+**Los constructores son la frontera**
+
+Alguien tiene que fabricar la primera continuación. Eso hacen los constructores de corrutinas: son funciones ordinarias que crean el objeto raíz y desde ahí abren una región donde el argumento ya existe.
+
+**El color de la función**
+
+Que una función suspendida no pueda llamarse desde una ordinaria es la manifestación local de un fenómeno conocido: la propiedad se contagia hacia arriba por toda la cadena de llamantes hasta llegar a un constructor.
 
 La segunda tarjeta señala el único punto por donde se entra en este mundo, y conviene verlo escrito. Los constructores de corrutinas son funciones ordinarias, sin marca alguna, cuya misión es fabricar la primera continuación de la cadena y arrancar la ejecución con ella; a partir de ahí, cada llamada suspendida se limita a propagar la que recibió o a envolverla. Toda la asincronía de un programa Kotlin cuelga de un número finito de esos puntos de entrada, y localizarlos es la forma más rápida de entender un código ajeno.
 
@@ -137,18 +133,18 @@ De esa representación se deriva una consecuencia práctica que sorprende la pri
 
 Queda un residuo de la palabra clave que sí sobrevive a la compilación, y conviene saber cuál es para no concluir de más. En los metadatos que Kotlin adjunta a cada clase se registra que la función era suspendida, y ese registro es lo que permite que otro módulo compilado por separado sepa tratarla correctamente en lugar de verla como un método cualquiera con un parámetro extraño. Es información para el compilador, no para la máquina virtual: nada en tiempo de ejecución la consulta para decidir cómo comportarse.
 
-<Callout type="note" title="Qué ve cada herramienta">
+**Qué ve cada herramienta**
+
 El compilador de Kotlin ve una función suspendida, con su tipo de retorno declarado y su regla de invocación. La máquina virtual ve un método con un parámetro de más que devuelve `Object`. Un depurador ve ambas cosas a la vez, y por eso las trazas de pila de una corrutina resultan desconcertantes hasta que se sabe qué se está mirando. Las tres visiones son correctas y describen el mismo artefacto en momentos distintos de su vida.
-</Callout>
 
-<Callout type="dios" title="Un modificador que no modifica nada en tiempo de ejecución es la mejor definición de qué es un lenguaje">
+**Un modificador que no modifica nada en tiempo de ejecución es la mejor definición de qué es un lenguaje**
+
 Merece la pena detenerse en la rareza conceptual de lo que acabamos de describir, porque contiene una lección sobre cómo se diseñan lenguajes que trasciende con mucho a las corrutinas. `suspend` es una palabra clave que no existe en el programa que se ejecuta. No hay ningún bit en el bytecode que la máquina consulte para decidir comportarse de otra manera, no hay ninguna comprobación en tiempo de ejecución que la interrogue, no hay ningún planificador que la lea. Lo único que queda de ella tras la compilación es una anotación de metadatos que sirve para que el propio compilador de Kotlin reconozca la función cuando la vea desde otro módulo, y un parámetro más en la firma. Todo lo demás, absolutamente todo, ocurrió antes: la palabra le dijo al compilador que reescribiera la función, la función quedó reescrita, y la palabra se disolvió. Esto sitúa a las corrutinas en la misma familia que la nulabilidad de Kotlin, que también desaparece en el bytecode dejando anotaciones y comprobaciones generadas, y en la misma familia que `inline`, que también es una instrucción al compilador y no una propiedad del programa final. Es la firma característica de este lenguaje: casi todo lo que parece una capacidad nueva de la plataforma resulta ser, al mirarlo de cerca, una reescritura sistemática que un humano podría hacer a mano y que sería insoportable hacer a mano. Y de ahí se sigue lo importante para quien programa. Si la asincronía en Kotlin fuera una librería, la forma de dominarla sería memorizar su API; como es una transformación, la forma de dominarla es saber leer el código que produce. Quien sabe qué firma tiene realmente una función suspendida puede deducir, sin consultar documentación, por qué no se puede llamar desde cualquier sitio, por qué la excepción viaja por el mismo canal que el valor, por qué Java la ve con un parámetro de más, por qué no se puede sobrecargar contra su gemela no suspendida y por qué el tipo de retorno declarado no es el que aparece. Cinco preguntas distintas con una sola respuesta: porque la función que existe no es la que escribiste.
-</Callout>
 
-<Challenge title="Lee la firma que no escribiste">
+**Lee la firma que no escribiste**
+
 1. Escribe tres funciones suspendidas con distinto número de parámetros y redacta a mano la firma real de cada una, incluyendo el tipo exacto del parámetro añadido.
 2. Explica por qué el tipo de retorno generado es `Any?` y no simplemente el declarado, apoyándote en que la función tiene dos desenlaces posibles.
 3. Intenta declarar dos funciones con el mismo nombre y los mismos parámetros donde una sea suspendida y la otra no. Traduce el error del compilador a lo que ocurre en la plataforma.
 4. Razona qué tendría que construir un llamante escrito en Java para invocar una función suspendida, y qué haría con el valor devuelto en cada uno de los dos casos posibles.
 5. Argumenta por qué el contagio de `suspend` hacia los llamantes es información útil del sistema de tipos y no una limitación del diseño.
-</Challenge>

@@ -7,18 +7,12 @@ position: "21.1"
 duration: "18 min"
 ---
 
-<Lead>
 Todo el que se enfrenta por primera vez al problema de fusionar dos réplicas llega a la misma idea en menos de un minuto: guarda la hora en cada escritura y que gane la más reciente. La idea es tan natural que casi nunca se examina, y esa falta de examen es precisamente lo que la hace peligrosa, porque funciona en desarrollo, funciona en la demostración, funciona durante meses en producción y falla el día en que dos usuarios que no se conocen editan el mismo campo con dos relojes que discrepan. Esta lección no propone todavía ninguna alternativa: se limita a demoler la premisa con el detalle suficiente para que no vuelvas a apoyarte en ella por descuido. El reloj de pared de un dispositivo no es una medida del tiempo, es una variable de estado mantenida por un proceso que deriva, se corrige, retrocede, se reinterpreta según la zona horaria y, en un cliente, está bajo el control directo de la persona que lo usa.
-</Lead>
-
-<Goals>
 
 - Enumerar con precisión las cinco fuentes independientes por las que el reloj de un dispositivo miente.
 - Distinguir el reloj de pared del reloj monótono y saber para qué sirve exactamente cada uno.
 - Reconocer los modos de fallo concretos que aparecen al ordenar eventos por marca de tiempo.
 - Aceptar el planteamiento correcto del problema: ordenar no es medir el tiempo, sino establecer una relación entre eventos.
-
-</Goals>
 
 ## Cinco maneras de que el reloj te mienta
 
@@ -38,9 +32,9 @@ Estas cuatro causas conviene contarlas como lo que son: fuentes de error **indep
 
 La quinta no tiene arreglo técnico. En un cliente, la hora es un dato que el usuario controla. Puede adelantarla para saltarse la caducidad de una prueba, atrasarla para depurar algo, tenerla mal por descuido o dejarla en el valor de fábrica tras un arranque. La consecuencia para el diseño es grave y conviene decirla sin rodeos: en una arquitectura local-first, donde la autoridad ya no está en el servidor, la marca de tiempo que acompaña a una escritura es una entrada no confiable, con exactamente el mismo estatuto que cualquier otro campo que rellene el cliente.
 
-<Callout type="warn" title="La marca de tiempo del cliente es entrada del usuario">
+**La marca de tiempo del cliente es entrada del usuario**
+
 Todo lo que sabes sobre validar datos que vienen del cliente se aplica sin excepción a la hora que envía. Un dispositivo con el reloj adelantado un año gana absolutamente todas las fusiones por última escritura durante los doce meses siguientes, y lo hace en silencio, sin error, sin registro y sin que nadie lo note hasta que un usuario se queja de que sus cambios desaparecen. No es un caso hipotético de laboratorio: es el modo de fallo más común de este patrón.
-</Callout>
 
 ## Lo que se rompe cuando ordenas por hora
 
@@ -59,13 +53,15 @@ El primer fallo es la pérdida silenciosa. Si el reloj de una réplica adelanta,
 
 Y hay un cuarto fallo que en realidad es una consecuencia de los anteriores, pero que conviene enunciar aparte porque es el que rompe la propiedad más valiosa del sistema: la **convergencia deja de estar garantizada**. Dos réplicas que han recibido exactamente el mismo conjunto de escrituras deberían llegar al mismo estado por el mero hecho de haber visto lo mismo. Con un comparador que empata mal, o que ordena según una hora que cada réplica interpreta distinto, esa propiedad se pierde, y perderla significa que dos personas mirando el mismo documento ven contenidos diferentes sin que ninguna pueda hacer nada al respecto. No es un dato incorrecto: es la desaparición de la idea misma de que hay un documento compartido.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[La replica A escribe y su reloj marca las 10h00m05s] --> F[Fusion por marca de tiempo mayor]
   B[La replica B escribe despues y su reloj marca las 10h00m02s] --> F
   F --> R[Gana el valor de A y la escritura mas reciente desaparece]
   R --> S[Sin error sin aviso y sin registro]
   class F t-yellow
-  class S t-red`} />
+  class S t-red
+```
 
 Hay un cuarto fallo, menos visible pero peor de todos para quien tiene que mantener el sistema: la **imposibilidad de diagnóstico**. Cuando un usuario informa de que ha perdido un cambio, lo único que queda en los datos es el valor superviviente y su marca de tiempo. No hay forma de reconstruir qué se descartó, ni de saber si el descarte fue correcto según la regla, ni de distinguir un reloj desviado de una escritura genuinamente posterior. La marca de tiempo es un dato que parece explicativo y no explica nada, porque no se puede contrastar con ninguna otra fuente. Los sistemas que ordenan por causalidad, en cambio, dejan tras de sí la traza que permite responder a esa pregunta, y esa capacidad de auditoría es una razón para preferirlos tan fuerte como la corrección.
 
@@ -94,9 +90,9 @@ Hay además una tentación intermedia que aparece siempre en cuanto se conocen l
 
 El resumen del inventario es incómodo pero clarificador. Tienes un reloj que es comparable entre máquinas pero no es fiable, y un reloj que es fiable pero no es comparable entre máquinas. No existe, en el equipamiento estándar de un dispositivo cualquiera, un reloj que sea las dos cosas a la vez. Y como ninguno de los dos resuelve el problema, la salida no puede estar en elegir mejor el reloj.
 
-<Callout type="dios" title="El problema no era el reloj, era la pregunta">
+**El problema no era el reloj, era la pregunta**
+
 Aquí hay un giro conceptual que conviene atravesar despacio, porque es el que abre todo el resto del nivel y probablemente el resto del track. La reacción natural ante lo anterior es tratarlo como un problema de calidad de instrumento y buscar un reloj mejor: sincronizar con más frecuencia, estimar el desfase, acotar el error, comprar un receptor de satélite. Ese camino existe, es legítimo, y es exactamente el que recorren los sistemas que necesitan afirmar cosas sobre el tiempo físico real. Pero para lo que tú necesitas es una respuesta desproporcionada a una pregunta mal formulada. Fíjate en lo que de verdad quieres saber cuando fusionas dos réplicas: no quieres saber a qué hora ocurrió cada escritura, quieres saber si una pudo haber influido en la otra, es decir, si quien hizo la segunda ya había visto la primera. Eso no es una magnitud física que se mida con un instrumento; es una relación entre dos eventos, y las relaciones no se miden, se construyen. En cuanto la pregunta se reformula así, el instrumento deja de hacer falta: la información que necesitas no está en ningún cristal de cuarzo, está en el propio recorrido de los mensajes entre las réplicas, y solo hay que registrarla mientras ocurre. Ese cambio de pregunta, de cuándo pasó a qué precede a qué, es el contenido esencial del artículo de Leslie Lamport de 1978, *Time, Clocks, and the Ordering of Events in a Distributed System*, publicado en *Communications of the ACM* 21, número 7, páginas 558 a 565, y es la puerta por la que se entra en las cuatro lecciones siguientes.
-</Callout>
 
 ## Qué hacer mientras tanto
 
@@ -119,31 +115,32 @@ const registro = {
 
 Para el uso de presentación conviene además fijar tres hábitos que no cuestan nada y evitan una clase entera de errores. Guardar siempre el instante como número de milisegundos desde la época o como cadena en formato con zona explícita, nunca como hora local sin más. Convertir a la zona del usuario solo en el último momento, en la capa de interfaz, y con la zona que el propio sistema declare en ese momento en lugar de una guardada meses atrás. Y mostrar fechas relativas con prudencia, porque un dispositivo con el reloj desviado producirá etiquetas absurdas, como un documento editado dentro de tres días, que el usuario interpretará como un fallo de tu aplicación aunque sea un fallo de su reloj.
 
-<Callout type="tip" title="Prueba con relojes desviados desde el primer día">
+**Prueba con relojes desviados desde el primer día**
+
 La razón por la que este fallo llega a producción es que el entorno de desarrollo es el único lugar del mundo donde todos los relojes coinciden: una sola máquina, o dos máquinas de la misma oficina sincronizadas contra el mismo servidor. Introduce el desfase como parámetro de tus pruebas desde el principio. Basta con que cada réplica simulada tenga una función propia para obtener la hora, con un desplazamiento configurable, y con que las pruebas incluyan al menos un caso con desfase positivo, uno con desfase negativo y uno con un salto hacia atrás a mitad de la sesión. Es media hora de trabajo y convierte un fallo invisible en una prueba que falla en rojo.
-</Callout>
 
 Mantener ambas cosas en campos distintos, con nombres distintos, es una disciplina barata que evita mucho daño. En cuanto un campo llamado `actualizadoEn` aparece dentro de un comparador de fusión, alguien acabará usándolo para decidir, y el fallo que eso produce se manifestará meses después, en datos de usuarios reales y sin traza que seguir.
 
-<Cards>
-  <Card icon="🕐" title="Reloj de pared">
-    Comparable entre máquinas y comprensible para el usuario, pero deriva, salta, retrocede y lo controla quien usa el dispositivo. Solo para mostrar.
-  </Card>
-  <Card icon="⏱️" title="Reloj monótono">
-    Nunca retrocede, pero su origen es local y arbitrario. Solo sirve para medir duraciones dentro del mismo proceso.
-  </Card>
-  <Card icon="🧭" title="Orden causal">
-    No mide tiempo: registra qué evento pudo influir en cuál. Es lo que de verdad necesitas y se construye con mensajes, no con cuarzo.
-  </Card>
-  <Card icon="🚫" title="Última escritura gana">
-    Con reloj de pared es un generador silencioso de pérdida de datos. Volverá a aparecer más adelante, ya corregido y con sus límites explícitos.
-  </Card>
-</Cards>
+**Reloj de pared**
 
-<Challenge title="Demuestra el fallo con datos propios">
+Comparable entre máquinas y comprensible para el usuario, pero deriva, salta, retrocede y lo controla quien usa el dispositivo. Solo para mostrar.
+
+**Reloj monótono**
+
+Nunca retrocede, pero su origen es local y arbitrario. Solo sirve para medir duraciones dentro del mismo proceso.
+
+**Orden causal**
+
+No mide tiempo: registra qué evento pudo influir en cuál. Es lo que de verdad necesitas y se construye con mensajes, no con cuarzo.
+
+**Última escritura gana**
+
+Con reloj de pared es un generador silencioso de pérdida de datos. Volverá a aparecer más adelante, ya corregido y con sus límites explícitos.
+
+**Demuestra el fallo con datos propios**
+
 1. Registra en dos dispositivos tuyos el valor de `Date.now()` en el mismo instante, coordinado a mano, y anota la diferencia observada.
 2. Implementa la fusión ingenua por marca de tiempo y escribe una prueba que adelante el reloj de una réplica simulada un minuto: comprueba que todas sus escrituras ganan.
 3. Añade a esa prueba un caso de empate exacto y verifica que las dos réplicas terminan con valores distintos, es decir, que no convergen.
 4. Recorre tu código actual buscando cualquier comparación de marcas de tiempo que decida algo, y separa esos campos de los que solo se muestran.
 5. Escribe en un párrafo, con tus palabras, la pregunta que de verdad quieres responder al fusionar dos réplicas, sin usar la palabra hora.
-</Challenge>

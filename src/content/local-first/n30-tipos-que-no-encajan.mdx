@@ -7,18 +7,12 @@ position: "30.5"
 duration: "20 min"
 ---
 
-<Lead>
 El árbol de la lección anterior cubre una fracción sorprendentemente alta de lo que se necesita, y esa eficacia tiene un efecto secundario peligroso: invita a suponer que cubre todo. No lo hace, y los casos que se le resisten no son exóticos ni infrecuentes. Son un número que se quiere incrementar, una referencia de un nodo a otro y el gesto de arrastrar un elemento de un sitio a otro, es decir, tres cosas que aparecen en el tercer día de cualquier proyecto. Ninguna encaja de forma natural en el modelo, y las tres fallan de una manera característica: no dan error, no rompen la convergencia y producen un resultado perfectamente determinista que resulta ser el equivocado. Esta lección cierra el nivel recorriendo esos bordes uno a uno, no para desanimar el uso del modelo sino por la razón contraria: son mucho más baratos de esquivar en el momento de escribir el esquema que de reparar cuando ya hay documentos de usuarios en cientos de dispositivos que no puedes migrar a la vez.
-</Lead>
-
-<Goals>
 
 - Diagnosticar por qué una hoja numérica pierde incrementos y qué estructura la sustituye.
 - Modelar referencias entre nodos sabiendo qué garantías se pierden al salir del árbol.
 - Reconocer el problema del ciclo en movimientos concurrentes y las salidas practicables.
 - Aplicar el criterio general que predice qué otras cosas no van a encajar.
-
-</Goals>
 
 ## El número que quieres sumar
 
@@ -52,13 +46,13 @@ Con esa representación el contador vuelve a ser una estructura convergente de p
 
 Ese contador tiene un límite que conviene conocer antes de apoyarse en él para algo importante: **no sabe respetar una cota**. Un inventario que no puede bajar de cero, un cupo de plazas o un saldo que no debe quedar en negativo son restricciones sobre el valor agregado, y el valor agregado no existe en ninguna réplica hasta que todas han sincronizado. Dos réplicas que decrementan a la vez desde una unidad disponible producen, cada una localmente, un resultado válido, y la suma final es negativa. La estructura convergente no está fallando: está informando de que la restricción que le pedías no es de su competencia. Las salidas conocidas son repartir el cupo por adelantado entre las réplicas, que sacrifica utilización, o sacar la decisión del documento y llevarla a un componente con autoridad, que sacrifica disponibilidad.
 
-<Callout type="note" title="El contador ocupa lo que ocupa el censo de réplicas">
-Un contador de contribuciones guarda una entrada por cada réplica que alguna vez lo incrementó, y esas entradas no se dan de baja por las mismas razones que impedían podar un vector causal. En un documento con muchos colaboradores y muchos dispositivos, un contador que vale doce puede pesar más que el texto que lo acompaña. Antes de sembrar el esquema de contadores, pregúntate cuáles necesitan de verdad ser convergentes y cuáles pueden ser vistas derivadas calculadas a partir del contenido, que no ocupan nada.
-</Callout>
+**El contador ocupa lo que ocupa el censo de réplicas**
 
-<Callout type="warn" title="Ningún agregado que dependa del valor previo cabe en una hoja">
+Un contador de contribuciones guarda una entrada por cada réplica que alguna vez lo incrementó, y esas entradas no se dan de baja por las mismas razones que impedían podar un vector causal. En un documento con muchos colaboradores y muchos dispositivos, un contador que vale doce puede pesar más que el texto que lo acompaña. Antes de sembrar el esquema de contadores, pregúntate cuáles necesitan de verdad ser convergentes y cuáles pueden ser vistas derivadas calculadas a partir del contenido, que no ocupan nada.
+
+**Ningún agregado que dependa del valor previo cabe en una hoja**
+
 El diagnóstico se generaliza más allá del contador y conviene tenerlo escrito. Cualquier cálculo que lea el estado actual para producir el siguiente —sumar, restar, concatenar, promediar, mantener un porcentaje— se convierte en una asignación al escribirse y pierde escrituras concurrentes de la misma forma. Las excepciones son los agregados que ya son idempotentes y monótonos, como el máximo, el mínimo o un booleano que solo pasa de falso a verdadero: esos sí encajan en una hoja porque su fusión coincide con la del registro.
-</Callout>
 
 Hay una variante del mismo fallo que se disfraza lo suficiente como para pasar cualquier revisión de código: el cálculo derivado que se guarda. Un total que se recalcula y se escribe cada vez que cambia una línea, un recuento de elementos pendientes, un porcentaje de avance. Todos son lecturas del estado convertidas en escrituras, y todos pierden actualizaciones concurrentes exactamente igual que el contador. La regla que los elimina de golpe es no persistir nunca lo que se puede recalcular: si un valor es función de otros valores del documento, que sea una vista derivada y se calcule al leer. Solo merece la pena guardarlo cuando el cálculo es demasiado caro, y en ese caso hay que tratarlo como una caché con su invalidación explícita, no como un dato del documento.
 
@@ -68,20 +62,21 @@ El segundo borde aparece en cuanto el modelo deja de ser jerárquico, cosa que o
 
 Las consecuencias son tres y ninguna es sutil. La primera es la **referencia colgante**: quien borra el destino no sabe quién le apunta, así que la referencia sobrevive apuntando a un nodo que ya no existe, o peor, a uno que resucitó parcialmente. La segunda es la **integridad sin autoridad**: comprobar que toda referencia apunta a algo vivo es una invariante global, y una invariante global no se puede mantener con una fusión local por definición, así que solo cabe verificarla después de fusionar. La tercera es la **estabilidad del identificador**: si el destino puede recrearse con identidad nueva —y la reasignación de claves compuestas hace exactamente eso— las referencias antiguas apuntan a la versión anterior aunque la clave legible sea la misma.
 
-<Cards>
-  <Card icon="🧷" title="Referencia por identidad estable">
-    Guarda el identificador interno del nodo, nunca su ruta ni su nombre, y no lo recrees jamás aunque el contenido cambie por completo.
-  </Card>
-  <Card icon="🩺" title="Validación después de fusionar">
-    La integridad referencial es una invariante global: no la mantiene el algoritmo, la comprueba una pasada posterior que decide qué hacer con lo roto.
-  </Card>
-  <Card icon="🫥" title="Tolerar el destino ausente">
-    Diseña la interfaz para que una referencia rota se muestre como tal y no como un fallo, porque va a ocurrir y no es un caso excepcional.
-  </Card>
-  <Card icon="🗂️" title="Índice inverso derivado">
-    Mantén quién apunta a quién como vista derivada y recalculable, nunca como dato replicado que habría que fusionar por separado.
-  </Card>
-</Cards>
+**Referencia por identidad estable**
+
+Guarda el identificador interno del nodo, nunca su ruta ni su nombre, y no lo recrees jamás aunque el contenido cambie por completo.
+
+**Validación después de fusionar**
+
+La integridad referencial es una invariante global: no la mantiene el algoritmo, la comprueba una pasada posterior que decide qué hacer con lo roto.
+
+**Tolerar el destino ausente**
+
+Diseña la interfaz para que una referencia rota se muestre como tal y no como un fallo, porque va a ocurrir y no es un caso excepcional.
+
+**Índice inverso derivado**
+
+Mantén quién apunta a quién como vista derivada y recalculable, nunca como dato replicado que habría que fusionar por separado.
 
 Hay una tentación que conviene desactivar antes de que aparezca en una revisión de código: replicar el índice inverso, es decir, guardar en el destino la lista de quienes le apuntan para poder limpiarlos al borrar. Es una idea razonable en una base de datos con transacciones y aquí es una fuente de incoherencia, porque el índice y las referencias son dos datos distintos que se fusionan por separado y nada garantiza que acaben de acuerdo. El índice inverso debe ser siempre una vista derivada del documento, recalculable en cualquier momento y nunca sincronizada como contenido propio.
 
@@ -95,7 +90,8 @@ El tercer borde es el más elegante de los tres y el que peor se comporta. Mover
 
 En un árbol la situación empeora, porque los nodos que se mueven pueden ser padres unos de otros. Si una réplica mueve el nodo A dentro del nodo B mientras otra mueve B dentro de A, cada operación es válida por separado y la fusión produce una estructura en la que A es descendiente de B y B es descendiente de A. Esa configuración no es un árbol: es un ciclo que se ha desprendido de la raíz y que, desde el punto de vista de cualquier recorrido, ha dejado de existir junto con todo lo que colgaba de él.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   I0[estado inicial con A y B colgando de la raiz] --> R1[replica uno mueve A dentro de B]
   I0 --> R2[replica dos mueve B dentro de A]
   R1 --> F[fusion de las dos operaciones]
@@ -104,7 +100,8 @@ En un árbol la situación empeora, porque los nodos que se mueven pueden ser pa
   C --> D[el ciclo se desprende de la raiz]
   D --> E[todo el contenido deja de ser alcanzable]
   class C t-red
-  class E t-red`} />
+  class E t-red
+```
 
 El movimiento concurrente en árboles replicados es un problema estudiado y con soluciones publicadas, y merece subrayarse que **ninguna de ellas es gratuita**: todas exigen detectar la situación y deshacer o reordenar alguna de las operaciones implicadas, lo cual saca al sistema del régimen cómodo en el que aplicar una operación es siempre un paso hacia delante. Antes de adoptar una de esas soluciones conviene comprobar si el problema se puede eliminar por modelado, que suele ser el caso.
 
@@ -114,9 +111,9 @@ Las dos salidas por modelado son conocidas y baratas. La primera es **aplanar la
 
 Sobre el duplicado conviene decir algo más, porque es el resultado más frecuente y el que peor se tolera. Cuando un elemento aparece en dos sitios tras dos movimientos concurrentes, el impulso natural es escribir una pasada que detecte los pares idénticos y elimine uno. Ese arreglo es peligroso si la pasada se ejecuta en cada réplica por separado, porque dos réplicas pueden elegir eliminar copias distintas y quedarse sin ninguna. La deduplicación, como cualquier reparación de una invariante global, tiene que ser determinista sobre la información disponible —eliminar siempre la copia cuyo identificador sea menor según un orden total, por ejemplo— o quedar reservada a un único componente con autoridad. Una reparación no determinista de un estado convergente es peor que el estado que pretendía reparar.
 
-<Callout type="info" title="Aplanar no es rendirse, es cambiar dónde vive la jerarquía">
+**Aplanar no es rendirse, es cambiar dónde vive la jerarquía**
+
 La jerarquía sigue existiendo tras aplanar: lo que cambia es que deja de estar codificada en la forma del árbol y pasa a estar codificada en un campo. La diferencia decisiva es que la forma del árbol es una propiedad global que ninguna fusión local puede validar, mientras que un campo con el identificador del padre es contenido corriente que se fusiona con la política que elijas y que se puede validar con una pasada sobre datos que ya tienes delante. Es el mismo movimiento que aparecerá una y otra vez en el apartado siguiente: convertir una restricción estructural en un dato comprobable.
-</Callout>
 
 ## Diseñar sabiendo dónde están los bordes
 
@@ -130,19 +127,19 @@ El criterio para repartir cada invariante entre las tres estrategias es el mismo
 
 Merece la pena cerrar con una observación sobre el orden de trabajo, porque el error más común no es elegir mal sino no elegir a tiempo. Todas estas decisiones son baratas mientras el esquema esté en un editor y carísimas cuando hay documentos en dispositivos ajenos, y la diferencia no es de grado: en un sistema con autoridad central siempre existe la opción de detener el servicio y migrar, mientras que aquí no hay ningún momento en el que puedas afirmar que todas las réplicas han pasado por tu código nuevo. Una hora dedicada a clasificar invariantes antes de escribir el primer tipo vale más que cualquier refactorización posterior, porque muchas de esas refactorizaciones sencillamente no se pueden hacer.
 
-<Callout type="tip" title="Escribe el estado inválido en el esquema, no en la documentación">
+**Escribe el estado inválido en el esquema, no en la documentación**
+
 Si tu modelo admite estados que ninguna réplica escribió pero que la fusión puede producir, hazlos representables de forma explícita en lugar de tratarlos como imposibles. Una referencia con destino ausente, un elemento duplicado tras un movimiento, una clave viva con contenido mutilado: si el tipo los contempla, la interfaz sabrá mostrarlos y el código no se romperá al encontrarlos. Un esquema que solo describe los estados deseables obliga a que cada punto de lectura descubra por su cuenta lo que ocurre cuando el mundo no coopera.
-</Callout>
 
-<Callout type="dios" title="El modelo JSON convergente es un lenguaje sin verbo para las relaciones, y todo su filo está ahí">
+**El modelo JSON convergente es un lenguaje sin verbo para las relaciones, y todo su filo está ahí**
+
 La forma más útil de guardar este nivel entero no es la lista de casos difíciles sino la razón única que los genera, porque esa razón permite reconocer el siguiente antes de tropezar con él. Un documento convergente sabe expresar con precisión la **identidad** de las cosas y su **contenido**: cada nodo tiene un nombre estable que todas las réplicas comparten, y cada hoja tiene una política de fusión que dice qué ocurre cuando dos personas escriben a la vez. Lo que el modelo no tiene es ninguna forma de expresar una **relación entre dos nodos como un hecho que deba mantenerse**. Puede guardar el identificador de otro nodo, pero eso es contenido y no relación: nada obliga a que el destino exista, nada impide que se borre, nada avisa a quien apunta. Puede colocar un nodo dentro de otro, pero la contención es un efecto lateral de dónde estaba el identificador cuando alguien lo escribió, no una afirmación sobre la forma del árbol que el sistema se comprometa a preservar. Y esa ausencia no es una carencia de las implementaciones actuales que una versión futura vaya a resolver: es una consecuencia directa de la propiedad que hace valioso todo el edificio, porque una relación que hay que mantener es una restricción sobre estados que están en sitios distintos, y una fusión que exigiera consultar sitios distintos para decidir dejaría de ser conmutativa, que es exactamente lo que se pagó para no tener que coordinar. Aquí está el precio real del local-first, y conviene enunciarlo sin eufemismos porque durante treinta niveles hemos ido comprando garantías a cambio de coordinación y este es el último cargo: **renunciar a la autoridad central significa renunciar a que el sistema garantice cualquier propiedad que relacione dos cosas que están lejos**. Lo que queda no es poco, es enorme —identidad estable, contenido que se fusiona sin perder trabajo, disponibilidad total sin red, propiedad real de los datos—, pero está delimitado, y la madurez profesional en este terreno consiste exactamente en saber dónde termina. Un ingeniero que ha entendido esto no diseña esperando que el algoritmo mantenga sus invariantes: las clasifica de antemano en las que puede codificar en un tipo, las que va a validar después de fusionar y las que va a sacar del documento porque no se pueden reparar. Esa clasificación, hecha el primer día y escrita al lado del esquema, es la diferencia entre un producto local-first que envejece bien y uno que a los dos años necesita una migración que ya no puede hacer, porque los datos están en dispositivos que no controla y que quizá no vuelvan a encenderse nunca.
-</Callout>
 
-<Challenge title="Localiza tus bordes antes de fijar el esquema">
+**Localiza tus bordes antes de fijar el esquema**
+
 1. Busca en tu código todos los sitios donde se lea un valor del documento para calcular el siguiente y sustitúyelos por operaciones que conmuten o por un contador de contribuciones.
 2. Enumera todas las referencias entre nodos de tu modelo y comprueba que guardan identidades estables y no rutas ni nombres legibles.
 3. Escribe la pasada de validación que detecta referencias colgantes y decide, para cada clase de referencia, si se repara, se oculta o se muestra como rota.
 4. Reproduce el movimiento concurrente que produce un ciclo y comprueba si tu modelo lo permite; si lo permite, aplana la jerarquía o restringe el gesto en la interfaz.
 5. Haz el inventario completo de invariantes de tu dominio y clasifica cada una en codificable en el tipo, validable tras fusionar o excluible del documento.
 6. Añade al esquema una representación explícita de cada estado inválido alcanzable por fusión, y una prueba que confirme que la interfaz lo muestra sin romperse.
-</Challenge>

@@ -7,18 +7,12 @@ position: "11.5"
 duration: "18 min"
 ---
 
-<Lead>
 Las cuatro lecciones anteriores han ido cercando un hecho que ya no admite discusión: el presupuesto es dinámico, el modo por defecto autoriza el borrado, la persistencia se solicita sin garantía y la estimación solo te da un aviso aproximado. Nada de eso se arregla con más código de almacenamiento. Se arregla con una decisión de arquitectura que conviene tomar el primer día y no el día del incidente, y que cabe en una sola pregunta formulada sobre cada dato que tu aplicación guarda: **qué pasa si mañana esto no está**. La respuesta a esa pregunta, aplicada dato por dato, no es una precaución añadida al diseño local-first: es el diseño local-first.
-</Lead>
-
-<Goals>
 
 - Adoptar la pregunta del desalojo como criterio de clasificación de todos los datos locales de la aplicación.
 - Separar lo reconstruible de lo irreemplazable y tratar cada categoría con una política distinta.
 - Implementar el arranque en frío como un camino normal y probado en lugar de como una condición de error.
 - Situar la exportación y el servidor en su papel correcto: red de seguridad, no fuente de verdad.
-
-</Goals>
 
 ## La pregunta que define la arquitectura
 
@@ -28,7 +22,8 @@ Observa que la pregunta no admite la respuesta que todo el mundo quiere dar, que
 
 Lo valioso de la pregunta es que es **local a cada dato** y por tanto operativa: no exige rediseñar el sistema entero de golpe, exige recorrer un inventario. Y produce una taxonomía inmediata, con una política asociada a cada rama, que es lo que hace de ella una herramienta y no un ejercicio de reflexión.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   D[un dato guardado localmente] --> P[se puede reconstruir desde otra fuente]
   D --> L[solo existe en este dispositivo]
   P --> C[trátalo como cache y bórralo sin ceremonia]
@@ -36,7 +31,8 @@ Lo valioso de la pregunta es que es **local a cada dato** y por tanto operativa:
   S --> R[reduce la ventana de trabajo no replicado]
   class C t-green
   class L t-red
-  class R t-blue`} />
+  class R t-blue
+```
 
 Conviene aplicarla también a lo que no parece un dato. Las claves criptográficas que generaste en el dispositivo, el identificador con que este cliente se presenta ante los demás, el registro de qué cambios ya se enviaron, la posición desde la que reanudar una sincronización: nada de eso es contenido del usuario, pero todo vive en el mismo cubo desalojable y su desaparición puede ser más grave que la de un documento. Un cliente que pierde su identidad y su registro de envíos no arranca en frío de forma limpia, sino que puede volver a subir lo que ya estaba, duplicar entidades o presentarse como un dispositivo nuevo. Los metadatos merecen la pregunta tanto como los datos.
 
@@ -44,20 +40,21 @@ Conviene aplicarla también a lo que no parece un dato. Las claves criptográfic
 
 La clasificación útil no distingue por importancia percibida ni por tamaño, sino por **origen**: de dónde volvería este dato si desapareciera. Los datos derivados —índices de búsqueda, miniaturas, resultados de un cálculo, vistas materializadas— se reconstruyen a partir de otros datos locales y su pérdida cuesta tiempo de CPU. Los datos replicados —lo que ya viajó al servidor o a otro dispositivo— se recuperan por la red y su pérdida cuesta ancho de banda. Y los datos **no replicados**, el trabajo que el usuario acaba de hacer y que aún no ha salido de esta máquina, no se recuperan de ningún sitio: su pérdida es definitiva.
 
-<Cards>
-  <Card icon="♻️" title="Derivado">
-    Índices, miniaturas y cachés de cálculo. Se regeneran solos a partir de las fuentes locales. Son los primeros candidatos a purgarse bajo presión.
-  </Card>
-  <Card icon="🌐" title="Replicado">
-    Lo que ya está en el servidor o en otro dispositivo. Su pérdida local es una descarga, no un drama. Marca claramente qué está en este estado.
-  </Card>
-  <Card icon="🔥" title="No replicado">
-    El trabajo reciente que aún no salió de aquí. Es la única categoría irrecuperable y la que debe gobernar tus decisiones de diseño.
-  </Card>
-  <Card icon="⏳" title="La ventana de riesgo">
-    El tiempo que un dato pasa en la tercera categoría es la métrica que de verdad importa. Todo el trabajo consiste en acortarla.
-  </Card>
-</Cards>
+**Derivado**
+
+Índices, miniaturas y cachés de cálculo. Se regeneran solos a partir de las fuentes locales. Son los primeros candidatos a purgarse bajo presión.
+
+**Replicado**
+
+Lo que ya está en el servidor o en otro dispositivo. Su pérdida local es una descarga, no un drama. Marca claramente qué está en este estado.
+
+**No replicado**
+
+El trabajo reciente que aún no salió de aquí. Es la única categoría irrecuperable y la que debe gobernar tus decisiones de diseño.
+
+**La ventana de riesgo**
+
+El tiempo que un dato pasa en la tercera categoría es la métrica que de verdad importa. Todo el trabajo consiste en acortarla.
 
 La clasificación deja de ser un ejercicio conceptual en cuanto se materializa en el propio esquema de datos. Basta con que cada registro lleve la marca de su estado de replicación y con que exista una consulta capaz de responder, en cualquier instante, qué hay ahora mismo en la categoría irrecuperable. Esa consulta es la que alimenta el indicador de la interfaz, la que decide si conviene insistir con la exportación y la que un día te dirá, con números, cuánto trabajo ajeno estabas arriesgando.
 
@@ -79,9 +76,9 @@ De aquí sale la métrica que conviene poner por delante de cualquier otra en un
 
 La categoría de lo derivado admite un matiz que conviene no aplanar: reconstruible no siempre significa barato. Un índice de búsqueda de texto completo sobre miles de documentos puede tardar minutos en regenerarse, y aunque su pérdida no sea definitiva sí puede arruinar el primer arranque tras el desalojo. La política correcta para esos casos no es protegerlos —siguen siendo los primeros que deben caer bajo presión— sino hacer que su reconstrucción sea **incremental y en segundo plano**, de modo que la aplicación esté utilizable mientras se rehace. Lo derivado se purga sin ceremonia; lo que se cuida es la experiencia de volver a tenerlo.
 
-<Callout type="tip" title="Separa lo prescindible en su propio recipiente">
+**Separa lo prescindible en su propio recipiente**
+
 Una decisión estructural pequeña rinde muchísimo: no mezcles las tres categorías en la misma base de datos. Guarda lo derivado en almacenes o incluso en bases separadas, con nombres que digan lo que son, de modo que purgarlo bajo presión sea una operación de una línea y sin riesgo. Cuando índices, miniaturas y documentos del usuario conviven en el mismo almacén, cualquier limpieza se convierte en cirugía y acabas no haciéndola. La separación física por reconstruibilidad es la que convierte una política escrita en un procedimiento ejecutable.
-</Callout>
 
 ## El arranque en frío es un camino normal
 
@@ -105,9 +102,9 @@ Que ese camino exista en el código no significa que esté probado. En la práct
 
 Dos condiciones hacen que este camino funcione de verdad. La primera es que la rehidratación sea **idempotente**: ejecutarla dos veces no debe duplicar nada, porque el usuario cerrará la pestaña a mitad y volverá. La segunda es que sea **reanudable** por partes, para que una descarga interrumpida no obligue a empezar de cero. Ambas son propiedades que se diseñan al principio y se retrofitan con mucho dolor.
 
-<Callout type="warn" title="Un cubo vacío no es un usuario nuevo, y el mensaje importa">
+**Un cubo vacío no es un usuario nuevo, y el mensaje importa**
+
 Aunque técnicamente el estado sea idéntico al de una primera visita, la experiencia no lo es en absoluto: quien lleva medio año usando tu aplicación y se encuentra la pantalla de bienvenida no piensa que le han desalojado los datos, piensa que tu aplicación los ha perdido. Y la distinción es imposible de hacer con certeza desde el código, porque cualquier marca que hubieras dejado vivía en el mismo cubo vaciado. Lo que sí puedes hacer es no tratar el vacío como una celebración: si existe una sesión iniciada, un token en otra capa o cualquier indicio externo de que ya te conocían, sustituye el mensaje de bienvenida por uno que reconozca la situación y ofrezca restaurar. La honestidad aquí conserva más confianza que el disimulo.
-</Callout>
 
 ## Exportación y servidor: la red de seguridad
 
@@ -131,19 +128,19 @@ El **servidor**, en cambio, replica sin intervención y por eso acorta la ventan
 
 Esa lectura del servidor como réplica, y no como autoridad, es también la que enlaza este nivel con el resto del track. Cuando la copia local y la remota son dos réplicas de igual rango, reconciliarlas al volver de un arranque en frío no es un caso especial de recuperación sino la misma operación de convergencia que se ejecuta continuamente entre dispositivos. Por eso la maquinaria que los próximos niveles construyen —relojes lógicos, causalidad y estructuras que convergen sin árbitro— no es un lujo teórico: es precisamente lo que hace que rehidratar tras un desalojo sea seguro en lugar de una fuente de duplicados.
 
-<Callout type="note" title="Sin cuenta y sin red también hay respuestas">
+**Sin cuenta y sin red también hay respuestas**
+
 Una objeción legítima es que muchas aplicaciones local-first no quieren obligar a registrarse ni depender de un servidor. La objeción es buena y no invalida el argumento: cambia la forma de la red de seguridad, no su necesidad. Sin cuenta, el peso recae en la exportación, y entonces conviene hacerla insistente y barata —un recordatorio periódico, un respaldo automático a un directorio elegido por el usuario, un formato que se entienda sin tu código—. La regla que no cambia es que debe existir **algún** segundo lugar donde el trabajo del usuario resida. Un único lugar, y encima desalojable, no es una arquitectura: es una apuesta.
-</Callout>
 
-<Callout type="dios" title="La reconstruibilidad no es un plan de contingencia: es la definición del sistema">
+**La reconstruibilidad no es un plan de contingencia: es la definición del sistema**
+
 El giro que cierra este nivel consiste en dejar de ver la pérdida de datos como un accidente contra el que uno se protege y empezar a verla como una operación del sistema que el diseño debe soportar sin degradarse, igual que soporta un cierre de pestaña o un corte de red. Cuando se hace ese giro, todas las piezas anteriores dejan de ser precauciones y se convierten en propiedades estructurales: purgar lo derivado bajo presión no es limpieza de emergencia sino gestión ordinaria del presupuesto; el arranque en frío no es un caso extremo sino uno de los dos estados iniciales posibles, tan normal como el otro; el servidor no es un seguro contratado por miedo sino la segunda réplica que la topología ya exigía. Y hay un dividendo que casi nadie anticipa y que justifica el esfuerzo por sí solo: una aplicación que sabe reconstruirse desde cero es exactamente la misma aplicación que sabe incorporar un dispositivo nuevo, migrar un esquema roto, recuperarse de una base corrupta y ofrecer al usuario la exportación completa que el ideal de propiedad reclama. Cuatro problemas distintos, una sola capacidad, y ninguno de ellos resuelto con almacenamiento sino con arquitectura. Fíjate por último en la simetría con la que arrancó el track: la promesa local-first era liberar al usuario de un servidor que podía apagarse llevándose sus datos, y el precio honesto de esa liberación es reconocer que el dispositivo también puede vaciarse y que la única defensa real nunca fue el lugar donde guardas, sino el número de lugares donde existe lo mismo. Diseñar para el desalojo es, en el fondo, aceptar que la permanencia no es una propiedad de un almacén: es una propiedad de la redundancia.
-</Callout>
 
-<Challenge title="Somete tu aplicación a la prueba del desalojo">
+**Somete tu aplicación a la prueba del desalojo**
+
 1. Inventaría todos los datos que tu aplicación guarda localmente y clasifícalos en derivados, replicados y no replicados, sin dejar ninguno sin etiqueta.
 2. Mide la ventana de trabajo no replicado: cronometra cuánto tarda algo que el usuario acaba de crear en existir en un segundo lugar.
 3. Reorganiza el almacenamiento para que lo derivado viva separado y pueda purgarse con una sola operación segura.
 4. Borra todo el almacenamiento del sitio con la sesión iniciada y recarga: comprueba si la aplicación se reconstruye, si el mensaje que muestra es honesto y si la rehidratación resiste una interrupción a mitad.
 5. Implementa la exportación completa a un fichero con formato documentado y verifica que puedes reimportarla en una instalación limpia hasta el estado exacto anterior.
 6. Escribe en una línea la respuesta de tu aplicación a la pregunta del nivel, y si esa línea menciona la esperanza de que el navegador no desaloje, vuelve al punto uno.
-</Challenge>

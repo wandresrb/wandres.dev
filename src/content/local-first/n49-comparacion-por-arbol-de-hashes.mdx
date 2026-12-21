@@ -7,19 +7,13 @@ position: "49.3"
 duration: "23 min"
 ---
 
-<Lead>
 El mecanismo de la lección anterior es exacto y barato mientras se sostengan sus dos supuestos, y deja de servir en cuanto uno de los dos cae: cuando el historial se poda o cuando el censo de actores se desborda. Lo que hace falta entonces es un mecanismo que no recuerde nada sobre el interlocutor, que no dependa de que exista un registro de operaciones y que funcione comparando únicamente el estado presente de ambos lados. El nivel del Merkle DAG dejó demostrada la propiedad que lo hace posible: si dos identificadores coinciden, los subgrafos que cuelgan de ellos son idénticos. Aplicada no ya a un documento sino a un conjunto de claves, esa propiedad convierte la reconciliación en una búsqueda que descarta la mitad del espacio en cada comparación y localiza lo que difiere abriendo un puñado de nodos. La técnica es vieja, está probada en los almacenes distribuidos que sostienen internet y en el control de versiones que todo el mundo usa a diario, y tiene una precondición que casi nadie menciona al enseñarla y que es la que decide si funciona o no funciona: la forma del árbol tiene que ser una función del conjunto y no del camino por el que se llegó a él. Esta lección construye el mecanismo, cuantifica su coste con honestidad y explica esa precondición hasta el final.
-</Lead>
-
-<Goals>
 
 - Construir un árbol de resúmenes sobre un conjunto de claves y usarlo para localizar diferencias.
 - Entender por qué la estructura debe ser independiente del orden de inserción y qué técnicas lo garantizan.
 - Calcular el coste en nodos abiertos, en bytes y en rondas según la aridad y la granularidad de las hojas.
 - Distinguir entre mantener el árbol de forma incremental y reconstruirlo bajo demanda.
 - Reconocer por qué este mecanismo es el único de los tres que funciona con interlocutores no fiables.
-
-</Goals>
 
 ## Descender solo por lo que difiere
 
@@ -57,11 +51,12 @@ Aquí está el error de diseño que arruina más implementaciones de esta técni
 
 La propiedad que hay que exigir tiene nombre en la literatura y es la independencia de la historia: la representación tiene que ser función únicamente del conjunto representado. Se consigue de tres maneras, y las tres se usan en producción. La primera es el árbol de prefijos sobre el resumen de la clave, como en el fragmento anterior, donde la posición está fijada de antemano y no hay nada que reequilibrar. La segunda es hacer que el nivel al que asciende cada clave lo decidan también los bits de su resumen, que es la idea de los árboles de búsqueda de Merkle publicados para este mismo problema. La tercera es cortar por contenido, la técnica de troceado que ya apareció al partir ficheros grandes, aplicada aquí a la frontera entre nodos.
 
-<Callout type="tip" title="Comprueba la independencia de la historia con una prueba de tres líneas">
-Antes de confiar en cualquier implementación de esta técnica conviene escribir una prueba que inserte el mismo conjunto de mil claves en dos árboles con órdenes barajados de forma distinta y compare las dos raíces. Debe dar igualdad siempre, sin excepciones y sin depender de la semilla. Si falla, el árbol no sirve para reconciliar por mucho que sirva para indexar, y el síntoma en producción no será un error sino sincronizaciones que recorren el árbol entero sin encontrar nada. La misma prueba conviene repetirla borrando e insertando de nuevo una clave, porque hay estructuras que son independientes del orden de inserción pero no del historial de borrados.
-</Callout>
+**Comprueba la independencia de la historia con una prueba de tres líneas**
 
-<Mermaid code={`flowchart TB
+Antes de confiar en cualquier implementación de esta técnica conviene escribir una prueba que inserte el mismo conjunto de mil claves en dos árboles con órdenes barajados de forma distinta y compare las dos raíces. Debe dar igualdad siempre, sin excepciones y sin depender de la semilla. Si falla, el árbol no sirve para reconciliar por mucho que sirva para indexar, y el síntoma en producción no será un error sino sincronizaciones que recorren el árbol entero sin encontrar nada. La misma prueba conviene repetirla borrando e insertando de nuevo una clave, porque hay estructuras que son independientes del orden de inserción pero no del historial de borrados.
+
+```mermaid
+flowchart TB
   R[raiz distinta] --> N0[rama 0 resumen igual]
   R --> N1[rama 1 resumen distinto]
   R --> N2[rama 2 resumen igual]
@@ -71,7 +66,8 @@ Antes de confiar en cualquier implementación de esta técnica conviene escribir
   class N0 t-green
   class N2 t-green
   class H5 t-green
-  class D t-red`} />
+  class D t-red
+```
 
 ## El coste real: rondas, mantenimiento y granularidad
 
@@ -91,9 +87,9 @@ Ese cuadro explica una decisión que sorprende cuando se ve por primera vez en u
 
 La granularidad de las hojas es el otro parámetro que decide el suelo del coste. Si cada hoja cubre un cubo de treinta y dos claves, localizar una diferencia significa descubrir qué cubo difiere, y a partir de ahí hay que intercambiar los identificadores de las treinta y dos claves del cubo para saber cuál de ellas es. Hojas más pequeñas afinan la localización y engordan el árbol; hojas más grandes lo adelgazan y obligan a transferir más basura al final. Es el mismo compromiso que el tamaño de bloque en cualquier sistema de almacenamiento.
 
-<Callout type="warn" title="Mantener el árbol cuesta en cada escritura, reconstruirlo cuesta en cada reparación">
+**Mantener el árbol cuesta en cada escritura, reconstruirlo cuesta en cada reparación**
+
 Hay dos maneras de tener el árbol y ninguna es gratis. Mantenerlo de forma incremental significa que cada escritura actualiza la hoja y todos sus ancestros, es decir, tantos nodos como niveles tenga el árbol, con su coste de entrada y salida en el camino crítico de la escritura. Reconstruirlo bajo demanda al empezar una reconciliación significa leer el conjunto entero para calcular resúmenes, lo que convierte una operación que iba a ser barata en un recorrido completo del almacén y explica por qué en algunos sistemas las reparaciones son operaciones pesadas que se programan de madrugada. La elección depende de la frecuencia relativa entre escrituras y sincronizaciones, y no hay una respuesta universal, pero hay una equivocación universal: suponer que el árbol aparece solo.
-</Callout>
 
 ## Por qué Git y los almacenes distribuidos lo hacen así
 
@@ -101,32 +97,33 @@ En Git la técnica está por todas partes aunque no se anuncie con este nombre. 
 
 En los almacenes de clave y valor distribuidos, la misma idea aparece con el nombre de reparación por antientropía. Cada nodo mantiene un árbol de resúmenes por cada rango del espacio de claves que le corresponde; dos réplicas del mismo rango comparan raíces periódicamente y solo se intercambian las claves de los cubos discrepantes. Es lo que permite que réplicas que llevan horas divergiendo por una partición se pongan al día sin leerse mutuamente los datos y sin depender de ningún registro de operaciones que alguien haya tenido que conservar.
 
-<Cards>
-  <Card icon="🪓" title="Poda deductiva">
-    Una rama con resumen igual se descarta entera y sin margen de error, lo que evita cualquier verificación posterior.
-  </Card>
-  <Card icon="🧊" title="Sin memoria del interlocutor">
-    No hace falta recordar nada de la otra réplica ni conservar historia: basta el estado presente de ambos lados.
-  </Card>
-  <Card icon="⏳" title="Paga en rondas">
-    El coste dominante en enlaces lentos no son los bytes sino la profundidad, y la aridad es el mando que la regula.
-  </Card>
-  <Card icon="🛡️" title="Verificable frente a un par hostil">
-    Cada bloque recibido se comprueba contra el resumen que lo pidió, así que un interlocutor que mienta es detectado.
-  </Card>
-</Cards>
+**Poda deductiva**
+
+Una rama con resumen igual se descarta entera y sin margen de error, lo que evita cualquier verificación posterior.
+
+**Sin memoria del interlocutor**
+
+No hace falta recordar nada de la otra réplica ni conservar historia: basta el estado presente de ambos lados.
+
+**Paga en rondas**
+
+El coste dominante en enlaces lentos no son los bytes sino la profundidad, y la aridad es el mando que la regula.
+
+**Verificable frente a un par hostil**
+
+Cada bloque recibido se comprueba contra el resumen que lo pidió, así que un interlocutor que mienta es detectado.
 
 La cuarta tarjeta es la propiedad que ninguno de los otros dos mecanismos del nivel tiene y que decide la elección en topologías abiertas. Con vectores de versiones hay que fiarse de que el otro extremo envíe de verdad todas las operaciones del intervalo pedido, porque nada permite comprobarlo. Con un árbol de resúmenes, cada dato que llega viene acompañado de la expectativa de su resumen, y si no cuadra se descarta al instante. Sincronizar con desconocidos solo es sensato con este mecanismo o con uno equivalente.
 
-<Callout type="dios" title="Lo que hace comparable un resumen no es que sea un hash, sino que la representación sea función del valor y no del camino">
-Aquí está la idea que trasciende la técnica concreta y que conviene extraer con cuidado, porque quien la interioriza deja de cometer una familia entera de errores. Todo el mundo entiende que un hash resume; casi nadie repara en que **hashear una estructura solo produce un resumen comparable si la estructura misma está determinada por el contenido**. Un árbol equilibrado clásico, una tabla dispersa, una lista en el orden en que llegaron las cosas: todas ellas representan perfectamente el conjunto y ninguna sirve para reconciliar, porque su forma recuerda el camino recorrido y dos caminos distintos hacia el mismo destino producen resúmenes distintos. El hash no es el ingrediente escaso; **la canonicidad lo es**. Y la observación se generaliza mucho más allá de este nivel: cualquier valor que pretendas comparar entre dos máquinas —una configuración serializada, un identificador de caché, una firma de esquema, la huella de un artefacto de compilación— hereda exactamente el mismo requisito, y la inmensa mayoría de los sistemas que sufren invalidaciones espurias de caché o reconstrucciones innecesarias lo hacen porque están hasheando una representación que codifica accidentes del proceso: marcas de tiempo, rutas absolutas, orden de un diccionario, número de versión del serializador. La regla operativa es corta y vale la pena aplicarla antes de escribir ningún protocolo: **antes de hashear algo para compararlo, pregúntate si dos procesos que llegaran a ese mismo valor por caminos distintos producirían los mismos bytes**, y si la respuesta es que no, arregla la representación en lugar de intentar arreglar la comparación. Un árbol de resúmenes bien construido es, en el fondo, un ejercicio de disciplina sobre esa pregunta, repetido en cada nivel del árbol.
-</Callout>
+**Lo que hace comparable un resumen no es que sea un hash, sino que la representación sea función del valor y no del camino**
 
-<Challenge title="Construye el árbol y hazle las preguntas incómodas">
+Aquí está la idea que trasciende la técnica concreta y que conviene extraer con cuidado, porque quien la interioriza deja de cometer una familia entera de errores. Todo el mundo entiende que un hash resume; casi nadie repara en que **hashear una estructura solo produce un resumen comparable si la estructura misma está determinada por el contenido**. Un árbol equilibrado clásico, una tabla dispersa, una lista en el orden en que llegaron las cosas: todas ellas representan perfectamente el conjunto y ninguna sirve para reconciliar, porque su forma recuerda el camino recorrido y dos caminos distintos hacia el mismo destino producen resúmenes distintos. El hash no es el ingrediente escaso; **la canonicidad lo es**. Y la observación se generaliza mucho más allá de este nivel: cualquier valor que pretendas comparar entre dos máquinas —una configuración serializada, un identificador de caché, una firma de esquema, la huella de un artefacto de compilación— hereda exactamente el mismo requisito, y la inmensa mayoría de los sistemas que sufren invalidaciones espurias de caché o reconstrucciones innecesarias lo hacen porque están hasheando una representación que codifica accidentes del proceso: marcas de tiempo, rutas absolutas, orden de un diccionario, número de versión del serializador. La regla operativa es corta y vale la pena aplicarla antes de escribir ningún protocolo: **antes de hashear algo para compararlo, pregúntate si dos procesos que llegaran a ese mismo valor por caminos distintos producirían los mismos bytes**, y si la respuesta es que no, arregla la representación en lugar de intentar arreglar la comparación. Un árbol de resúmenes bien construido es, en el fondo, un ejercicio de disciplina sobre esa pregunta, repetido en cada nivel del árbol.
+
+**Construye el árbol y hazle las preguntas incómodas**
+
 1. Implementa un árbol de prefijos sobre el resumen de la clave con aridad dieciséis y cubos de treinta y dos claves.
 2. Inserta el mismo millón de claves en dos órdenes barajados distintos y comprueba que las raíces coinciden.
 3. Sustituye la estructura por un árbol equilibrado con rotaciones y repite la prueba anterior para ver el fallo.
 4. Mide cuántos nodos abre el descenso con una, cien y diez mil claves de diferencia, y explica por qué no es proporcional.
 5. Compara el coste total con aridad cuatro y con aridad doscientos cincuenta y seis sobre un enlace con latencia simulada.
 6. Instrumenta el coste de mantener el árbol en cada escritura y decide si en tu caso compensa reconstruirlo bajo demanda.
-</Challenge>

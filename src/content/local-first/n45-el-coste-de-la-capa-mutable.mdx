@@ -7,18 +7,12 @@ position: "45.4"
 duration: "22 min"
 ---
 
-<Lead>
 Las tres lecciones anteriores han presentado un modelo que parece resolverlo casi todo: nombres autoverificables, inmutabilidad estructural, deduplicación gratuita y una red donde no hace falta confiar en nadie. Toca ahora el reverso, y no es un matiz menor sino la mitad del problema. Los datos reales cambian: un documento se edita, una lista crece, una configuración se sustituye. Si cada versión tiene un nombre distinto, alguien tiene que responder a la pregunta de cuál de todos esos nombres es el vigente ahora. Esa pregunta no se puede contestar con un resumen, porque su respuesta cambia con el tiempo y el resumen es precisamente lo que no cambia. Hace falta una capa aparte, mutable, que asocie un nombre estable con un nombre de contenido variable. Y en cuanto aparece esa capa reaparecen, íntegros, la coordinación, los conflictos de escritura concurrente y todas las dificultades del consenso distribuido.
-</Lead>
-
-<Goals>
 
 - Entender por qué la actualización en el sitio es imposible por construcción y no por limitación de implementación.
 - Reconocer la capa de nombres mutables como componente inevitable y saber qué formas adopta.
 - Ver con precisión qué problemas de consenso reaparecen y por qué son los mismos de siempre.
 - Aprender a colocar la frontera entre lo inmutable y lo mutable para minimizar la coordinación necesaria.
-
-</Goals>
 
 ## Nada se actualiza en su sitio, y eso tiene consecuencias
 
@@ -45,7 +39,8 @@ Merece la pena insistir en lo desagradable que resulta ese modo de fallo compara
 
 La solución es siempre la misma en todos los sistemas que han abordado el problema, y consiste en admitir una segunda capa de nombres que sí son mutables. Un nombre de esa capa no se calcula a partir de nada: se asigna, y su valor es un nombre de contenido que puede cambiar con el tiempo. El almacén sigue siendo inmutable y verificable; encima de él vive un pequeño diccionario mutable que apunta a la raíz vigente.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   M[nombre mutable estable] --> R1[raiz version uno]
   M -.-> R2[raiz version dos]
   R2 --> B1[bloque compartido]
@@ -58,24 +53,26 @@ La solución es siempre la misma en todos los sistemas que han abordado el probl
     B2
   end
   class M t-red
-  class B1 t-green`} />
+  class B1 t-green
+```
 
 Ese diagrama es el plano de casi cualquier sistema de este tipo, y lo importante de él es la línea de puntos: es el único sitio donde algo cambia, y por tanto es el único sitio donde puede haber conflicto. Todo lo que hay dentro del recuadro es inmutable, replicable sin coordinación y verificable por cualquiera. Toda la dificultad se ha concentrado en una flecha.
 
-<Cards>
-  <Card icon="🌿" title="Referencias de control de versiones">
-    Una rama es un nombre que apunta a un identificador de confirmación y se mueve al avanzar. Los objetos no se tocan nunca.
-  </Card>
-  <Card icon="🏷️" title="Etiquetas de registros de artefactos">
-    Una etiqueta legible apunta a un resumen de manifiesto, y puede reasignarse a otro sin que el manifiesto anterior cambie.
-  </Card>
-  <Card icon="🌐" title="Registros de nombres firmados">
-    Una clave pública publica, firmado, cuál es el nombre de contenido vigente para ella, con número de secuencia y caducidad.
-  </Card>
-  <Card icon="📇" title="Un simple diccionario en el servidor">
-    La forma más común y menos vistosa: una tabla con una fila por documento y el nombre de su raíz actual.
-  </Card>
-</Cards>
+**Referencias de control de versiones**
+
+Una rama es un nombre que apunta a un identificador de confirmación y se mueve al avanzar. Los objetos no se tocan nunca.
+
+**Etiquetas de registros de artefactos**
+
+Una etiqueta legible apunta a un resumen de manifiesto, y puede reasignarse a otro sin que el manifiesto anterior cambie.
+
+**Registros de nombres firmados**
+
+Una clave pública publica, firmado, cuál es el nombre de contenido vigente para ella, con número de secuencia y caducidad.
+
+**Un simple diccionario en el servidor**
+
+La forma más común y menos vistosa: una tabla con una fila por documento y el nombre de su raíz actual.
 
 Las cuatro variantes se parecen más de lo que sugieren sus nombres, y su parecido es instructivo. En las cuatro, el elemento mutable es minúsculo: unos pocos bytes por entrada. En las cuatro, el elemento mutable es lo único que necesita autoridad, ordenación o firma. Y en las cuatro, el sistema completo hereda de esa capa —y solo de ella— sus propiedades de consistencia, su disponibilidad y sus modos de fallo.
 
@@ -113,9 +110,9 @@ async function avanzar(ref, raizEsperada, raizNueva) {
 }
 ```
 
-<Callout type="warn" title="La resistencia a colisiones no aporta nada frente a la concurrencia">
+**La resistencia a colisiones no aporta nada frente a la concurrencia**
+
 Conviene decirlo explícitamente porque es un error frecuente en diseños nuevos. Que los nombres de contenido sean únicos y verificables no ayuda en absoluto a decidir cuál de dos actualizaciones concurrentes debe prevalecer, porque esa es una pregunta sobre intención y sobre orden, no sobre integridad. Un sistema por contenido con una capa mutable mal diseñada pierde datos igual de bien que cualquier otro, con la particularidad amarga de que los datos perdidos siguen íntegros y verificables en el almacén, simplemente inalcanzables porque nadie apunta a ellos.
-</Callout>
 
 ## Dónde poner la frontera entre lo inmutable y lo mutable
 
@@ -134,15 +131,15 @@ docker tag  registro/app@sha256:<resumen> registro/app:produccion
 nix-env --set /nix/store/<resumen>-perfil
 ```
 
-<Callout type="dios" title="La inmutabilidad no elimina la coordinación: la concentra, y concentrarla es la victoria">
-Aquí está lo que hay que llevarse del nivel entero, y merece formularse con cuidado porque es fácil quedarse con la versión desilusionada. Alguien que siga el argumento hasta aquí puede concluir que todo el aparato ha sido un rodeo: se prometió un mundo sin coordinación y se acaba con un puntero mutable que necesita exactamente el mismo consenso que una fila de una base de datos. Esa lectura confunde eliminar un problema con reducir su superficie, y son cosas muy distintas en ingeniería. Antes del cambio, **cualquier byte del sistema podía ser objeto de una escritura concurrente**, y por tanto cualquier byte necesitaba en principio bloqueo, ordenación, resolución de conflictos y una historia que auditar. Después, el noventa y nueve coma nueve por ciento del volumen de datos es inmutable, se replica sin permiso, se cachea sin invalidación, se verifica sin autoridad y no puede entrar en conflicto con nada nunca; y toda la dificultad restante vive en unos pocos bytes por documento que se pueden tratar con la técnica más cara disponible precisamente porque son pocos. Ese es el patrón, y aparece muy lejos de aquí: **no se resuelven los problemas difíciles, se les reduce el área hasta que resulte asequible atacarlos con la herramienta cara**. Un compilador no elimina el estado mutable, lo confina a regiones declaradas. Un sistema de tipos no elimina los efectos, los concentra en las firmas que los admiten. Una arquitectura de eventos no elimina el estado, lo concentra en las proyecciones. En todos los casos el movimiento es idéntico y la métrica de éxito también: no es cuánta dificultad has hecho desaparecer, sino **qué fracción del sistema queda fuera de su alcance**. Y de ahí sale el criterio práctico con el que evaluar cualquier diseño de este tipo, que conviene aplicar sin piedad al propio: mide qué proporción de tus datos vive del lado inmutable y cuántos escritores tiene cada entrada del lado mutable. Si la respuesta es que casi todo es inmutable y casi todas las entradas tienen un solo escritor, tienes un sistema que funciona sin conexión y se sincroniza cuando puede. Si la respuesta es que hay un puntero global que todos actualizan, has construido una base de datos centralizada con pasos intermedios y habrás pagado la complejidad del direccionamiento por contenido sin cobrar su beneficio.
-</Callout>
+**La inmutabilidad no elimina la coordinación: la concentra, y concentrarla es la victoria**
 
-<Challenge title="Dibuja la frontera de tu propio sistema">
+Aquí está lo que hay que llevarse del nivel entero, y merece formularse con cuidado porque es fácil quedarse con la versión desilusionada. Alguien que siga el argumento hasta aquí puede concluir que todo el aparato ha sido un rodeo: se prometió un mundo sin coordinación y se acaba con un puntero mutable que necesita exactamente el mismo consenso que una fila de una base de datos. Esa lectura confunde eliminar un problema con reducir su superficie, y son cosas muy distintas en ingeniería. Antes del cambio, **cualquier byte del sistema podía ser objeto de una escritura concurrente**, y por tanto cualquier byte necesitaba en principio bloqueo, ordenación, resolución de conflictos y una historia que auditar. Después, el noventa y nueve coma nueve por ciento del volumen de datos es inmutable, se replica sin permiso, se cachea sin invalidación, se verifica sin autoridad y no puede entrar en conflicto con nada nunca; y toda la dificultad restante vive en unos pocos bytes por documento que se pueden tratar con la técnica más cara disponible precisamente porque son pocos. Ese es el patrón, y aparece muy lejos de aquí: **no se resuelven los problemas difíciles, se les reduce el área hasta que resulte asequible atacarlos con la herramienta cara**. Un compilador no elimina el estado mutable, lo confina a regiones declaradas. Un sistema de tipos no elimina los efectos, los concentra en las firmas que los admiten. Una arquitectura de eventos no elimina el estado, lo concentra en las proyecciones. En todos los casos el movimiento es idéntico y la métrica de éxito también: no es cuánta dificultad has hecho desaparecer, sino **qué fracción del sistema queda fuera de su alcance**. Y de ahí sale el criterio práctico con el que evaluar cualquier diseño de este tipo, que conviene aplicar sin piedad al propio: mide qué proporción de tus datos vive del lado inmutable y cuántos escritores tiene cada entrada del lado mutable. Si la respuesta es que casi todo es inmutable y casi todas las entradas tienen un solo escritor, tienes un sistema que funciona sin conexión y se sincroniza cuando puede. Si la respuesta es que hay un puntero global que todos actualizan, has construido una base de datos centralizada con pasos intermedios y habrás pagado la complejidad del direccionamiento por contenido sin cobrar su beneficio.
+
+**Dibuja la frontera de tu propio sistema**
+
 1. Enumera las entidades de un sistema que conozcas y clasifica cada una como contenido inmutable o como puntero mutable.
 2. Cuenta cuántos escritores legítimos tiene cada puntero de tu lista y márcalos por encima de uno.
 3. Elige uno de los que tenga varios escritores y diseña cómo darle a cada uno su propia raíz, con fusión en la lectura.
 4. Estima el volumen de bytes a cada lado de la frontera y calcula la proporción.
 5. Simula una partición de red y anota qué operaciones siguen funcionando y cuáles se bloquean, y comprueba que solo las mutables.
 6. Escribe qué pasa en tu diseño cuando dos raíces concurrentes sobreviven, y quién decide y cuándo.
-</Challenge>

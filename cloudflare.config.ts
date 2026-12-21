@@ -1,6 +1,6 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   worker: {
     name: "wandres-dev",
     compatibilityDate: "2026-09-09",
@@ -14,8 +14,23 @@ export default defineConfig({
     domains: ["wandres.dev"],
     triggers: [triggers.scheduled({ schedule: "*/10 * * * *" })],
     env: {
-      BETTER_AUTH_URL: bindings.text("https://wandres.dev"),
-      NATIVE_CLIENT_ID: bindings.text("wandres-desktop"),
+      BETTER_AUTH_URL: bindings.text(
+        mode === "development"
+          ? "http://localhost:4321"
+          : "https://wandres.dev",
+      ),
+      NATIVE_CLIENT_ID: bindings.text(
+        mode === "development" ? "wandres-desktop-dev" : "wandres-desktop",
+      ),
+      BETTER_AUTH_SECRET: bindings.secret(),
+      GITHUB_CLIENT_ID: bindings.secret(),
+      GITHUB_CLIENT_SECRET: bindings.secret(),
+      GITLAB_CLIENT_ID: bindings.secret(),
+      GITLAB_CLIENT_SECRET: bindings.secret(),
+      TURNSTILE_SECRET_KEY: bindings.secret(),
+      GITHUB_APP_CLIENT_ID: bindings.secret(),
+      GITHUB_APP_CLIENT_SECRET: bindings.secret(),
+      GITHUB_TOKEN_KEY: bindings.secret(),
       EMAIL_FROM: bindings.text("no-responder@wandres.dev"),
       GITHUB_APP_SLUG: bindings.text("wandres-dev"),
       METRICS: bindings.analyticsEngineDataset({
@@ -57,4 +72,4 @@ export default defineConfig({
       LiveHub: exports.durableObject({ storage: "sqlite" }),
     },
   },
-});
+}));

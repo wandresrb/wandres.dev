@@ -7,18 +7,12 @@ position: "33.3"
 duration: "24 min"
 ---
 
-<Lead>
 Casi todas las integraciones biométricas que existen en producción comparten el mismo defecto estructural, y es tan fácil de cometer que resulta casi inevitable la primera vez: el código lanza el diálogo, recibe una devolución de llamada de éxito y a partir de ese instante ejecuta la rama privilegiada. El flujo es limpio, la interfaz es la del sistema, el usuario ve su huella reconocida y todo funciona. Y sin embargo la seguridad efectiva es nula, porque la decisión final la toma una comparación dentro de tu propio proceso, en un dispositivo que el atacante controla, en un método que se puede interceptar con herramientas públicas y quince minutos de trabajo. La biometría bien hecha no consiste en preguntar al sistema si el usuario es quien dice ser y creerse la respuesta; consiste en construir el flujo de manera que la respuesta afirmativa sea la única forma de obtener algo que no se puede fabricar de otro modo. La diferencia entre ambos diseños no se ve en la pantalla, no se ve en el código de un vistazo, y lo cambia absolutamente todo.
-</Lead>
-
-<Goals>
 
 - Explicar por qué `BiometricPrompt` es un diálogo del sistema y qué frontera de confianza establece esa propiedad.
 - Distinguir las clases biométricas fuerte y débil y justificar por qué solo una puede respaldar una clave criptográfica.
 - Sustituir la autenticación booleana por una operación con `CryptoObject` atada a una clave del `Keystore`.
 - Identificar y corregir los fallos de diseño habituales: caché del estado, retroceso silencioso y ausencia de verificación en servidor.
-
-</Goals>
 
 ## Un diálogo del sistema, no un sensor
 
@@ -48,14 +42,13 @@ Android clasifica las modalidades biométricas por tasa de aceptación de impost
 
 La consecuencia operativa es tajante y no admite matices: solo la clase fuerte puede desbloquear una clave del `Keystore`. No es una política de la biblioteca que se pueda relajar con una bandera, es una propiedad del propio subsistema criptográfico, y explica por qué una integración que funciona con huella falla en un dispositivo donde el usuario solo ha inscrito su rostro. Diseñar sin contemplarlo produce informes de fallo irreproducibles procedentes de un fabricante concreto.
 
-<Cards>
-  <Card icon="🛡️" title="Clase fuerte">
-    Umbrales estrictos y comparación anclada en hardware. Es la única que puede respaldar una clave y la única aceptable para autorizar operaciones sensibles.
-  </Card>
-  <Card icon="⚠️" title="Clase débil">
-    Comodidad de desbloqueo con garantías menores. Aceptable para ocultar contenido de una vista previa; nunca para autorizar un pago o revelar una credencial.
-  </Card>
-</Cards>
+**Clase fuerte**
+
+Umbrales estrictos y comparación anclada en hardware. Es la única que puede respaldar una clave y la única aceptable para autorizar operaciones sensibles.
+
+**Clase débil**
+
+Comodidad de desbloqueo con garantías menores. Aceptable para ocultar contenido de una vista previa; nunca para autorizar un pago o revelar una credencial.
 
 Existe además el retroceso a la credencial del dispositivo, es decir, el patrón o el código de bloqueo. Combinarlo con biometría es razonable y a menudo obligatorio por accesibilidad, pero debe ser una decisión explícita y consciente: al permitirlo, la garantía efectiva de tu flujo pasa a ser la del factor más débil que aceptas, y ese factor lo elige el usuario en el momento, no tú en tiempo de diseño.
 
@@ -108,7 +101,8 @@ fun pedirAutorizacion(actividad: FragmentActivity, cipher: Cipher) {
 }
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[El usuario pide una operacion sensible] --> B[Consultar disponibilidad de clase fuerte]
   B -->|sin inscripcion| C[Enviar a inscribir credencial]
   B -->|disponible| D[Inicializar cipher con clave del Keystore]
@@ -117,7 +111,8 @@ fun pedirAutorizacion(actividad: FragmentActivity, cipher: Cipher) {
   F -->|error de bloqueo| G[Degradar a credencial remota]
   F -->|exito| H[Usar el objeto devuelto por el sistema]
   H --> I[Firmar reto del servidor]
-  I --> J[El servidor verifica la firma]`} />
+  I --> J[El servidor verifica la firma]
+```
 
 Cuando la autenticación no protege un dato local sino una acción en el servidor, la variante correcta usa una clave asimétrica y una firma. El servidor emite un reto aleatorio, el cliente lo firma con la clave privada atada a biometría, y el servidor verifica la firma contra la clave pública que registró durante el alta. Así el servidor obtiene una prueba criptográfica de que hubo autenticación local en el dispositivo enrolado, en lugar de un mensaje que dice que la hubo. La diferencia entre ambas cosas es la totalidad del valor de seguridad del mecanismo.
 
@@ -129,14 +124,14 @@ El tercero es tratar el bloqueo temporal como un fallo genérico. Tras varios in
 
 El cuarto es olvidar la confirmación explícita en modalidades pasivas. Un reconocimiento facial se dispara con solo mirar el teléfono, de modo que sin exigir confirmación es posible autorizar una operación sensible sin ninguna intención por parte del usuario, apuntando el dispositivo a su cara durante un segundo. El quinto, más silencioso, es permitir la credencial del dispositivo como retroceso automático en flujos que se documentaron como biométricos, degradando la garantía sin que nadie tome la decisión conscientemente.
 
-<Callout type="dios" title="La biometría no autentica: autoriza el uso de un secreto que ya tenías">
-Hay una confusión de categorías en el centro de casi todos los diseños biométricos defectuosos, y desactivarla ordena el resto del problema por sí sola. La biometría no es un factor de autenticación remota y no puede serlo, porque el servidor nunca ve la huella, nunca ve el rostro, nunca ve la comparación y no tiene forma alguna de distinguir un dispositivo honesto que informa de un éxito legítimo de un cliente modificado que informa de un éxito inventado. Lo que la biometría hace de verdad es mucho más modesto y mucho más útil una vez enunciado con precisión: es un gesto local que autoriza el uso de un secreto que ya estaba en el dispositivo, previamente establecido mediante una autenticación real, y que permanecía criptográficamente inaccesible hasta que ese gesto ocurrió. La huella no demuestra quién eres ante nadie; desbloquea una llave que se te entregó cuando sí demostraste quién eras, mediante contraseña, código de un solo uso o el mecanismo que corresponda. Por eso el patrón correcto siempre tiene dos tiempos separados por semanas o meses: un alta en la que se establece confianza por otros medios y se genera un par de claves atado a la biometría cuya parte pública se registra en el servidor, y un uso posterior en el que el gesto habilita la firma de un reto. En el primer tiempo se construye la confianza; en el segundo se gasta. Un diseño que carece del primer tiempo no es un diseño biométrico débil, es un diseño sin autenticación al que se le ha añadido una animación de huella dactilar, y su nivel de seguridad real es el de una aplicación que no pide nada. Este encuadre también resuelve de inmediato preguntas que parecían abiertas: qué hacer cuando el usuario inscribe una huella nueva, y la respuesta es invalidar, porque la confianza se estableció con un conjunto de credenciales que ha cambiado; qué hacer cuando el hardware falta o queda bloqueado, y la respuesta es volver al mecanismo del primer tiempo, que sigue existiendo y sigue siendo la verdadera raíz; y qué enviar al servidor tras un éxito, que jamás es una noticia sino una prueba que el servidor pueda verificar por sí mismo sin confiar en el mensajero.
-</Callout>
+**La biometría no autentica: autoriza el uso de un secreto que ya tenías**
 
-<Challenge title="Convierte una biometría decorativa en una real">
+Hay una confusión de categorías en el centro de casi todos los diseños biométricos defectuosos, y desactivarla ordena el resto del problema por sí sola. La biometría no es un factor de autenticación remota y no puede serlo, porque el servidor nunca ve la huella, nunca ve el rostro, nunca ve la comparación y no tiene forma alguna de distinguir un dispositivo honesto que informa de un éxito legítimo de un cliente modificado que informa de un éxito inventado. Lo que la biometría hace de verdad es mucho más modesto y mucho más útil una vez enunciado con precisión: es un gesto local que autoriza el uso de un secreto que ya estaba en el dispositivo, previamente establecido mediante una autenticación real, y que permanecía criptográficamente inaccesible hasta que ese gesto ocurrió. La huella no demuestra quién eres ante nadie; desbloquea una llave que se te entregó cuando sí demostraste quién eras, mediante contraseña, código de un solo uso o el mecanismo que corresponda. Por eso el patrón correcto siempre tiene dos tiempos separados por semanas o meses: un alta en la que se establece confianza por otros medios y se genera un par de claves atado a la biometría cuya parte pública se registra en el servidor, y un uso posterior en el que el gesto habilita la firma de un reto. En el primer tiempo se construye la confianza; en el segundo se gasta. Un diseño que carece del primer tiempo no es un diseño biométrico débil, es un diseño sin autenticación al que se le ha añadido una animación de huella dactilar, y su nivel de seguridad real es el de una aplicación que no pide nada. Este encuadre también resuelve de inmediato preguntas que parecían abiertas: qué hacer cuando el usuario inscribe una huella nueva, y la respuesta es invalidar, porque la confianza se estableció con un conjunto de credenciales que ha cambiado; qué hacer cuando el hardware falta o queda bloqueado, y la respuesta es volver al mecanismo del primer tiempo, que sigue existiendo y sigue siendo la verdadera raíz; y qué enviar al servidor tras un éxito, que jamás es una noticia sino una prueba que el servidor pueda verificar por sí mismo sin confiar en el mensajero.
+
+**Convierte una biometría decorativa en una real**
+
 1. Localiza en tu código toda devolución de llamada de éxito biométrico y anota cuáles derivan en una simple asignación booleana.
 2. Genera una clave atada a autenticación con validez de cero segundos e invalidación al inscribir nueva biometría.
 3. Reescribe el flujo para que el valor protegido solo se obtenga a través del objeto criptográfico devuelto por el sistema.
 4. Añade una variante asimétrica que firme un reto emitido por tu servidor y verifica esa firma en el lado del servidor.
 5. Fuerza el bloqueo por intentos fallidos y documenta la ruta de recuperación completa, comprobando que no deja al usuario encerrado.
-</Challenge>

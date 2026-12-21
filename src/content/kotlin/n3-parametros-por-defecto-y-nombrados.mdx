@@ -7,18 +7,12 @@ position: "3.2"
 duration: "17 min"
 ---
 
-<Lead>
 En Java, una función con cinco parámetros opcionales se escribe cinco veces. Kotlin la escribe una vez y deja que el llamador elija qué omitir y qué nombrar. Parece pura comodidad de sintaxis, pero cambia tres cosas de fondo: el orden en que se evalúan tus argumentos, lo que el compilador genera en el bytecode, y qué partes de tu firma pasan a ser promesas públicas que ya no puedes cambiar sin romper a alguien.
-</Lead>
-
-<Goals>
 
 - Sustituir escaleras de sobrecargas por una firma única con valores por defecto.
 - Conocer el orden real de evaluación de los defaults y de los argumentos con nombre.
 - Entender la función sintética con máscara de bits que genera el compilador.
 - Saber qué cambios rompen la compatibilidad de fuente y cuáles la binaria.
-
-</Goals>
 
 ## De la escalera de sobrecargas a una firma
 
@@ -57,18 +51,17 @@ fun rango(desde: Int, hasta: Int = desde + 10, paso: Int = if (hasta > desde) 1 
 
 Esa dependencia hacia atrás, y no hacia delante, es lo que fija el orden de resolución y evita cualquier circularidad.
 
-<Cards>
-  <Card icon="🎚️" title="El default decide lo normal">
-    Elegir el valor por defecto es elegir qué ocurre cuando el llamador no piensa. Pon siempre del lado seguro lo que se obtiene sin escribir nada.
-  </Card>
-  <Card icon="🏷️" title="El nombre decide lo legible">
-    Un argumento nombrado lleva su significado al sitio de la llamada. Con dos booleanos seguidos en la firma, nombrarlos deja de ser opcional en la práctica.
-  </Card>
-</Cards>
+**El default decide lo normal**
 
-<Callout type="warn" title="Un default con efectos secundarios es una trampa">
+Elegir el valor por defecto es elegir qué ocurre cuando el llamador no piensa. Pon siempre del lado seguro lo que se obtiene sin escribir nada.
+
+**El nombre decide lo legible**
+
+Un argumento nombrado lleva su significado al sitio de la llamada. Con dos booleanos seguidos en la firma, nombrarlos deja de ser opcional en la práctica.
+
+**Un default con efectos secundarios es una trampa**
+
 `fun log(msg: String, ts: Long = System.currentTimeMillis())` se evalúa en cada llamada que omita `ts`, no una vez al declarar la función. Es lo que quieres aquí, pero convierte cualquier default con efectos, escritura o aleatoriedad en una fuente de comportamiento no reproducible escondida en la firma.
-</Callout>
 
 ## Los nombres mandan en la lectura y en la evaluación
 
@@ -115,7 +108,8 @@ fun saludar(nombre: String, saludo: String = "Hola", signo: Char = '!') { }
 
 De ahí salen tres consecuencias medibles. Los defaults se resuelven en el *destino*, no en el sitio de la llamada, así que actualizar una biblioteca cambia los valores por defecto sin recompilar a quien la usa. La llamada que omite argumentos pasa por un salto extra e insignificante que el JIT elimina casi siempre. Y desde Java no existen los defaults: hay que pasar todos los argumentos, o pedir al compilador que genere sobrecargas reales con `@JvmOverloads`.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   L[Llamada que omite argumentos] --> D[Metodo sintetico de defaults]
   D --> M[Lee la mascara de bits]
   M --> R[Rellena los que faltan]
@@ -123,7 +117,8 @@ De ahí salen tres consecuencias medibles. Los defaults se resuelven en el *dest
   L2[Llamada con todos los argumentos] --> C
   C --> B[Ejecuta el cuerpo]
   class D t-mauve
-  class B t-green`} />
+  class B t-green
+```
 
 ## La factura: qué rompes y a quién
 
@@ -135,18 +130,18 @@ Renombrar un parámetro **rompe la fuente sin romper el binario**: los nombres n
 
 Reordenar parámetros lo rompe todo, silenciosamente en el peor caso: si dos tienen el mismo tipo, las llamadas posicionales existentes siguen compilando y pasan los valores cambiados de sitio.
 
-<Callout type="tip" title="El truco de la sobrecarga de compatibilidad">
+**El truco de la sobrecarga de compatibilidad**
+
 Si necesitas añadir un parámetro sin romper el binario, conserva la firma antigua como una sobrecarga marcada `@Deprecated(level = DeprecationLevel.HIDDEN)` que delegue en la nueva. Sigue existiendo en el bytecode para los binarios viejos y desaparece del autocompletado para los nuevos.
-</Callout>
 
-<Callout type="dios" title="Un parámetro con nombre y default es una decisión de diseño, no una comodidad">
+**Un parámetro con nombre y default es una decisión de diseño, no una comodidad**
+
 Lo que de verdad ocurre al añadir defaults y nombres es que la firma deja de ser una tupla de tipos y se convierte en un **vocabulario**. En una función posicional pura, la unidad de significado es la posición: el llamador debe saber que el tercer entero es el timeout, y ese conocimiento vive fuera del código, en la documentación o en la memoria de quien escribe. Con nombres, el significado viaja *en el sitio de la llamada*, y con defaults el diseñador declara además cuál de todos los valores posibles es el normal. Fíjate en lo que eso implica: `conectar("host", tls = false)` no solo dice qué hace, dice que apagar TLS es lo excepcional y que la seguridad es lo que ocurre si no haces nada. Los valores por defecto son la forma más barata que tiene un lenguaje de codificar buenos valores predeterminados en el sistema de tipos, y por eso la decisión de cuál es el default no es técnica sino ética: es la que tomarán todos los que no piensen. El precio de esa expresividad es que ahora los nombres, el orden y los valores concretos forman parte del contrato con la misma fuerza que los tipos, y sin que el compilador te avise de que acabas de publicarlos. Puedes cambiar un cuerpo cuantas veces quieras; renombrar un parámetro de una función pública es tan destructivo como borrarla. Diseñar una firma en Kotlin es, por tanto, un acto irreversible en más dimensiones de las que la firma muestra.
-</Callout>
 
-<Challenge title="Mide el contrato de una firma">
+**Mide el contrato de una firma**
+
 1. Convierte una escalera de cuatro sobrecargas de tu código a una sola función con defaults. Cuenta las líneas eliminadas y las llamadas que ahora necesitan nombre.
 2. Reproduce el experimento del orden de evaluación con tres funciones que impriman al llamarse. Predice la salida antes de ejecutarla.
 3. Escribe un default que dependa de un parámetro anterior, y luego intenta que dependa de uno posterior. Anota el error.
 4. Compila una función con defaults y examínala con `javap -p`. Localiza el método sintético, la máscara y el marcador.
 5. Publica una función en un módulo, compílala, añade un parámetro con default, recompila solo ese módulo y ejecuta el consumidor antiguo. Documenta el fallo exacto que obtienes.
-</Challenge>

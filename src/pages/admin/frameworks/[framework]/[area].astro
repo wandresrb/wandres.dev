@@ -1,0 +1,231 @@
+---
+import AdminLayout from "../../../../layouts/AdminLayout.astro";
+import FrameworkTopics from "../../../../components/admin/FrameworkTopics.astro";
+import { Badge } from "@ui/solid/badge";
+import { Card } from "@ui/solid/card";
+import { ChevronRightIcon } from "@ui/solid/icons";
+import { withAdminDb } from "@lib/admin/db";
+import { frameworkArea, tierLabels, type Tier, type TopicNode } from "@lib/admin/frameworks";
+
+export const prerender = false;
+
+const { framework: frameworkId = "", area: areaCode = "" } = Astro.params;
+const data = await withAdminDb((db) => frameworkArea(db, frameworkId, areaCode));
+if (!data) return new Response(null, { status: 404 });
+
+const { framework, area, units, topics } = data;
+const hasUnits = units.length > 0;
+const h = (n: number) => `${n.toLocaleString("es")} h`;
+const tiers = Object.keys(tierLabels) as Tier[];
+// Niveles presentes en el área: el filtro solo muestra los que hay.
+const present = new Set<Tier>();
+const collect = (ts: TopicNode[]) => {
+  for (const t of ts) {
+    if (t.tier) present.add(t.tier);
+    collect(t.children);
+  }
+};
+collect(topics);
+for (const u of units) collect(u.topics);
+const filters = tiers.filter((t) => present.has(t));
+const summary = [
+  ...data.competency,
+  ...tiers.filter((t) => data.hours[t] > 0).map((t) => `${h(data.hours[t])} ${tierLabels[t]}`),
+  hasUnits ? `${units.length} unidades` : `${topics.length} temas`,
+];
+const areaOf = (code: string) => code.split(/[-:]/)[0];
+---
+
+<AdminLayout
+  title={`${area.code} · ${area.titleEs ?? area.title}`}
+  {...(area.titleEs ? { description: area.title } : {})}
+  trail={[{ label: "Frameworks", href: `/admin/frameworks?marco=${framework.id}` }]}
+>
+  <div class="flex flex-col gap-3">
+    <p class="type-caption text-muted-foreground">
+      {framework.name} v{framework.version} · {summary.join(" · ")}
+    </p>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="type-caption text-muted-foreground">Rutas:</span>
+      {
+        data.routes.length === 0 ? (
+          <span class="type-caption text-muted-foreground">ninguna la cubre todavía</span>
+        ) : (
+          data.routes.map((r) => (
+            <a href={`/admin/curriculum/${r.slug}`}>
+              <Badge variant="outline">{r.title}</Badge>
+            </a>
+          ))
+        )
+      }
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      {
+        filters.length > 1 ? (
+          <div role="tablist" aria-label="Nivel" class="flex gap-1" data-tier-tabs>
+            {["", ...filters].map((t, i) => (
+              <button
+                type="button"
+                role="tab"
+                data-filter={t}
+                aria-selected={i === 0 ? "true" : "false"}
+                class="flex h-8 items-center rounded-md px-3 type-nav font-medium text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground hover:text-foreground"
+              >
+                {t ? tierLabels[t as Tier] : "Todos"}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span />
+        )
+      }
+      <div class="flex gap-1">
+        <button type="button" data-toggle-all="open" class="h-8 rounded-md px-3 type-nav text-muted-foreground hover:bg-muted hover:text-foreground">
+          Abrir todo
+        </button>
+        <button type="button" data-toggle-all="close" class="h-8 rounded-md px-3 type-nav text-muted-foreground hover:bg-muted hover:text-foreground">
+          Cerrar todo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <Card class="gap-0 py-0" data-area-tree>
+    {
+      hasUnits
+        ? units.map((u) => (
+            <details id={u.code} data-section class="group border-b border-border last:border-b-0">
+              <summary class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+                <ChevronRightIcon class="size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+                <span class="w-44 shrink-0 type-data text-muted-foreground">{u.code}</span>
+                <span class="min-w-0 flex-1 font-medium" title={u.titleEn !== u.title ? u.titleEn : undefined}>{u.title}</span>
+                <span class="flex shrink-0 flex-wrap gap-1">
+                  {u.hours.map((x) => (
+                    <Badge
+                      variant={x.sharedWith ? "outline" : "secondary"}
+                      title={
+                        x.sharedWith
+                          ? `Compartidas con ${x.sharedWith}; ${x.countedHere ? "se cuentan en esta área" : `se cuentan en ${x.sharedWith}`}`
+                          : undefined
+                      }
+                    >
+                      {tierLabels[x.tier]} {h(x.hours)}
+                      {x.sharedWith && ` · ${x.sharedWith}`}
+                    </Badge>
+                  ))}
+                </span>
+              </summary>
+              <div class="flex flex-col gap-4 px-4 pt-1 pb-4 pl-11">
+                <FrameworkTopics frameworkId={framework.id} topics={u.topics} />
+                {u.seeAlso.length > 0 && (
+                  <p class="type-caption text-muted-foreground">
+                    Ver también:{" "}
+                    {u.seeAlso.map((c, i) => (
+                      <>
+                        {i > 0 && ", "}
+                        <a href={`/admin/frameworks/${framework.id}/${areaOf(c)}#${c}`} class="type-data hover:text-foreground hover:underline">
+                          {c}
+                        </a>
+                      </>
+                    ))}
+                  </p>
+                )}
+                {u.outcomes.length > 0 && (
+                  <details class="group/o">
+                    <summary class="flex cursor-pointer list-none items-center gap-2 type-label text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                      <ChevronRightIcon class="size-3.5 transition-transform group-open/o:rotate-90" aria-hidden="true" />
+                      Resultados de aprendizaje ({u.outcomes.length})
+                    </summary>
+                    <ol class="mt-2 flex flex-col gap-1.5 pl-5">
+                      {u.outcomes.map((o) => (
+                        <li data-tier={o.tier ?? undefined} class="flex items-baseline gap-2">
+                          <span class="w-6 shrink-0 type-data text-muted-foreground">{o.number}.</span>
+                          <span class="min-w-0 flex-1 type-body-sm" title={o.textEn !== o.text ? o.textEn : undefined}>{o.text}</span>
+                          {o.tier && <Badge variant="outline">{tierLabels[o.tier]}</Badge>}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
+              </div>
+            </details>
+          ))
+        : topics.map((t) => (
+            <details id={t.code} data-section class="group border-b border-border last:border-b-0">
+              <summary class="flex cursor-pointer list-none items-baseline gap-3 px-4 py-3 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+                <ChevronRightIcon class="size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+                <span class="w-12 shrink-0 type-data text-muted-foreground">{t.label}</span>
+                <span class="min-w-0 flex-1 font-medium" title={t.titleEn !== t.title ? t.titleEn : undefined}>{t.title}</span>
+                <span class="type-caption text-muted-foreground">{t.children.length}</span>
+              </summary>
+              <div class="px-4 pt-1 pb-4 pl-11">
+                <FrameworkTopics frameworkId={framework.id} topics={t.children} />
+              </div>
+            </details>
+          ))
+    }
+  </Card>
+
+  {
+    data.dispositions.length > 0 && (
+      <Card class="py-0">
+        <details class="group">
+          <summary class="flex cursor-pointer list-none items-center gap-3 px-4 py-3 font-medium hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon class="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+            Disposiciones profesionales ({data.dispositions.length})
+          </summary>
+          <ul class="flex flex-col gap-2 px-4 pb-4 pl-11">
+            {data.dispositions.map((d) => (
+              <li class="type-body-sm">
+                <span class="font-medium" title={d.nameEn !== d.name ? d.nameEn : undefined}>{d.name}</span>
+                {d.justification && (
+                  <span class="text-muted-foreground" title={d.justificationEn !== d.justification ? (d.justificationEn ?? undefined) : undefined}>
+                    {" "}— {d.justification}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      </Card>
+    )
+  }
+</AdminLayout>
+
+<script>
+  const tree = document.querySelector<HTMLElement>("[data-area-tree]");
+  const sections = () => [...(tree?.querySelectorAll<HTMLDetailsElement>("[data-section]") ?? [])];
+
+  // Al llegar con #código (desde un "ver también") se abre y se muestra.
+  const openHash = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const target = id && document.getElementById(id);
+    if (!target) return;
+    const section = target.closest<HTMLDetailsElement>("[data-section]");
+    if (section) section.open = true;
+    target.scrollIntoView({ block: "center" });
+  };
+  openHash();
+  addEventListener("hashchange", openHash);
+
+  document.querySelectorAll<HTMLElement>("[data-toggle-all]").forEach((b) =>
+    b.addEventListener("click", () => {
+      for (const s of sections()) s.open = b.dataset.toggleAll === "open";
+    }),
+  );
+
+  // Filtro por nivel: oculta temas y resultados de otro nivel, y las
+  // unidades que se quedan sin nada.
+  const tabs = document.querySelector("[data-tier-tabs]");
+  tabs?.addEventListener("click", (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-filter]");
+    if (!tab) return;
+    for (const t of tabs.querySelectorAll<HTMLElement>("[data-filter]"))
+      t.setAttribute("aria-selected", t === tab ? "true" : "false");
+    const filter = tab.dataset.filter;
+    for (const el of tree?.querySelectorAll<HTMLElement>("[data-tier]") ?? [])
+      el.hidden = !!filter && el.dataset.tier !== filter;
+    for (const s of sections())
+      s.hidden = !!filter && !s.querySelector(`[data-tier="${filter}"]`);
+  });
+</script>

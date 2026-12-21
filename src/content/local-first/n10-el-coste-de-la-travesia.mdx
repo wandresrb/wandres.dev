@@ -7,47 +7,44 @@ position: "10.5"
 duration: "17 min"
 ---
 
-<Lead>
 La base de datos está en el disco del usuario, a cuatro milímetros del código que la consulta, y una consulta trivial puede tardar más que la propia consulta multiplicada por cincuenta. No es culpa del motor, que resuelve un `SELECT` por clave primaria en decenas de microsegundos: es el peaje de la frontera entre hilos que la restricción de OPFS te obligó a levantar. Esta última lección del nivel pone número a ese peaje, enseña a amortizarlo y cataloga los patrones que lo convierten en el cuello de botella de toda la aplicación.
-</Lead>
-
-<Goals>
 
 - Descomponer el coste real de un viaje de ida y vuelta al Worker de datos.
 - Entender que se paga por cruce y por byte, nunca por fila de trabajo útil.
 - Aplicar las cuatro palancas de amortización: consultas gruesas, lotes, transferencias y caché de lectura.
 - Reconocer y erradicar los antipatrones que multiplican los cruces.
 
-</Goals>
-
 ## Qué se paga en cada cruce
 
 Un viaje de ida y vuelta tiene tres componentes, y solo uno de ellos es proporcional a lo que pediste.
 
-<Cards>
-  <Card icon="📦" title="Clonado estructurado">
-    El argumento y el resultado se copian byte a byte al otro contexto. Es proporcional al tamaño y a la forma: un vector de objetos con doce claves copia esas doce claves por fila, y eso se paga en tiempo y en basura para el recolector.
-  </Card>
-  <Card icon="⏳" title="Encolado en el destino">
-    El mensaje no interrumpe a nadie: entra en la cola de tareas del hilo destino y espera su turno. Si el hilo principal está pintando un fotograma, tu respuesta espera detrás; el suelo de latencia lo marca lo ocupado que esté el otro lado.
-  </Card>
-  <Card icon="⚡" title="Resolución de la promesa">
-    Buscar el identificador en el mapa de pendientes y resolver es un microtask barato. Es el único de los tres que puedes ignorar en tu presupuesto.
-  </Card>
-  <Card icon="🎯" title="El suelo fijo">
-    Sumado todo, un cruce de ida y vuelta con carga pequeña cuesta del orden de una fracción de milisegundo, y bastante más si el otro lado está ocupado. Una consulta indexada dentro del motor cuesta decenas de microsegundos.
-  </Card>
-</Cards>
+**Clonado estructurado**
+
+El argumento y el resultado se copian byte a byte al otro contexto. Es proporcional al tamaño y a la forma: un vector de objetos con doce claves copia esas doce claves por fila, y eso se paga en tiempo y en basura para el recolector.
+
+**Encolado en el destino**
+
+El mensaje no interrumpe a nadie: entra en la cola de tareas del hilo destino y espera su turno. Si el hilo principal está pintando un fotograma, tu respuesta espera detrás; el suelo de latencia lo marca lo ocupado que esté el otro lado.
+
+**Resolución de la promesa**
+
+Buscar el identificador en el mapa de pendientes y resolver es un microtask barato. Es el único de los tres que puedes ignorar en tu presupuesto.
+
+**El suelo fijo**
+
+Sumado todo, un cruce de ida y vuelta con carga pequeña cuesta del orden de una fracción de milisegundo, y bastante más si el otro lado está ocupado. Una consulta indexada dentro del motor cuesta decenas de microsegundos.
 
 De ahí sale la única regla que hay que interiorizar: **el peaje se cobra por cruce, no por trabajo realizado**. Traer una fila y traer quinientas cuesta casi lo mismo en encolado, y la diferencia solo aparece en el clonado. Por tanto, una consulta que hace mucho es barata y cincuenta consultas que hacen poco son caras, exactamente al revés de la intuición que traes de trabajar contra una biblioteca local.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Cincuenta consultas finas] --> B[Cincuenta cruces y cincuenta clones]
   B --> C[Decenas de milisegundos de peaje]
   D[Una consulta gruesa] --> E[Un cruce y un clon]
   E --> F[Menos de un milisegundo de peaje]
   class C t-red
-  class F t-green`} />
+  class F t-green
+```
 
 ## Cómo se amortiza
 
@@ -81,20 +78,22 @@ self.postMessage({ id, buf }, [buf]);           // transferencia, coste cero
 
 **Caché de lectura y notificación.** El cambio de modelo más rentable es dejar de preguntar. El hilo principal mantiene un almacén materializado con lo que la interfaz necesita; el worker anuncia qué ha cambiado tras cada escritura y solo entonces se refresca lo afectado. Las lecturas de render pasan a ser síncronas contra esa copia local, los cruces caen a los estrictamente necesarios y de paso recuperas la ergonomía que la frontera te había quitado. Es la idea que el nivel 15 desarrolla como consultas reactivas.
 
-<Callout type="tip" title="Fusiona las peticiones idénticas en vuelo">
+**Fusiona las peticiones idénticas en vuelo**
+
 Tres componentes que montan a la vez y piden el mismo dato generan tres cruces por un solo resultado. Guarda las promesas en curso en un mapa por clave de consulta y devuelve la misma a quien repita la petición mientras siga viva. Son diez líneas, no cambia ninguna llamada existente y en una interfaz con componentes independientes suele recortar un tercio de los mensajes del arranque.
-</Callout>
 
 ## Los patrones que lo empeoran
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   A[Bucle que espera por cada fila] --> Z[Mil cruces]
   B[Consulta por pulsacion de tecla] --> Z
   C[Traer todo y filtrar en la interfaz] --> Y[Clonado enorme]
   D[Relaciones perezosas del ORM] --> Z
   Z --> X[La frontera es el cuello de botella]
   Y --> X
-  class X t-red`} />
+  class X t-red
+```
 
 - **El N más 1 de toda la vida, con peaje.** Un bucle que pide la lista y luego espera por cada elemento convierte una consulta en mil. Contra un servidor esto ya era un error clásico; aquí es idéntico, con la única diferencia de que el viaje es más corto y por eso pasa desapercibido hasta que la lista crece.
 
@@ -145,15 +144,15 @@ Conviene separar en esa medición dos cosas que se confunden: el tiempo que la p
 
 Para casos extremos existe una vía más agresiva: un búfer circular sobre `SharedArrayBuffer` con `Atomics` para señalizar, que elimina el clonado y buena parte del encolado. Tiene dos precios. El primero es que exige aislamiento entre orígenes, con las cabeceras correspondientes, y eso condiciona qué recursos de terceros puede cargar tu página. El segundo es que estás escribiendo un protocolo de memoria compartida a mano, con todo lo que implica. Es la herramienta correcta para muy pocos problemas, y conviene haber agotado antes las cuatro palancas normales.
 
-<Callout type="dios" title="Has reinventado la latencia de red, tres órdenes de magnitud más pequeña">
-Aquí se cierra el círculo de este nivel de la forma más irónica posible. Local-first nació para eliminar el viaje de ida y vuelta al servidor: esa era la promesa, esa era la rueda de carga que íbamos a desterrar. Y al final del camino, para conseguir un motor de base de datos de verdad en el cliente, la restricción de OPFS te ha obligado a construir una frontera entre hilos que se comporta —a otra escala, pero con la misma naturaleza— exactamente igual que la red que querías eliminar: hay un canal, hay serialización, hay un coste fijo por mensaje que domina sobre el trabajo útil, hay que agrupar y hay que cachear. Un milisegundo en lugar de doscientos, sí, pero la disciplina de diseño es idéntica, y no es casualidad: es que el problema es el mismo problema. Siempre que dos ámbitos de ejecución no comparten memoria y solo se hablan por mensajes, la latencia y la serialización mandan sobre el cómputo, y todo lo que la industria aprendió a base de golpes con las APIs charlatanas —que las interfaces remotas se diseñan gruesas, que el N más 1 mata, que el estado hay que materializarlo cerca de quien lo lee— vuelve a aplicarse palabra por palabra. La conclusión práctica es que la capa de datos de tu aplicación local-first no se diseña como una biblioteca sino como un servicio: pocas operaciones, gruesas, pensadas para una pantalla concreta, con las escrituras en lote y las lecturas contra una proyección local que se invalida por notificación. Y la conclusión de fondo, la que te llevas del nivel entero, es que una única línea de una especificación —que el manejador síncrono solo vive en un Worker— no te ha dado una molestia de implementación: te ha dado una arquitectura, con su modelo de concurrencia, su protocolo, su elección de líder entre pestañas y su presupuesto de latencia. Aceptarlo desde la primera línea de código es lo que separa una aplicación local-first que escala a gigabytes de una que se atasca a los diez mil registros sin que nadie entienda por qué.
-</Callout>
+**Has reinventado la latencia de red, tres órdenes de magnitud más pequeña**
 
-<Challenge title="Pon número a tu frontera">
+Aquí se cierra el círculo de este nivel de la forma más irónica posible. Local-first nació para eliminar el viaje de ida y vuelta al servidor: esa era la promesa, esa era la rueda de carga que íbamos a desterrar. Y al final del camino, para conseguir un motor de base de datos de verdad en el cliente, la restricción de OPFS te ha obligado a construir una frontera entre hilos que se comporta —a otra escala, pero con la misma naturaleza— exactamente igual que la red que querías eliminar: hay un canal, hay serialización, hay un coste fijo por mensaje que domina sobre el trabajo útil, hay que agrupar y hay que cachear. Un milisegundo en lugar de doscientos, sí, pero la disciplina de diseño es idéntica, y no es casualidad: es que el problema es el mismo problema. Siempre que dos ámbitos de ejecución no comparten memoria y solo se hablan por mensajes, la latencia y la serialización mandan sobre el cómputo, y todo lo que la industria aprendió a base de golpes con las APIs charlatanas —que las interfaces remotas se diseñan gruesas, que el N más 1 mata, que el estado hay que materializarlo cerca de quien lo lee— vuelve a aplicarse palabra por palabra. La conclusión práctica es que la capa de datos de tu aplicación local-first no se diseña como una biblioteca sino como un servicio: pocas operaciones, gruesas, pensadas para una pantalla concreta, con las escrituras en lote y las lecturas contra una proyección local que se invalida por notificación. Y la conclusión de fondo, la que te llevas del nivel entero, es que una única línea de una especificación —que el manejador síncrono solo vive en un Worker— no te ha dado una molestia de implementación: te ha dado una arquitectura, con su modelo de concurrencia, su protocolo, su elección de líder entre pestañas y su presupuesto de latencia. Aceptarlo desde la primera línea de código es lo que separa una aplicación local-first que escala a gigabytes de una que se atasca a los diez mil registros sin que nadie entienda por qué.
+
+**Pon número a tu frontera**
+
 1. Instrumenta tu cliente de RPC para contar mensajes y medir el tiempo de ida y vuelta. Anota cuántos cruces necesita tu pantalla más cargada antes del primer pintado.
 2. Mide un viaje con carga vacía y otro devolviendo diez mil filas como objetos. Reparte el tiempo entre encolado y clonado a partir de ambas cifras.
 3. Repite la medición de diez mil filas devolviendo un `ArrayBuffer` columnar transferido. Calcula el factor de mejora.
 4. Busca un N más 1 real en tu código, conviértelo en una sola consulta con unión y compara los cruces antes y después.
 5. Implementa la fusión de peticiones idénticas en vuelo y mide cuántos mensajes ahorra durante el arranque en frío de la aplicación.
 6. Fija un presupuesto explícito de cruces por pantalla, escríbelo en tu documentación técnica y añade una comprobación que falle cuando se supere.
-</Challenge>

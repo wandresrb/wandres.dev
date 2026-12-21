@@ -7,18 +7,12 @@ position: "9.4"
 duration: "21 min"
 ---
 
-<Lead>
 Durante quince años, el borde de la pantalla fue territorio del sistema y tú alquilabas el rectángulo del centro. Ese contrato terminó por etapas: primero llegó la posibilidad de dibujar bajo las barras, luego la recomendación, después la imposición para quien apuntara a la versión reciente con una bandera de escape en el manifiesto, y finalmente **Android 16, donde esa bandera deja de tener efecto**. Ya no hay opción: tu contenido llega hasta el último pixel, atraviesa la barra de estado, pasa por debajo de la barra de navegación y se mete en la muesca de la cámara. A cambio recibes una responsabilidad que antes ejercía el sistema por ti: saber qué zonas del lienzo están tapadas, quién las tapa y qué clase de estorbo suponen —porque no es lo mismo una franja donde no se puede *ver* que una donde no se puede *tocar*—.
-</Lead>
-
-<Goals>
 
 - Situar el cambio normativo y sus consecuencias prácticas sobre las APIs de barras.
 - Distinguir los tipos de inset y elegir la familia segura adecuada a cada caso.
 - Aplicar el álgebra de consumo para evitar márgenes duplicados o ausentes.
 - Diagnosticar los fallos de borde que solo se manifiestan en hardware concreto.
-
-</Goals>
 
 ## El fin de la excepción
 
@@ -48,9 +42,9 @@ SideEffect {
 
 Conviene inventariar qué deja de funcionar el día de la migración, porque no es una lista corta. Las pantallas con un fondo de color plano dejan de cubrir las barras y muestran el fondo de la ventana. Los botones fijados al borde inferior quedan bajo la barra de navegación. Las cabeceras con imagen empiezan a asomar por detrás del reloj, que a veces es justo lo que querías y a veces deja el titular ilegible. Y cualquier disposición que calculara alturas restando constantes que alguien midió una vez pasa a estar mal en todos los dispositivos salvo aquel donde se midió.
 
-<Callout type="warn" title="Ya no existe la bandera de exclusion">
+**Ya no existe la bandera de exclusion**
+
 La marca de manifiesto que permitía renunciar a la imposición se ignora en Android 16 para las aplicaciones que apuntan a esa versión. Cualquier pantalla que asumiera un lienzo recortado va a mostrar controles bajo la barra de navegación el día de la actualización. La auditoría no es opcional y conviene hacerla antes de subir el objetivo de compilación, no después.
-</Callout>
 
 ## La anatomía de los insets
 
@@ -58,17 +52,17 @@ Un inset es un rectángulo de márgenes que describe cuánto ocupa un elemento d
 
 Manejar esa docena de tipos a mano es un error de principiante. Existen tres **familias agregadas** que resuelven casi todo y que expresan una intención en lugar de una lista:
 
-<Cards>
-  <Card icon="👁️" title="Dibujo seguro">
-    Todo lo que puede tapar visualmente: barras, muesca, teclado. Es la elección por omisión para contenido legible.
-  </Card>
-  <Card icon="👆" title="Gestos seguros">
-    Zonas donde el sistema se queda con el toque. Para lo que se arrastra o desliza, no basta con verlo.
-  </Card>
-  <Card icon="🛡️" title="Contenido seguro">
-    La unión de las dos anteriores. El rectángulo conservador donde todo es visible y todo es tocable.
-  </Card>
-</Cards>
+**Dibujo seguro**
+
+Todo lo que puede tapar visualmente: barras, muesca, teclado. Es la elección por omisión para contenido legible.
+
+**Gestos seguros**
+
+Zonas donde el sistema se queda con el toque. Para lo que se arrastra o desliza, no basta con verlo.
+
+**Contenido seguro**
+
+La unión de las dos anteriores. El rectángulo conservador donde todo es visible y todo es tocable.
 
 La distinción entre ver y tocar es la que más fallos sutiles evita. Un texto puede vivir tranquilamente en la franja de gestos del borde inferior porque nadie lo va a arrastrar; un carrusel horizontal, no, porque el deslizamiento se lo quedará el sistema para volver atrás y el usuario concluirá que tu aplicación va mal. Elegir la familia por lo que el elemento *hace*, y no por dónde está, es el criterio operativo.
 
@@ -102,7 +96,8 @@ LazyColumn(
 
 Esa es exactamente la razón de que el relleno de una lista perezosa vaya en su contenido: si lo pones en el contenedor, la lista se encoge, el recorte del desplazamiento sube y los elementos desaparecen antes de llegar al borde en lugar de pasar por debajo de la barra. El efecto de cristal esmerilado del sistema depende de que haya algo que se deslice por debajo.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Insets de la ventana] --> B[Scaffold aplica y consume lo suyo]
   B --> C[El contenido recibe el resto como relleno]
   C --> D{Que hace el hijo con ese resto}
@@ -110,43 +105,45 @@ Esa es exactamente la razón de que el relleno de una lista perezosa vaya en su 
   D -->|Solo convierte a valores de relleno| F[No consume y se puede duplicar]
   F --> G[Declara el consumo aparte]
   class E t-green
-  class F t-red`} />
+  class F t-red
+```
 
 El armazón de pantalla participa en esta álgebra: aplica insets a las barras superior e inferior, los consume y entrega al contenido el relleno restante. Ignorar ese relleno —el fallo más repetido de todos— produce una pantalla cuyo primer elemento vive debajo de la barra superior, y es un fallo que la previsualización no enseña porque allí no hay barras.
 
-<Callout type="tip" title="El teclado es un inset animado, no un evento">
+**El teclado es un inset animado, no un evento**
+
 El teclado se expone como un inset más, y en las versiones recientes su altura se actualiza fotograma a fotograma durante la animación de apertura. Aplicarlo con el modificador correspondiente hace que tu contenido suba sincronizado con él en lugar de dar un salto al final. Requiere que la ventana esté declarada para redimensionarse ante el teclado: sin eso, el inset llega a cero y nada se mueve.
-</Callout>
 
 ## Los fallos que solo aparecen en un teléfono concreto
 
 El código correcto no garantiza el resultado correcto, y esta es la única capa de la interfaz donde eso es literalmente cierto. La razón es que la geometría de los insets depende del hardware y de ajustes que el desarrollador no tiene puestos: el modo de navegación, la posición de la muesca, la curvatura del borde, el tamaño de fuente, el plegado del dispositivo. Un dispositivo de desarrollo cubre una sola combinación de todas ellas.
 
-<Cards>
-  <Card icon="🕹️" title="Modo de navegación">
-    Gestos y tres botones dan alturas inferiores muy distintas. Es el fallo más frecuente y el más barato de comprobar.
-  </Card>
-  <Card icon="📷" title="Muesca y curvatura">
-    En horizontal la muesca pasa a un lateral. Un texto centrado deja de estarlo y un botón puede quedar bajo el recorte.
-  </Card>
-  <Card icon="⌨️" title="Teclado">
-    Aparece, anima y desaparece. Comprueba el campo enfocado, el botón de envío y el desplazamiento durante la animación.
-  </Card>
-  <Card icon="📖" title="Plegado y ventana">
-    Al plegar o redimensionar cambian todos los insets a la vez. Cualquier valor capturado antes es incorrecto después.
-  </Card>
-</Cards>
+**Modo de navegación**
+
+Gestos y tres botones dan alturas inferiores muy distintas. Es el fallo más frecuente y el más barato de comprobar.
+
+**Muesca y curvatura**
+
+En horizontal la muesca pasa a un lateral. Un texto centrado deja de estarlo y un botón puede quedar bajo el recorte.
+
+**Teclado**
+
+Aparece, anima y desaparece. Comprueba el campo enfocado, el botón de envío y el desplazamiento durante la animación.
+
+**Plegado y ventana**
+
+Al plegar o redimensionar cambian todos los insets a la vez. Cualquier valor capturado antes es incorrecto después.
 
 Hay un antipatrón que conviene nombrar porque se repite: leer una vez la altura de la barra, guardarla en una variable y usarla como constante durante el resto de la sesión. Funciona en las pruebas y falla en cuanto el usuario gira el dispositivo, cambia de modo de navegación o abre el teclado. Los insets son estado observable y deben leerse en la composición, en el punto de uso, cada vez.
 
-<Callout type="dios" title="Los insets no son margenes: son un contrato de reparto del lienzo">
-La forma equivocada de pensar en todo esto es "el sistema me quita sitio y yo me aparto". La forma correcta es entender que ha cambiado la unidad de negociación. Antes, el sistema y tu aplicación repartían **área**: él se quedaba unas franjas, a ti te entregaba un rectángulo, y dentro de ese rectángulo la geometría era estable y conocida. Ahora repartes **capas**: el lienzo entero es tuyo para pintar, y lo que el sistema te comunica ya no es un recorte sino un mapa dinámico de zonas con condiciones de uso —aquí puedes pintar pero no colocar nada legible, aquí puedes colocar algo legible pero no algo que se arrastre, aquí ahora mismo hay un teclado que en trescientos milisegundos habrá desaparecido—. De esa reformulación se siguen las tres consecuencias que cuestan de interiorizar. La primera es que **los insets son estado, no configuración**: cambian con la rotación, con el modo de navegación, con el teclado, con el redimensionado de ventana, con el plegado del dispositivo; cualquier valor que hayas capturado una vez es un valor caducado. La segunda es que **el consumo es la única forma de composición correcta**: sin él, cada capa de tu jerarquía tomaría decisiones sobre un lienzo que otra capa ya había ajustado, y la única forma de que un sistema de capas anidadas no se pise es que cada una declare qué parte del contrato ha satisfecho. Y la tercera, la que más duele, es que **el fallo característico es específico de hardware**: la muesca central, la muesca lateral en horizontal, la barra de tres botones, la curvatura en cascada, la pantalla interna del plegable. Ninguna de esas configuraciones existe en el dispositivo del desarrollador, todas existen en el del usuario, y su síntoma no es una excepción sino un botón que no se puede pulsar. Por eso la disciplina profesional aquí no es escribir bien los modificadores, que es lo fácil, sino **construir una matriz de verificación de bordes** y pasarla entera antes de cada publicación: es el único terreno de la interfaz donde la corrección del código no implica la corrección del resultado.
-</Callout>
+**Los insets no son margenes: son un contrato de reparto del lienzo**
 
-<Challenge title="Audita tus bordes">
+La forma equivocada de pensar en todo esto es "el sistema me quita sitio y yo me aparto". La forma correcta es entender que ha cambiado la unidad de negociación. Antes, el sistema y tu aplicación repartían **área**: él se quedaba unas franjas, a ti te entregaba un rectángulo, y dentro de ese rectángulo la geometría era estable y conocida. Ahora repartes **capas**: el lienzo entero es tuyo para pintar, y lo que el sistema te comunica ya no es un recorte sino un mapa dinámico de zonas con condiciones de uso —aquí puedes pintar pero no colocar nada legible, aquí puedes colocar algo legible pero no algo que se arrastre, aquí ahora mismo hay un teclado que en trescientos milisegundos habrá desaparecido—. De esa reformulación se siguen las tres consecuencias que cuestan de interiorizar. La primera es que **los insets son estado, no configuración**: cambian con la rotación, con el modo de navegación, con el teclado, con el redimensionado de ventana, con el plegado del dispositivo; cualquier valor que hayas capturado una vez es un valor caducado. La segunda es que **el consumo es la única forma de composición correcta**: sin él, cada capa de tu jerarquía tomaría decisiones sobre un lienzo que otra capa ya había ajustado, y la única forma de que un sistema de capas anidadas no se pise es que cada una declare qué parte del contrato ha satisfecho. Y la tercera, la que más duele, es que **el fallo característico es específico de hardware**: la muesca central, la muesca lateral en horizontal, la barra de tres botones, la curvatura en cascada, la pantalla interna del plegable. Ninguna de esas configuraciones existe en el dispositivo del desarrollador, todas existen en el del usuario, y su síntoma no es una excepción sino un botón que no se puede pulsar. Por eso la disciplina profesional aquí no es escribir bien los modificadores, que es lo fácil, sino **construir una matriz de verificación de bordes** y pasarla entera antes de cada publicación: es el único terreno de la interfaz donde la corrección del código no implica la corrección del resultado.
+
+**Audita tus bordes**
+
 1. Sube el objetivo de compilación a Android 16 y recorre la aplicación buscando controles bajo la barra de navegación.
 2. Prueba cada pantalla en navegación por gestos y en tres botones: la altura de la barra inferior cambia y con ella todo el reparto.
 3. Gira a horizontal un dispositivo con muesca lateral y comprueba que ningún texto entra en el recorte.
 4. Busca una lista con relleno en su contenedor y muévelo a su contenido; describe la diferencia al desplazar.
 5. Localiza un caso de doble margen y explica exactamente qué capa aplicó el inset sin consumirlo.
-</Challenge>

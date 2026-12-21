@@ -7,18 +7,12 @@ position: "16.5"
 duration: "20 min"
 ---
 
-<Lead>
 Una migración es la única operación de tu app que se ejecuta sobre datos que no controlas, en un dispositivo que no ves, y que si falla no admite reintento: los datos ya no están. Todo lo demás en Room se puede corregir con una actualización; una migración destructiva mal desplegada es irreversible para el usuario que la sufrió. Por eso este es el nivel donde la disciplina importa más que la técnica, y donde el esquema exportado en JSON deja de ser un artefacto burocrático para convertirse en la única fuente de verdad de lo que hay realmente en el disco de un teléfono ajeno.
-</Lead>
-
-<Goals>
 
 - Entender el hash de identidad y por qué Room se niega a abrir una base inesperada.
 - Declarar migraciones automáticas y reconocer con precisión sus límites.
 - Escribir migraciones manuales, incluida la recreación de tabla de SQLite.
 - Probar migraciones con datos reales y decidir cuándo el fallback destructivo es legítimo.
-
-</Goals>
 
 ## El hash de identidad: por qué Room se niega a abrir
 
@@ -35,9 +29,9 @@ abstract class AppDatabase : RoomDatabase()
 
 El fichero JSON que `exportSchema` deposita en el directorio de esquemas contiene ese hash y la descripción canónica de cada versión. **Debe entrar en el control de versiones.** Sin el JSON de la versión anterior no hay forma fiable de saber qué había en el disco de los usuarios, ni Room puede generar migraciones automáticas, ni el test de migración tiene contra qué comparar.
 
-<Callout type="warn" title="El error más caro del nivel es no versionar los esquemas">
+**El error más caro del nivel es no versionar los esquemas**
+
 Si el JSON de una versión publicada no está en el repositorio, esa versión se ha perdido: no sabes qué columnas tenía ni con qué hash. A partir de ahí, escribir una migración correcta pasa a ser arqueología sobre dispositivos reales. Añade el directorio de esquemas al repositorio antes de publicar la versión 1, no después.
-</Callout>
 
 ## Migraciones automáticas y dónde se detienen
 
@@ -64,21 +58,21 @@ class MigracionUnoADos : AutoMigrationSpec
 // autoMigrations = [AutoMigration(from = 1, to = 2, spec = MigracionUnoADos::class)]
 ```
 
-<Cards>
-  <Card icon="✅" title="Automática sin ayuda">
-    Añadir tabla, añadir columna con valor por defecto, añadir índice. La traducción a SQL es única.
-  </Card>
-  <Card icon="📝" title="Automática con especificación">
-    Renombrar o borrar tablas y columnas. Necesita una clase `AutoMigrationSpec` que desambigüe la intención.
-  </Card>
-  <Card icon="🛠️" title="Solo manual">
-    Cambiar el tipo de una columna, dividir o fusionar tablas, transformar datos existentes o poblar una columna calculada.
-  </Card>
-</Cards>
+**Automática sin ayuda**
 
-<Callout type="tip" title="AutoMigrationSpec también permite ejecutar SQL después">
+Añadir tabla, añadir columna con valor por defecto, añadir índice. La traducción a SQL es única.
+
+**Automática con especificación**
+
+Renombrar o borrar tablas y columnas. Necesita una clase `AutoMigrationSpec` que desambigüe la intención.
+
+**Solo manual**
+
+Cambiar el tipo de una columna, dividir o fusionar tablas, transformar datos existentes o poblar una columna calculada.
+
+**AutoMigrationSpec también permite ejecutar SQL después**
+
 Sobrescribiendo `onPostMigrate` en la especificación puedes ejecutar sentencias una vez terminada la migración automática: rellenar una columna nueva a partir de otras, normalizar valores o reconstruir un índice. Es la vía para combinar la comodidad de lo automático con un retoque puntual de datos.
-</Callout>
 
 ## Migración manual: el patrón de recreación de tabla
 
@@ -95,7 +89,8 @@ val MIGRACION_2_3 = object : Migration(2, 3) {
 
 El límite de SQLite es su soporte parcial de `ALTER TABLE`: puede añadir columnas y renombrar, pero no cambiar el tipo de una columna ni alterar restricciones. Para eso existe el patrón canónico de cuatro pasos, que hay que ejecutar en este orden exacto.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Version antigua en el disco] --> B[Crear tabla nueva con el esquema destino]
   B --> C[Copiar datos con INSERT SELECT y transformarlos]
   C --> D[Borrar la tabla antigua]
@@ -105,7 +100,8 @@ El límite de SQLite es su soporte parcial de `ALTER TABLE`: puede añadir colum
   G -->|Coincide con el JSON| H[Apertura correcta]
   G -->|No coincide| I[Excepcion de migracion invalida]
   class H t-green
-  class I t-red`} />
+  class I t-red
+```
 
 ```kotlin
 val MIGRACION_3_4 = object : Migration(3, 4) {
@@ -153,18 +149,18 @@ fun migra_3_a_4_conservando_contenido() {
 
 El parámetro de validación compara el esquema resultante con el JSON de la versión destino: sin el directorio de esquemas versionado, este test no puede existir. Hay que probar también los saltos, porque un usuario que no abre la app en un año migrará de la 1 a la 5 de golpe, encadenando todas las migraciones intermedias.
 
-<Callout type="warn" title="fallbackToDestructiveMigration borra los datos">
+**fallbackToDestructiveMigration borra los datos**
+
 `fallbackToDestructiveMigration` hace que Room, ante una migración ausente, borre la base y la recree vacía. Es legítimo en desarrollo, y también en producción cuando la base es puro caché reconstruible desde la red. Aplicarlo sobre datos que el usuario ha creado es pérdida de información sin aviso ni recuperación posible.
-</Callout>
 
-<Callout type="dios" title="El esquema publicado es una promesa, y las migraciones son su historia">
+**El esquema publicado es una promesa, y las migraciones son su historia**
+
 Hay una diferencia de naturaleza entre el código y el esquema que este nivel obliga a interiorizar. El código de tu app es reemplazable: cada actualización lo sustituye por completo, y una versión mala se corrige con la siguiente. El esquema no. En el momento en que publicas una versión, la forma de esa base queda grabada en millones de dispositivos y deja de pertenecerte; solo puedes transformarla, nunca sustituirla, y cada transformación debe funcionar sobre datos que jamás verás, en dispositivos que pueden quedarse sin batería a mitad de la operación. Es la única parte de tu programa que acumula historia en lugar de reemplazarla, y por eso la disciplina que exige se parece más a la de un sistema distribuido que a la del desarrollo de una pantalla. De ahí que las decisiones que parecen burocráticas sean en realidad las importantes. Versionar el JSON del esquema no es papeleo: es conservar la evidencia de qué promesa hiciste en cada release, y sin ella no puedes escribir una transformación correcta porque no sabes de dónde partes. Ejecutar la migración dentro de una transacción no es una cortesía del framework: es lo que garantiza que un apagón a mitad deje la base en la versión antigua íntegra en lugar de en un limbo con media tabla copiada. Y validar el esquema resultante contra el JSON no es paranoia: es cerrar el círculo entre lo que el código cree y lo que el disco contiene, que es exactamente la fractura que Room existe para impedir. La conclusión práctica cabe en una frase, y es la más valiosa de todo el nivel: diseña el esquema pensando en su quinta versión, no en la primera, porque el coste de cada decisión no se paga cuando la tomas, sino cada vez que tienes que migrar alrededor de ella.
-</Callout>
 
-<Challenge title="Evolucionar un esquema sin perder una fila">
+**Evolucionar un esquema sin perder una fila**
+
 1. Versiona el directorio de esquemas, publica mentalmente la versión 1 y comprueba que el JSON contiene el hash de identidad.
 2. Añade una columna con valor por defecto usando una migración automática y verifica que no hiciste falta escribir SQL.
 3. Renombra una columna con `AutoMigrationSpec` y confirma con un test que los datos de la columna antigua siguen ahí.
 4. Cambia el tipo de una columna aplicando el patrón de recreación de tabla, sin olvidar recrear el índice con su nombre canónico.
 5. Escribe un test que cree la base en la versión 1, encadene todas las migraciones hasta la última y valide el esquema final; después provoca a propósito un índice con nombre distinto y lee el fallo.
-</Challenge>

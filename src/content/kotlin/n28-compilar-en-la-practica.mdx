@@ -7,18 +7,12 @@ position: "28.4"
 duration: "27 min"
 ---
 
-<Lead>
 Casi nadie invoca `kotlinc` a mano, y sin embargo casi todo el mundo sufre sus consecuencias todos los días. El compilador que ejecuta tu sistema de construcción es el mismo binario, con las mismas opciones, ejecutándose dentro de un proceso que alguien decidió reutilizar o no, con una memoria que alguien configuró o no, y sobre un conjunto de ficheros que alguien calculó como afectados por tu último cambio. Cuando un build tarda de más, la causa está siempre en una de esas cuatro decisiones, y son cuatro decisiones observables. Esta lección va de dejar de adivinar.
-</Lead>
-
-<Goals>
 
 - Manejar las opciones de `kotlinc` que cambian el comportamiento del compilador y distinguirlas de las cosméticas.
 - Explicar qué hace el demonio de compilación y cómo elegir la estrategia de ejecución correcta.
 - Describir el mecanismo de la compilación incremental y qué hace que se degrade a compilación completa.
 - Diagnosticar un build lento con informes de construcción en lugar de con intuiciones.
-
-</Goals>
 
 ## kotlinc por dentro
 
@@ -50,9 +44,9 @@ kotlinc -language-version 2.2 -api-version 2.2 src/ -d build/classes
 
 En el terreno de las avanzadas, la que interesa a este nivel es `-Xbackend-threads`, que ejecuta las bajadas del backend en paralelo. Acepta un número de hilos, y el valor cero significa un hilo por núcleo. El intercambio es explícito: menos tiempo a cambio de más memoria dinámica, proporcional al número de hilos.
 
-<Callout type="warn" title="Paralelizar dos veces suele ser peor que una">
+**Paralelizar dos veces suele ser peor que una**
+
 Si tu proyecto son cien módulos pequeños y tu sistema de construcción ya los compila en paralelo, añadir paralelismo dentro de cada compilación normalmente empeora el resultado por cambios de contexto y por presión de memoria. La opción brilla en el caso contrario: un módulo monolítico enorme que no se puede repartir de otra manera.
-</Callout>
 
 ## El demonio: el proceso que no quieres levantar
 
@@ -60,20 +54,21 @@ Arrancar una máquina virtual de Java e inicializar el compilador cuesta del ord
 
 Existen tres estrategias de ejecución, y elegir la equivocada es una de las causas más frecuentes de builds lentos sin explicación aparente.
 
-<Cards>
-  <Card icon="🏭" title="Demonio">
-    Proceso separado y persistente. Es el valor por defecto y el único que aprovecha el calentamiento entre compilaciones. Tiene su propia memoria, independiente de la del sistema de construcción.
-  </Card>
-  <Card icon="🧵" title="En proceso">
-    El compilador se ejecuta dentro del proceso del sistema de construcción. Ahorra un proceso, pero no soporta compilación incremental y compite por la misma memoria.
-  </Card>
-  <Card icon="🚪" title="Fuera de proceso">
-    Un proceso nuevo por cada compilación. Es la opción más lenta y solo tiene sentido para aislar un fallo o reproducir un entorno limpio.
-  </Card>
-  <Card icon="🧠" title="Memoria del demonio">
-    Se configura aparte de la del resto del build. Un demonio corto de memoria pasa el tiempo recolectando basura o muere y se reinicia, y ambas cosas se ven como lentitud inexplicable.
-  </Card>
-</Cards>
+**Demonio**
+
+Proceso separado y persistente. Es el valor por defecto y el único que aprovecha el calentamiento entre compilaciones. Tiene su propia memoria, independiente de la del sistema de construcción.
+
+**En proceso**
+
+El compilador se ejecuta dentro del proceso del sistema de construcción. Ahorra un proceso, pero no soporta compilación incremental y compite por la misma memoria.
+
+**Fuera de proceso**
+
+Un proceso nuevo por cada compilación. Es la opción más lenta y solo tiene sentido para aislar un fallo o reproducir un entorno limpio.
+
+**Memoria del demonio**
+
+Se configura aparte de la del resto del build. Un demonio corto de memoria pasa el tiempo recolectando basura o muere y se reinicia, y ambas cosas se ven como lentitud inexplicable.
 
 ```bash
 # En gradle.properties
@@ -100,14 +95,16 @@ Dentro del módulo, el compilador mantiene un registro de qué declara y qué us
 
 Entre módulos, el mecanismo se apoya en instantáneas de la interfaz binaria de las dependencias. Cuando un módulo del que dependes se recompila, tu módulo compara la instantánea nueva con la anterior: si solo cambiaron cuerpos, no hay nada que hacer; si cambió una firma pública, se invalida únicamente lo que la usaba. Ese refinamiento es lo que evitó que cualquier cambio en un módulo base recompilase todo lo que hubiera encima.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Cambio en un fichero] --> B[Comparar firmas con la ejecucion anterior]
   B -->|Solo cuerpos| C[Recompilar ese fichero]
   B -->|Cambia una firma| D[Propagar a dependientes]
   D --> E[Repetir hasta estabilizar]
   C --> F[Salida]
   E --> F
-  G[Cambio de version o de opciones] --> H[Compilacion completa]`} />
+  G[Cambio de version o de opciones] --> H[Compilacion completa]
+```
 
 De ahí sale una regla de diseño que paga todos los días: mantén estables las **firmas** y mueve con libertad los **cuerpos**. Un cambio que no altera ninguna firma pública es, literalmente, el cambio más barato que puedes hacerle a un proyecto grande, y un cambio en una firma muy usada es el más caro, aunque ambos ocupen una línea en el `diff`.
 
@@ -134,14 +131,14 @@ Una advertencia sobre cómo medir: la primera compilación después de arrancar 
 
 Y hay un cuarto sospechoso que no aparece en ningún informe: la estructura del proyecto. Un módulo del que todo depende y que cambia a diario es un cuello de botella que ninguna configuración arregla, porque cada uno de sus cambios invalida el grafo entero. Cuando los tres primeros diagnósticos salen limpios y el build sigue siendo lento, la respuesta ya no es una opción del compilador sino un corte en el grafo de módulos.
 
-<Callout type="dios" title="Optimizar un build no consiste en hacer que el compilador vaya más rápido sino en conseguir que trabaje menos, y esas dos frases apuntan a decisiones arquitectónicas opuestas">
-Hay una asimetría brutal en la economía de una compilación, y casi todo el tiempo que la gente pierde optimizando builds se pierde por ignorarla. Las opciones del compilador operan sobre el coste de compilar una unidad de trabajo, y ese coste es lineal en el tamaño y ya está muy optimizado: puedes aspirar a mejoras de decenas por ciento, y las consigues a cambio de memoria o de riesgo. La estructura del proyecto opera sobre **cuántas unidades de trabajo existen tras un cambio**, y ese número no es lineal en nada: depende del grafo de dependencias y de la estabilidad de las interfaces, y puede variar en dos órdenes de magnitud entre dos proyectos con la misma cantidad de código. Cambiar el cuerpo de una función en un módulo hoja recompila un fichero; cambiar una constante pública en un módulo del que cuelga todo recompila cien mil líneas. El compilador es igual de rápido en ambos casos y el reloj marca segundos en uno y minutos en el otro. De ahí sale una regla que conviene interiorizar antes de tocar una sola opción: el tiempo de tu build lo determina la forma de tu grafo de módulos y la estabilidad de tus interfaces públicas, no la configuración de la herramienta. Y de ahí sale también una manera distinta de leer decisiones de diseño que parecían puramente estéticas. Separar la interfaz de la implementación en módulos distintos no es purismo: hace que los cambios de comportamiento no toquen ninguna firma y mueran donde nacen. Evitar constantes públicas propagadas es lo mismo desde otro ángulo. Restringir la visibilidad con `internal` no es solo higiene: reduce literalmente la superficie que puede invalidar a otros. Mantener módulos pequeños y con pocas dependencias entrantes es lo que convierte un cambio en trabajo local. Todo eso ya lo recomendaba el buen diseño por razones de acoplamiento, y resulta que la máquina cobra por el acoplamiento un peaje medible en segundos, todos los días, a cada persona del equipo. Cuando alguien pregunta cómo acelerar el build, la respuesta honesta casi nunca es una bandera: es que el grafo está mal cortado y llevas meses pagándolo.
-</Callout>
+**Optimizar un build no consiste en hacer que el compilador vaya más rápido sino en conseguir que trabaje menos, y esas dos frases apuntan a decisiones arquitectónicas opuestas**
 
-<Challenge title="Mide tu propio build">
+Hay una asimetría brutal en la economía de una compilación, y casi todo el tiempo que la gente pierde optimizando builds se pierde por ignorarla. Las opciones del compilador operan sobre el coste de compilar una unidad de trabajo, y ese coste es lineal en el tamaño y ya está muy optimizado: puedes aspirar a mejoras de decenas por ciento, y las consigues a cambio de memoria o de riesgo. La estructura del proyecto opera sobre **cuántas unidades de trabajo existen tras un cambio**, y ese número no es lineal en nada: depende del grafo de dependencias y de la estabilidad de las interfaces, y puede variar en dos órdenes de magnitud entre dos proyectos con la misma cantidad de código. Cambiar el cuerpo de una función en un módulo hoja recompila un fichero; cambiar una constante pública en un módulo del que cuelga todo recompila cien mil líneas. El compilador es igual de rápido en ambos casos y el reloj marca segundos en uno y minutos en el otro. De ahí sale una regla que conviene interiorizar antes de tocar una sola opción: el tiempo de tu build lo determina la forma de tu grafo de módulos y la estabilidad de tus interfaces públicas, no la configuración de la herramienta. Y de ahí sale también una manera distinta de leer decisiones de diseño que parecían puramente estéticas. Separar la interfaz de la implementación en módulos distintos no es purismo: hace que los cambios de comportamiento no toquen ninguna firma y mueran donde nacen. Evitar constantes públicas propagadas es lo mismo desde otro ángulo. Restringir la visibilidad con `internal` no es solo higiene: reduce literalmente la superficie que puede invalidar a otros. Mantener módulos pequeños y con pocas dependencias entrantes es lo que convierte un cambio en trabajo local. Todo eso ya lo recomendaba el buen diseño por razones de acoplamiento, y resulta que la máquina cobra por el acoplamiento un peaje medible en segundos, todos los días, a cada persona del equipo. Cuando alguien pregunta cómo acelerar el build, la respuesta honesta casi nunca es una bandera: es que el grafo está mal cortado y llevas meses pagándolo.
+
+**Mide tu propio build**
+
 1. Activa los informes de construcción y guarda el desglose de una compilación completa y de una incremental. Compara el reparto entre frontend y backend.
 2. Cambia solo el cuerpo de una función y anota cuántos ficheros se recompilan. Repite cambiando su firma y compara los números.
 3. Sube deliberadamente la memoria del demonio de Kotlin y vuelve a medir. Si no cambia nada, confirma con el informe que el demonio no estaba reiniciándose.
 4. Prueba `-Xbackend-threads` en tu módulo más grande y en uno pequeño. Documenta en cuál ayuda y explica por qué usando lo aprendido.
 5. Dibuja el grafo de dependencias de tus módulos y señala el que más veces se toca con más dependientes. Propón un corte concreto y estima su efecto.
-</Challenge>

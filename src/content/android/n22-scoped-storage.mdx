@@ -7,18 +7,12 @@ position: "22.3"
 duration: "23 min"
 ---
 
-<Lead>
 El almacenamiento externo de Android nació como un sistema de ficheros compartido, plano y sin dueños, heredado directamente de la lógica de una tarjeta de memoria extraíble. Un único permiso de lectura abría todo: las fotos, los documentos, las copias de seguridad de otras aplicaciones, los registros de conversaciones que algún desarrollador descuidado había dejado en texto plano. La consecuencia fue previsible y está bien documentada: durante años, aceptar el permiso de almacenamiento de una linterna equivalía a entregarle el archivo completo de la vida digital de una persona. El desmantelamiento de ese modelo, que ocupó cuatro versiones de la plataforma y rompió miles de aplicaciones, es probablemente el cambio más profundo que Android ha hecho jamás en su superficie de API. Y su lógica es unitaria: el almacenamiento compartido deja de ser un sistema de ficheros al que se accede con rutas y pasa a ser una base de datos mediada a la que se accede con identificadores, consultas y consentimientos concretos.
-</Lead>
-
-<Goals>
 
 - Explicar el modelo de almacenamiento acotado y distinguir el directorio privado de la aplicación del espacio compartido.
 - Escribir y leer medios a través de `MediaStore`, incluidas las operaciones sobre contenido ajeno que exigen confirmación del usuario.
 - Integrar el `Photo Picker` como vía preferente y reconocer cuándo deja de ser suficiente.
 - Manejar los permisos granulares de medios y el acceso parcial introducido en las versiones recientes.
-
-</Goals>
 
 ## De un sistema de ficheros a un índice mediado
 
@@ -28,14 +22,13 @@ Fuera de ese directorio está el espacio compartido, y ahí ya no hay rutas sino
 
 La transición se ejecutó en dos tiempos deliberados. La API 29 introdujo el modelo y ofreció una válvula de escape para quien no llegara a tiempo, `requestLegacyExternalStorage`, que restauraba el comportamiento antiguo. La API 30 cerró la válvula: el atributo se ignora y no hay marcha atrás. Ese patrón de una versión de aviso seguida de una versión de aplicación es el mismo que Android ha usado después con cada endurecimiento de privacidad, y conviene reconocerlo porque anticipa el calendario de los que vengan.
 
-<Cards>
-  <Card icon="📦" title="Espacio privado">
-    Sin permisos, sin consultas, sin sorpresas. Control total sobre ficheros que nadie más ve y que desaparecen con la desinstalación. Es el destino por defecto de casi todo lo que escribe una aplicación.
-  </Card>
-  <Card icon="🗂️" title="Espacio compartido">
-    Mediado por el proveedor de medios. Escribes lo tuyo sin permiso, lees lo ajeno con permiso, y modificas lo ajeno solo con una confirmación explícita del usuario para cada operación.
-  </Card>
-</Cards>
+**Espacio privado**
+
+Sin permisos, sin consultas, sin sorpresas. Control total sobre ficheros que nadie más ve y que desaparecen con la desinstalación. Es el destino por defecto de casi todo lo que escribe una aplicación.
+
+**Espacio compartido**
+
+Mediado por el proveedor de medios. Escribes lo tuyo sin permiso, lees lo ajeno con permiso, y modificas lo ajeno solo con una confirmación explícita del usuario para cada operación.
 
 La asimetría clave del modelo, y la que más cuesta interiorizar a quien viene del mundo antiguo, es esta: contribuir contenido nuevo al espacio compartido nunca requiere permiso, mientras que leer lo que otros contribuyeron siempre lo requiere. Guardar la foto que tu aplicación acaba de tomar en la galería del usuario es una operación libre. Enumerar las fotos que ya estaban ahí no lo es, y no lo será nunca más.
 
@@ -72,9 +65,9 @@ lanzadorDeIntent.launch(IntentSenderRequest.Builder(peticion).build())
 
 Este mecanismo, junto con sus hermanos para borrar y para enviar a la papelera, convierte una operación destructiva sobre datos ajenos en una decisión consciente del usuario sobre elementos concretos. Es la traducción al almacenamiento de la misma doctrina que gobierna el resto del sistema: el permiso amplio se sustituye por el consentimiento puntual y verificable.
 
-<Callout type="info" title="El permiso de escritura que ya no escribe">
+**El permiso de escritura que ya no escribe**
+
 `WRITE_EXTERNAL_STORAGE` no hace absolutamente nada desde la API 29 y ni siquiera se concede desde la API 33. Sigue apareciendo en miles de manifiestos por inercia y por copia de respuestas antiguas, donde solo consigue dos efectos: alarmar al revisor de la tienda y aumentar la superficie de permisos que anuncias. Declararlo con `maxSdkVersion` fijado en 28, o eliminarlo directamente si tu mínimo es superior, es una de las limpiezas más baratas y de mayor efecto que puedes hacer hoy.
-</Callout>
 
 ## El Photo Picker: pedir nada y obtener lo necesario
 
@@ -115,7 +108,8 @@ private val abrirDocumento = registerForActivityResult(
 
 El número de accesos persistibles que el sistema conserva por aplicación es finito, de modo que conviene liberar los que dejan de usarse en lugar de acumularlos indefinidamente. Un editor con una lista de documentos recientes que nunca poda su colección acabará descubriendo, en el dispositivo de algún usuario intensivo, que los identificadores más antiguos han dejado de funcionar.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Necesito un fichero] --> B[Es de mi aplicacion]
   B -->|si| C[Directorio privado sin permisos]
   B -->|no| D[Es una imagen o un video que elige el usuario]
@@ -124,7 +118,8 @@ El número de accesos persistibles que el sistema conserva por aplicación es fi
   F -->|si| G[Marco de acceso a documentos]
   F -->|no| H[Necesito enumerar la biblioteca completa]
   H -->|si| I[Permisos granulares de medios]
-  H -->|no| J[Revisa el requisito otra vez]`} />
+  H -->|no| J[Revisa el requisito otra vez]
+```
 
 ## Permisos granulares y acceso parcial
 
@@ -146,14 +141,14 @@ Manejar ese estado correctamente exige comprobar los dos permisos por separado y
 
 Queda el acceso total a todos los archivos, que existe y funciona, y cuya declaración desencadena un proceso de revisión en Google Play donde hay que justificar por qué ninguna de las alternativas anteriores sirve. Los casos aceptados forman una lista corta y muy concreta: gestores de ficheros, herramientas de copia de seguridad y migración, antivirus. Si tu producto no es literalmente uno de esos, la solicitud se rechaza y la publicación se bloquea.
 
-<Callout type="dios" title="La ruta de fichero era una API sin contrato, y por eso tenía que morir">
-Merece la pena entender por qué el almacenamiento acotado generó tantísima resistencia entre desarrolladores competentes y de buena fe, porque el diagnóstico se aplica mucho más allá de Android. Una ruta de fichero en un espacio compartido es, técnicamente, un puntero global sin tipo, sin dueño, sin control de acceso y sin invariantes: cualquiera puede escribir en ella, cualquiera puede leerla, nadie sabe quién la creó, nadie garantiza qué contiene y no existe manera de expresar la intención con la que se accede. Es exactamente la misma categoría de construcción que la variable global mutable, y produce exactamente los mismos efectos a escala de sistema operativo: acoplamiento invisible entre componentes que no se conocen, imposibilidad de razonar localmente sobre la seguridad, y una superficie de ataque que crece con el cuadrado del número de participantes. Lo que hizo que durante una década pareciera aceptable no fue una virtud técnica sino una circunstancia histórica: cuando el modelo se diseñó, el almacenamiento externo era una tarjeta extraíble que el usuario podía sacar y leer en un ordenador, de modo que no tenía sentido pretender protegerlo. Cuando esa tarjeta se convirtió en memoria interna soldada que contenía toda la vida documental de mil millones de personas, la premisa desapareció y el modelo quedó en el aire, sostenido únicamente por la enorme cantidad de código escrito contra él. La lección general, que es la que conviene llevarse a cualquier otro sistema, es que una API sin contrato explícito acumula dependencias exactamente igual que una deuda acumula intereses, y que la factura no se paga cuando se descubre el problema sino cuando alguien se atreve a arreglarlo. Los cuatro años de migración dolorosa no fueron el coste del almacenamiento acotado: fueron el coste diferido de haber expuesto durante diez años una interfaz que no expresaba nada. Y el corolario práctico es incómodo para cualquiera que diseñe API: cada vez que expones una ruta, un identificador global o un puntero sin dueño porque es lo más rápido, estás emitiendo deuda a nombre de quien tenga que retirarla dentro de una década.
-</Callout>
+**La ruta de fichero era una API sin contrato, y por eso tenía que morir**
 
-<Challenge title="Desmonta tu dependencia del almacenamiento">
+Merece la pena entender por qué el almacenamiento acotado generó tantísima resistencia entre desarrolladores competentes y de buena fe, porque el diagnóstico se aplica mucho más allá de Android. Una ruta de fichero en un espacio compartido es, técnicamente, un puntero global sin tipo, sin dueño, sin control de acceso y sin invariantes: cualquiera puede escribir en ella, cualquiera puede leerla, nadie sabe quién la creó, nadie garantiza qué contiene y no existe manera de expresar la intención con la que se accede. Es exactamente la misma categoría de construcción que la variable global mutable, y produce exactamente los mismos efectos a escala de sistema operativo: acoplamiento invisible entre componentes que no se conocen, imposibilidad de razonar localmente sobre la seguridad, y una superficie de ataque que crece con el cuadrado del número de participantes. Lo que hizo que durante una década pareciera aceptable no fue una virtud técnica sino una circunstancia histórica: cuando el modelo se diseñó, el almacenamiento externo era una tarjeta extraíble que el usuario podía sacar y leer en un ordenador, de modo que no tenía sentido pretender protegerlo. Cuando esa tarjeta se convirtió en memoria interna soldada que contenía toda la vida documental de mil millones de personas, la premisa desapareció y el modelo quedó en el aire, sostenido únicamente por la enorme cantidad de código escrito contra él. La lección general, que es la que conviene llevarse a cualquier otro sistema, es que una API sin contrato explícito acumula dependencias exactamente igual que una deuda acumula intereses, y que la factura no se paga cuando se descubre el problema sino cuando alguien se atreve a arreglarlo. Los cuatro años de migración dolorosa no fueron el coste del almacenamiento acotado: fueron el coste diferido de haber expuesto durante diez años una interfaz que no expresaba nada. Y el corolario práctico es incómodo para cualquiera que diseñe API: cada vez que expones una ruta, un identificador global o un puntero sin dueño porque es lo más rápido, estás emitiendo deuda a nombre de quien tenga que retirarla dentro de una década.
+
+**Desmonta tu dependencia del almacenamiento**
+
 1. Enumera todos los accesos a almacenamiento de tu aplicación y clasifícalos en privado, contribución, selección puntual y enumeración real.
 2. Sustituye la selección de imágenes de tu aplicación por el `Photo Picker` y mide cuántas líneas y cuántos permisos desaparecen.
 3. Elimina de tu manifiesto todo permiso de almacenamiento que ya no haga nada y comprueba que ninguna funcionalidad se rompe.
 4. Implementa el estado de acceso parcial en la pantalla que enumera medios y ofrece una vía visible para ampliar la selección.
 5. Escribe una imagen en la galería con el patrón de dos fases y verifica que no aparece en otras aplicaciones hasta que retiras la marca de pendiente.
-</Challenge>

@@ -7,18 +7,12 @@ position: "35.2"
 duration: "22 min"
 ---
 
-<Lead>
 El primer choque con la realidad de la integración continua en Android tiene siempre la misma forma. Alguien copia un flujo de trabajo de la documentación, lo empuja, y descubre que una compilación que en su portátil tarda cuarenta segundos tarda once minutos en la nube. La reacción instintiva es sospechar del proveedor, cuando lo que ha ocurrido es mucho más simple y mucho más instructivo: la máquina remota no tiene el daemon caliente, no tiene el repositorio local poblado, no tiene resultados de tareas anteriores, no tiene el modelo del proyecto ya configurado, no tiene índices de compilación incremental y probablemente tiene menos núcleos que el portátil. Once minutos no es una anomalía: es lo que cuesta de verdad construir el proyecto desde cero, y el tiempo del portátil era la excepción, no la norma.
-</Lead>
-
-<Goals>
 
 - Describir el modelo de ejecución del runner y qué se pierde exactamente entre dos ejecuciones.
 - Distinguir la caché de dependencias, la caché de tareas y la caché de configuración por lo que guardan y por lo que las invalida.
 - Cuantificar el reparto de tiempo de una build limpia y localizar el término dominante.
 - Decidir con criterio cuándo compensa un runner mayor, una caché remota o una matriz de trabajos.
-
-</Goals>
 
 ## El runner: una máquina desechable sin memoria
 
@@ -47,20 +41,21 @@ La aritmética del paralelismo también cambia. Cuatro núcleos limitan el núme
     GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx5g -Dorg.gradle.workers.max=4
 ```
 
-<Cards>
-  <Card icon="📦" title="Caché de dependencias">
-    El repositorio local de artefactos descargados. Se invalida cuando cambian los ficheros de declaración de dependencias.
-  </Card>
-  <Card icon="🧱" title="Caché de tareas">
-    Salidas de tareas indexadas por una huella de sus entradas. Sobrevive entre ramas y entre máquinas distintas.
-  </Card>
-  <Card icon="🧠" title="Caché de configuración">
-    El grafo de tareas ya calculado. Evita reevaluar los scripts, pero es la más frágil de las tres.
-  </Card>
-  <Card icon="🌐" title="Caché remota">
-    Un servidor compartido de salidas de tareas. Convierte el trabajo de un compañero en tiempo ahorrado para todos.
-  </Card>
-</Cards>
+**Caché de dependencias**
+
+El repositorio local de artefactos descargados. Se invalida cuando cambian los ficheros de declaración de dependencias.
+
+**Caché de tareas**
+
+Salidas de tareas indexadas por una huella de sus entradas. Sobrevive entre ramas y entre máquinas distintas.
+
+**Caché de configuración**
+
+El grafo de tareas ya calculado. Evita reevaluar los scripts, pero es la más frágil de las tres.
+
+**Caché remota**
+
+Un servidor compartido de salidas de tareas. Convierte el trabajo de un compañero en tiempo ahorrado para todos.
 
 ## Tres cachés que la gente confunde bajo un solo nombre
 
@@ -74,15 +69,15 @@ Hay además un cuarto candidato que la gente olvida y que suele ser el más rent
 
 La caché de configuración es distinta en naturaleza: no guarda salidas sino el grafo de tareas ya construido, evitando volver a ejecutar los scripts de compilación. En proyectos grandes ahorra decenas de segundos en cada invocación, pero se invalida ante cualquier cambio en los ficheros de compilación, ante el uso de valores del entorno no declarados y ante plugins que no la soportan. Merece activarse, y merece tratarse como una optimización que a veces no aplica en lugar de como una garantía.
 
-<Callout type="warn" title="La caché de escritura solo desde la rama principal">
+**La caché de escritura solo desde la rama principal**
+
 Un error frecuente es permitir que cualquier pull request escriba en la caché compartida. El resultado es que una rama con dependencias experimentales contamina la entrada que usarán todos los demás, y que el límite de almacenamiento del repositorio se consume con estados efímeros que nadie volverá a usar. La configuración correcta es que la rama principal escriba y todo lo demás lea, lo que se expresa condicionando el modo de solo lectura a la referencia que dispara el flujo. El coste es que la primera compilación tras un cambio de dependencias en una rama de trabajo será lenta; el beneficio es que la caché compartida siempre refleja un estado que alguien revisó.
-</Callout>
 
 Conviene finalmente recordar que el almacenamiento de caché de la plataforma tiene un límite por repositorio y una política de expulsión por antigüedad de uso. Una configuración descuidada que genere una entrada nueva por cada rama termina desalojando precisamente la entrada de la rama principal, que era la única realmente valiosa. La estrategia sana consiste en una clave primaria derivada del contenido relevante y una clave de recuperación parcial más laxa, de modo que una rama nueva parta del estado más reciente de la principal en lugar de partir de cero.
 
-<Callout type="note" title="Una caché no acelera, evita trabajo">
+**Una caché no acelera, evita trabajo**
+
 La distinción parece pedante y explica muchas decepciones. Una caché no hace que la compilación sea más rápida: hace que ciertas tareas no se ejecuten. Por tanto su beneficio máximo teórico es exactamente el tiempo de las tareas que consigue saltarse, y ni un segundo más. Si el camino crítico está dominado por el arranque del entorno, la resolución de red y la ejecución de pruebas que siempre corren, ninguna caché de tareas lo mejorará por buena que sea su configuración. Antes de invertir horas en afinarla conviene calcular ese techo con el informe de perfilado en la mano.
-</Callout>
 
 ## El reparto real del tiempo en una build limpia
 
@@ -94,7 +89,8 @@ Las pruebas de instrumentación merecen una nota aparte porque su coste no encaj
 
 Con las cachés bien configuradas y una rama que no toca dependencias, ese mismo proyecto baja a un rango de tres a seis minutos, y el reparto cambia de forma: la compilación deja de dominar porque la mayoría de los módulos se resuelven desde la caché de tareas, y pasan a dominar la preparación del entorno y la restauración de la propia caché, que no es gratuita porque implica descargar y descomprimir cientos de megabytes. Ahí aparece un efecto contraintuitivo que conviene medir: en proyectos pequeños, restaurar la caché puede costar más que compilar desde cero.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Inicio del job] --> B[Preparar entorno y JDK]
   B --> C[Restaurar cache de dependencias]
   C --> D[Arranque en frio del daemon]
@@ -107,7 +103,8 @@ Con las cachés bien configuradas y una rama que no toca dependencias, ese mismo
   I --> J[Ejecutar pruebas unitarias]
   J --> K[Guardar cache si es rama principal]
   class H t-red
-  class G t-green`} />
+  class G t-green
+```
 
 ## Runners mayores, cachés remotas y el punto de rentabilidad
 
@@ -132,18 +129,18 @@ La tercera es pagar por máquinas mayores. Un runner de ocho o dieciséis núcle
 ./gradlew assembleDebug --configuration-cache --configuration-cache-problems=warn
 ```
 
-<Callout type="info" title="Fijar la versión de todo o renunciar a la caché">
+**Fijar la versión de todo o renunciar a la caché**
+
 La reproducibilidad no es un ideal abstracto sino la condición para que la caché funcione. La versión de la máquina virtual de Java, la del envoltorio de `gradle`, la del plugin de Android y la de las herramientas de compilación forman parte de la huella de las tareas. Cualquiera de ellas que se resuelva de forma flotante convierte cada actualización silenciosa de la imagen del runner en una invalidación total de la caché. Fijar versiones exactas y verificar la suma de comprobación del envoltorio no es solo higiene de seguridad: es la diferencia entre una tasa de aciertos del ochenta por ciento y una del diez.
-</Callout>
 
-<Callout type="dios" title="La build limpia es la medida honesta de tu proyecto">
+**La build limpia es la medida honesta de tu proyecto**
+
 Existe una tendencia natural a considerar el tiempo de la compilación incremental como el tiempo real del proyecto, porque es el que uno experimenta a diario y el que aparece en las demostraciones. Es una ilusión cómoda y profundamente engañosa. El tiempo incremental mide lo que cuesta rehacer una parte diminuta de un estado que ya existe, y depende de una acumulación de trabajo previo que nadie contabiliza. El tiempo de la build limpia mide otra cosa: cuánto trabajo hay realmente en el proyecto, sin descuentos, sin memoria y sin la ayuda de nada. Por eso la integración continua es tan incómoda al principio y tan valiosa después, porque es el único lugar donde el proyecto se enfrenta a su propio coste sin trampas. Un equipo que solo mira el tiempo incremental puede añadir módulos, procesadores de anotaciones y generación de código durante dos años sin percibir ninguna degradación, hasta que alguien nuevo clona el repositorio y descubre que la primera compilación tarda media hora. Ese número, el de la primera compilación, es la medida honesta de la complejidad acumulada, y merece vigilarse como se vigila el tamaño del binario o la cobertura de pruebas. La consecuencia interesante es que la integración continua deja de ser solo un mecanismo de verificación y se convierte en un instrumento de medición continua de la salud estructural del proyecto: cada ejecución es un experimento reproducible sobre el coste total del código, ejecutado sobre hardware conocido, con condiciones iniciales conocidas y resultado registrado. Los equipos que aprovechan esa propiedad grafican el tiempo de build limpia a lo largo de los meses y tratan sus pendientes como tratarían una regresión de rendimiento en tiempo de ejecución. Los que no, descubren el problema el día en que ya es caro arreglarlo.
-</Callout>
 
-<Challenge title="Mide y desmonta tu propia build">
+**Mide y desmonta tu propia build**
+
 1. Ejecuta una compilación completamente en frío en el runner, sin ninguna caché, y anota el desglose por fase leyendo el informe de perfilado.
 2. Repite con caché de dependencias solamente y después con caché de tareas también, y calcula el ahorro marginal de cada una por separado.
 3. Comprueba la tasa de aciertos de la caché de tareas y busca las tres tareas que nunca aciertan, investigando qué entrada no declarada las invalida.
 4. Sustituye el procesador de anotaciones antiguo por el generador moderno en un módulo y mide la diferencia sobre la build limpia.
 5. Dibuja el grafo de dependencias entre módulos y decide, con ese dibujo delante, si duplicar los núcleos del runner te compensaría.
-</Challenge>

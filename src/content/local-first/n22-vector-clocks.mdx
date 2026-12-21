@@ -7,18 +7,12 @@ position: "22.1"
 duration: "18 min"
 ---
 
-<Lead>
 El reloj de Lamport te dio un orden total y una implicación en un solo sentido: si un evento causó a otro, su marca es estrictamente menor. La recíproca no vale, y esa asimetría es precisamente la que arruina la detección de conflictos, porque dos escrituras genuinamente independientes reciben marcas comparables y el sistema las trata como si una precediera a la otra. El vector clock ataca el problema por la vía estructural: en lugar de un número, cada evento carga un mapa con un contador por réplica. Lo que se compra con esa dimensión adicional no es una implicación mejor, es una equivalencia, y de ahí sale la única forma exacta de responder a la pregunta que todo motor de sincronización necesita responder alguna vez: estos dos cambios, ¿uno viene del otro, o se produjeron sin saber nada el uno del otro?
-</Lead>
-
-<Goals>
 
 - Construir un vector clock con sus tres reglas: incremento local, sello en el envío y máximo puntual en la recepción.
 - Formular la relación de orden parcial y el predicado de concurrencia sin ambigüedades.
 - Entender la condición fuerte del reloj y por qué convierte la detección de conflictos en una decisión exacta.
 - Traducir la propiedad al problema concreto de un documento editado desde varios dispositivos sin conexión.
-
-</Goals>
 
 ## Del escalar al vector
 
@@ -54,7 +48,8 @@ La interpretación coordenada a coordenada merece decirse despacio porque es lo 
 
 Dos detalles de implementación que parecen menores y no lo son. El primero: el vector es un mapa disperso y la ausencia de una clave significa cero, nunca desconocido. Almacenar los ceros explícitos multiplica el tamaño sin añadir información. El segundo: la identidad de réplica tiene que ser estable a lo largo de toda la vida de esa réplica. Un cliente que genera un identificador nuevo en cada arranque no es un cliente con un reloj: es una réplica nueva en cada arranque, y su vector crece sin límite mientras el sistema pierde la capacidad de reconocer que ya vio sus escrituras anteriores.
 
-<Mermaid code={`sequenceDiagram
+```mermaid
+sequenceDiagram
   participant A as Replica A
   participant B as Replica B
   participant C as Replica C
@@ -64,7 +59,8 @@ Dos detalles de implementación que parecen menores y no lo son. El primero: el 
   Note over C: evento c1 sellado 0-0-1 sin saber de A
   B->>C: mensaje con sello 1-1-0
   Note over C: recibe y sella c2 como 1-1-2
-  Note over A,C: a1 precede a c2 pero a1 y c1 son concurrentes`} />
+  Note over A,C: a1 precede a c2 pero a1 y c1 son concurrentes
+```
 
 ## La regla de comparación
 
@@ -93,9 +89,9 @@ function comparar(a, b) {
 
 La estructura algebraica que hay debajo merece un momento de atención, porque explica por qué esto encaja tan bien con lo que ya sabes de fusiones. El conjunto de vectores con el máximo puntual como operación forma un semirretículo superior: la operación es idempotente, conmutativa y asociativa, y el máximo de dos vectores es su supremo, el vector más pequeño que domina a ambos. Esas tres propiedades son exactamente las que una función de fusión necesita para tolerar reenvíos, reordenamientos y entregas duplicadas sin cambiar el resultado. El vector clock no es solo un reloj: es el mismo tipo de objeto matemático que un CRDT de estado, y por eso se compone con ellos sin fricción.
 
-<Callout type="tip" title="La salida temprana no es una micro-optimización">
+**La salida temprana no es una micro-optimización**
+
 Detectar concurrencia en cuanto encuentras una coordenada en cada dirección ahorra recorrido, pero lo importante es otra cosa: te obliga a escribir la comparación como una función de tres resultados posibles y no como un booleano. La firma que devuelve `true` o `false` a la pregunta de si `a` precede a `b` es el origen del error más caro de esta materia, porque colapsa la concurrencia con el orden inverso y el código que la consume nunca llega a enterarse de que había un conflicto.
-</Callout>
 
 ## La condición fuerte del reloj
 
@@ -105,28 +101,29 @@ Dicho con más precisión, el vector clock es una inmersión isomorfa del conjun
 
 Y hay un resultado que conviene conocer porque convierte el coste de la lección tres en algo muy distinto de un defecto de implementación. Charron-Bost demostró en 1991 que la dimensión `n` es necesaria: para un sistema de `n` procesos con causalidad arbitraria no existe ningún reloj de dimensión menor que `n` capaz de caracterizar la relación de precedencia. Es una cota inferior, no una carencia del algoritmo. Cuando en la tercera lección discutas estrategias de poda estarás negociando con un teorema, y por eso ninguna de esas estrategias será gratis.
 
-<Callout type="info" title="Detectar no es resolver">
+**Detectar no es resolver**
+
 El vector te dice que dos escrituras fueron concurrentes; no te dice cuál debe ganar. Esa segunda pregunta no tiene respuesta matemática porque depende del dominio: en un conjunto puede ganar la adición, en un contador pueden sumarse ambas, en un texto puede haber una fusión estructural y en un campo de texto libre puede que la única salida honesta sea preguntar. Confundir las dos preguntas lleva a esperar del reloj algo que ningún reloj puede dar.
-</Callout>
 
 ## Lo que compra en local-first
 
 El escenario canónico cabe en tres frases. Editas el título de un documento en el portátil sin conexión. Editas el mismo título en el móvil, también sin conexión. Ambos dispositivos vuelven a la red. Con una marca de tiempo de pared, el sistema compara dos números, se queda con el mayor y descarta el otro en silencio: nadie sabrá jamás que hubo una decisión, y ni siquiera es cierto que ganara la edición más reciente, porque los relojes de dos dispositivos no coinciden. Con vectores, la comparación devuelve concurrencia, y a partir de ese verdadero se abre el abanico de políticas que sí puedes defender ante un usuario.
 
-<Cards>
-  <Card icon="🧮" title="Conflicto real frente a escritura vieja">
-    Distinguir una escritura que ignoraba a la anterior de una que la conocía y decidió sobrescribirla es la diferencia entre avisar de un conflicto y aplicar una actualización normal.
-  </Card>
-  <Card icon="🔁" title="Reentrega gratis">
-    Si tu vector ya domina al del mensaje que llega, ese mensaje no aporta nada y se descarta con certeza. Eso hace utilizable un transporte que duplica, reordena o reenvía.
-  </Card>
-  <Card icon="🧾" title="Deuda causal explícita">
-    Un mensaje cuyo vector exige eventos que aún no tienes se pone en espera en vez de aplicarse fuera de orden. Es la base de la entrega causal.
-  </Card>
-  <Card icon="👥" title="Varios valores a la vez">
-    Cuando la concurrencia es detectable puedes conservar los valores rivales como hermanos y dejar la decisión para más tarde, incluso para el usuario.
-  </Card>
-</Cards>
+**Conflicto real frente a escritura vieja**
+
+Distinguir una escritura que ignoraba a la anterior de una que la conocía y decidió sobrescribirla es la diferencia entre avisar de un conflicto y aplicar una actualización normal.
+
+**Reentrega gratis**
+
+Si tu vector ya domina al del mensaje que llega, ese mensaje no aporta nada y se descarta con certeza. Eso hace utilizable un transporte que duplica, reordena o reenvía.
+
+**Deuda causal explícita**
+
+Un mensaje cuyo vector exige eventos que aún no tienes se pone en espera en vez de aplicarse fuera de orden. Es la base de la entrega causal.
+
+**Varios valores a la vez**
+
+Cuando la concurrencia es detectable puedes conservar los valores rivales como hermanos y dejar la decisión para más tarde, incluso para el usuario.
 
 Hay un segundo uso menos comentado y muy rentable: el vector como filtro de idempotencia. Antes de aplicar un evento, una réplica compara su vector con el sello del evento y, si ya lo domina, lo descarta sin tocar el estado. Esa comprobación exacta es lo que permite construir sincronización sobre transportes baratos y poco fiables, reenviar por si acaso y no perder el sueño con los duplicados.
 
@@ -158,14 +155,14 @@ function intentarEntregar(reloj, pendientes, aplicar) {
 
 Fíjate en la forma del bucle: cada entrega puede habilitar otras, así que hay que reintentar la cola completa hasta que un pase entero no consiga aplicar nada. Y observa lo que ese código no hace: no espera confirmaciones, no negocia una sesión, no pide nada al emisor. Toda la coordinación está codificada en el sello, que es exactamente la razón por la que este mecanismo sobrevive a una red que se corta a mitad de frase.
 
-<Callout type="dios" title="La concurrencia no es una propiedad del tiempo, es una propiedad de la información">
-La intuición que hay que desmontar aquí es tan profunda que sobrevive a varias lecturas, así que conviene decirlo sin rodeos: dos eventos no son concurrentes porque ocurrieran cerca en el tiempo, sino porque ninguno de los dos pudo enterarse del otro. La distancia temporal es irrelevante. Dos escrituras separadas por seis semanas son concurrentes si el dispositivo que hizo la segunda llevaba seis semanas sin sincronizar, y dos escrituras separadas por doce milisegundos no lo son si entre ellas hubo un mensaje. Por eso ningún reloj físico, por preciso que sea, puede detectar concurrencia: la relación que buscas no está escrita en el tiempo, está escrita en el flujo de información, y solo un objeto que registre ese flujo puede recuperarla. El vector clock es exactamente ese objeto, y no es un accidente que su tamaño crezca con el número de réplicas —crece porque el flujo de información entre `n` participantes tiene `n` fuentes independientes, y comprimir eso por debajo de `n` implica necesariamente perder distinciones—. Cuando en la tercera lección te enfrentes a la tentación de podar el vector, recuerda que no estás recortando un detalle de implementación: estás decidiendo qué distinciones causales estás dispuesto a dejar de ver, y el sistema seguirá funcionando sin protestar mientras te las pierde. Esta es también la razón por la que la mitad de los productos colaborativos que existen pierden datos en silencio: eligieron un reloj que no podía representar la pregunta que necesitaban responder, y confundieron el silencio del sistema con la ausencia de conflictos.
-</Callout>
+**La concurrencia no es una propiedad del tiempo, es una propiedad de la información**
 
-<Challenge title="Construye y rompe un vector clock">
+La intuición que hay que desmontar aquí es tan profunda que sobrevive a varias lecturas, así que conviene decirlo sin rodeos: dos eventos no son concurrentes porque ocurrieran cerca en el tiempo, sino porque ninguno de los dos pudo enterarse del otro. La distancia temporal es irrelevante. Dos escrituras separadas por seis semanas son concurrentes si el dispositivo que hizo la segunda llevaba seis semanas sin sincronizar, y dos escrituras separadas por doce milisegundos no lo son si entre ellas hubo un mensaje. Por eso ningún reloj físico, por preciso que sea, puede detectar concurrencia: la relación que buscas no está escrita en el tiempo, está escrita en el flujo de información, y solo un objeto que registre ese flujo puede recuperarla. El vector clock es exactamente ese objeto, y no es un accidente que su tamaño crezca con el número de réplicas —crece porque el flujo de información entre `n` participantes tiene `n` fuentes independientes, y comprimir eso por debajo de `n` implica necesariamente perder distinciones—. Cuando en la tercera lección te enfrentes a la tentación de podar el vector, recuerda que no estás recortando un detalle de implementación: estás decidiendo qué distinciones causales estás dispuesto a dejar de ver, y el sistema seguirá funcionando sin protestar mientras te las pierde. Esta es también la razón por la que la mitad de los productos colaborativos que existen pierden datos en silencio: eligieron un reloj que no podía representar la pregunta que necesitaban responder, y confundieron el silencio del sistema con la ausencia de conflictos.
+
+**Construye y rompe un vector clock**
+
 1. Implementa las tres reglas y la comparación de cuatro resultados con mapas dispersos, sin almacenar ceros explícitos.
 2. Simula tres réplicas con entrega desordenada y verifica que el veredicto de `comparar` coincide con la relación causal real del guion que escribiste.
 3. Sustituye la comparación por un simple mayor que sobre la suma de las coordenadas y cuenta cuántas concurrencias reales se pierden en cien ejecuciones aleatorias.
 4. Añade un filtro de idempotencia y reenvía cada mensaje tres veces: comprueba que el estado final no cambia.
 5. Haz que una réplica genere un identificador nuevo en cada reinicio y observa el crecimiento del vector y la pérdida del filtro de duplicados.
-</Challenge>

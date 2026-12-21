@@ -7,18 +7,12 @@ position: "15.3"
 duration: "22 min"
 ---
 
-<Lead>
 La lección anterior terminó con un diagnóstico y sin tratamiento: sabemos que la varianza de un tipo genérico está determinada por las posiciones en que aparece su parámetro, pero seguimos escribiendo tipos invariantes porque no le hemos dicho nada al compilador. Las dos palabras que faltan son `out` e `in`, y su colocación revela una decisión de diseño que separa a Kotlin de Java con nitidez. En Java, quien sufre el problema es quien escribe la firma que consume el tipo, y por eso los comodines se repiten en cada parámetro de cada método de cada API. En Kotlin, quien lo resuelve es quien declara el tipo, una vez, y a partir de ahí todos sus usuarios heredan la solución sin escribir nada. El precio de esa comodidad es que el compilador deja de creerte y empieza a comprobarte: en el momento en que escribes `out`, una lista de construcciones perfectamente normales se vuelve ilegal dentro de tu clase, y entender exactamente cuáles y por qué es el trabajo de esta lección.
-</Lead>
-
-<Goals>
 
 - Anotar un parámetro de tipo con `out` o con `in` en el punto de declaración y justificar la elección desde las operaciones de la interfaz.
 - Enumerar las posiciones que cada anotación prohíbe y explicar por qué una propiedad `var` nunca puede ser covariante.
 - Reconocer las tres excepciones a la comprobación: constructores, miembros privados y la anotación de escape.
 - Contrastar la varianza en la declaración con la de Java en el punto de uso y evaluar qué gana y qué pierde cada una.
-
-</Goals>
 
 ## `out`: prometer que el tipo solo sale
 
@@ -101,11 +95,12 @@ class Almacen<out T>(private val elementos: MutableList<@UnsafeVariance T>) {
 
 El tercero es la **anotación de escape** que aparece en la línea anterior, y es la más delicada. Existe porque a veces una operación menciona el parámetro en una posición prohibida sin llegar a comprometer nada. El caso canónico está en la propia biblioteca estándar: `List<out E>` declara `contains` con un parámetro de tipo `E`, lo que sobre el papel es una posición de entrada, pero la implementación se limita a comparar por igualdad y nunca almacena el valor recibido. La anotación le dice al compilador que deje de comprobar ahí, y es responsabilidad de quien la escribe que la promesa siga siendo cierta.
 
-<Callout type="warn" title="La anotación de escape apaga el teorema, no lo demuestra">
-Cada vez que se silencia la comprobación de varianza, la garantía deja de ser una propiedad verificada y pasa a ser un comentario. En la biblioteca estándar está justificada porque el cuerpo de esos métodos es conocido, está fijado y no puede sobrescribirse de forma que almacene el valor. En código propio, la aparición de esta anotación es casi siempre la señal de que el tipo no era realmente un productor puro y de que la varianza que se le quiso poner no le correspondía.
-</Callout>
+**La anotación de escape apaga el teorema, no lo demuestra**
 
-<Mermaid code={`flowchart TD
+Cada vez que se silencia la comprobación de varianza, la garantía deja de ser una propiedad verificada y pasa a ser un comentario. En la biblioteca estándar está justificada porque el cuerpo de esos métodos es conocido, está fijado y no puede sobrescribirse de forma que almacene el valor. En código propio, la aparición de esta anotación es casi siempre la señal de que el tipo no era realmente un productor puro y de que la varianza que se le quiso poner no le correspondía.
+
+```mermaid
+flowchart TD
   A[Donde aparece el parametro de tipo] --> B{Posicion}
   B -- Tipo de retorno o val --> S[Posicion de salida]
   B -- Parametro de metodo o setter --> E[Posicion de entrada]
@@ -114,7 +109,8 @@ Cada vez que se silencia la comprobación de varianza, la garantía deja de ser 
   S --> KO2[Incompatible con in]
   E --> KO1[Incompatible con out]
   A --> X{Es constructor o miembro privado}
-  X -- Si --> LIBRE[Sin comprobacion de varianza]`} />
+  X -- Si --> LIBRE[Sin comprobacion de varianza]
+```
 
 ## Por qué en la declaración y no en el uso
 
@@ -129,18 +125,18 @@ static void volcar(List<? extends Animal> origen, List<? super Perro> destino) {
 
 Kotlin observó que en la inmensa mayoría de los casos el autor del tipo ya sabe si su clase produce o consume, y que obligar a repetir esa información en cada firma de cada cliente es redundante y propenso al olvido. Al anotar `List<out E>` una sola vez, todas las funciones que reciban una `List` obtienen la flexibilidad gratis y ningún autor de API tiene que acordarse de nada. La contrapartida es que la varianza en la declaración solo es aplicable cuando el tipo es realmente puro en un sentido, y hay tipos que no lo son: `MutableList` produce y consume, y ninguna anotación va a arreglarlo. Para esos casos Kotlin conserva también el mecanismo del punto de uso, que es el asunto de la lección siguiente. Los dos mecanismos no compiten, se reparten el terreno: la declaración cubre los tipos que tienen una vocación clara, y el uso rescata a los que no la tienen.
 
-<Callout type="dios" title="La anotación no añade poder, retira permisos, y ahí está toda la diferencia">
+**La anotación no añade poder, retira permisos, y ahí está toda la diferencia**
+
 Hay una forma equivocada de leer `out` que sobrevive mucho tiempo: pensar que es una concesión que se le pide al compilador para que deje pasar una asignación que antes rechazaba. Es exactamente lo contrario, y verlo al revés cambia la manera de diseñar. Escribir `out` no relaja ninguna comprobación: **añade** una, la de que tu clase no use el parámetro en posiciones de entrada, y solo como consecuencia de haber superado esa comprobación el compilador se permite conceder la relación de subtipos. La flexibilidad hacia fuera se paga con rigidez hacia dentro, y el pago es previo. Esto convierte a la varianza en la declaración en algo mucho más interesante que un mecanismo de conveniencia: es un dispositivo que fuerza a decidir, en el momento de escribir la interfaz, cuál es la dirección del flujo de datos que atraviesa el tipo. Un diseñador que quiera que su tipo sea covariante descubrirá en el acto qué métodos sobran, y esa lista de métodos incómodos suele coincidir con precisión inquietante con los que estaban rompiendo la cohesión de la clase por motivos que nada tenían que ver con los genéricos. La separación entre `List` y `MutableList` es el ejemplo mayor, pero el fenómeno se repite en escala pequeña cada vez que alguien intenta anotar una interfaz propia y no puede. Conviene además notar lo que esta decisión implica sobre dónde vive el conocimiento en un ecosistema de bibliotecas. En el modelo de Java, la información sobre la varianza está distribuida entre miles de firmas escritas por clientes que pueden equivocarse y que, si se equivocan, solo perjudican a sus propios usuarios. En el modelo de Kotlin, esa información está centralizada en la declaración, escrita por quien conoce la implementación, comprobada una vez y propagada sin coste. Es la misma clase de decisión que se toma al elegir entre validar en cada llamador o validar en el constructor, y tiene la misma moraleja: cuando una propiedad es cierta del tipo y no de la llamada, el sitio correcto para afirmarla es el tipo. Lo que Kotlin no puede hacer, y ningún lenguaje puede, es fabricar una vocación que la clase no tiene. Ahí es donde termina la varianza en la declaración y empieza la del punto de uso.
-</Callout>
 
-<Callout type="note" title="Lo esencial">
+**Lo esencial**
+
 `out` concede covarianza a cambio de prohibir el parámetro en posiciones de entrada; `in` concede contravarianza a cambio de prohibirlo en posiciones de salida. Una propiedad `var` nunca es compatible con ninguna de las dos porque genera un accesor de escritura. Quedan exentos los parámetros del constructor y los miembros privados, porque no forman parte del contrato visible desde un supertipo. La anotación se escribe una vez en la declaración y beneficia a todos los usos, que es lo que la distingue de los comodines de Java.
-</Callout>
 
-<Challenge title="Anota y observa qué se rompe">
+**Anota y observa qué se rompe**
+
 1. Declara `interface Fuente<out T>` con un método que devuelva `T`, comprueba la asignación de `Fuente<Perro>` a `Fuente<Animal>` y después añade un método que reciba `T` para leer el error exacto.
 2. Convierte una propiedad `val` de un tipo covariante en `var` y explica, mirando los accesores generados, por qué el compilador cambia de opinión.
 3. Declara `interface Sumidero<in T>` y verifica la dirección de la asignación. Añade después un método que devuelva `T` y otro que devuelva `Nothing`, y razona por qué solo uno de los dos es aceptado.
 4. Escribe una clase covariante que reciba el parámetro en el constructor y otra que lo reciba en un método privado. Comprueba que ambas compilan y formula en una frase la diferencia entre las dos exenciones.
 5. Busca en la biblioteca estándar de Kotlin la declaración de `List` y localiza el uso de la anotación de escape en `contains`. Argumenta si el mismo razonamiento valdría para un método que guardara el valor recibido.
-</Challenge>

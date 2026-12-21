@@ -7,18 +7,12 @@ position: "29.3"
 duration: "20 min"
 ---
 
-<Lead>
 La segunda salida invierte la pregunta. En vez de fabricar un orden donde no lo hay, el registro multivalor acepta que dos escrituras pueden ser genuinamente incomparables y se limita a conservarlas las dos, dejando que la lectura devuelva un conjunto en lugar de un valor. La consecuencia es más grande de lo que parece y no es de rendimiento: el tipo de la lectura cambia, y ese cambio de tipo se propaga hacia arriba hasta la interfaz, que ya no puede pintar el campo sin haber decidido antes qué hace cuando hay dos. Esa incomodidad es la característica, no el defecto. Un sistema que devuelve un conjunto está diciendo la verdad sobre su estado; uno que devuelve un valor está afirmando que sabe cuál era el correcto, y en el caso concurrente esa afirmación es falsa. Todo lo demás de esta lección —vectores, dominación, poda— es la maquinaria que hace esa honestidad barata.
-</Lead>
-
-<Goals>
 
 - Entender la lectura como una anticadena de valores mutuamente concurrentes, no como un valor único.
 - Implementar el registro multivalor completo con vectores de versión del nivel veintidós.
 - Distinguir con precisión qué crece —y qué no— en esta estructura, y por qué la explosión de hermanos es un fallo de cliente.
 - Reconocer las tres maneras de neutralizar la construcción sin darse cuenta desde la interfaz.
-
-</Goals>
 
 ## La anticadena: la lectura deja de devolver un valor
 
@@ -26,7 +20,8 @@ El estado de un registro multivalor no es un valor con metadatos, sino un conjun
 
 De ahí sale la propiedad que hace la estructura tolerable en la práctica y que casi nadie espera al conocerla: el conjunto no acumula historia. Cada asignación local colapsa a un único elemento todo lo que la réplica había visto hasta ese momento, así que el tamaño del conjunto no mide cuántas veces se ha editado el campo sino cuántas ramas de edición concurrente siguen abiertas ahora mismo. En una aplicación normal ese número es uno casi todo el tiempo, dos ocasionalmente y tres muy rara vez.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   I[valor inicial visto por ambas replicas] --> A[replica A asigna rojo]
   I --> B[replica B asigna azul]
   A --> F[fusion en la que ninguno domina al otro]
@@ -35,7 +30,8 @@ De ahí sale la propiedad que hace la estructura tolerable en la práctica y que
   S --> C[alguien asigna verde tras verlos]
   C --> U[la anticadena vuelve a tener un solo elemento]
   class F t-yellow
-  class U t-green`} />
+  class U t-green
+```
 
 ## La implementación
 
@@ -91,9 +87,9 @@ function leerMV(reg) {
 }
 ```
 
-<Callout type="info" title="Concurrentes con el mismo valor no son un conflicto">
+**Concurrentes con el mismo valor no son un conflicto**
+
 Que dos réplicas escriban el mismo texto a la vez es más frecuente de lo que sugiere la intuición: dos personas corrigiendo la misma errata evidente, dos dispositivos del mismo usuario aplicando el mismo cambio, un reintento que se duplica por el camino. Sin deduplicación por valor en la lectura, esos casos aparecen como un conflicto que pide arbitraje humano y cuya única resolución posible es elegir entre dos opciones idénticas. Es la vía más rápida para que un equipo concluya que el registro multivalor es inusable.
-</Callout>
 
 ## Lo que crece, y lo que no
 
@@ -113,9 +109,9 @@ function resolver(reg, replica, elegido) {
 }
 ```
 
-<Callout type="warn" title="Resolver es escribir, no borrar">
+**Resolver es escribir, no borrar**
+
 La tentación de implementar la resolución de conflicto quitando las entradas que el usuario descartó es fuerte y produce un sistema que no converge: otra réplica que no haya visto la resolución seguirá teniendo esas entradas y volverá a introducirlas en la siguiente fusión, porque nada las domina. La resolución tiene que ser una asignación normal cuyo vector base sea la unión de todos los hermanos. Formulado como regla: en esta estructura no se elimina información, se domina.
-</Callout>
 
 ## Devolver un conjunto es una decisión de interfaz
 
@@ -123,30 +119,31 @@ El registro multivalor no resuelve el conflicto: lo hace representable. Quien lo
 
 La alternativa exige poco código y bastante criterio de producto. Para un campo enumerado, mostrar las dos opciones y pedir que se elija es barato y honesto. Para dos textos, ofrecer los dos y permitir quedarse con uno o combinarlos a mano funciona. Para valores numéricos con semántica de acumulación, muchas veces la respuesta correcta no es elegir sino aplicar una función de resolución determinista —el máximo, la suma— y en ese momento lo que estás descubriendo es que ese campo no era un registro.
 
-<Cards>
-  <Card icon="🍒" title="Hermanos visibles">
-    Si el conflicto no aparece donde el usuario está mirando, no existe. Un aviso en un panel de administración es equivalente a no haberlo detectado.
-  </Card>
-  <Card icon="🧮" title="Resolución automática declarada">
-    Máximo, suma, concatenación ordenada. Válida si está escrita en el esquema y es determinista, no si la improvisa la interfaz al pintar.
-  </Card>
-  <Card icon="🧭" title="Contexto causal de ida y vuelta">
-    Lo que se lee se devuelve al escribir. Sin eso la anticadena no colapsa nunca y la estructura parece defectuosa cuando el defectuoso es el cliente.
-  </Card>
-  <Card icon="📉" title="Mide la anchura">
-    Publica como métrica el número de hermanos por campo. Si un campo pasa de dos con frecuencia, o hay explosión o ese campo necesita otra estructura.
-  </Card>
-</Cards>
+**Hermanos visibles**
 
-<Callout type="dios" title="El multivalor no resuelve el conflicto: lo convierte en algo que el sistema de tipos puede nombrar">
+Si el conflicto no aparece donde el usuario está mirando, no existe. Un aviso en un panel de administración es equivalente a no haberlo detectado.
+
+**Resolución automática declarada**
+
+Máximo, suma, concatenación ordenada. Válida si está escrita en el esquema y es determinista, no si la improvisa la interfaz al pintar.
+
+**Contexto causal de ida y vuelta**
+
+Lo que se lee se devuelve al escribir. Sin eso la anticadena no colapsa nunca y la estructura parece defectuosa cuando el defectuoso es el cliente.
+
+**Mide la anchura**
+
+Publica como métrica el número de hermanos por campo. Si un campo pasa de dos con frecuencia, o hay explosión o ese campo necesita otra estructura.
+
+**El multivalor no resuelve el conflicto: lo convierte en algo que el sistema de tipos puede nombrar**
+
 El valor real de esta construcción no está en la anticadena ni en los vectores, que son maquinaria conocida desde los años ochenta, sino en un efecto que ocurre en una capa donde no se suele buscar: al cambiar el tipo de la lectura, obliga a todo el programa a admitir que el conflicto existe. Mientras el campo devuelve un valor, la aplicación entera está escrita bajo la premisa de que en cada momento hay un texto, un estado, una fecha, y esa premisa se compila, pasa las pruebas y se despliega sin que nadie la haya afirmado nunca en voz alta. La premisa es falsa en un sistema replicado, y su falsedad no se manifiesta como un error sino como una pérdida silenciosa, precisamente porque el tipo no dejaba sitio donde ponerla. Cuando la lectura devuelve un conjunto, esa mentira deja de ser expresable: cada punto del código que pinta el campo tiene que decidir explícitamente qué hace con dos, y esa decisión, tomada cuarenta veces en cuarenta sitios distintos, es el verdadero producto de la estructura. Se puede leer como una aplicación del principio de hacer irrepresentables los estados inválidos, con la particularidad de que aquí el estado inválido no es un dato corrupto sino una afirmación epistemológica infundada sobre el mundo. De ahí salen dos consecuencias que conviene tener claras antes de adoptarlo. La primera es que el registro multivalor no es más correcto que el de última escritura en ningún sentido formal: los dos convergen, los dos son semirretículos y ninguno de los dos sabe cuál era el valor que el usuario quería. La diferencia entera está en dónde se toma la decisión y quién puede verla, y por eso la elección entre ambos no es un problema de teoría de retículos sino de diseño de producto, que es justamente lo que resuelve la lección siguiente. La segunda es que su coste principal tampoco es el que se anuncia. Los vectores son caros pero acotados y ya sabes podarlos; lo caro es que cada campo multivalor obliga a diseñar, implementar y probar una experiencia de resolución, y ese trabajo no es reutilizable entre campos porque depende del significado de cada uno. Un equipo que declara multivalor la mitad de su modelo no ha comprado seguridad: ha comprado cuarenta pantallas de conflicto que nadie va a diseñar, y que terminarán resolviéndose con el primer elemento de la lista, que es donde empezamos. La estructura es excelente y es cara en el sitio donde nadie mira el presupuesto, y usarla bien consiste en gastarla en los pocos campos donde perder de verdad duele.
-</Callout>
 
-<Challenge title="Fuerza la anticadena">
+**Fuerza la anticadena**
+
 1. Implementa el registro multivalor completo y pásale el verificador de semirretículo con estados generados por trazas aleatorias de tres réplicas.
 2. Construye un caso con tres escrituras mutuamente concurrentes y comprueba que la lectura devuelve tres valores y que una cuarta asignación las colapsa.
 3. Reproduce la explosión de hermanos escribiendo sin devolver el contexto causal y mide cuántas escrituras hacen falta para llegar a diez.
 4. Añade la deduplicación por valor y cuenta cuántos conflictos inventados desaparecen sobre una traza donde dos réplicas corrigen la misma errata.
 5. Implementa la resolución como dominación y verifica que una réplica desactualizada no reintroduce los hermanos descartados.
 6. Instrumenta la anchura media y máxima por campo durante una semana de uso real y decide con ese dato qué campos merecen esta estructura.
-</Challenge>

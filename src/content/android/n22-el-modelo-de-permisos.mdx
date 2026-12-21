@@ -7,18 +7,12 @@ position: "22.1"
 duration: "22 min"
 ---
 
-<Lead>
 Durante los primeros seis años de Android, pedir permiso consistía en publicar una lista en el manifiesto y esperar a que alguien la aceptara entera en el momento de instalar. El modelo era honesto en su simplicidad y catastrófico en la práctica: la decisión se tomaba antes de haber usado la aplicación, sin contexto, con granularidad de todo o nada, y su resultado quedaba congelado para siempre. La API 23 rompió ese contrato y trasladó la negociación al instante exacto en que la funcionalidad se necesita, con la posibilidad de deshacerla después. Lo que parece un cambio de interfaz es en realidad un cambio de modelo computacional: a partir de ahí ninguna llamada protegida puede asumir que tendrá éxito, el estado de un permiso es una variable observable que muta fuera de tu proceso y sin avisarte, y tu código tiene que estar escrito para funcionar en ambos mundos a la vez. Casi todos los defectos de permisos que llegan a producción son consecuencia de no haber interiorizado esa única frase.
-</Lead>
-
-<Goals>
 
 - Distinguir los niveles de protección `normal`, `dangerous` y `signature`, y situar aparte los accesos especiales.
 - Explicar qué es un grupo de permisos y qué garantiza, y qué no garantiza, la concesión de uno de sus miembros.
 - Implementar el flujo canónico de solicitud con los contratos de resultado de actividad, comprobando siempre antes de pedir.
 - Razonar sobre la concesión como préstamo revocable: revocación manual, concesión de una sola vez y retirada automática por desuso.
-
-</Goals>
 
 ## Niveles de protección: quién concede y en qué momento
 
@@ -30,14 +24,13 @@ Los de nivel `dangerous` protegen datos o capacidades que pertenecen conceptualm
 
 Los de nivel `signature` se conceden únicamente si quien los pide está firmado con la misma clave que quien los declaró. Es el mecanismo con el que una familia de aplicaciones del mismo autor comparte datos sin molestar a nadie, y también el que usa el propio sistema para reservarse operaciones privilegiadas que ninguna aplicación de tienda podrá obtener jamás, por mucho que las declare.
 
-<Cards>
-  <Card icon="🟢" title="Concesión automática">
-    `normal` y `signature`. Se resuelven en el momento de la instalación con una comprobación puramente mecánica. Si el resultado es negativo, el permiso simplemente no está, y no hay diálogo que pueda cambiarlo.
-  </Card>
-  <Card icon="🔐" title="Concesión negociada">
-    `dangerous` y los accesos especiales. Requieren una decisión humana tomada en un momento concreto, con un contexto concreto, y revisable en cualquier instante posterior desde los ajustes del sistema.
-  </Card>
-</Cards>
+**Concesión automática**
+
+`normal` y `signature`. Se resuelven en el momento de la instalación con una comprobación puramente mecánica. Si el resultado es negativo, el permiso simplemente no está, y no hay diálogo que pueda cambiarlo.
+
+**Concesión negociada**
+
+`dangerous` y los accesos especiales. Requieren una decisión humana tomada en un momento concreto, con un contexto concreto, y revisable en cualquier instante posterior desde los ajustes del sistema.
 
 Existe una cuarta familia que no cabe en el atributo y que conviene tratar por separado porque su flujo es distinto: los accesos especiales, gobernados por `AppOpsManager`. Dibujar encima de otras aplicaciones, gestionar todo el almacenamiento, instalar paquetes, programar alarmas exactas o leer estadísticas de uso no se piden con un diálogo modal, sino con un `Intent` que abre una pantalla de Ajustes desde la que el usuario activa un interruptor. No hay devolución de resultado fiable: hay que comprobar el estado al volver al primer plano.
 
@@ -112,7 +105,8 @@ class EscanerActivity : ComponentActivity() {
 }
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[El usuario pulsa la funcion] --> B[Comprobar estado actual]
   B -->|concedido| C[Ejecutar la funcion]
   B -->|no concedido| D[Consultar si procede explicar]
@@ -121,11 +115,12 @@ class EscanerActivity : ComponentActivity() {
   E --> F
   F --> G[Resultado asincrono]
   G -->|concedido| C
-  G -->|denegado| H[Degradar con dignidad]`} />
+  G -->|denegado| H[Degradar con dignidad]
+```
 
-<Callout type="tip" title="Pide en el punto de uso, nunca al arrancar">
+**Pide en el punto de uso, nunca al arrancar**
+
 La tasa de aceptación de un permiso está determinada casi por completo por el contexto en que se solicita. Un diálogo de cámara que aparece porque el usuario acaba de pulsar el botón de escanear un código se acepta de forma abrumadora; el mismo diálogo mostrado en la tercera pantalla de bienvenida, antes de que nadie sepa para qué sirve la aplicación, se rechaza de forma igualmente abrumadora. Y ese rechazo no es reversible en la práctica, porque el usuario no volverá a Ajustes a corregirlo. Pedir pronto no adelanta trabajo: lo destruye.
-</Callout>
 
 ## Un permiso es un préstamo, no una propiedad
 
@@ -141,14 +136,14 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
 }
 ```
 
-<Callout type="dios" title="El permiso no es una llave: es una promesa que alguien puede romper">
-Hay una manera de mirar el sistema de permisos que reorganiza todo lo demás, y consiste en dejar de pensarlo como un mecanismo de control de acceso para pensarlo como un protocolo de confianza con estado externo y adversario benigno. Un control de acceso clásico responde a la pregunta de si un sujeto puede ejecutar una operación, y su respuesta es una función del sujeto y del recurso; en Android la respuesta depende además de una tercera entidad —una persona— que no está obligada a ser coherente, que puede cambiar de opinión mientras tu código se ejecuta, que no lee, que decide en menos de dos segundos y a la que el sistema anima activamente a decir que no. Programar contra ese modelo con la mentalidad del control de acceso clásico produce exactamente el género de código que falla en producción y no falla nunca en el escritorio del desarrollador: comprobaciones al arrancar cuyo resultado se guarda en un campo, rutas felices que asumen la concesión porque el diálogo se aceptó hace diez minutos, y estados imposibles que solo aparecen cuando alguien abre Ajustes con la aplicación viva. La disciplina correcta se deriva de una sola premisa: cada llamada protegida es un punto de fallo esperado y recuperable, igual que una petición de red. Nadie escribe una petición HTTP sin ruta de error porque nadie cree que la red sea fiable; el permiso merece exactamente el mismo respeto epistemológico, porque su fiabilidad es menor. De esa premisa salen todas las prácticas correctas sin necesidad de memorizarlas: se comprueba justo antes de usar, no se cachea, se pide en el punto de uso y no en el arranque, se explica antes de pedir cuando el sistema dice que procede, y se diseña la funcionalidad de modo que la denegación produzca una experiencia menor pero coherente en lugar de un callejón sin salida. Y hay un corolario más incómodo que casi nadie extrae: si tu aplicación no puede hacer absolutamente nada sin un permiso, el problema no está en el diálogo ni en el texto de la explicación. Está en que has diseñado un producto que exige confianza antes de haberla ganado, y ningún flujo de solicitud, por elegante que sea, arregla eso.
-</Callout>
+**El permiso no es una llave: es una promesa que alguien puede romper**
 
-<Challenge title="Audita tu superficie de permisos">
+Hay una manera de mirar el sistema de permisos que reorganiza todo lo demás, y consiste en dejar de pensarlo como un mecanismo de control de acceso para pensarlo como un protocolo de confianza con estado externo y adversario benigno. Un control de acceso clásico responde a la pregunta de si un sujeto puede ejecutar una operación, y su respuesta es una función del sujeto y del recurso; en Android la respuesta depende además de una tercera entidad —una persona— que no está obligada a ser coherente, que puede cambiar de opinión mientras tu código se ejecuta, que no lee, que decide en menos de dos segundos y a la que el sistema anima activamente a decir que no. Programar contra ese modelo con la mentalidad del control de acceso clásico produce exactamente el género de código que falla en producción y no falla nunca en el escritorio del desarrollador: comprobaciones al arrancar cuyo resultado se guarda en un campo, rutas felices que asumen la concesión porque el diálogo se aceptó hace diez minutos, y estados imposibles que solo aparecen cuando alguien abre Ajustes con la aplicación viva. La disciplina correcta se deriva de una sola premisa: cada llamada protegida es un punto de fallo esperado y recuperable, igual que una petición de red. Nadie escribe una petición HTTP sin ruta de error porque nadie cree que la red sea fiable; el permiso merece exactamente el mismo respeto epistemológico, porque su fiabilidad es menor. De esa premisa salen todas las prácticas correctas sin necesidad de memorizarlas: se comprueba justo antes de usar, no se cachea, se pide en el punto de uso y no en el arranque, se explica antes de pedir cuando el sistema dice que procede, y se diseña la funcionalidad de modo que la denegación produzca una experiencia menor pero coherente en lugar de un callejón sin salida. Y hay un corolario más incómodo que casi nadie extrae: si tu aplicación no puede hacer absolutamente nada sin un permiso, el problema no está en el diálogo ni en el texto de la explicación. Está en que has diseñado un producto que exige confianza antes de haberla ganado, y ningún flujo de solicitud, por elegante que sea, arregla eso.
+
+**Audita tu superficie de permisos**
+
 1. Lista todos los `uses-permission` de tu manifiesto y clasifica cada uno por nivel de protección; anota cuántos no sabrías justificar ante un revisor.
 2. Localiza cada permiso peligroso en el código y comprueba si la solicitud ocurre en el punto de uso o durante el arranque.
 3. Busca cualquier variable, preferencia o campo que guarde el estado de un permiso y elimínalo, sustituyéndolo por una comprobación inmediata.
 4. Revoca un permiso desde Ajustes con la aplicación abierta y documenta qué le ocurre a tu proceso y a tu estado en memoria.
 5. Elige un permiso que solo use una funcionalidad opcional y añade su devolución explícita cuando esa funcionalidad se desactive.
-</Challenge>

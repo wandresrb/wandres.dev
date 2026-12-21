@@ -7,18 +7,12 @@ position: "19.3"
 duration: "20 min"
 ---
 
-<Lead>
 Hay un momento en el aprendizaje de Kotlin en el que uno repara en una anomalía y no sabe explicarla. Escribir la comparación con nulo a mano concede el estrechamiento, como es de esperar; pero envolver exactamente la misma comparación en una función propia lo destruye, mientras que llamar a una función de la biblioteca estándar que hace lo mismo lo conserva intacto. Durante un tiempo parece magia reservada a la librería, un privilegio del que el código de usuario no participa. No lo es. Lo que hay es un mecanismo declarado, público y disponible para cualquiera, que permite a una función devolver al llamante no solo un valor sino también un hecho comprobable por el análisis de flujo. Entender cómo funciona ese canal es entender por qué la biblioteca estándar de Kotlin se lee como si fuera parte del lenguaje.
-</Lead>
-
-<Goals>
 
 - Explicar por qué una llamada a función corta la propagación de hechos y qué restituye exactamente un contrato.
 - Leer y traducir a lenguaje natural los contratos reales de `isNullOrEmpty`, `require`, `checkNotNull` y las funciones de ámbito.
 - Distinguir las dos familias de cláusulas, la que informa sobre el valor de retorno y la que informa sobre la invocación de una lambda.
 - Localizar los contratos en las fuentes de la biblioteca y usarlos para predecir dónde habrá estrechamiento.
-
-</Goals>
 
 ## Por qué una llamada corta la propagación
 
@@ -90,14 +84,16 @@ fun configurar(): Config {
 }
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Llamada a una funcion] --> B{Declara contrato}
   B -->|No| C[Caja negra: solo cuenta la firma]
   B -->|Si| D{Que clase de clausula}
   D -->|returns implies| E[Reinyecta un hecho sobre los argumentos]
   D -->|callsInPlace| F[Informa de cuando y cuantas veces corre la lambda]
   E --> G[El analisis de flujo continua en el llamante]
-  F --> G`} />
+  F --> G
+```
 
 ## Leer las fuentes y predecir el comportamiento
 
@@ -122,30 +118,30 @@ fun abrir(ruta: String): Contenido {
 
 La tercera predicción es negativa y conviene tenerla presente. Una función que no declara contrato no informa de nada, por evidente que resulte su cuerpo al leerlo: el compilador no mira dentro. Por eso una comprobación propia, por bien escrita que esté, deja al llamante en la misma situación que una llamada a una librería ajena, y por eso conviene revisar las funciones auxiliares de validación que se acumulan en cualquier proyecto maduro.
 
-<Cards>
-  <Card icon="🔮" title="Implicación sobre el retorno">
-    `returns(valor) implies (condicion)` y `returnsNotNull() implies (condicion)`. Sirven para que una comprobación envuelta siga informando al análisis del llamante.
-  </Card>
-  <Card icon="🧭" title="Implicación por retorno normal">
-    `returns() implies (condicion)`. Es la forma de las validaciones que lanzan: si el control continúa, la condición se cumple.
-  </Card>
-  <Card icon="🔁" title="Invocación en el sitio">
-    `callsInPlace(lambda, modo)`. Permite inicializar valores externos, habilita el estrechamiento dentro del bloque y evita capturas innecesarias.
-  </Card>
-</Cards>
+**Implicación sobre el retorno**
 
-<Callout type="tip" title="Si tu función envuelve una comprobación, es candidata a contrato">
+`returns(valor) implies (condicion)` y `returnsNotNull() implies (condicion)`. Sirven para que una comprobación envuelta siga informando al análisis del llamante.
+
+**Implicación por retorno normal**
+
+`returns() implies (condicion)`. Es la forma de las validaciones que lanzan: si el control continúa, la condición se cumple.
+
+**Invocación en el sitio**
+
+`callsInPlace(lambda, modo)`. Permite inicializar valores externos, habilita el estrechamiento dentro del bloque y evita capturas innecesarias.
+
+**Si tu función envuelve una comprobación, es candidata a contrato**
+
 La señal es fácil de reconocer: escribes una función que devuelve un booleano a partir de una comprobación sobre sus argumentos, y en el llamante te ves obligado a repetir la comprobación o a añadir una aserción. Esa duplicación es el síntoma exacto de un contrato que falta. Antes de escribirlo, comprueba si la biblioteca ya ofrece la función que necesitas, porque en el terreno de nulos, cadenas y colecciones casi siempre la ofrece.
-</Callout>
 
-<Callout type="dios" title="Un contrato es la reparación de una fuga de información que el sistema de tipos no sabía taponar">
+**Un contrato es la reparación de una fuga de información que el sistema de tipos no sabía taponar**
+
 Vale la pena mirar este mecanismo desde una altura mayor, porque explica una tensión central del diseño de lenguajes. Cuando extraes una comprobación a una función, ganas en nombre, en reutilización y en intención; pero pierdes algo que casi nunca se contabiliza, que es la información que el compilador tenía sobre el punto de llamada. La abstracción, que es la herramienta fundamental de la programación, es también un mecanismo de pérdida de información: al ocultar el cuerpo tras una firma, oculta con él todo lo que el cuerpo demostraba. En la mayoría de los lenguajes esa pérdida es total e irreparable, y el resultado es un fenómeno conocido por todos, que es que envolver una comprobación en una función bien nombrada empeora lo que el análisis estático puede hacer con el código. Se paga legibilidad con seguridad, y esa transacción es absurda. Kotlin resuelve la tensión ampliando lo que una firma puede transportar: además del tipo del retorno, puede transportar afirmaciones sobre la relación entre el retorno y los argumentos, y afirmaciones sobre cómo se usan las lambdas recibidas. Con eso, una función deja de ser una caja negra descrita por sus tipos y pasa a ser una caja parcialmente transparente descrita por sus tipos y sus promesas. Lo notable es la elección de qué promesas hacer expresables: no un lenguaje de especificación completo con precondiciones y postcondiciones arbitrarias, que sería costoso de verificar e imposible de comprobar automáticamente, sino un subconjunto minúsculo y deliberado que resulta ser exactamente el que necesita el análisis de flujo para no perder el hilo. Esa moderación es lo que hace que el mecanismo funcione en un compilador que debe terminar en segundos. Y explica por qué la biblioteca estándar de Kotlin da la impresión de estar hecha del mismo material que el lenguaje: no es que tenga privilegios, es que declara con precisión lo que hace, y el compilador la toma en serio. Cualquier librería puede hacer lo mismo, y las buenas lo hacen.
-</Callout>
 
-<Challenge title="Audita la biblioteca">
+**Audita la biblioteca**
+
 1. Navega desde tu editor a la declaración de `isNullOrBlank`, `require` y `checkNotNull` y traduce sus contratos a una frase en castellano cada uno.
 2. Escribe una función envolvente sin contrato, observa la denegación en el llamante, añade el contrato y confirma que desaparece.
 3. Comprueba con un experimento cuál de las funciones de ámbito permite inicializar un `val` declarado fuera y explica la diferencia por el modo de invocación declarado.
 4. Busca en tu propio código tres comprobaciones envueltas que hoy obligan a repetir la condición y anota cuál sería el contrato de cada una.
 5. Razona por qué la implicación va del valor de retorno hacia el hecho y nunca en sentido contrario, y qué se rompería si fuera bidireccional.
-</Challenge>

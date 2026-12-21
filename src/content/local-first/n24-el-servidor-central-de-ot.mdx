@@ -7,18 +7,12 @@ position: "24.3"
 duration: "17 min"
 ---
 
-<Lead>
 La lección anterior terminó con dos vías de escape a la dificultad estructural de OT, y esta desarrolla la primera: si el problema difícil solo existe cuando hay tres o más operaciones concurrentes, basta con impedir que las haya. La forma canónica de impedirlo es colocar un servidor en el centro que reciba todas las operaciones, las ordene en una secuencia única y devuelva a cada cliente lo que le falta. La maniobra es notablemente eficaz: reduce un problema de `n` participantes a `n` problemas independientes de dos participantes, elimina la obligación de demostrar la propiedad más incómoda, permite podar la historia con un criterio claro y produce sistemas que llevan más de una década sirviendo a cientos de millones de personas sin incidentes de divergencia. Y tiene un precio que en cualquier otro contexto sería una nota al pie y aquí es el asunto entero: **la topología en estrella deja de ser un detalle de despliegue y pasa a ser un requisito de corrección**. Un sistema así no converge sin servidor, no porque nadie lo haya programado, sino porque su argumento de corrección se apoya en la existencia del punto único de orden.
-</Lead>
-
-<Goals>
 
 - Entender el modelo cliente-servidor de Jupiter y por qué reduce el problema general a instancias de dos partes.
 - Ver exactamente qué obligación de corrección desaparece al linealizar y qué se gana además en poda de historia.
 - Medir el coste que la linealización impone a un cliente que ha estado mucho tiempo desconectado.
 - Explicar por qué esta arquitectura es incompatible con el criterio de autoridad que define local-first.
-
-</Goals>
 
 ## Jupiter, 1995: de n réplicas a n parejas
 
@@ -44,7 +38,8 @@ function alRecibirDelServidor(opRemota) {
 }
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   C1[cliente uno] --> S[servidor que linealiza]
   C2[cliente dos] --> S
   C3[cliente tres] --> S
@@ -53,15 +48,16 @@ function alRecibirDelServidor(opRemota) {
   H --> R[cada cliente transforma solo contra esta secuencia]
   R --> P[nunca hay tres concurrentes en una transformacion]
   class S t-blue
-  class P t-green`} />
+  class P t-green
+```
 
 Hay una tercera ganancia de orden práctico que explica buena parte de la adopción industrial: el modelo es **fácil de razonar para un equipo entero**. Existe un número de revisión que todo el mundo entiende, un historial que se puede listar, un punto donde poner registros y métricas, y un artefacto único que se puede inspeccionar cuando algo va mal. La depuración de una divergencia consiste en pedirle al servidor la secuencia de operaciones y reproducirla, que es una tarea rutinaria. En una topología abierta no hay una secuencia que pedir, hay un grafo distribuido entre dispositivos que quizá ya no estén encendidos, y esa diferencia de observabilidad cuesta más horas de las que cualquier comparación algorítmica sugiere.
 
 Hay una segunda ganancia menos citada y casi igual de valiosa, que es la **poda de la historia**. En una topología entre iguales, cada réplica debe conservar las operaciones pasadas indefinidamente, porque en cualquier momento puede aparecer un participante con una operación generada contra un contexto antiguo y habrá que transformarla contra todo lo ocurrido desde entonces. Con un servidor, existe un criterio operativo y barato: cuando todos los clientes conectados han confirmado la revisión `k`, ninguna operación futura podrá venir referida a un contexto anterior a `k`, y todo lo previo puede descartarse. El estado que el sistema guarda vuelve a ser proporcional al documento y no a su historia, que es una propiedad económica de primer orden y una de las razones por las que OT sigue siendo competitivo en documentos enormes.
 
-<Callout type="info" title="El servidor no es una caché: es parte del argumento de corrección">
+**El servidor no es una caché: es parte del argumento de corrección**
+
 La distinción es fácil de perder de vista y determina si tu sistema puede evolucionar hacia local-first o no. En una arquitectura donde el servidor solo retransmite y almacena, quitarlo degrada la experiencia pero no rompe la semántica: los clientes seguirían convergiendo si encontraran otro camino para hablarse. En la arquitectura Jupiter, el servidor **produce el orden** que hace innecesaria la propiedad difícil; sin él no hay orden, y sin orden el sistema entra exactamente en el caso que sus funciones de transformación no están obligadas a manejar bien. Si alguna vez evalúas migrar un producto OT a una topología abierta, esta es la primera pregunta que hay que responder, y su respuesta casi nunca es *cambiamos el transporte*.
-</Callout>
 
 ## Lo que la linealización cuesta de verdad
 
@@ -93,20 +89,21 @@ Conviene además no olvidar el coste de disponibilidad, que es trivial de enunci
 
 El tercer coste no es de rendimiento sino de gobierno, y es el que este track lleva veintitrés niveles preparándose para nombrar. El servidor que ordena las operaciones **es el propietario funcional del documento**: decide qué edición existió y en qué orden, y esa decisión no es replicable ni auditable desde fuera. La disponibilidad del documento para la colaboración depende de que esa organización siga operando el servicio, el historial vive donde vive el servidor y el formato en que se guarda suele ser interno del producto. Nada de esto es una acusación: es la descripción de una arquitectura perfectamente razonable para un producto de suscripción, y la lección cinco del primer nivel del track ya la analizó como decisión de negocio antes que como decisión técnica.
 
-<Cards>
-  <Card icon="✅" title="Lo que gana">
-    Desaparece la obligación de la propiedad difícil, la historia se poda con un criterio simple y el estado vuelve a ser proporcional al documento.
-  </Card>
-  <Card icon="⏱️" title="Lo que cuesta en línea">
-    La convergencia queda atada al camino de ida y vuelta y el cliente arrastra un buffer pendiente mientras el servidor no confirme.
-  </Card>
-  <Card icon="🧗" title="Lo que cuesta fuera de línea">
-    Reconciliar tras una desconexión larga hace del orden de m por k transformaciones, justo el escenario que local-first considera normal.
-  </Card>
-  <Card icon="⚖️" title="Lo que cede">
-    El orden de la historia y la disponibilidad de la colaboración pasan a depender de una autoridad única que no es auditable desde fuera.
-  </Card>
-</Cards>
+**Lo que gana**
+
+Desaparece la obligación de la propiedad difícil, la historia se poda con un criterio simple y el estado vuelve a ser proporcional al documento.
+
+**Lo que cuesta en línea**
+
+La convergencia queda atada al camino de ida y vuelta y el cliente arrastra un buffer pendiente mientras el servidor no confirme.
+
+**Lo que cuesta fuera de línea**
+
+Reconciliar tras una desconexión larga hace del orden de m por k transformaciones, justo el escenario que local-first considera normal.
+
+**Lo que cede**
+
+El orden de la historia y la disponibilidad de la colaboración pasan a depender de una autoridad única que no es auditable desde fuera.
 
 ## Por qué esto choca de frente con local-first
 
@@ -133,18 +130,18 @@ function podar(historial, revisionesConfirmadas) {
 
 De ahí se deduce el orden real de las dificultades de una migración, que no coincide con el que la intuición sugiere. Cambiar el transporte es trivial. Sustituir las funciones de transformación por estructuras convergentes es un trabajo grande pero acotado. Lo verdaderamente costoso es que **el formato en el que están guardados los documentos existentes no contiene la información necesaria** para reconstruir el orden parcial: un historial lineal de revisiones ha borrado por diseño la distinción entre lo que ocurrió en secuencia y lo que ocurrió en paralelo, y esa distinción no se recupera después. Una migración realista trata los documentos antiguos como un estado inicial único, acepta que su pasado quedará aplanado y empieza a conservar el grafo desde el corte. Reconocerlo pronto ahorra meses de intentos de reconstrucción imposible.
 
-<Callout type="note" title="Hay un punto medio legítimo y conviene no confundirlo con local-first">
+**Hay un punto medio legítimo y conviene no confundirlo con local-first**
+
 Existe una arquitectura intermedia muy común y perfectamente defendible: sincronización con servidor central para la colaboración en tiempo real, más una copia local completa que permite leer y editar sin conexión y reconciliar al volver. Da una experiencia excelente y resuelve la mayoría de las quejas de los usuarios sobre las aplicaciones puramente en línea. No es local-first según el criterio que el track adoptó, porque la fusión sigue necesitando al tercero, y la diferencia se nota exactamente en tres sitios: cuando el servicio cierra, cuando el usuario quiere sincronizar entre sus propios dispositivos sin intermediario y cuando alguien pretende ejecutar su propia instancia. Si esos tres casos no están en tu lista de requisitos, esta arquitectura es probablemente la elección correcta y no hay que disfrazarla de otra cosa.
-</Callout>
 
-<Callout type="dios" title="El servidor de OT no resuelve el problema de la concurrencia: lo compra, y el precio está denominado en autonomía">
+**El servidor de OT no resuelve el problema de la concurrencia: lo compra, y el precio está denominado en autonomía**
+
 Hay una simetría entre esta lección y la conclusión del nivel anterior que merece verse entera, porque es el eje sobre el que gira la arquitectura de todo sistema colaborativo y no solo de los editores de texto. Allí se estableció que el conflicto no es una anomalía sino el precio exacto de haber retirado al árbitro, y que un servidor no resuelve mejor los conflictos sino que los vuelve **inexpresables**, del mismo modo que un orden total vuelve inexpresable la incomparabilidad. La arquitectura Jupiter es la demostración constructiva de ese enunciado aplicada a la transformación operacional, y su elegancia consiste en haber identificado con exactitud qué compra ese árbitro: no compra la ausencia de conflictos, que seguirían existiendo, sino la **ausencia de concurrencia múltiple**, y con ella la ausencia de la única obligación de corrección que la ingeniería no sabía cumplir. Fíjate en lo limpia que es la transacción cuando se enuncia así. Un problema abierto durante quince años, con contraejemplos publicados y resultados de imposibilidad, se cierra no encontrando la función que faltaba sino **comprando linealización en el mercado**, y el precio de mercado es tener siempre un servidor delante. Cualquier equipo que en 1995 hubiera hecho ese cálculo habría firmado sin dudar, y cualquier equipo que hoy construya una aplicación de suscripción con colaboración en tiempo real debería firmarlo también: es una compra excelente para ese producto. Lo importante es entender qué figura en la factura, porque no aparece en ninguna métrica de las que se vigilan. No es latencia, que se mide y se optimiza. No es coste de infraestructura, que se presupuesta. Lo que se paga es la **autonomía de las réplicas**: la capacidad de dos copias del mismo documento de ponerse de acuerdo sin permiso de nadie, que es una propiedad que no se echa de menos mientras el servicio funciona y que no se puede recuperar después, porque no es una funcionalidad que falte sino una premisa que el argumento de corrección consumió. Y aquí está lo que de verdad hay que llevarse del nivel. Cuando en la lección siguiente aparezca la otra escuela, la tentación será leerla como una técnica alternativa para el mismo problema, más moderna o más elegante. No lo es. Los CRDT son la respuesta a una pregunta distinta: no *cómo hago converger operaciones concurrentes*, que OT respondió, sino **cómo hago que converjan sin comprar linealización**, que es una restricción que nadie tenía motivo para imponerse mientras el servidor fuera gratis. La restricción se volvió interesante cuando la gente empezó a querer sus datos sin intermediario, y esa demanda es cultural y económica antes que técnica. Toda la investigación en estructuras convergentes de los últimos quince años es, vista desde aquí, el intento sistemático de conseguir lo que Jupiter consigue **sin la única cosa que Jupiter necesita**, y evaluarla con cualquier otro criterio —velocidad bruta, tamaño en disco, elegancia— es medirla en una moneda que no era la suya.
-</Callout>
 
-<Challenge title="Mide el precio de la linealización en tu sistema">
+**Mide el precio de la linealización en tu sistema**
+
 1. Implementa el bucle cliente de Jupiter con buffer de pendientes y verifica que dos clientes convergen con retardos artificiales de varios segundos.
 2. Añade un tercer cliente y comprueba experimentalmente que ninguna transformación llega a enfrentar tres operaciones mutuamente concurrentes.
 3. Instrumenta el número de transformaciones realizadas al reconectar y grafícalo variando la duración de la desconexión.
 4. Escribe el criterio de poda de historia que tu servidor podría aplicar y determina qué ocurre con un cliente que reaparece después de la poda.
 5. Enumera, para tu producto, cuáles de los tres escenarios de la lección —cierre del servicio, sincronización entre dispositivos propios, instancia autoalojada— son requisitos reales y cuáles no.
-</Challenge>

@@ -7,18 +7,12 @@ position: "28.2"
 duration: "18 min"
 ---
 
-<Lead>
 El síntoma es tan reconocible que casi todo el mundo que ha tocado sincronización lo ha visto al menos una vez: alguien elimina una tarea, un contacto o una etiqueta, la interfaz responde al instante, y un rato después —cuando otro dispositivo despierta, cuando el portátil vuelve del fin de semana— el elemento está otra vez ahí, intacto, como si nadie lo hubiera tocado. La reacción instintiva es buscar la carrera, revisar el orden de los mensajes, añadir un reintento. No hay nada que arreglar en ese código. El elemento vuelve porque la función de mezcla hizo con absoluta precisión lo que su definición exige, y la definición no se puede debilitar sin perder la convergencia entera. Esta lección demuestra que la resurrección no es un accidente de implementación sino un teorema, y establece qué hace falta de verdad para que borrar sea una operación expresable.
-</Lead>
-
-<Goals>
 
 - Reproducir la resurrección y localizar por qué la mezcla es correcta precisamente cuando el resultado es indeseado.
 - Demostrar que un estado que olvida no puede distinguir lo que nunca existió de lo que fue eliminado.
 - Desmontar los tres intentos ingenuos de añadir borrado y ver qué falla en cada uno.
 - Entender que borrar exige evidencia positiva del borrado, y qué implica eso para el almacenamiento.
-
-</Goals>
 
 ## Quitar rompe el dominio, no la mezcla
 
@@ -41,14 +35,16 @@ Conviene resistir la tentación de leer esto como un defecto de la unión, porqu
 
 Hay además un detalle temporal que agrava el diagnóstico y que explica por qué este fallo sobrevive tanto tiempo en producción. La resurrección no ocurre cuando se borra, sino cuando una réplica rezagada vuelve a hablar, que puede ser minutos o semanas después y desde un dispositivo distinto del que provocó el problema. En el escritorio del desarrollador, con dos pestañas sincronizándose cada segundo, la ventana en la que el fallo es observable dura menos que un parpadeo. En el bolsillo de un usuario que estuvo tres días sin cobertura, dura tres días.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A1[replica A tiene x] --> A2[A quita x y baja en el orden]
   B1[replica B sigue teniendo x sin enterarse] --> M[mezcla igual al supremo]
   A2 --> M
   M --> R[x reaparece en las dos replicas]
   R --> C[la mezcla no fallo: hizo justo lo que promete]
   class A2 t-yellow
-  class R t-red`} />
+  class R t-red
+```
 
 ## La ausencia no se puede representar con ausencia
 
@@ -71,28 +67,29 @@ El resultado deseado difiere entre los dos casos y la entrada es idéntica, de m
 
 Esta es la inversión conceptual del nivel y conviene enunciarla con toda su fuerza, porque de ella se deducen las tres lecciones restantes. La eliminación no es la negación de una escritura, es una escritura más. La ausencia no es información; solo la afirmación de la ausencia lo es. Y como toda escritura en un sistema que solo crece, esa afirmación ocupa sitio, viaja por la red y hay que guardarla mientras exista alguien que pueda no haberla visto todavía.
 
-<Callout type="warn" title="Este fallo no se manifiesta donde lo estás buscando">
+**Este fallo no se manifiesta donde lo estás buscando**
+
 Si vas a auditar un sistema propio en busca de este problema, no lo hagas con las herramientas de siempre. La resurrección no produce excepciones, no ensucia los registros, no aparece en las métricas de error y no se reproduce en un entorno de integración con réplicas bien conectadas. Su firma es un ticket de soporte que dice que algo *volvió a salir* y que el equipo cierra como no reproducible. La única forma fiable de encontrarla es construir el escenario a mano: dos réplicas, cortar la comunicación entre ellas, borrar en una, esperar, y solo entonces reconectar. Si tu suite de pruebas no puede expresar esa secuencia, no está probando sincronización, está probando dos clientes que casualmente se hablan rápido.
-</Callout>
 
 ## Los tres intentos que todo el mundo hace
 
 Antes de aceptar la conclusión, casi todos los equipos recorren la misma secuencia de tres atajos, y vale la pena verlos fallar porque cada fallo aísla un requisito distinto.
 
-<Cards>
-  <Card icon="📣" title="Difundir el borrado como operación">
-    Falla dos veces: exige una entrega fiable que un dispositivo apagado no puede dar, y aun teniéndola no dice nada sobre una adición concurrente que el borrador nunca vio.
-  </Card>
-  <Card icon="⏱️" title="Una marca de tiempo por elemento">
-    Converge, pero decide por deriva de reloj en lugar de por causalidad, y deja en el estado una entrada por cada elemento borrado: una lápida sin nombre.
-  </Card>
-  <Card icon="🚩" title="Una bandera de borrado en el dato">
-    Es honesto y es el camino correcto, pero la mezcla de dos banderas necesita una regla, y esa regla ya es una política de producto disfrazada de detalle técnico.
-  </Card>
-  <Card icon="🧹" title="Limpiar la marca al cabo de un tiempo">
-    Reintroduce el antipatrón de la ventana del nivel 23: cualquier plazo elegido es demasiado corto para el portátil que vuelve de vacaciones.
-  </Card>
-</Cards>
+**Difundir el borrado como operación**
+
+Falla dos veces: exige una entrega fiable que un dispositivo apagado no puede dar, y aun teniéndola no dice nada sobre una adición concurrente que el borrador nunca vio.
+
+**Una marca de tiempo por elemento**
+
+Converge, pero decide por deriva de reloj en lugar de por causalidad, y deja en el estado una entrada por cada elemento borrado: una lápida sin nombre.
+
+**Una bandera de borrado en el dato**
+
+Es honesto y es el camino correcto, pero la mezcla de dos banderas necesita una regla, y esa regla ya es una política de producto disfrazada de detalle técnico.
+
+**Limpiar la marca al cabo de un tiempo**
+
+Reintroduce el antipatrón de la ventana del nivel 23: cualquier plazo elegido es demasiado corto para el portátil que vuelve de vacaciones.
 
 El segundo merece código, porque es el que más lejos llega y el que mejor enseña la lección. La idea es guardar por elemento un registro con su estado y una marca, y quedarse con la marca mayor. Converge de verdad: la comparación es un orden total y la mezcla resultante es idempotente, conmutativa y asociativa.
 
@@ -136,14 +133,14 @@ function valor(hechos) {
 
 Ese esbozo ya contiene, sin adornos, la forma de todo lo que viene. El conjunto de hechos solo crece, con lo que la convergencia queda intacta y no habrá que volver a discutirla. La retirada apunta a una adición concreta, con lo que dos adiciones distintas del mismo elemento son sucesos distintos y una baja puede afectar a una sin afectar a la otra. Y `valor` es la función de interpretación que la lección anterior anticipó: la que decide qué se ve, y por tanto la que carga con todas las decisiones discutibles. Las tres lecciones que siguen no cambian el almacén, solo cambian esa función y el precio que cobra.
 
-<Callout type="dios" title="Borrar es afirmar algo, no dejar de afirmarlo">
-Vale la pena medir el tamaño del cambio que acaba de ocurrir, porque atraviesa mucho más que la sincronización. En un sistema con un árbitro central, borrar consiste en emitir una orden a quien custodia la verdad, y la orden es efectiva porque no queda nadie con autoridad para contradecirla: el registro desaparece de la única copia que contaba y con él desaparece la pregunta de si existió. Al retirar ese árbitro —que es lo único que significa local-first— las copias dejan de ser reflejos de un original y pasan a ser afirmaciones autónomas sobre el mundo, y una afirmación no se cancela guardando silencio. Si tres personas sostienen que algo existe y tú simplemente dejas de sostenerlo, la suma de lo que se sabe no ha cambiado; para que cambie tienes que sostener activamente lo contrario, y para que tu contradicción sea evaluable tiene que decir a qué afirmación concreta responde. De ahí se sigue todo: los identificadores por adición de la lección cuarta, porque hay que poder señalar qué afirmación se niega; el crecimiento perpetuo de la lección quinta, porque una negación es un dato tan real como lo negado y hay que conservarla mientras exista un interlocutor que no la haya escuchado; y la imposibilidad, que ninguna librería resuelve, de un borrado verdaderamente inmediato y universal, porque no hay ningún acto local que pueda retirar del mundo una información que ya salió de aquí. Esto tiene consecuencias que exceden lo técnico y que conviene saber antes de prometer nada. Cuando un usuario pulsa eliminar espera que el dato deje de existir, y lo que tu sistema puede darle honestamente es que deje de mostrarse en toda réplica que haya recibido tu negación. Son cosas distintas, y la distancia entre ambas es exactamente el terreno donde viven la retención de datos, el derecho al olvido y el cifrado que hace ilegible lo que no se puede eliminar. La disciplina completa del nivel 44 —compactar, podar, olvidar de verdad— nace de que el borrado, en un sistema sin árbitro, es lo contrario de una desaparición: es una acumulación.
-</Callout>
+**Borrar es afirmar algo, no dejar de afirmarlo**
 
-<Challenge title="Provoca la resurrección y mide su ventana">
+Vale la pena medir el tamaño del cambio que acaba de ocurrir, porque atraviesa mucho más que la sincronización. En un sistema con un árbitro central, borrar consiste en emitir una orden a quien custodia la verdad, y la orden es efectiva porque no queda nadie con autoridad para contradecirla: el registro desaparece de la única copia que contaba y con él desaparece la pregunta de si existió. Al retirar ese árbitro —que es lo único que significa local-first— las copias dejan de ser reflejos de un original y pasan a ser afirmaciones autónomas sobre el mundo, y una afirmación no se cancela guardando silencio. Si tres personas sostienen que algo existe y tú simplemente dejas de sostenerlo, la suma de lo que se sabe no ha cambiado; para que cambie tienes que sostener activamente lo contrario, y para que tu contradicción sea evaluable tiene que decir a qué afirmación concreta responde. De ahí se sigue todo: los identificadores por adición de la lección cuarta, porque hay que poder señalar qué afirmación se niega; el crecimiento perpetuo de la lección quinta, porque una negación es un dato tan real como lo negado y hay que conservarla mientras exista un interlocutor que no la haya escuchado; y la imposibilidad, que ninguna librería resuelve, de un borrado verdaderamente inmediato y universal, porque no hay ningún acto local que pueda retirar del mundo una información que ya salió de aquí. Esto tiene consecuencias que exceden lo técnico y que conviene saber antes de prometer nada. Cuando un usuario pulsa eliminar espera que el dato deje de existir, y lo que tu sistema puede darle honestamente es que deje de mostrarse en toda réplica que haya recibido tu negación. Son cosas distintas, y la distancia entre ambas es exactamente el terreno donde viven la retención de datos, el derecho al olvido y el cifrado que hace ilegible lo que no se puede eliminar. La disciplina completa del nivel 44 —compactar, podar, olvidar de verdad— nace de que el borrado, en un sistema sin árbitro, es lo contrario de una desaparición: es una acumulación.
+
+**Provoca la resurrección y mide su ventana**
+
 1. Monta dos réplicas de un conjunto de solo crecimiento, córtales la comunicación, borra en una y reconecta. Anota cuánto tarda el elemento en volver.
 2. Escribe el par de historias indistinguibles con datos de tu dominio y comprueba que ninguna función de mezcla puede tratarlas distinto.
 3. Implementa el intento de la marca por elemento y busca el valor de deriva de reloj que invierte la decisión: sabrás cuántos milisegundos separan tu producto del fallo.
 4. Cuenta cuántas entradas quedarían en ese mapa tras un año de uso real de un usuario intenso y multiplícalo por tu base instalada.
 5. Localiza en tu producto una eliminación que se prometa como definitiva al usuario y escribe qué garantía puedes dar de verdad sin un árbitro central.
-</Challenge>

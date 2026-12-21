@@ -7,18 +7,12 @@ position: "18.1"
 duration: "19 min"
 ---
 
-<Lead>
 Hay una pregunta que casi nadie se hace al escribir su primer `apply`, y es de dónde sale el `this` que aparece dentro del bloque. La respuesta es que no sale de ninguna parte del bloque: viene impuesta desde fuera por la firma del parámetro que lo recibe, es decir, por una decisión que tomó otra persona en otro archivo y que el lector del código no ve. Esa asimetría es incómoda al principio y es exactamente la fuente del poder: quien diseña una función puede decidir cuál es el sujeto de las frases que se escribirán dentro de ella. Kotlin no tiene un mecanismo especial para DSLs, no tiene macros ni sintaxis extensible ni un preprocesador; tiene una sola pieza en el sistema de tipos, el tipo función con receptor, y absolutamente todo lo que parece magia en Gradle, en Compose, en Ktor o en `buildString` es esa pieza usada con más o menos gusto. Aprenderla bien es aprender el nivel entero de antemano.
-</Lead>
-
-<Goals>
 
 - Leer y escribir tipos función con receptor, distinguiendo `A.() -> B` de `(A) -> B` en la notación y en el punto de llamada.
 - Explicar por qué ambos tipos coinciden en el runtime y qué implica esa coincidencia para la interoperabilidad.
 - Determinar a qué objeto se refiere `this` dentro de un bloque anidado y desambiguar con etiquetas cuando hay varios receptores implícitos.
 - Justificar por qué esta característica, y no otra, es la que habilita todos los DSLs del lenguaje.
-
-</Goals>
 
 ## El punto antes de los paréntesis
 
@@ -75,21 +69,23 @@ val informe = buildString {
 }
 ```
 
-<Callout type="tip" title="Un criterio para elegir entre `it` y `this`">
+**Un criterio para elegir entre `it` y `this`**
+
 Usa el receptor cuando el bloque va a hablar sobre todo del objeto: configurarlo, rellenarlo, construirlo. Usa el argumento cuando el bloque va a usar el objeto como un dato más entre otros, cuando su nombre aporta información al lector, o cuando ya existe otro receptor implícito en el ámbito y añadir uno segundo volvería ambigua la lectura. La pregunta operativa no es cuál es más corto, sino si dentro del bloque el objeto es el sujeto de la frase o su complemento.
-</Callout>
 
 ## La pila de receptores implícitos
 
 Cuando un bloque con receptor contiene otro bloque con receptor, no se sustituye un `this` por otro: se apilan. En el punto más interno hay varios receptores implícitos vigentes a la vez, y el compilador resuelve cada nombre buscando primero en el más cercano y ascendiendo hasta encontrar un candidato adecuado. El `this` desnudo se refiere siempre al más interno; para alcanzar a los demás hay que cualificarlo con una etiqueta, que por defecto es el nombre de la función que introdujo ese receptor.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Ambito de la funcion externa] --> B[Receptor introducido por el bloque exterior]
   B --> C[Receptor introducido por el bloque interior]
   C --> D{Resolucion de un nombre}
   D -- Existe en el receptor interior --> E[Se usa el interior]
   D -- No existe en el interior --> F[Se busca en el exterior]
-  F -- Tampoco existe --> G[Se busca en el ambito lexico envolvente]`} />
+  F -- Tampoco existe --> G[Se busca en el ambito lexico envolvente]
+```
 
 ```kotlin
 class Externo {
@@ -136,23 +132,22 @@ val d = documento {
 
 Ninguna línea de ese bloque es sintaxis nueva. `titulo` y `parrafo` son métodos ordinarios de una clase ordinaria, invocados sobre un receptor que nadie escribió porque lo puso la firma del parámetro. Lo único que hizo el diseñador fue elegir el tipo `Documento.() -> Unit` en lugar de `(Documento) -> Unit`, y esa elección de un solo carácter es la diferencia entre una API y un lenguaje.
 
-<Cards>
-  <Card icon="🎯" title="El receptor es resolución, no representación">
-    En el bytecode el receptor es el primer parámetro. Toda la diferencia vive en el compilador: dónde se escribe el valor y qué nombres quedan al alcance dentro del cuerpo.
-  </Card>
-  <Card icon="🏗️" title="La firma decide el vocabulario">
-    Quien declara el parámetro decide qué puede escribirse sin cualificar dentro del bloque. Diseñar un DSL es, literalmente, diseñar el conjunto de nombres visibles en cada nivel de anidamiento.
-  </Card>
-</Cards>
+**El receptor es resolución, no representación**
 
-<Callout type="dios" title="El receptor implícito desplaza la frontera entre escribir código y escribir en un idioma">
+En el bytecode el receptor es el primer parámetro. Toda la diferencia vive en el compilador: dónde se escribe el valor y qué nombres quedan al alcance dentro del cuerpo.
+
+**La firma decide el vocabulario**
+
+Quien declara el parámetro decide qué puede escribirse sin cualificar dentro del bloque. Diseñar un DSL es, literalmente, diseñar el conjunto de nombres visibles en cada nivel de anidamiento.
+
+**El receptor implícito desplaza la frontera entre escribir código y escribir en un idioma**
+
 Merece la pena detenerse en la naturaleza de lo que acaba de ocurrir, porque es más profundo que una comodidad sintáctica. En la mayoría de los lenguajes, el conjunto de nombres que un programador puede escribir sin cualificar en un punto dado del archivo está fijado por reglas del lenguaje: los locales, los miembros de la clase que contiene el método, los importados. Ese conjunto es global respecto al archivo y estable a lo largo de él, y por eso todo código de un mismo fichero se lee con el mismo diccionario. El tipo función con receptor rompe esa estabilidad de forma deliberada y controlada: convierte el diccionario disponible en una función de la posición sintáctica, de modo que dentro de un bloque las palabras pertinentes están cerca y las impertinentes no existen. Eso es exactamente lo que hace un lenguaje de dominio específico, y la diferencia con los enfoques clásicos es que aquí no hay un intérprete que lea cadenas, ni una gramática aparte, ni una fase de generación de código: hay tipado estático completo, autocompletado real, navegación al origen, refactorización segura y errores en tiempo de compilación, porque cada palabra de ese idioma es una función de verdad que existe en un tipo de verdad. La consecuencia estratégica es que en Kotlin la decisión de si algo es sintaxis o es biblioteca deja de pertenecer al equipo del lenguaje y pasa al autor de la biblioteca; y la consecuencia ética, que es la que interesa a partir de aquí, es que ese poder trae la responsabilidad de decidir qué nombres se ponen al alcance en cada nivel. Un DSL bien diseñado es un ámbito donde solo es escribible lo que tiene sentido escribir. Un DSL mal diseñado es un ámbito donde el usuario alcanza cosas que no debería y el compilador no protesta, y ese fallo, como veremos, no se corrige con documentación sino con tipos.
-</Callout>
 
-<Challenge title="Convierte una API en un idioma">
+**Convierte una API en un idioma**
+
 1. Escribe la misma operación con `let`, `run`, `apply` y `with`, y explica cada diferencia apelando exclusivamente a la firma del parámetro, sin mencionar la costumbre ni el estilo.
 2. Declara un valor de tipo `Int.(Int) -> Int`, invócalo en las dos formas posibles y asígnalo después a una variable de tipo `(Int, Int) -> Int`. Justifica por qué el compilador lo acepta.
 3. Anida dos bloques con receptor cuyos tipos tengan una propiedad con el mismo nombre y predice qué imprime cada acceso antes de ejecutarlo. Corrige tu predicción si falla y enuncia la regla.
 4. Toma una clase tuya con tres o cuatro llamadas de configuración encadenadas y añade una función de nivel superior que reciba un `T.() -> Unit`. Compara ambas versiones desde el punto de vista de quien las lee sin conocer la clase.
 5. Argumenta, con la firma en la mano, por qué `buildString` puede aceptar un bloque donde se escribe `append` sin sujeto, y qué tendría que cambiar en su declaración para que hiciera falta escribirlo.
-</Challenge>

@@ -7,18 +7,12 @@ position: "35.3"
 duration: "21 min"
 ---
 
-<Lead>
 Guardar solo las operaciones originales sería una idea barata si no hubiera que responder a la pregunta que la hace difícil: cómo se colocan bien dos ediciones concurrentes cuyos índices son mutuamente incorrectos, sin conservar de forma permanente las identidades que un CRDT usaría para ello. La respuesta de Eg-walker es que esas identidades se fabrican durante la fusión, se usan mientras hacen falta y se tiran después. El recorrido del grafo mantiene simultáneamente dos versiones del mismo estado interno —aquella contra la que un evento fue emitido y aquella donde todo lo conocido está aplicado— y navega entre ambas retrocediendo y avanzando eventos según se mueve de rama en rama. Esta lección desmonta ese mecanismo y explica por qué su coste se concentra exactamente donde hay concurrencia real y desaparece donde no la hay, que es la razón última de todo el resultado.
-</Lead>
-
-<Goals>
 
 - Entender por qué la traducción de índice a identidad exige un estado interno y qué forma tiene ese estado.
 - Manejar la distinción entre la versión de preparación y la versión de efecto de un mismo evento.
 - Seguir el mecanismo de retroceder y avanzar eventos al cambiar de rama durante el recorrido.
 - Reconocer las versiones críticas del grafo y por qué permiten vaciar el estado interno sin perder corrección.
-
-</Goals>
 
 ## El estado interno: traducir índices a identidades y volver
 
@@ -41,9 +35,9 @@ Merece la pena señalar que la regla de desempate que decide qué inserción va 
 
 Conviene también nombrar la asimetría entre inserción y borrado, porque simplifica mucho el modelo mental. Una inserción necesita la traducción completa, porque hay que decidir dónde va respecto a lo que otros insertaron en el mismo punto. Un borrado necesita menos: identifica un carácter que ya existe y lo marca como no visible en el estado interno, y si dos réplicas borran el mismo carácter el resultado es el mismo sin necesidad de desempatar nada, porque borrar es idempotente. Esa asimetría explica por qué las lápidas del andamio temporal son baratas aquí y carísimas en un CRDT: no es que sean distintas, es que aquí solo viven lo que dura el recorrido.
 
-<Callout type="info" title="El estado interno solo necesita cubrir la parte concurrente">
+**El estado interno solo necesita cubrir la parte concurrente**
+
 Aquí está la primera economía y es grande. Si un tramo del grafo es completamente secuencial —cada evento vio a todos los anteriores— entonces sus índices ya son correctos respecto al estado acumulado y aplicarlos al texto no requiere ninguna traducción. El andamio solo hace falta para los eventos que tienen algún hermano concurrente. En un documento escrito mayoritariamente por turnos, que es el caso habitual incluso cuando hay varios autores, la fracción del grafo que exige andamio es pequeña.
-</Callout>
 
 ## Preparación y efecto: dos versiones del mismo estado
 
@@ -64,7 +58,8 @@ Un elemento del andamio durante el recorrido
 
 Esta duplicación es lo que permite consultar dos realidades a la vez sin duplicar la estructura. Para calcular la identidad que el autor tenía en su posición tres se cuenta sobre el estado de preparación; para saber dónde aplicar el resultado en el documento final se cuenta sobre el estado de efecto. Ambos recuentos viven en el mismo árbol y se mantienen con el mismo descenso.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   B[base comun del grafo] --> I1[rama izquierda evento e1]
   B --> D1[rama derecha evento f1]
   I1 --> I2[rama izquierda evento e2]
@@ -73,7 +68,8 @@ Esta duplicación es lo que permite consultar dos realidades a la vez sin duplic
   M --> P[al saltar de rama se retroceden los eventos ajenos]
   P --> A[al fusionar se avanzan de nuevo]
   class P t-yellow
-  class A t-green`} />
+  class A t-green
+```
 
 ## Retroceder y avanzar: mover el andamio en el tiempo
 
@@ -95,9 +91,9 @@ function prepararPara(ev, estado) {
 
 El coste de estos ajustes es real y hay que nombrarlo sin adornos: en un grafo con mucha concurrencia entrelazada, el recorrido puede retroceder y avanzar el mismo evento varias veces, y eso es trabajo de CPU que un CRDT convencional no hace porque su estructura ya venía colocada. Los autores lo reconocen abiertamente. El argumento no es que ese trabajo sea despreciable, sino que se paga en el único momento en que hay algo que decidir, y que a cambio habilita optimizaciones de representación que compensan de sobra.
 
-<Callout type="warn" title="Ordenar bien el recorrido no es opcional, es la mitad del rendimiento">
+**Ordenar bien el recorrido no es opcional, es la mitad del rendimiento**
+
 El número de retrocesos y avances depende del orden topológico que se elija, y los órdenes topológicos válidos de un mismo grafo pueden diferir enormemente en ese aspecto. Un orden que salta de rama en rama a cada paso paga ajustes constantemente; un orden que agota una rama antes de pasar a la otra los agrupa. Cualquier implementación seria dedica atención específica a esta elección, y quien mida una implementación propia sin cuidarla obtendrá números que no dicen nada sobre el algoritmo.
-</Callout>
 
 ## Las versiones críticas y el vaciado del estado interno
 
@@ -105,20 +101,21 @@ Queda la pieza que cierra el argumento y que explica por qué todo esto acaba si
 
 En esos puntos —los autores los llaman versiones críticas— ocurre algo notable: ningún evento futuro podrá ser concurrente con ningún evento anterior, porque todos los eventos futuros descienden de esa versión y todos los anteriores son sus ancestros. Y si nada futuro puede ser concurrente con nada pasado, entonces las identidades que el andamio guardaba para colocar lo pasado no le sirven a nadie nunca más. Se pueden tirar todas. El estado interno se vacía por completo y el recorrido continúa desde cero, con el texto acumulado como única herencia.
 
-<Cards>
-  <Card icon="✂️" title="Vaciado en versiones críticas">
-    El andamio se descarta entero cada vez que el grafo se estrecha, y el recorrido sigue con el texto como único estado.
-  </Card>
-  <Card icon="📏" title="Memoria acotada por la concurrencia">
-    El pico de estado interno no depende de la longitud de la historia sino del tramo concurrente más grande que contenga.
-  </Card>
-  <Card icon="🏃" title="Atajo en tramos secuenciales">
-    Entre dos versiones críticas sin ramas no hace falta andamio: los índices ya son correctos y se aplican al texto directamente.
-  </Card>
-  <Card icon="🧊" title="Estado estable sin andamio">
-    Mientras nadie fusiona nada, lo que hay en memoria es el texto y la lista de eventos, y ninguna identidad por carácter.
-  </Card>
-</Cards>
+**Vaciado en versiones críticas**
+
+El andamio se descarta entero cada vez que el grafo se estrecha, y el recorrido sigue con el texto como único estado.
+
+**Memoria acotada por la concurrencia**
+
+El pico de estado interno no depende de la longitud de la historia sino del tramo concurrente más grande que contenga.
+
+**Atajo en tramos secuenciales**
+
+Entre dos versiones críticas sin ramas no hace falta andamio: los índices ya son correctos y se aplican al texto directamente.
+
+**Estado estable sin andamio**
+
+Mientras nadie fusiona nada, lo que hay en memoria es el texto y la lista de eventos, y ninguna identidad por carácter.
 
 Conviene detenerse en la segunda tarjeta porque es la que convierte una idea elegante en una garantía de ingeniería. Sin vaciado, el andamio crecería con el documento y el algoritmo tendría el mismo problema que quería resolver, solo que desplazado al momento de la carga. Con vaciado, el pico de memoria queda determinado por el tramo de grafo más concurrente que haya que atravesar, que en la práctica es el trabajo de una sesión offline o de unas horas de edición simultánea, no el de dos años.
 
@@ -135,15 +132,15 @@ Un grafo real visto por tramos
 
 La detección de esas versiones es barata y no requiere recorrer nada dos veces: mientras se avanza en orden topológico, una versión es crítica si en ese punto solo hay una cabeza pendiente, es decir, si todo lo procesado converge en un único evento del que colgará todo lo que falta. Es la misma comprobación que hace un sistema de control de versiones para saber si el historial está en una sola línea, y tiene el mismo coste, que es prácticamente ninguno.
 
-<Callout type="dios" title="La concurrencia es un fenómeno local en el tiempo, y ese es todo el secreto">
-Si hubiera que quedarse con una sola observación de este nivel, sería esta, porque es la que sostiene el resultado entero y porque se aplica mucho más allá del texto. Un CRDT de secuencia convencional está construido sobre una hipótesis implícita y pesimista: que cualquier operación futura puede ser concurrente con cualquier operación pasada, y que por tanto hay que conservar para siempre la capacidad de colocar la primera respecto a la segunda. Esa hipótesis es formalmente correcta —nada en el modelo prohíbe que una réplica reaparezca tras cinco años con ediciones basadas en la versión inicial— y es empíricamente falsa casi todo el tiempo. **La concurrencia real tiene un horizonte temporal corto**: dura lo que dura una sesión offline, un vuelo, un fin de semana, y termina en cuanto los participantes se ven una vez. Después de ese encuentro, todo el pasado queda consolidado y ninguna edición futura podrá interferir con él. Lo que Eg-walker hace, en el fondo, es **dejar de pagar por adelantado el peor caso y pasar a pagar por el caso que efectivamente ocurre**, y para eso necesitaba dos cosas que la lección ha ido montando: primero, una representación cuya verdad no dependa del andamio, que es el grafo de eventos de la lección anterior; segundo, un criterio computable para reconocer el instante en que el pasado queda consolidado, que son las versiones críticas. Sin lo primero, tirar el andamio perdería información. Sin lo segundo, no habría forma de saber cuándo es seguro tirarlo. Juntas, convierten una propiedad estadística del comportamiento humano en una garantía estructural sin sacrificar un ápice de corrección: si alguien reaparece de verdad tras cinco años, el algoritmo no falla, simplemente vuelve a levantar el andamio necesario y paga el recorrido. Y ahí está la lección transferible, que va mucho más allá de este algoritmo. Cuando una estructura distribuida resulte cara, pregúntate si su coste viene de sostener una hipótesis de peor caso que casi nunca se materializa, y si existe un predicado barato de calcular que te diga cuándo ese peor caso ha dejado de ser posible. **Casi siempre lo caro no es lo que ocurre, sino la capacidad permanente de responder a lo que podría ocurrir**, y esa capacidad casi siempre se puede reconstruir bajo demanda si has guardado los hechos en lugar de los preparativos.
-</Callout>
+**La concurrencia es un fenómeno local en el tiempo, y ese es todo el secreto**
 
-<Challenge title="Sigue el recorrido a mano y encuentra las versiones críticas">
+Si hubiera que quedarse con una sola observación de este nivel, sería esta, porque es la que sostiene el resultado entero y porque se aplica mucho más allá del texto. Un CRDT de secuencia convencional está construido sobre una hipótesis implícita y pesimista: que cualquier operación futura puede ser concurrente con cualquier operación pasada, y que por tanto hay que conservar para siempre la capacidad de colocar la primera respecto a la segunda. Esa hipótesis es formalmente correcta —nada en el modelo prohíbe que una réplica reaparezca tras cinco años con ediciones basadas en la versión inicial— y es empíricamente falsa casi todo el tiempo. **La concurrencia real tiene un horizonte temporal corto**: dura lo que dura una sesión offline, un vuelo, un fin de semana, y termina en cuanto los participantes se ven una vez. Después de ese encuentro, todo el pasado queda consolidado y ninguna edición futura podrá interferir con él. Lo que Eg-walker hace, en el fondo, es **dejar de pagar por adelantado el peor caso y pasar a pagar por el caso que efectivamente ocurre**, y para eso necesitaba dos cosas que la lección ha ido montando: primero, una representación cuya verdad no dependa del andamio, que es el grafo de eventos de la lección anterior; segundo, un criterio computable para reconocer el instante en que el pasado queda consolidado, que son las versiones críticas. Sin lo primero, tirar el andamio perdería información. Sin lo segundo, no habría forma de saber cuándo es seguro tirarlo. Juntas, convierten una propiedad estadística del comportamiento humano en una garantía estructural sin sacrificar un ápice de corrección: si alguien reaparece de verdad tras cinco años, el algoritmo no falla, simplemente vuelve a levantar el andamio necesario y paga el recorrido. Y ahí está la lección transferible, que va mucho más allá de este algoritmo. Cuando una estructura distribuida resulte cara, pregúntate si su coste viene de sostener una hipótesis de peor caso que casi nunca se materializa, y si existe un predicado barato de calcular que te diga cuándo ese peor caso ha dejado de ser posible. **Casi siempre lo caro no es lo que ocurre, sino la capacidad permanente de responder a lo que podría ocurrir**, y esa capacidad casi siempre se puede reconstruir bajo demanda si has guardado los hechos en lugar de los preparativos.
+
+**Sigue el recorrido a mano y encuentra las versiones críticas**
+
 1. Dibuja un grafo con dos ramas de tres eventos cada una y una fusión, con índices concretos en cada operación.
 2. Recorre el grafo a mano anotando, antes de cada evento, qué eventos hay que retroceder y cuáles avanzar.
 3. Prueba dos órdenes topológicos distintos del mismo grafo y cuenta los ajustes que exige cada uno.
 4. Marca en tu dibujo todas las versiones críticas y verifica que ninguna rama las esquiva.
 5. Calcula el pico de estado interno para tu grafo y comprueba que depende del tramo concurrente, no del total.
 6. Construye a propósito un grafo patológico con concurrencia entrelazada y razona por qué ahí el algoritmo no gana.
-</Challenge>

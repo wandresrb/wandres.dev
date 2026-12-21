@@ -7,19 +7,13 @@ position: "49.4"
 duration: "24 min"
 ---
 
-<Lead>
 Las dos lecciones anteriores comparten un rasgo que conviene hacer explícito antes de romperlo: ambas son exactas. La resta de vectores devuelve intervalos ciertos y el descenso por el árbol devuelve ramas ciertas, y en ninguno de los dos casos hace falta comprobar nada después. Esta lección explora la tercera familia, que renuncia a esa exactitud de forma deliberada y consciente porque a cambio consigue algo que ninguna de las otras dos ofrece: mensajes cuyo tamaño se mide en bits por elemento en lugar de en bytes, y protocolos que terminan en una o dos idas y vueltas en lugar de en una por nivel del árbol. La renuncia no es gratuita y su contabilidad hay que llevarla con cuidado, porque un falso positivo en una sincronización no significa un dato de más sino un dato de menos, que es el modo de fallo peligroso. Y hay más recorrido del que se suele contar: la familia no se agota en el filtro clásico, sino que incluye variantes capaces de estimar el tamaño de la diferencia antes de decidir nada y variantes invertibles capaces de reconstruirla entera desde un resumen cuyo tamaño depende solo de lo que difiere y no de lo que se guarda, que es exactamente el suelo teórico que la primera lección estableció.
-</Lead>
-
-<Goals>
 
 - Entender la construcción del filtro de Bloom y por qué solo se equivoca en un sentido.
 - Traducir la tasa de falsos positivos a bits por elemento y decidir el punto de operación.
 - Analizar qué significa exactamente un falso positivo durante una reconciliación y cómo se repara.
 - Conocer los estimadores que permiten medir el tamaño de la diferencia antes de transmitirla.
 - Comprender los filtros invertibles y su umbral de decodificación, con su fallo abrupto.
-
-</Goals>
 
 ## Un resumen que solo se equivoca en un sentido
 
@@ -64,9 +58,9 @@ El uso en reconciliación es directo. La réplica que quiere ponerse al día con
 
 Ahora hay que mirar despacio qué ocurre con los falsos positivos, porque la intuición engaña. Un falso positivo significa que el emisor consulta el filtro por un elemento que el receptor no tiene, el filtro responde que sí lo tiene, y en consecuencia ese elemento no se envía. El error no produce tráfico de más sino una omisión: exactamente el modo de fallo que la primera lección señaló como el peligroso, un dato que nunca llega y del que nadie deja constancia. Con un uno por ciento de tasa y una diferencia de mil elementos, se quedan diez por el camino en cada intercambio.
 
-<Callout type="warn" title="Un mecanismo aproximado no puede ser la última palabra del protocolo">
+**Un mecanismo aproximado no puede ser la última palabra del protocolo**
+
 La consecuencia de diseño es rotunda y no admite matices: un filtro probabilístico puede acelerar una sincronización pero jamás puede decidir cuándo ha terminado. El protocolo tiene que cerrar con una comprobación exacta —comparar dos raíces de resúmenes es la más barata— que confirme la igualdad y, si no la confirma, dispare otra pasada. Con semillas distintas en cada pasada los falsos positivos son independientes entre rondas, de modo que lo que queda pendiente se reduce en un factor igual a la tasa en cada intento y en dos o tres rondas no queda nada. Lo que nunca se debe hacer es lo que hacen muchas implementaciones apresuradas: enviar el filtro, transferir lo que salga y declarar la convergencia sin comprobar nada.
-</Callout>
 
 Hay una segunda consecuencia menos evidente y es de privacidad. Mandar un filtro con lo que uno tiene equivale a entregar al otro extremo un oráculo de pertenencia: puede probar cualquier identificador que se le ocurra y averiguar, con la certeza de la asimetría, si no lo tienes, y con alta probabilidad si lo tienes. En un sistema donde los identificadores se derivan de contenido adivinable, esa fuga es real y ha causado problemas documentados en despliegues públicos que usaron filtros para que los clientes ligeros describieran lo que les interesaba. Cuando importe, el filtro hay que engordarlo con elementos falsos, lo cual cuesta ancho de banda y falsos positivos adicionales.
 
@@ -78,7 +72,8 @@ La técnica más simple es el muestreo por resumen mínimo: cada lado se queda c
 
 La técnica específica de esta familia es el estimador por estratos, que reutiliza la maquinaria de los filtros. Se construyen varios resúmenes en paralelo, cada uno alimentado con una fracción cada vez menor de los elementos, elegida por los bits iniciales de su hash: el primero recibe todos, el segundo la mitad, el tercero la cuarta parte y así sucesivamente. Los estratos densos serán irrecuperables y los ralos decodificarán sin problema; se toma el primero que decodifique, se cuenta lo que contiene y se multiplica por su factor de muestreo. Sale una estimación del tamaño de la diferencia por unos pocos kilobytes fijos, sin depender del tamaño de los conjuntos.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   E[estimador por estratos] --> D[estimacion del tamano de la diferencia]
   D --> F[filtro invertible dimensionado a esa cifra]
   F --> P[pelado iterativo de celdas puras]
@@ -86,7 +81,8 @@ La técnica específica de esta familia es el estimador por estratos, que reutil
   P --> X[fallo de decodificacion y reintento mayor]
   class D t-blue
   class S t-green
-  class X t-red`} />
+  class X t-red
+```
 
 ## Filtros invertibles: recuperar la diferencia, no solo detectarla
 
@@ -112,34 +108,35 @@ function esPura(celda) {
 
 El resultado es notable y merece enunciarse con precisión: con del orden de una vez y media el tamaño de la diferencia en celdas, el pelado recupera la diferencia completa con probabilidad muy alta, y el mensaje no depende en absoluto del número de elementos guardados. Un millón de elementos por lado con diez de diferencia se reconcilian con un mensaje de unos pocos cientos de bytes y una sola ida y vuelta, más lo que ocupen los diez elementos. Eso es el suelo de la primera lección alcanzado por un camino practicable.
 
-<Callout type="tip" title="El fallo de decodificación es abrupto, y esa es su diferencia clave con el árbol">
+**El fallo de decodificación es abrupto, y esa es su diferencia clave con el árbol**
+
 Conviene entender el modo de fallo porque decide el diseño del protocolo alrededor. Si la diferencia real supera la capacidad de la estructura, el pelado se atasca enseguida y no devuelve una parte de la respuesta sino ninguna: no hay degradación suave, hay un acantilado. Por eso el estimador no es opcional y por eso el protocolo necesita una política de reintento con capacidad multiplicada, típicamente el doble, y un límite tras el cual se abandona y se cambia de mecanismo. El descenso por un árbol de resúmenes se comporta al revés: cuanto mayor es la diferencia, más caro se vuelve, pero siempre devuelve la respuesta correcta. Elegir entre los dos es elegir entre un coste predecible que empeora y un coste minúsculo que a veces no sirve.
-</Callout>
 
-<Cards>
-  <Card icon="🪶" title="Bits en lugar de bytes">
-    Diez bits por elemento describen un conjunto con un uno por ciento de error, sea cual sea el tamaño de los elementos.
-  </Card>
-  <Card icon="🕳️" title="El error es una omisión">
-    Un falso positivo no produce tráfico de más sino un dato que no se envía, así que hay que cerrar con una comprobación exacta.
-  </Card>
-  <Card icon="📏" title="Estimar sale casi gratis">
-    Medir el tamaño de la diferencia cuesta unos kilobytes fijos y permite dimensionar el resto del protocolo con criterio.
-  </Card>
-  <Card icon="🔁" title="Invertible alcanza el suelo">
-    Restar dos estructuras deja solo la diferencia y el pelado la recupera entera con un mensaje del tamaño de lo que difiere.
-  </Card>
-</Cards>
+**Bits en lugar de bytes**
 
-<Callout type="dios" title="Aceptar el error no es relajar la corrección: es moverla a un sitio donde cueste menos garantizarla">
+Diez bits por elemento describen un conjunto con un uno por ciento de error, sea cual sea el tamaño de los elementos.
+
+**El error es una omisión**
+
+Un falso positivo no produce tráfico de más sino un dato que no se envía, así que hay que cerrar con una comprobación exacta.
+
+**Estimar sale casi gratis**
+
+Medir el tamaño de la diferencia cuesta unos kilobytes fijos y permite dimensionar el resto del protocolo con criterio.
+
+**Invertible alcanza el suelo**
+
+Restar dos estructuras deja solo la diferencia y el pelado la recupera entera con un mensaje del tamaño de lo que difiere.
+
+**Aceptar el error no es relajar la corrección: es moverla a un sitio donde cueste menos garantizarla**
+
 La reacción instintiva de cualquier ingeniero disciplinado ante un mecanismo con falsos positivos es rechazarlo, y esa reacción es correcta si el mecanismo es la última palabra del protocolo y equivocada si no lo es. La distinción vale para muchísimo más que esta lección. Un filtro probabilístico bien usado nunca decide nada definitivo: **decide qué transmitir, no qué es cierto**, y sobre su decisión se apoya después una comprobación exacta y barata que sí decide. En esa arquitectura, el error del filtro no se convierte en un error del sistema sino en trabajo adicional —una ronda más, unos bytes más— y el sistema entero conserva la propiedad de corrección que interesa mientras disfruta del coste del mecanismo aproximado. **La pregunta correcta ante cualquier estructura probabilística no es cuál es su tasa de error, sino en qué se transforma un error cuando ocurre**: si se transforma en latencia, es aceptable; si se transforma en un dato ausente que nadie detectará, es inaceptable por baja que sea la probabilidad. Y hay un corolario que se paga caro cuando se ignora, porque es el que separa a los mecanismos que degradan de los que se despeñan: **conviene saber si tu mecanismo falla en pendiente o en acantilado**, porque el que falla en pendiente puede desplegarse con un dimensionamiento aproximado y avisará subiendo de coste, mientras que el que falla en acantilado exige un estimador previo y una política de reintento explícita, y sin ellas funcionará perfectamente en todas las pruebas y dejará de funcionar el día que la diferencia crezca. Los tres mecanismos del nivel son correctos; solo uno de ellos es correcto sin que nadie lo vigile.
-</Callout>
 
-<Challenge title="Mide el error y llévalo hasta el acantilado">
+**Mide el error y llévalo hasta el acantilado**
+
 1. Implementa un filtro de Bloom parametrizable y verifica empíricamente la tasa de falsos positivos frente a la tabla teórica.
 2. Monta la sincronización en una ronda y cuenta cuántos elementos se quedan sin enviar con una diferencia de mil.
 3. Añade el cierre con comparación de raíces y mide cuántas rondas hacen falta para converger con semillas distintas.
 4. Implementa el estimador por estratos y compara su estimación con la diferencia real en varios órdenes de magnitud.
 5. Construye la estructura invertible, réstala y pela; comprueba que recupera la diferencia con capacidad de una vez y media.
 6. Sube la diferencia por encima de la capacidad y observa que el fallo es total, no parcial; implementa el reintento al doble.
-</Challenge>

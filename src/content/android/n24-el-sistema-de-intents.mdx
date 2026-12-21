@@ -7,18 +7,12 @@ position: "24.1"
 duration: "18 min"
 ---
 
-<Lead>
 Casi todo lo que una aplicación de Android hace fuera de sus propios píxeles pasa por un objeto sorprendentemente humilde. Abrir una foto, compartir un texto, elegir un contacto, componer un correo, ver una dirección en un mapa, arrancar la segunda pantalla de tu propia aplicación: todo eso es la misma operación repetida con parámetros distintos, y esa operación consiste en construir una descripción de lo que se quiere que ocurra y entregársela al sistema. El nombre de esa descripción es `Intent`, y su rasgo definitorio no es lo que contiene sino lo que deliberadamente omite. Un intent puede decir quién debe atenderlo, pero no está obligado a hacerlo, y esa opcionalidad es la que convierte a Android en un sistema de aplicaciones componibles en lugar de un conjunto de silos que solo se comunican por la red. Entender bien los intents no es aprender una API: es entender el mecanismo por el que unas aplicaciones ofrecen capacidades a otras sin conocerse.
-</Lead>
-
-<Goals>
 
 - Distinguir el intent explícito del implícito y saber cuál es la herramienta correcta en cada frontera.
 - Reconstruir el algoritmo de resolución que el gestor de paquetes aplica sobre acción, datos y categorías.
 - Declarar la visibilidad de paquetes con `queries` y evitar los fallos silenciosos posteriores a Android 11.
 - Usar el selector de aplicaciones con criterio y entender por qué la preferencia del usuario no te pertenece.
-
-</Goals>
 
 ## Dos formas de nombrar un destino
 
@@ -58,7 +52,8 @@ Cuando llega un intent sin componente, el gestor de paquetes recorre los filtros
 
 La prueba de acción exige que el filtro declare exactamente la acción del intent. Si el intent no lleva acción, cualquier filtro que declare al menos una la supera. La prueba de datos compara el esquema, el anfitrión, el puerto, la ruta y el tipo MIME, y es la más sutil de las tres porque un filtro que solo declara un esquema acepta cualquier ruta bajo él, mientras que un intent con tipo MIME nunca casará con un filtro que no declare tipos. La prueba de categorías es la más severa y la que más sorprende: todas las categorías del intent deben estar declaradas en el filtro, aunque el filtro declare además otras que el intent no lleva.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Intent construido] --> B{Lleva ComponentName}
   B -->|si| C[Entrega directa sin resolucion]
   B -->|no| D[Prueba de accion]
@@ -67,15 +62,16 @@ La prueba de acción exige que el filtro declare exactamente la acción del inte
   F --> G{Cuantos candidatos quedan}
   G -->|cero| H[ActivityNotFoundException]
   G -->|uno| I[Arranque directo]
-  G -->|varios| J[Preferencia guardada o dialogo de eleccion]`} />
+  G -->|varios| J[Preferencia guardada o dialogo de eleccion]
+```
 
 Hay una asimetría deliberada en ese algoritmo que merece atención. Para las actividades arrancadas con `startActivity`, el sistema añade en silencio la categoría `CATEGORY_DEFAULT` al intent implícito, lo que significa que un filtro que no la declare jamás podrá responder a un intent implícito por mucho que su acción coincida. Es la vía por la que la plataforma distingue entre un filtro que existe para que el lanzador dibuje un icono y un filtro que existe para ofrecer una capacidad a otras aplicaciones. Muchas horas de depuración perdidas terminan en esta única línea ausente del manifiesto.
 
 Conviene añadir que el resultado de la resolución no es un ganador sino una lista ordenada, y que el orden importa menos de lo que la intuición sugiere. El atributo de prioridad que puede declararse en un filtro solo ordena candidatos dentro de la misma aplicación y no sirve para adelantar a nadie más, porque de lo contrario bastaría con declarar una prioridad enorme para secuestrar cualquier acción del sistema. Ese detalle, aparentemente menor, es la primera aparición de una constante que atraviesa el nivel entero: la plataforma nunca deja que el emisor decida quién gana un empate.
 
-<Callout type="warn" title="Android 11 rompió la comprobación previa que todo el mundo copiaba">
+**Android 11 rompió la comprobación previa que todo el mundo copiaba**
+
 Durante años el patrón recomendado fue preguntar con `resolveActivity` si alguien podía atender el intent antes de lanzarlo. Desde el nivel de API 30 la visibilidad de paquetes es restringida: tu aplicación solo ve las que el sistema considera relevantes o las que declaras explícitamente. La consecuencia es cruel porque no es un error de compilación ni una excepción: la comprobación devuelve nulo, tu código concluye que no hay ninguna aplicación capaz, y la funcionalidad desaparece en silencio en dispositivos modernos mientras sigue funcionando en el emulador antiguo del equipo. La solución es declarar `queries` en el manifiesto o, mejor todavía, abandonar la comprobación previa y capturar `ActivityNotFoundException`, que es lo único que nunca miente.
-</Callout>
 
 Cuando de verdad necesitas inspeccionar el resultado de la resolución en lugar de limitarte a lanzar, la consulta explícita al gestor de paquetes devuelve la lista completa de candidatos con su información de presentación, y es lo que permite construir una interfaz propia de elección. Está sujeta a las mismas restricciones de visibilidad, sirve para diagnosticar por qué un intent no resuelve, y conviene tratarla como herramienta de depuración antes que como pieza de producción: una interfaz de elección propia compite con la del sistema y casi siempre pierde en confianza y en funcionalidad.
 
@@ -117,33 +113,34 @@ La hoja de compartición moderna, además, ya no lista solo aplicaciones: ofrece
 
 El selector admite además refinamientos que casi nadie explota y que mejoran mucho el resultado: se le pueden añadir opciones iniciales propias que aparecen destacadas antes que el resto, y se le pueden excluir componentes concretos, típicamente los de tu propia aplicación, para no ofrecerle al usuario compartir consigo mismo. Ambas cosas se declaran como extras del intent selector y no requieren ninguna infraestructura adicional.
 
-<Callout type="note" title="El selector no es una frontera de seguridad">
+**El selector no es una frontera de seguridad**
+
 Es tentador leer el diálogo de elección como una barrera que protege el contenido del intent, y no lo es en absoluto. Cuando se muestra la lista, el sistema ya ha resuelto la coincidencia contra todos los filtros instalados, y aunque el usuario elija una sola aplicación, cualquier otra que declare el filtro adecuado ha demostrado su capacidad de aparecer ahí. Lo que el selector protege es la voluntad del usuario sobre qué aplicación ejecuta la acción, no la confidencialidad de lo que viaja dentro. Todo dato que no puedas permitirte que llegue a un destinatario cualquiera debe viajar por un intent explícito, y esa regla no admite excepciones cómodas.
-</Callout>
 
-<Cards>
-  <Card icon="🎯" title="Explícito">
-    Dentro de tu aplicación y hacia componentes concretos. Sin resolución, sin interceptación posible, sin sorpresas.
-  </Card>
-  <Card icon="📡" title="Implícito">
-    Hacia capacidades que no controlas. El vocabulario público es el contrato y la plataforma es el intermediario.
-  </Card>
-  <Card icon="🔍" title="Visibilidad">
-    Sin `queries`, tu aplicación es ciega a buena parte del sistema desde el nivel de API 30.
-  </Card>
-  <Card icon="🤝" title="Selector">
-    `createChooser` cuando elegir es parte del gesto; intent desnudo cuando el hábito del usuario debe mandar.
-  </Card>
-</Cards>
+**Explícito**
 
-<Callout type="dios" title="El intent es una ontología, no un mecanismo de llamada">
+Dentro de tu aplicación y hacia componentes concretos. Sin resolución, sin interceptación posible, sin sorpresas.
+
+**Implícito**
+
+Hacia capacidades que no controlas. El vocabulario público es el contrato y la plataforma es el intermediario.
+
+**Visibilidad**
+
+Sin `queries`, tu aplicación es ciega a buena parte del sistema desde el nivel de API 30.
+
+**Selector**
+
+`createChooser` cuando elegir es parte del gesto; intent desnudo cuando el hábito del usuario debe mandar.
+
+**El intent es una ontología, no un mecanismo de llamada**
+
 Conviene mirar el sistema de intents con la lente correcta, porque la incorrecta —tratarlo como una forma barroca de invocar una función remota— produce código que funciona pero no entiende dónde está. Un intent implícito no es una llamada: es una proposición sobre el mundo. Dice que existe un usuario que quiere ver un documento, o compartir un texto, o elegir una imagen, y no dice absolutamente nada sobre quién debería satisfacer ese deseo, porque quien lo emite no tiene ni la información ni la legitimidad para decidirlo. Lo que Android hace con esa proposición es lo que hace un sistema operativo con cualquier recurso compartido: arbitrar. Y el arbitraje es aquí de una naturaleza poco habitual en informática, porque el criterio último no es técnico sino la voluntad de una persona expresada en un diálogo. Esa arquitectura tiene una consecuencia que atraviesa toda la plataforma y que conviene enunciar sin rodeos: el acoplamiento tardío no es una técnica de flexibilidad, es una distribución de poder. Cuando tu aplicación emite un intent explícito está ejerciendo autoridad sobre el destino, y por eso solo puede hacerlo dentro de su propio territorio o con permiso expreso. Cuando emite uno implícito está renunciando a esa autoridad y transfiriéndosela al usuario, que es exactamente el motivo por el que no puedes recuperar la preferencia que él fijó, ni saber qué aplicaciones hay instaladas sin declararlo, ni evitar que mañana otra aplicación se declare capaz de atender lo que hoy atiendes tú en exclusiva. Cada restricción que la plataforma ha ido añadiendo en la última década —la categoría por defecto obligatoria, la visibilidad de paquetes, la verificación de dominios, los permisos temporales sobre datos— apunta en la misma dirección: hacer que el vocabulario siga siendo público y el arbitraje siga siendo del usuario, incluso a costa de romper el código de todo el mundo. Diseñar bien con intents consiste, entonces, en aceptar esa asimetría en lugar de pelearse con ella. Nombra explícitamente lo que te pertenece, describe implícitamente lo que no, y no construyas nunca una funcionalidad cuya corrección dependa de que un tercero concreto esté instalado, porque en un sistema de acoplamiento tardío esa suposición no es un atajo: es un fallo esperando a que alguien desinstale una aplicación.
-</Callout>
 
-<Challenge title="Somete la resolución a experimentos">
+**Somete la resolución a experimentos**
+
 1. Construye el mismo intent en versión explícita e implícita hacia una pantalla propia y compara qué ocurre al renombrar la clase y al retirar la categoría por defecto del filtro.
 2. Emite un intent con dos categorías cuando el filtro solo declara una, comprueba que no resuelve, y explica por escrito por qué la prueba es asimétrica.
 3. Ejecuta un `resolveActivity` en un dispositivo con nivel de API 30 o superior sin declarar `queries` y observa el fallo silencioso. Arréglalo por las dos vías y decide cuál prefieres mantener.
 4. Lanza una acción de compartir con y sin `createChooser` después de fijar una preferencia, y documenta la diferencia en la experiencia resultante.
 5. Recorre tu propia aplicación y clasifica cada salida al exterior según si depende de una capacidad genérica o de una aplicación concreta. Convierte en degradación elegante todos los casos del segundo grupo.
-</Challenge>

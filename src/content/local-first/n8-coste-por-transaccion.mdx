@@ -7,18 +7,12 @@ position: "8.2"
 duration: "17 min"
 ---
 
-<Lead>
 Escribes mil registros, cada uno en su propia transacción, y tardas una eternidad. Escribes los mismos mil registros dentro de una sola transacción y tardas una fracción. Nadie ha cambiado la cantidad de bytes, ni el clonado estructurado, ni el disco: lo único que ha cambiado es cuántas veces se ha ejecutado el ritual de abrir, bloquear, confirmar y sincronizar. Ese ritual tiene un precio fijo, y multiplicarlo por mil es el error de rendimiento más caro y más común de toda la API.
-</Lead>
-
-<Goals>
 
 - Desglosar el coste fijo de una transacción: bloqueo, planificación, cruce de proceso y confirmación.
 - Entender la regla de auto-confirmación y por qué esperar una promesa ajena mata la transacción.
 - Escribir el bucle de lotes correcto: emitir todas las peticiones y esperar solo al final.
 - Elegir el modo de durabilidad y el tamaño de lote con criterio, no por costumbre.
-
-</Goals>
 
 ## Anatomía del coste fijo
 
@@ -28,7 +22,8 @@ En navegadores basados en Chromium hay además una frontera de proceso: el almac
 
 Sumado, el ritual completo de una transacción vacía —abrir, bloquear, cruzar el proceso, confirmar y liberar— es un coste que no puedes reducir con ninguna técnica desde JavaScript. Solo puedes pagarlo menos veces. Esa es toda la lección, y de ella se deduce mecánicamente el resto.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   subgraph MIL [Mil transacciones]
     A1[abrir tx] --> A2[bloquear almacen] --> A3[put] --> A4[confirmar y sincronizar] --> A5[liberar bloqueo]
     A5 -.-> A1
@@ -37,7 +32,8 @@ Sumado, el ritual completo de una transacción vacía —abrir, bloquear, cruzar
     B1[abrir tx] --> B2[bloquear almacen] --> B3[put x mil sin esperar] --> B4[confirmar UNA vez] --> B5[liberar bloqueo]
   end
   MIL --> R1[coste fijo pagado mil veces]
-  UNA --> R2[coste fijo pagado una vez]`} />
+  UNA --> R2[coste fijo pagado una vez]
+```
 
 Lo importante es que el coste fijo no depende del tamaño del registro. Escribir un objeto de veinte bytes en su propia transacción cuesta casi lo mismo que escribir uno de veinte kilobytes: la diferencia entre los dos es el clonado, que es lineal en la forma del dato, mientras que el ritual es constante. Cuando el registro es pequeño, el ritual es prácticamente **todo** el tiempo.
 
@@ -55,9 +51,9 @@ db.transaction("docs", "readwrite");
 
 IndexedDB no tiene un `commit` obligatorio porque confirma sola, y la regla exacta importa: una transacción está *activa* solo durante la tarea que la creó y durante los manejadores de eventos de sus peticiones; en cuanto el control vuelve al bucle de eventos sin peticiones pendientes, se confirma y muere. Emitir una petición nueva sobre una transacción ya inactiva lanza `TransactionInactiveError`.
 
-<Callout type="warn" title="Nunca esperes algo que no sea una petición de IndexedDB">
+**Nunca esperes algo que no sea una petición de IndexedDB**
+
 Intercalar un `await fetch(...)`, un `setTimeout` o cualquier promesa que se resuelva en una tarea posterior dentro de una transacción abierta la mata: al ceder el control, el motor la da por terminada. El síntoma es un `TransactionInactiveError` intermitente que aparece solo con la red lenta o bajo carga. La regla operativa es simple: reúne **antes** todo lo que necesites de fuera, y abre la transacción solo cuando ya tengas los datos en memoria.
-</Callout>
 
 ```js
 // MAL: una transaccion por registro. Mil veces el ritual completo.
@@ -98,9 +94,9 @@ const tx2 = db.transaction("docs", "readwrite", { durability: "strict" });
 
 Que `relaxed` no sea temerario merece una aclaración, porque el nombre asusta. Lo que se relaja es la garantía frente a un corte de corriente o un fallo del sistema operativo, no frente al cierre de la pestaña ni al cierre del navegador: la transacción se ha confirmado en el motor y el sistema ya tiene los datos en sus búferes. El escenario de pérdida es concreto y poco frecuente, y contra él una aplicación local-first tiene además su propia defensa, que es la réplica en otro dispositivo.
 
-<Callout type="tip" title="El criterio es la reconstruibilidad, no la importancia">
+**El criterio es la reconstruibilidad, no la importancia**
+
 No preguntes si el dato es importante: pregunta si podrías reconstruirlo. Un caché rellenado desde el servidor, un índice derivado o el resultado de un cálculo admiten `relaxed` sin discusión. La aportación original del usuario que aún no se ha sincronizado con nadie es el caso donde `strict` se justifica. En una aplicación local-first bien diseñada, la inmensa mayoría del volumen escrito cae en la primera categoría y solo un hilo fino cae en la segunda.
-</Callout>
 
 ## Cuánto agrupar
 
@@ -136,14 +132,14 @@ La misma lógica gobierna la lectura, aunque con una diferencia importante en el
 
 Dentro de la lectura, recorrer un cursor emitiendo una petición `continue` por registro paga una vuelta al bucle de eventos por elemento; `getAll` con un rango de claves y un límite trae el bloque entero en una sola petición. El cursor solo gana cuando de verdad necesitas abortar a mitad o cuando el conjunto no cabe en memoria.
 
-<Callout type="dios" title="La transacción es la unidad de facturación, y casi nadie la elige a propósito">
-Todo el mundo aprende IndexedDB pensando en el registro como unidad: escribo un documento, leo un documento. Pero el motor no factura por registro, factura por **transacción**, y esa discrepancia entre la unidad mental y la unidad económica es lo que produce aplicaciones que tardan minutos en importar lo que debería tardar segundos. La transacción es exactamente lo que su nombre indica en la teoría de bases de datos: la frontera de atomicidad, de aislamiento y de durabilidad, las tres a la vez. Y las tres tienen un precio que no se prorratea. La atomicidad exige un registro de recuperación que hay que abrir y cerrar. El aislamiento exige bloqueos que hay que tomar y soltar, con toda la coordinación que eso arrastra. La durabilidad exige, en el peor caso, una llamada de sincronización al sistema operativo que en un disco real cuesta milisegundos enteros mientras el resto del sistema se detiene. Por eso el patrón de mil transacciones no es un poco peor: es peor en órdenes de magnitud, y ninguna cantidad de ajuste fino dentro de cada una lo arregla. La disciplina que hay que adquirir es la del ingeniero de bases de datos de siempre —decidir conscientemente dónde empieza y dónde acaba cada transacción, en función de qué conjunto de cambios debe ser atómico y no de cómo está escrito el bucle— porque en cuanto la frontera transaccional la dicta la estructura del código en lugar de la semántica del dominio, el coste se dispara sin que nada en la API te avise.
-</Callout>
+**La transacción es la unidad de facturación, y casi nadie la elige a propósito**
 
-<Challenge title="Encuentra tu curva">
+Todo el mundo aprende IndexedDB pensando en el registro como unidad: escribo un documento, leo un documento. Pero el motor no factura por registro, factura por **transacción**, y esa discrepancia entre la unidad mental y la unidad económica es lo que produce aplicaciones que tardan minutos en importar lo que debería tardar segundos. La transacción es exactamente lo que su nombre indica en la teoría de bases de datos: la frontera de atomicidad, de aislamiento y de durabilidad, las tres a la vez. Y las tres tienen un precio que no se prorratea. La atomicidad exige un registro de recuperación que hay que abrir y cerrar. El aislamiento exige bloqueos que hay que tomar y soltar, con toda la coordinación que eso arrastra. La durabilidad exige, en el peor caso, una llamada de sincronización al sistema operativo que en un disco real cuesta milisegundos enteros mientras el resto del sistema se detiene. Por eso el patrón de mil transacciones no es un poco peor: es peor en órdenes de magnitud, y ninguna cantidad de ajuste fino dentro de cada una lo arregla. La disciplina que hay que adquirir es la del ingeniero de bases de datos de siempre —decidir conscientemente dónde empieza y dónde acaba cada transacción, en función de qué conjunto de cambios debe ser atómico y no de cómo está escrito el bucle— porque en cuanto la frontera transaccional la dicta la estructura del código en lugar de la semántica del dominio, el coste se dispara sin que nada en la API te avise.
+
+**Encuentra tu curva**
+
 1. Escribe diez mil registros pequeños de tres formas —una transacción por registro, una sola transacción, y lotes— y anota los tres tiempos.
 2. Repite el caso de una sola transacción esperando cada `put` y compáralo con el que no espera. Explica la diferencia sin mirar la lección.
 3. Barre el tamaño de lote entre diez y cincuenta mil y dibuja la curva. Localiza el punto donde deja de mejorar.
 4. Repite el barrido con `strict` y con `relaxed`. Mide cuánto cuesta exactamente la durabilidad en tu dispositivo.
 5. Provoca un `TransactionInactiveError` a propósito metiendo un `await fetch` en mitad de una transacción, y luego arregla el código moviendo la red fuera.
-</Challenge>

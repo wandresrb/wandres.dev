@@ -7,18 +7,12 @@ position: "20.5"
 duration: "19 min"
 ---
 
-<Lead>
 El modo de fallo característico de este sistema no es el error, es el silencio. Un trabajo mal restringido no se queja: espera. Un trabajo cuyo nombre único quedó atrapado en una cadena fallida no avisa: nunca se ejecuta. Un dispositivo con una capa agresiva de gestión de energía no informa de que ha matado tu trabajo: simplemente no aparece nada en el servidor. En los tres casos el síntoma es idéntico e igual de inútil: el usuario dice que su foto no se subió, tu panel de errores está limpio y tu registro no contiene una sola línea, porque el código que habría escrito esa línea no llegó a ejecutarse. Frente a esa opacidad estructural no valen las técnicas habituales de depuración, que asumen que el fallo deja huella. Hacen falta dos cosas distintas: un canal por el que el estado del trabajo suba hasta la interfaz mientras ocurre, y un conjunto de herramientas que permitan interrogar al planificador del sistema desde fuera del proceso, incluso cuando el proceso no existe.
-</Lead>
-
-<Goals>
 
 - Distinguir los seis estados de un trabajo y las transiciones legales entre ellos.
 - Observar el estado de forma reactiva por identificador, por etiqueta y por nombre único.
 - Publicar progreso desde el trabajador y consumirlo desde la interfaz con su ciclo de vida.
 - Interrogar la cola desde fuera con el inspector, el volcado del planificador y la emisión de diagnóstico.
-
-</Goals>
 
 ## Los seis estados y sus transiciones
 
@@ -26,7 +20,8 @@ Todo trabajo vive en uno de seis estados, tres de ellos transitorios y tres term
 
 La primera propiedad importante es que los estados terminales son absorbentes: de ellos no se sale nunca. Un trabajo cancelado no se reanuda, y volver a encolar la misma petición crea un trabajo nuevo con un identificador nuevo. La segunda es que el reintento no es un estado: un trabajo que devolvió reintento vuelve a encolado, y la única evidencia de lo ocurrido es el contador de intentos.
 
-<Mermaid code={`stateDiagram-v2
+```mermaid
+stateDiagram-v2
   [*] --> BLOQUEADO: encolado dentro de una cadena
   [*] --> ENCOLADO: encolado sin dependencias
   BLOQUEADO --> ENCOLADO: los padres terminan con exito
@@ -39,7 +34,8 @@ La primera propiedad importante es que los estados terminales son absorbentes: d
   EJECUTANDO --> CANCELADO: cancelacion explicita
   EXITO --> [*]
   FALLIDO --> [*]
-  CANCELADO --> [*]`} />
+  CANCELADO --> [*]
+```
 
 La tercera propiedad es la que más desconcierta durante la depuración: la información de los trabajos terminados no se conserva indefinidamente. Pasados unos días, la librería poda de su base de datos los registros terminales para que no crezca sin límite, y existe además una operación explícita de poda. La consecuencia práctica es que no puedes usar esta base de datos como historial de tu aplicación, y que un trabajo que buscas y no aparece puede haber existido, haberse ejecutado correctamente y haber sido podado.
 
@@ -74,9 +70,9 @@ when (estado) {
 }
 ```
 
-<Callout type="warn" title="No confundas el estado del trabajo con el estado de tus datos">
+**No confundas el estado del trabajo con el estado de tus datos**
+
 Que un trabajo esté en éxito no significa que tu interfaz deba pintar la foto como subida leyendo esa señal. El trabajador debe escribir su efecto en tu base de datos, y la interfaz debe observar tu base de datos. El estado del trabajo sirve para mostrar actividad y errores, no para representar hechos del dominio: recuerda que se poda a los pocos días y que en un arranque en frío puede no existir aunque el efecto sí ocurriera.
-</Callout>
 
 ## Publicar y consumir progreso
 
@@ -102,20 +98,21 @@ Hay además un patrón que evita el problema entero y que conviene considerar an
 
 Cuando el problema es que algo no ocurre, la observación desde la interfaz no ayuda: hay que salir del proceso y preguntar al sistema. Cuatro herramientas, de la más cómoda a la más cruda.
 
-<Cards>
-  <Card icon="🔎" title="Inspector de tareas">
-    Integrado en el entorno de desarrollo, muestra en vivo cada trabajo con su estado, su cadena, su entrada y su salida, y dibuja el grafo de dependencias. Es el primer sitio donde mirar.
-  </Card>
-  <Card icon="🩺" title="Emisión de diagnóstico">
-    Una emisión que hace volcar al registro los trabajos completados en el último día, los que están en ejecución y los planificados. Funciona sin depurador y sirve en compilaciones de prueba.
-  </Card>
-  <Card icon="🗓️" title="Volcado del planificador">
-    Muestra la cola real del sistema, no la de la librería: qué tareas hay registradas, con qué restricciones y cuáles están listas. Es donde se ve por qué algo no arranca.
-  </Card>
-  <Card icon="🧪" title="Pruebas instrumentadas">
-    El ayudante de inicialización de pruebas expone un controlador que permite dar por cumplidas las restricciones, el retraso o el periodo, y ejecutar el trabajo de forma determinista.
-  </Card>
-</Cards>
+**Inspector de tareas**
+
+Integrado en el entorno de desarrollo, muestra en vivo cada trabajo con su estado, su cadena, su entrada y su salida, y dibuja el grafo de dependencias. Es el primer sitio donde mirar.
+
+**Emisión de diagnóstico**
+
+Una emisión que hace volcar al registro los trabajos completados en el último día, los que están en ejecución y los planificados. Funciona sin depurador y sirve en compilaciones de prueba.
+
+**Volcado del planificador**
+
+Muestra la cola real del sistema, no la de la librería: qué tareas hay registradas, con qué restricciones y cuáles están listas. Es donde se ve por qué algo no arranca.
+
+**Pruebas instrumentadas**
+
+El ayudante de inicialización de pruebas expone un controlador que permite dar por cumplidas las restricciones, el retraso o el periodo, y ejecutar el trabajo de forma determinista.
 
 La emisión de diagnóstico es la más desconocida y la más útil en un dispositivo real donde el inspector no está disponible.
 
@@ -143,14 +140,14 @@ adb shell cmd jobscheduler run -f com.ejemplo.miapp 12345
 
 Por último, las pruebas. La inicialización de pruebas sustituye el ejecutor por uno síncrono y expone un controlador que permite declarar cumplidas las restricciones o vencido el retraso, con lo que un trabajo que en producción tardaría horas se ejecuta en el acto y de forma determinista. Es la única manera razonable de tener pruebas de cadenas completas, y su ausencia es la razón por la que tantos equipos descubren la semántica del corte transitivo en producción.
 
-<Callout type="dios" title="En un sistema asincrono y opaco, la observabilidad no es una herramienta: es parte del diseño">
-Hay una razón profunda por la que esta lección cierra el nivel y no se limita a listar utilidades de depuración, y es que la propiedad que hace valioso a este sistema es la misma que lo hace inauditable. Un sistema síncrono es fácil de depurar porque la causa y el efecto comparten pila, tiempo y proceso: cuando algo falla, hay un punto del programa donde estaba ocurriendo, hay una traza que lo demuestra y hay un instante concreto que examinar. Al desacoplar la invocación de la ejecución, se rompen las tres cosas a la vez. El fallo ya no tiene pila, porque quien encoló hace tres horas ya no existe. No tiene instante, porque la ejecución dependía de condiciones del entorno que nadie registró. Y muchas veces no tiene ni siquiera evento, porque el modo de fallo dominante no es que algo salga mal sino que algo no llegue a pasar, y la ausencia no genera trazas. Esta última asimetría es la clave y merece formularse con precisión: los sistemas síncronos fallan produciendo excepciones, y los sistemas diferidos fallan produciendo nada. Ninguna herramienta que espere una señal puede detectar la falta de señal. De ahí se sigue el corolario que separa a los equipos que operan estos sistemas con tranquilidad de los que viven con una ansiedad de fondo: la observabilidad del trabajo diferido no se añade cuando aparece el problema, porque cuando aparece el problema no hay nada que mirar. Se diseña antes, y consiste en tres decisiones que hay que tomar mientras se escribe el trabajador, no después. La primera es que todo efecto se escriba en tu propio almacenamiento persistente con marca de tiempo, de modo que la pregunta ocurrió esto y cuándo tenga respuesta local aunque la librería haya podado su registro. La segunda es que todo resultado terminal, especialmente el fallo, envíe una señal a tu sistema de telemetría con su motivo y su contador de intentos, porque el fallo definitivo de un trabajo es un incidente y hoy en la mayoría de las aplicaciones ni siquiera se cuenta. Y la tercera, la más olvidada, es medir el retraso: registrar el tiempo entre encolado y ejecución completada, y mirar su distribución, no su media. Un sistema en el que el percentil cincuenta es de dos minutos y el noventa y nueve de cuarenta horas es un sistema que funciona para ti en tu mesa y está roto para una fracción de usuarios que nunca te lo dirá, porque desde su punto de vista la aplicación no falló: simplemente no hizo nada.
-</Callout>
+**En un sistema asincrono y opaco, la observabilidad no es una herramienta: es parte del diseño**
 
-<Challenge title="Hazte visible el silencio">
+Hay una razón profunda por la que esta lección cierra el nivel y no se limita a listar utilidades de depuración, y es que la propiedad que hace valioso a este sistema es la misma que lo hace inauditable. Un sistema síncrono es fácil de depurar porque la causa y el efecto comparten pila, tiempo y proceso: cuando algo falla, hay un punto del programa donde estaba ocurriendo, hay una traza que lo demuestra y hay un instante concreto que examinar. Al desacoplar la invocación de la ejecución, se rompen las tres cosas a la vez. El fallo ya no tiene pila, porque quien encoló hace tres horas ya no existe. No tiene instante, porque la ejecución dependía de condiciones del entorno que nadie registró. Y muchas veces no tiene ni siquiera evento, porque el modo de fallo dominante no es que algo salga mal sino que algo no llegue a pasar, y la ausencia no genera trazas. Esta última asimetría es la clave y merece formularse con precisión: los sistemas síncronos fallan produciendo excepciones, y los sistemas diferidos fallan produciendo nada. Ninguna herramienta que espere una señal puede detectar la falta de señal. De ahí se sigue el corolario que separa a los equipos que operan estos sistemas con tranquilidad de los que viven con una ansiedad de fondo: la observabilidad del trabajo diferido no se añade cuando aparece el problema, porque cuando aparece el problema no hay nada que mirar. Se diseña antes, y consiste en tres decisiones que hay que tomar mientras se escribe el trabajador, no después. La primera es que todo efecto se escriba en tu propio almacenamiento persistente con marca de tiempo, de modo que la pregunta ocurrió esto y cuándo tenga respuesta local aunque la librería haya podado su registro. La segunda es que todo resultado terminal, especialmente el fallo, envíe una señal a tu sistema de telemetría con su motivo y su contador de intentos, porque el fallo definitivo de un trabajo es un incidente y hoy en la mayoría de las aplicaciones ni siquiera se cuenta. Y la tercera, la más olvidada, es medir el retraso: registrar el tiempo entre encolado y ejecución completada, y mirar su distribución, no su media. Un sistema en el que el percentil cincuenta es de dos minutos y el noventa y nueve de cuarenta horas es un sistema que funciona para ti en tu mesa y está roto para una fracción de usuarios que nunca te lo dirá, porque desde su punto de vista la aplicación no falló: simplemente no hizo nada.
+
+**Hazte visible el silencio**
+
 1. Observa un mismo trabajo por identificador, por etiqueta y por nombre único, y razona cuál de los tres sobrevive a un arranque en frío de la aplicación.
 2. Publica progreso en cada iteración de un bucle grande, mide el tiempo total y compáralo con una versión que publique cada cierto porcentaje.
 3. Encola un trabajo con una restricción imposible y localiza en el volcado del planificador la condición exacta que lo mantiene bloqueado.
 4. Lanza la emisión de diagnóstico en un dispositivo real y compara lo que informa con lo que muestra el inspector de tareas.
 5. Escribe una prueba instrumentada de una cadena de tres etapas forzando restricciones cumplidas, y verifica que un fallo en la segunda deja la tercera sin ejecutar.
-</Challenge>

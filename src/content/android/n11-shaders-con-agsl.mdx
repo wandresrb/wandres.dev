@@ -7,18 +7,12 @@ position: "11.5"
 duration: "18 min"
 ---
 
-<Lead>
 Todo lo anterior consistía en emitir órdenes: pinta este camino, rellena con este pincel, mezcla así. Con AGSL se cruza una frontera y se pasa a escribir el **programa que decide el color de cada píxel**, ejecutado en paralelo por la GPU millones de veces por frame. Es la herramienta más potente del nivel y también la más fácil de usar mal, porque su coste no depende de la complejidad de tu figura sino del número de píxeles que cubre, una métrica que la API no te muestra en ninguna parte.
-</Lead>
-
-<Goals>
 
 - Entender el modelo de ejecución de un shader de fragmento y qué significa AGSL en Android.
 - Pasar datos desde Kotlin al shader mediante uniformes y actualizarlos por frame.
 - Integrar un shader en Compose como pincel de relleno o como efecto sobre el contenido.
 - Evaluar el coste por píxel, la compilación inicial y la degradación en versiones antiguas.
-
-</Goals>
 
 ## Un programa que corre una vez por píxel
 
@@ -75,18 +69,20 @@ fun FondoOndulado(color: Color, modifier: Modifier = Modifier) {
 
 El reparto entre los dos bloques vuelve a ser la clave. El tamaño y el color se asignan en el bloque de caché porque solo cambian cuando cambia el nodo; el tiempo se asigna en el frame porque cambia siempre. Y `ShaderBrush` convierte el `RuntimeShader` en un `Brush` cualquiera, lo que significa que se puede usar en `drawRect`, en `drawPath`, en el relleno de un texto o en cualquier sitio donde antes ponías un color plano.
 
-<Callout type="info" title="Dos maneras de aplicar un shader">
-Como **pincel**, el shader genera color desde cero y rellena una figura: fondos animados, ruido, degradados imposibles. Como **efecto**, en cambio, recibe el contenido ya dibujado del nodo mediante un shader de entrada y lo transforma: distorsiones, desenfoques propios, ondas sobre una imagen. La segunda vía se conecta con `RenderEffect.createRuntimeShaderEffect` y se aplica dentro de `graphicsLayer`, y su coste es mayor porque exige capturar el contenido en una textura intermedia.
-</Callout>
+**Dos maneras de aplicar un shader**
 
-<Mermaid code={`flowchart TD
+Como **pincel**, el shader genera color desde cero y rellena una figura: fondos animados, ruido, degradados imposibles. Como **efecto**, en cambio, recibe el contenido ya dibujado del nodo mediante un shader de entrada y lo transforma: distorsiones, desenfoques propios, ondas sobre una imagen. La segunda vía se conecta con `RenderEffect.createRuntimeShaderEffect` y se aplica dentro de `graphicsLayer`, y su coste es mayor porque exige capturar el contenido en una textura intermedia.
+
+```mermaid
+flowchart TD
   K[codigo Kotlin] --> U[uniformes por frame]
   U --> S[RuntimeShader compilado]
   S --> B[ShaderBrush rellena una figura]
   S --> R[RenderEffect transforma el contenido]
   B --> G[GPU ejecuta main por cada pixel]
   R --> G
-  class G t-green`} />
+  class G t-green
+```
 
 La vía del efecto tiene su propia mecánica. El shader declara un uniforme de tipo shader que representa el contenido ya dibujado, lo muestrea en la coordenada que decida —desplazada, girada o distorsionada— y devuelve el color resultante. Desde Kotlin se enlaza ese uniforme con el contenido del nodo y se cuelga el efecto de la capa de render.
 
@@ -111,20 +107,21 @@ La aritmética del coste es despiadadamente simple y casi nadie la hace. Un shad
 
 Hay además tres costes que no aparecen en esa cuenta. El primero es la **compilación del shader**, que ocurre la primera vez que se usa y puede provocar un salto perceptible justo al abrir la pantalla; se mitiga creando el `RuntimeShader` antes de necesitarlo y dibujando una vez fuera de la vista. El segundo es el **sobredibujo**: un shader aplicado a un nodo tapado por otro se ejecuta igualmente si no se recorta. El tercero es el muestreo de contenido, mucho más caro que la aritmética pura, sobre todo si cada píxel lee varias muestras vecinas como hacen los desenfoques.
 
-<Cards>
-  <Card icon="✅" title="Merece la pena">
-    Efectos imposibles de otro modo: distorsiones continuas, ruido procedural, transiciones que deforman contenido, degradados con banding corregido. Cuando el efecto es la identidad visual del producto y cubre un área acotada.
-  </Card>
-  <Card icon="⚠️" title="Piénsalo dos veces">
-    Fondos animados a pantalla completa que corren siempre, aunque no haya interacción. Consumen batería de forma continua y rara vez añaden valor proporcional a su coste.
-  </Card>
-  <Card icon="❌" title="No compensa">
-    Todo lo que un gradiente, una imagen precalculada o unas primitivas resuelven igual de bien. Un degradado con `Brush` cuesta una fracción y funciona en todas las versiones del sistema.
-  </Card>
-  <Card icon="🔬" title="Cómo verificarlo">
-    Perfilador de la GPU y barra de renderizado con la app en un dispositivo de gama media real, midiendo con y sin el efecto. La intuición sobre coste gráfico es notoriamente mala.
-  </Card>
-</Cards>
+**Merece la pena**
+
+Efectos imposibles de otro modo: distorsiones continuas, ruido procedural, transiciones que deforman contenido, degradados con banding corregido. Cuando el efecto es la identidad visual del producto y cubre un área acotada.
+
+**Piénsalo dos veces**
+
+Fondos animados a pantalla completa que corren siempre, aunque no haya interacción. Consumen batería de forma continua y rara vez añaden valor proporcional a su coste.
+
+**No compensa**
+
+Todo lo que un gradiente, una imagen precalculada o unas primitivas resuelven igual de bien. Un degradado con `Brush` cuesta una fracción y funciona en todas las versiones del sistema.
+
+**Cómo verificarlo**
+
+Perfilador de la GPU y barra de renderizado con la app en un dispositivo de gama media real, midiendo con y sin el efecto. La intuición sobre coste gráfico es notoriamente mala.
 
 ## Compatibilidad y degradación
 
@@ -143,13 +140,13 @@ fun FondoDeMarca(color: Color, modifier: Modifier = Modifier) {
 
 Diseñar así obliga a una disciplina sana: el efecto tiene que ser **prescindible por construcción**. Si la información que transmite el shader no existe en la versión de respaldo, el efecto estaba haciendo un trabajo que no le correspondía, y ese es un olor de diseño mucho antes que un problema de compatibilidad.
 
-<Callout type="dios" title="El shader invierte la economía del dibujo, y con ella tu manera de razonar">
-Durante toda tu vida como programador de interfaces has razonado sobre coste en términos del número de elementos: cien filas cuestan más que diez, un árbol profundo más que uno plano, una recomposición más que un repintado. Al escribir un shader esa métrica deja de aplicarse por completo y es sustituida por otra que resulta ajena hasta que se interioriza: el coste ya no depende de cuántas cosas dibujas sino de **cuántos píxeles cubres y cuánta aritmética gasta cada uno**. Un efecto que ocupa un icono de cuarenta y ocho dp y otro idéntico que ocupa la pantalla entera son el mismo código con un factor de mil entre sus facturas. Este cambio de unidad de medida es exactamente el que separa la programación de interfaces de la programación gráfica, y explica por qué los desarrolladores de videojuegos hablan de presupuestos de relleno y de ancho de banda mientras los de apps hablan de recomposiciones: son dos disciplinas mirando el mismo silicio desde extremos opuestos. Aprender AGSL, por eso, vale bastante más que el efecto concreto que consigas: te obliga a pensar en paralelo y sin estado, a expresar un problema como una función pura de la posición, a razonar sobre continuidad y suavizado en lugar de sobre bucles y condicionales, y a preguntarte por primera vez cuánta energía cuesta un adorno. Es un conocimiento que se transfiere íntegro a la web, a los motores de juego y a cualquier plataforma con GPU, porque lo que estás aprendiendo no es una API de Android sino el modelo de cómputo del hardware gráfico moderno. Y la madurez final consiste en saber que la respuesta correcta a la mayoría de los problemas visuales **no** es un shader: la potencia se reconoce mejor por la frecuencia con que se decide no usarla que por la frecuencia con que se despliega.
-</Callout>
+**El shader invierte la economía del dibujo, y con ella tu manera de razonar**
 
-<Challenge title="Un efecto que se pueda apagar">
+Durante toda tu vida como programador de interfaces has razonado sobre coste en términos del número de elementos: cien filas cuestan más que diez, un árbol profundo más que uno plano, una recomposición más que un repintado. Al escribir un shader esa métrica deja de aplicarse por completo y es sustituida por otra que resulta ajena hasta que se interioriza: el coste ya no depende de cuántas cosas dibujas sino de **cuántos píxeles cubres y cuánta aritmética gasta cada uno**. Un efecto que ocupa un icono de cuarenta y ocho dp y otro idéntico que ocupa la pantalla entera son el mismo código con un factor de mil entre sus facturas. Este cambio de unidad de medida es exactamente el que separa la programación de interfaces de la programación gráfica, y explica por qué los desarrolladores de videojuegos hablan de presupuestos de relleno y de ancho de banda mientras los de apps hablan de recomposiciones: son dos disciplinas mirando el mismo silicio desde extremos opuestos. Aprender AGSL, por eso, vale bastante más que el efecto concreto que consigas: te obliga a pensar en paralelo y sin estado, a expresar un problema como una función pura de la posición, a razonar sobre continuidad y suavizado en lugar de sobre bucles y condicionales, y a preguntarte por primera vez cuánta energía cuesta un adorno. Es un conocimiento que se transfiere íntegro a la web, a los motores de juego y a cualquier plataforma con GPU, porque lo que estás aprendiendo no es una API de Android sino el modelo de cómputo del hardware gráfico moderno. Y la madurez final consiste en saber que la respuesta correcta a la mayoría de los problemas visuales **no** es un shader: la potencia se reconoce mejor por la frecuencia con que se decide no usarla que por la frecuencia con que se despliega.
+
+**Un efecto que se pueda apagar**
+
 1. Escribe un shader AGSL que produzca un halo radial animado y aplícalo como `ShaderBrush` sobre un `Box` de tamaño acotado.
 2. Separa la asignación de uniformes entre el bloque de caché y el frame, y comprueba que el tamaño solo se escribe al redimensionar.
 3. Aplica el mismo shader como `RenderEffect` sobre una imagen mediante `graphicsLayer` y compara el coste medido con la versión de pincel.
 4. Implementa la ruta de respaldo con un gradiente para dispositivos anteriores a Android 13 y decide, con los números delante, si el shader se queda o se va.
-</Challenge>

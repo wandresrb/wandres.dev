@@ -16,6 +16,7 @@ export interface Database {
 }
 export interface RuntimeEnv extends AuthEnv, GitHubEnv {
   DB: Database;
+  HYPERDRIVE: { connectionString: string };
   AUTH_LIMIT?: RateLimiter;
   API_LIMIT?: RateLimiter;
   METRICS?: MetricsDataset;

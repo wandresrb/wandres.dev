@@ -7,18 +7,12 @@ position: "35.3"
 duration: "22 min"
 ---
 
-<Lead>
 Automatizar la firma es el momento en que la integración continua deja de ser una comodidad y pasa a ser un problema de seguridad con consecuencias irreversibles. Hasta ese punto, lo peor que puede ocurrir en el peor de los flujos es que alguien compile algo que no debía. A partir de ahí, la máquina que ejecuta tus flujos tiene acceso a la identidad criptográfica de tu aplicación, la misma que determina si una actualización puede reemplazar a la instalada en el teléfono de un usuario, y esa identidad no se puede revocar, ni rotar sin coordinación, ni recuperar si se pierde. La firma no autentica el binario ante un servidor que pueda cambiar de opinión: autentica la continuidad de la aplicación ante el sistema operativo, y esa relación se estableció el día de la primera publicación.
-</Lead>
-
-<Goals>
 
 - Formular el modelo de amenaza de la firma automatizada y decidir qué se protege de quién.
 - Transportar el almacén de claves como secreto codificado y reconstruirlo sin dejar rastro en disco.
 - Inyectar las contraseñas por entorno de forma que el proceso de compilación las consuma sin escribirlas.
 - Enumerar las vías de fuga menos evidentes y cerrarlas antes de que alguien las encuentre.
-
-</Goals>
 
 ## El modelo de amenaza: qué se protege y de quién
 
@@ -28,20 +22,21 @@ De ese análisis salen tres principios que ordenan todo lo demás. El primero es
 
 Existe además una asimetría de daño que conviene tener presente. Filtrar la clave de subida a la tienda es grave pero recuperable: se revoca, se registra una nueva y las publicaciones futuras usan la nueva. Filtrar la clave de firma de aplicación en el modelo antiguo, donde el binario que llega al dispositivo va firmado con ella, es catastrófico e irreversible, porque cualquiera puede producir actualizaciones que el sistema operativo aceptará como legítimas. Esa asimetría es, por sí sola, el argumento decisivo a favor de delegar la firma final en la tienda.
 
-<Cards>
-  <Card icon="🔐" title="Clave de subida">
-    Identifica al publicador ante la tienda. Es revocable y sustituible, y es la única que debe tocar tu flujo.
-  </Card>
-  <Card icon="🏛️" title="Clave de aplicación">
-    La que el dispositivo verifica en cada actualización. Custodiada por la tienda en el modelo moderno.
-  </Card>
-  <Card icon="📼" title="Secreto codificado">
-    El almacén viaja como texto en `base64` porque el almacén de secretos guarda cadenas, no ficheros binarios.
-  </Card>
-  <Card icon="🙈" title="Enmascarado">
-    Todo valor derivado de un secreto debe registrarse como enmascarado para que no aparezca en los registros.
-  </Card>
-</Cards>
+**Clave de subida**
+
+Identifica al publicador ante la tienda. Es revocable y sustituible, y es la única que debe tocar tu flujo.
+
+**Clave de aplicación**
+
+La que el dispositivo verifica en cada actualización. Custodiada por la tienda en el modelo moderno.
+
+**Secreto codificado**
+
+El almacén viaja como texto en `base64` porque el almacén de secretos guarda cadenas, no ficheros binarios.
+
+**Enmascarado**
+
+Todo valor derivado de un secreto debe registrarse como enmascarado para que no aparezca en los registros.
 
 ## Transportar el almacén: por qué codificado y qué implica
 
@@ -75,9 +70,9 @@ base64 -i upload-keystore.jks -o keystore.b64
   run: rm -f "$RUNNER_TEMP/upload.jks"
 ```
 
-<Callout type="warn" title="Lo que nunca debe aparecer en un paso de shell">
+**Lo que nunca debe aparecer en un paso de shell**
+
 Tres construcciones bastan para arruinar todo el esquema. La primera es activar la traza de comandos del intérprete, que imprime cada línea expandida incluyendo los valores de las variables. La segunda es cualquier volcado del entorno completo con fines de depuración, que la plataforma no puede enmascarar de forma fiable cuando el valor aparece transformado. La tercera es pasar la contraseña como argumento de línea de comandos en lugar de por entorno, porque queda visible para cualquier proceso del sistema que enumere la tabla de procesos y aparece en los mensajes de error de la propia herramienta cuando falla el análisis de argumentos.
-</Callout>
 
 ## El entorno y la configuración de firma en Gradle
 
@@ -120,7 +115,8 @@ apksigner verify --print-certs --verbose app-release.apk
 keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS"
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Secreto en base64 en el almacen de la plataforma] --> B[Paso de reconstruccion]
   B --> C[Fichero temporal fuera del arbol de trabajo]
   D[Contrasenas como variables de entorno] --> E[Proceso de gradle]
@@ -131,7 +127,8 @@ keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS"
   E --> I[Paso de limpieza siempre]
   I --> J[Fichero temporal eliminado]
   class J t-green
-  class A t-yellow`} />
+  class A t-yellow
+```
 
 ## Las fugas que nadie anticipa
 
@@ -141,18 +138,18 @@ La segunda son los flujos disparados por ramas ajenas. Un pull request desde una
 
 La tercera es el registro producido por herramientas de terceros que no saben que están manejando un secreto. Un plugin que imprime su configuración al arrancar, una acción que reporta las variables que ha recibido, una herramienta de subida que incluye la petición completa en su mensaje de error. La plataforma enmascara los valores exactos de los secretos que conoce, pero no enmascara transformaciones de esos valores, de modo que un secreto que aparece decodificado, troceado o vuelto a codificar de otra forma atraviesa el filtro sin problema. Cuando un paso derive un valor sensible nuevo, hay que registrarlo explícitamente como enmascarado.
 
-<Callout type="tip" title="Reducir el alcance antes que reforzar la custodia">
+**Reducir el alcance antes que reforzar la custodia**
+
 La medida más eficaz no es proteger mejor la clave sino necesitarla menos veces. Un flujo bien diseñado firma en un trabajo aislado, con permisos mínimos, que recibe el artefacto sin firmar como entrada y devuelve el firmado como salida, sin ejecutar ninguna acción de terceros ni ningún código del repositorio más allá de la propia invocación de firma. Ese trabajo puede además restringirse a un entorno protegido que exija aprobación manual y que limite las ramas desde las que puede invocarse. Con esa separación, comprometer el resto del pipeline deja de implicar comprometer la clave.
-</Callout>
 
-<Callout type="dios" title="La clave no firma el binario: firma la continuidad">
+**La clave no firma el binario: firma la continuidad**
+
 Hay una confusión conceptual muy extendida sobre qué hace exactamente una firma en Android, y desmontarla cambia por completo la percepción del riesgo. Instintivamente uno piensa que la firma certifica que el binario es auténtico, como el sello de un notario sobre un documento. Pero el sistema operativo no consulta a ninguna autoridad, no valida ninguna cadena de certificación contra una raíz de confianza y no le importa quién eres: el certificado es autofirmado y podría decir cualquier cosa. Lo único que el sistema comprueba, en el momento de instalar una actualización, es que la clave que firma el paquete nuevo sea la misma que firmó el que ya está instalado. La firma no establece identidad, establece continuidad. Esta distinción tiene consecuencias que se sienten años después. Significa que el valor de la clave no reside en su secreto sino en su permanencia, y que perderla es tan grave como filtrarla, porque una clave perdida rompe la cadena y obliga a publicar una aplicación nueva que ningún usuario actualizará automáticamente. Significa también que el modelo de firma delegada a la tienda no es una comodidad administrativa sino un cambio arquitectónico profundo: introduce una indirección entre la identidad que tú controlas y la que el dispositivo verifica, de modo que la primera se vuelve rotable mientras la segunda permanece estable bajo custodia de un tercero con procedimientos de recuperación. Es el mismo movimiento que la industria hizo hace décadas al separar credenciales de sesión de credenciales de identidad, y por los mismos motivos. Y explica por qué la pregunta correcta al diseñar un flujo de firma no es cómo proteger mejor la clave, sino cómo reducir el conjunto de cosas cuya pérdida sería irreversible.
-</Callout>
 
-<Challenge title="Intenta filtrar tu propia clave">
+**Intenta filtrar tu propia clave**
+
 1. Revisa cada paso de tus flujos buscando trazas de comandos, volcados de entorno y contraseñas pasadas como argumento en lugar de por entorno.
 2. Descarga un artefacto real producido por tu pipeline, descomprímelo y busca dentro cualquier rastro del almacén o de las contraseñas.
 3. Comprueba si algún flujo con acceso a secretos puede dispararse desde una bifurcación, y elimina esa posibilidad si existe.
 4. Verifica la huella del certificado del último artefacto publicado y compárala con la que la tienda declara como esperada.
 5. Aísla la firma en un trabajo propio con permisos mínimos y un entorno protegido, y comprueba que el resto del pipeline sigue funcionando sin ver ningún secreto.
-</Challenge>

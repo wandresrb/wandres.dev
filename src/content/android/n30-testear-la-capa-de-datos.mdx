@@ -7,18 +7,12 @@ position: "30.2"
 duration: "22 min"
 ---
 
-<Lead>
 La capa de datos tiene una propiedad que la distingue del resto de la aplicación: sus dependencias externas son sustituibles por implementaciones reales y rápidas. La base de datos puede vivir en memoria y comportarse exactamente igual que en disco porque es el mismo motor; el servidor puede vivir en el propio proceso de prueba y hablar el mismo protocolo que el de producción porque es un servidor de verdad. Eso significa que aquí no hace falta elegir entre fidelidad y velocidad, que es el compromiso que envenena las demás capas. Y sin embargo es la capa donde más se simula, donde más suites verifican que un método delegó en otro método y donde más equipos descubren en producción que su caché nunca se invalidaba. Esta lección construye el banco hermético que hace innecesarios casi todos esos dobles, y después delimita con precisión el puñado de sitios donde el doble sigue siendo la herramienta correcta.
-</Lead>
-
-<Goals>
 
 - Montar bases de datos `Room` en memoria con ejecutores deterministas y verificar migraciones contra los esquemas exportados.
 - Sustituir la red por un servidor local y afirmar tanto sobre la respuesta consumida como sobre la petición emitida.
 - Ejercitar el repositorio completo para verificar su política de reconciliación entre caché y red.
 - Decidir con criterio cuándo un doble de prueba aporta información y cuándo la destruye.
-
-</Goals>
 
 ## Room en memoria: la base de datos real sin disco
 
@@ -67,9 +61,9 @@ Las migraciones merecen párrafo aparte porque son el único defecto de esta cap
 }
 ```
 
-<Callout type="warn" title="Validar el esquema no valida los datos">
+**Validar el esquema no valida los datos**
+
 La utilidad de migración comprueba que la estructura resultante coincide con la esperada, y ahí se detiene. Una migración que crea la columna correcta y deja todas las filas a nulo pasa esa validación sin protestar. Por eso toda prueba de migración debe insertar filas representativas antes y afirmar sobre su contenido después: la validación de esquema es la mitad barata, y la conservación de datos es la mitad que importa.
-</Callout>
 
 ## La red como un servidor de verdad en el propio proceso
 
@@ -99,11 +93,12 @@ private val api: NotasApi = Retrofit.Builder()
 
 Para escenarios con varias llamadas concurrentes, la cola por orden de llegada deja de ser suficiente y conviene instalar un despachador que responda según la ruta. Y para probar el camino desagradable, el servidor sabe hacer cosas que un doble no sabe imitar: devolver un cuerpo cortado a la mitad, aplicar un retardo mayor que el tiempo de espera del cliente o cerrar la conexión al inicio del cuerpo. Esas tres respuestas encuentran más defectos que veinte casos con código 200, porque el manejo de errores casi nunca se ejercita.
 
-<Callout type="tip" title="Guarda las respuestas como ficheros, no como cadenas">
-Un cuerpo JSON incrustado en el código de la prueba envejece mal y nadie lo compara nunca con lo que el servidor real devuelve. Colocado en los recursos del conjunto de prueba, puede regenerarse desde una captura auténtica, revisarse en el control de versiones como cualquier otro artefacto y compartirse entre pruebas. Cuando la respuesta real cambia, el fichero es el único sitio donde hay que tocar.
-</Callout>
+**Guarda las respuestas como ficheros, no como cadenas**
 
-<Mermaid code={`flowchart LR
+Un cuerpo JSON incrustado en el código de la prueba envejece mal y nadie lo compara nunca con lo que el servidor real devuelve. Colocado en los recursos del conjunto de prueba, puede regenerarse desde una captura auténtica, revisarse en el control de versiones como cualquier otro artefacto y compartirse entre pruebas. Cuando la respuesta real cambia, el fichero es el único sitio donde hay que tocar.
+
+```mermaid
+flowchart LR
   A[Test] --> B[Repositorio real]
   B --> C[DAO real sobre Room en memoria]
   B --> D[Cliente HTTP real]
@@ -112,7 +107,8 @@ Un cuerpo JSON incrustado en el código de la prueba envejece mal y nadie lo com
   A --> G[Afirmaciones sobre el estado observable]
   A --> H[Afirmaciones sobre la peticion grabada]
   class C t-green
-  class E t-blue`} />
+  class E t-blue
+```
 
 ## El repositorio completo: probar la política, no la delegación
 
@@ -140,29 +136,30 @@ Dos detalles hacen que esta prueba sea determinista y no una lotería. El primer
 
 Nada de lo anterior implica que los dobles sobren. Implica que su lugar es más estrecho de lo que suele asumirse y que conviene enunciarlo con precisión. Un doble aporta cuando la dependencia es lenta de forma irreducible, cuando es no determinista por naturaleza —el reloj, el generador de aleatorios, el identificador del dispositivo—, cuando produce efectos que no se pueden observar desde la prueba, o cuando lo que se quiere provocar es un estado que la implementación real no permite alcanzar a voluntad. Conviene además distinguir dos figuras que se confunden y que se comportan de forma opuesta. Un falso es una implementación alternativa completa y correcta que mantiene su propio estado: se le pide algo y responde con coherencia, y por tanto puede sustituir a la real sin que la prueba tenga que saberlo. Un simulacro con expectativas verifica interacciones: afirma que se llamó a tal método con tales argumentos. Lo primero prueba comportamiento, lo segundo prueba implementación, y una suite construida sobre lo segundo se convierte en un molde de escayola que impide cualquier refactorización sin aportar ninguna garantía sobre el resultado observable.
 
-<Cards>
-  <Card icon="⏰" title="Reloj y aleatorio">
-    Inyecta una fuente de tiempo controlable. Toda expiración de caché probada con el reloj del sistema es una prueba que fallará una madrugada.
-  </Card>
-  <Card icon="🧱" title="Falso con estado">
-    Para una fuente sin implementación rápida disponible, escribe una implementación real y sencilla. Se comporta, no solo responde.
-  </Card>
-  <Card icon="🚫" title="Simulacro de la propia clase">
-    Simular una dependencia que ya tiene implementación en memoria y rápida no ahorra tiempo y elimina toda la información valiosa.
-  </Card>
-  <Card icon="🔍" title="Verificar llamadas">
-    Reserva la verificación de interacciones para efectos invisibles desde fuera, como una llamada de telemetría, no para el paso de datos.
-  </Card>
-</Cards>
+**Reloj y aleatorio**
 
-<Callout type="dios" title="Probar el contrato con el mundo, no el reflejo de tu propio código">
+Inyecta una fuente de tiempo controlable. Toda expiración de caché probada con el reloj del sistema es una prueba que fallará una madrugada.
+
+**Falso con estado**
+
+Para una fuente sin implementación rápida disponible, escribe una implementación real y sencilla. Se comporta, no solo responde.
+
+**Simulacro de la propia clase**
+
+Simular una dependencia que ya tiene implementación en memoria y rápida no ahorra tiempo y elimina toda la información valiosa.
+
+**Verificar llamadas**
+
+Reserva la verificación de interacciones para efectos invisibles desde fuera, como una llamada de telemetría, no para el paso de datos.
+
+**Probar el contrato con el mundo, no el reflejo de tu propio código**
+
 Hay una razón estructural por la que la capa de datos es donde las suites fallan más silenciosamente, y merece formularse sin rodeos: es la única capa cuyo comportamiento correcto está definido por sistemas que no controlas. El motor de la base de datos decide qué significa un conflicto de clave única, el servidor decide qué devuelve cuando el cursor caducó, el protocolo decide qué pasa cuando la conexión se corta a mitad del cuerpo. Toda prueba que sustituya esos sistemas por una imitación escrita por el mismo equipo que escribió el código bajo prueba está verificando una hipótesis contra sí misma, y ese procedimiento no puede producir información nueva: si el desarrollador entendió mal el comportamiento del conflicto de clave única, escribirá el doble con el mismo malentendido y la prueba pasará con orgullo mientras el dispositivo del usuario lanza una excepción. Esta es la asimetría decisiva y la que justifica todo el aparato de esta lección: usar el motor real en memoria y un servidor real en el proceso no es una preferencia por la integración sobre la unidad, es la única forma de que la prueba pueda contradecirte. Y de ahí se sigue el criterio que conviene llevarse por encima de cualquier herramienta concreta: al elegir entre una implementación real rápida y un doble, la pregunta correcta no es cuál es más cómoda de montar sino cuál de las dos puede sorprenderte. Un doble nunca puede, porque solo sabe lo que ya sabías cuando lo escribiste; un motor real puede, y cada vez que lo hace acabas de comprar información que no tenías por el precio de un milisegundo. Cuando la implementación real es rápida y determinista, sustituirla por una imitación no es simplificar la prueba, es cambiar una prueba por una tautología cuidadosamente redactada.
-</Callout>
 
-<Challenge title="Monta el banco hermético de tu capa de datos">
+**Monta el banco hermético de tu capa de datos**
+
 1. Convierte tus pruebas de DAO a base de datos en memoria con ejecutores directos y añade una que afirme sobre reemisión de flujo tras una escritura.
 2. Activa la exportación de esquemas y escribe una prueba por cada migración pendiente que inserte filas antes y verifique su contenido después.
 3. Sustituye cualquier doble del cliente de red por un servidor local y añade tres pruebas del camino desagradable: cuerpo truncado, retardo mayor que el tiempo de espera y código 500.
 4. Escribe la prueba del repositorio completo que verifique caché primero, escritura posterior y una sola petición ante dos consumidores simultáneos.
 5. Inventaría tus simulacros con verificación de llamadas y elimina todos los que verifiquen paso de datos entre capas que ya puedes observar por su estado.
-</Challenge>

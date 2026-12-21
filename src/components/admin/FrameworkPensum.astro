@@ -1,0 +1,164 @@
+---
+// Un marco visto como pensum. CS2023: filas = áreas (agrupadas por área de
+// competencia), columnas = nivel (obligatorias, profundización, electivas) y
+// cada unidad es una "materia" con sus horas. SWEBOK no trae horas ni niveles:
+// sus áreas van como materias agrupadas como las agrupa la guía.
+import type { PensumArea, Tier } from "@lib/admin/frameworks";
+
+interface Props {
+  frameworkId: string;
+  areas: PensumArea[];
+  totals: Record<Tier, number>;
+}
+
+const { frameworkId, areas, totals } = Astro.props;
+const hasUnits = areas.some((a) => a.units.length > 0);
+const h = (n: number) => `${n.toLocaleString("es")} h`;
+const href = (area: string, anchor?: string) =>
+  `/admin/frameworks/${frameworkId}/${area}${anchor ? `#${anchor}` : ""}`;
+
+const columns: { tier: Tier; label: string; hint: string }[] = [
+  { tier: "cs_core", label: "Obligatorias", hint: "CS Core" },
+  { tier: "ka_core", label: "Profundización", hint: "KA Core" },
+  { tier: "non_core", label: "Electivas", hint: "Non-core" },
+];
+const competencyLabels: Record<string, string> = {
+  software: "Software",
+  systems: "Sistemas",
+  applications: "Aplicaciones",
+};
+const groups = [...Object.keys(competencyLabels), null].map((c) => ({
+  label: c ? competencyLabels[c] : "Transversales",
+  areas: areas.filter((a) => (c ? a.competency === c : !a.competency || !(a.competency in competencyLabels))),
+})).filter((g) => g.areas.length > 0);
+
+// SWEBOK: práctica de la ingeniería, la profesión y los fundamentos.
+const swebokGroup = (code: string) =>
+  ["FC", "FM", "FE"].includes(code) ? "Fundamentos" : ["PRO", "ECO"].includes(code) ? "Profesión" : "Práctica";
+const swebokGroups = ["Práctica", "Profesión", "Fundamentos"].map((label) => ({
+  label,
+  areas: areas.filter((a) => swebokGroup(a.code) === label),
+}));
+---
+
+{
+  hasUnits ? (
+    <div class="flex flex-col gap-3">
+      <p class="type-caption text-muted-foreground">
+        Cada tarjeta es una unidad, con las horas que le da el marco en ese nivel. Pasa el cursor para ver con qué
+        unidades se cruza.
+      </p>
+      <div class="-mx-4 overflow-x-auto px-4 pb-2 lg:-mx-8 lg:px-8">
+        <div id="pensum" class="grid min-w-[72rem] grid-cols-[12rem_repeat(3,minmax(0,1fr))] gap-x-4">
+          <div />
+          {columns.map((c) => (
+            <div class="sticky top-16 z-10 flex items-baseline gap-2 border-b border-border bg-background pt-1 pb-2">
+              <h2 class="type-label">{c.label}</h2>
+              <span class="type-caption text-muted-foreground">{c.hint}</span>
+              {totals[c.tier] > 0 && <span class="ml-auto type-data text-muted-foreground">{h(totals[c.tier])}</span>}
+            </div>
+          ))}
+          {groups.map((g) => (
+            <>
+              <p class="col-span-4 mt-5 mb-1 type-caption font-medium tracking-wide text-muted-foreground uppercase">
+                {g.label}
+              </p>
+              {g.areas.map((a) => (
+                <>
+                  <a href={href(a.code)} class="flex flex-col border-t border-border py-2.5 pr-2 hover:text-foreground">
+                    <span class="type-data text-muted-foreground">{a.code}</span>
+                    <span class="font-medium leading-snug hover:underline">{a.name}</span>
+                  </a>
+                  {columns.map((c) => {
+                    const cell = a.units.filter((u) => u.tiers[c.tier]);
+                    return (
+                      <div class="flex flex-wrap content-start gap-1.5 border-t border-border py-2.5">
+                        {cell.map((u) => {
+                          const slot = u.tiers[c.tier]!;
+                          return (
+                            <a
+                              href={href(a.code, u.code)}
+                              data-unit={u.code}
+                              data-related={u.related.join(" ")}
+                              title={u.titleEn}
+                              style={`flex: ${Math.max(1, slot.hours)} 1 9rem`}
+                              class="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card px-2.5 py-2 transition-opacity outline-row hover:bg-muted/40 data-[rel=dim]:opacity-25 data-[rel=self]:ring-2 data-[rel=self]:ring-ring data-[rel=cruce]:ring-1 data-[rel=cruce]:ring-foreground/40"
+                            >
+                              <span class="type-body-sm leading-snug font-medium">{u.title}</span>
+                              <span class="flex items-baseline justify-between gap-2 type-caption text-muted-foreground">
+                                <span class="type-data">{u.code.slice(a.code.length + 1)}</span>
+                                <span>{slot.hours > 0 ? h(slot.hours) : `${slot.topics} temas`}</span>
+                              </span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </>
+              ))}
+            </>
+          ))}
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div class="flex flex-col gap-6">
+      {swebokGroups.map((g) => (
+        <section class="flex flex-col gap-2">
+          <div class="flex items-baseline gap-2 border-b border-border pb-2">
+            <h2 class="type-label">{g.label}</h2>
+            <span class="type-data text-muted-foreground">{g.areas.length}</span>
+          </div>
+          <ul class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
+            {g.areas.map((a) => (
+              <li>
+                <a
+                  href={href(a.code)}
+                  class="flex h-full flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 outline-row hover:bg-muted/40"
+                >
+                  <span class="flex items-baseline justify-between gap-2">
+                    <span class="font-medium leading-snug">{a.name}</span>
+                    <span class="type-data text-muted-foreground">{a.code}</span>
+                  </span>
+                  <ol class="flex flex-col gap-0.5">
+                    {a.topics.map((t) => (
+                      <li class="flex gap-2 type-caption text-muted-foreground">
+                        <span class="w-4 shrink-0 type-data">{t.label}</span>
+                        <span>{t.title}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+<script>
+  // Al pasar por una unidad se resaltan todas sus apariciones (una unidad
+  // mixta está en más de una columna) y las unidades con que se cruza.
+  const pensum = document.getElementById("pensum");
+  if (pensum) {
+    const cards = [...pensum.querySelectorAll<HTMLElement>("[data-unit]")];
+    const show = (card: HTMLElement) => {
+      const id = card.dataset.unit!;
+      const related = new Set((card.dataset.related ?? "").split(" ").filter(Boolean));
+      for (const c of cards)
+        c.dataset.rel = c.dataset.unit === id ? "self" : related.has(c.dataset.unit!) ? "cruce" : "dim";
+    };
+    const clear = () => cards.forEach((c) => delete c.dataset.rel);
+    for (const c of cards) {
+      c.addEventListener("pointerenter", () => show(c));
+      c.addEventListener("focus", () => show(c));
+    }
+    pensum.addEventListener("pointerleave", clear);
+    pensum.addEventListener("focusout", (e) => {
+      if (!pensum.contains(e.relatedTarget as Node | null)) clear();
+    });
+  }
+</script>

@@ -7,19 +7,13 @@ position: "47.4"
 duration: "24 min"
 ---
 
-<Lead>
 El modelo de las lecciones anteriores es correcto y a la vez sería inviable si se implementara literalmente. Un objeto por fichero significa que un repositorio con tres millones de objetos tiene tres millones de ficheros, que cada versión de un fichero de veinte megas ocupa veinte megas comprimidos, y que enviar una historia por la red requiere tantas peticiones como objetos falten. Git resuelve las tres cosas con una única pieza, el fichero empaquetado, y lo hace sin tocar ni un ápice del modelo lógico: los objetos siguen siendo inmutables, siguen nombrándose por su contenido y siguen teniendo el mismo identificador. Solo cambia dónde y cómo están sus bytes. Esta lección explica el formato, muestra cómo se eligen las bases de los deltas, mide el resultado en un repositorio real y nombra sin adornos qué se paga a cambio, porque ese compromiso entre espacio y coste de acceso es el que reaparece en cualquier sistema local-first que crezca lo suficiente.
-</Lead>
-
-<Goals>
 
 - Entender la diferencia entre objeto suelto y objeto empaquetado y por qué ambos coexisten.
 - Comprender cómo se busca la base de un delta y qué papel juegan la ventana y la profundidad.
 - Leer con `git verify-pack` la longitud de las cadenas de delta de un repositorio propio.
 - Medir la diferencia entre tamaño lógico y tamaño en disco de un mismo objeto.
 - Nombrar con precisión el coste que se paga al leer un objeto que está al final de una cadena.
-
-</Goals>
 
 ## Del objeto suelto al conjunto empaquetado
 
@@ -49,9 +43,9 @@ git unpack-objects < /tmp/prueba.pack
 git count-objects -v
 ```
 
-<Callout type="info" title="El identificador nunca depende del empaquetado">
+**El identificador nunca depende del empaquetado**
+
 Conviene repetirlo porque es el punto que sostiene todo lo demás: la dirección de un objeto es el resumen de su cabecera y su contenido lógico, no de sus bytes en disco. Un blob tiene el mismo identificador estando suelto, empaquetado entero o empaquetado como delta al final de una cadena de cincuenta. Por eso el empaquetado se puede rehacer cuantas veces se quiera, con parámetros distintos, sin invalidar nada ni obligar a nadie a sincronizar de nuevo. La representación física es una decisión local y revisable; la identidad no lo es.
-</Callout>
 
 ## El delta, la ventana y la profundidad
 
@@ -72,7 +66,8 @@ Que la historia no intervenga en la elección de la base tiene una consecuencia 
 
 La ventana controla cuántos candidatos se prueban y por tanto cuánto tiempo de proceso se invierte en buscar; la profundidad limita cuántos deltas encadenados se permiten y por tanto cuánto trabajo costará después reconstruir el objeto más desfavorecido. Subir ambos comprime más y hace más lenta tanto la compresión como la lectura. Es un mando de dos posiciones sobre el mismo compromiso.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   B[objeto base entero] --> D1[delta uno]
   D1 --> D2[delta dos]
   D2 --> D3[delta tres]
@@ -81,7 +76,8 @@ La ventana controla cuántos candidatos se prueban y por tanto cuánto tiempo de
   I --> D3
   class B t-green
   class L t-red
-  class I t-blue`} />
+  class I t-blue
+```
 
 ## Medirlo en un repositorio de verdad
 
@@ -99,26 +95,27 @@ git cat-file --batch-all-objects \
 
 Esos números salen de un experimento reproducible en un minuto: un fichero de tres mil líneas y cuarenta commits que le añaden una línea cada uno. Cada blob mide unos catorce mil bytes lógicos y ocupa dieciocho bytes en disco, porque la línea añadida es lo único que el delta necesita describir. El paquete entero, con las cuarenta y una revisiones completas del fichero más sus árboles y sus commits, pesa unos veinticinco kilobytes, menos del doble de una sola revisión.
 
-<Callout type="tip" title="Cuando el paquete no comprime, casi siempre es por el contenido">
+**Cuando el paquete no comprime, casi siempre es por el contenido**
+
 Si repites el experimento con contenido aleatorio o con ficheros ya comprimidos, como imágenes o archivos binarios de ofimática, verás que no aparece ninguna cadena de delta y el paquete pesa casi lo mismo que los objetos sueltos. No es un fallo de configuración: los deltas viven del parecido byte a byte, y dos versiones de un fichero comprimido no se parecen aunque su contenido original sí lo haga. Ese es el motivo real de que los repositorios con muchos binarios crezcan tan mal, y también la razón de que exista `core.bigFileThreshold`, que a partir de cierto tamaño desactiva el intento y ahorra el tiempo de buscar en vano.
-</Callout>
 
 ## Qué se paga y qué estructuras lo compensan
 
-<Cards>
-  <Card icon="💾" title="Se gana espacio y entradas de directorio">
-    Un fichero en lugar de millones, y solo se guardan de verdad las diferencias entre objetos parecidos.
-  </Card>
-  <Card icon="⏱️" title="Se paga en lectura aleatoria">
-    Leer un objeto al final de una cadena obliga a reconstruir toda su cadena antes de poder devolverlo.
-  </Card>
-  <Card icon="🧠" title="Hay caché para amortiguarlo">
-    Las bases reconstruidas se guardan en memoria, y `core.deltaBaseCacheLimit` fija cuánta se dedica a ello.
-  </Card>
-  <Card icon="🗺️" title="Hay índices auxiliares">
-    El índice múltiple de paquetes y el grafo de commits evitan recorrer objetos para responder preguntas frecuentes.
-  </Card>
-</Cards>
+**Se gana espacio y entradas de directorio**
+
+Un fichero en lugar de millones, y solo se guardan de verdad las diferencias entre objetos parecidos.
+
+**Se paga en lectura aleatoria**
+
+Leer un objeto al final de una cadena obliga a reconstruir toda su cadena antes de poder devolverlo.
+
+**Hay caché para amortiguarlo**
+
+Las bases reconstruidas se guardan en memoria, y `core.deltaBaseCacheLimit` fija cuánta se dedica a ello.
+
+**Hay índices auxiliares**
+
+El índice múltiple de paquetes y el grafo de commits evitan recorrer objetos para responder preguntas frecuentes.
 
 Conviene además situar cuándo ocurre el empaquetado, porque su coste es visible y a veces molesto. Git lo dispara automáticamente cuando el número de objetos sueltos supera cierto umbral, típicamente al terminar una operación que creó muchos, y en repositorios grandes eso puede significar una espera inesperada en el momento menos oportuno. La alternativa moderna es programarlo en segundo plano en lugar de sufrirlo de forma reactiva, que es exactamente lo que hace la orden de mantenimiento, y es una decisión que cualquier sistema local-first con compactación tendrá que tomar en los mismos términos: nadie discute que haya que compactar, se discute cuándo y a costa de la latencia de quién.
 
@@ -140,15 +137,15 @@ git index-pack --stdin --fix-thin < /tmp/prueba.pack
 git verify-pack -v .git/objects/pack/*.idx | tail -2
 ```
 
-<Callout type="dios" title="La representación física es una decisión revisable solo si la identidad no depende de ella">
-Aquí está la lección de ingeniería que trasciende por completo a Git y que rara vez se enuncia al enseñar este tema. El formato empaquetado es agresivo: comprime, encadena deltas, reordena, elige bases con heurísticas que han cambiado varias veces en veinte años y que volverán a cambiar. Nada de eso ha roto jamás un repositorio existente ni ha obligado a nadie a migrar datos, y la razón es una sola y hay que verla con claridad: **el identificador de un objeto se calcula sobre su contenido lógico y nunca sobre su representación física**. Esa frontera, trazada al principio y respetada sin excepciones, es lo que convierte la capa de almacenamiento en un espacio de experimentación libre. Se puede reempaquetar con otros parámetros, cambiar el algoritmo de compresión, añadir mapas de bits, inventar un índice nuevo o soportar un formato futuro, y todo ello es una decisión local que no requiere que nadie más se entere, porque desde fuera el almacén sigue respondiendo lo mismo a las mismas preguntas. **Compáralo con lo que ocurre cuando esa frontera se cruza**: en cuanto la identidad de un dato depende de cómo se guardó —su posición en un fichero, su clave autoincremental, el orden en que llegó, la versión del serializador— cualquier cambio de representación se convierte en una migración coordinada entre todas las réplicas, y a partir de ahí el formato queda congelado por miedo. El precio de esa rigidez rara vez se ve al principio y siempre se paga al final. Para quien diseña un sistema local-first la regla operativa es corta y vale más que muchas optimizaciones: **decide primero qué es la identidad de tus datos y asegúrate de que se puede calcular sin saber nada de cómo están guardados**; si lo consigues, la compactación, la deduplicación, el cambio de motor de almacenamiento y hasta la migración a otro dispositivo se vuelven problemas locales y reversibles, y si no lo consigues, cada uno de ellos será un evento de coordinación global. Los paquetes de Git no son una optimización inteligente, son la **prueba de que esa frontera se trazó bien**.
-</Callout>
+**La representación física es una decisión revisable solo si la identidad no depende de ella**
 
-<Challenge title="Reproduce el experimento y observa tus propias cadenas">
+Aquí está la lección de ingeniería que trasciende por completo a Git y que rara vez se enuncia al enseñar este tema. El formato empaquetado es agresivo: comprime, encadena deltas, reordena, elige bases con heurísticas que han cambiado varias veces en veinte años y que volverán a cambiar. Nada de eso ha roto jamás un repositorio existente ni ha obligado a nadie a migrar datos, y la razón es una sola y hay que verla con claridad: **el identificador de un objeto se calcula sobre su contenido lógico y nunca sobre su representación física**. Esa frontera, trazada al principio y respetada sin excepciones, es lo que convierte la capa de almacenamiento en un espacio de experimentación libre. Se puede reempaquetar con otros parámetros, cambiar el algoritmo de compresión, añadir mapas de bits, inventar un índice nuevo o soportar un formato futuro, y todo ello es una decisión local que no requiere que nadie más se entere, porque desde fuera el almacén sigue respondiendo lo mismo a las mismas preguntas. **Compáralo con lo que ocurre cuando esa frontera se cruza**: en cuanto la identidad de un dato depende de cómo se guardó —su posición en un fichero, su clave autoincremental, el orden en que llegó, la versión del serializador— cualquier cambio de representación se convierte en una migración coordinada entre todas las réplicas, y a partir de ahí el formato queda congelado por miedo. El precio de esa rigidez rara vez se ve al principio y siempre se paga al final. Para quien diseña un sistema local-first la regla operativa es corta y vale más que muchas optimizaciones: **decide primero qué es la identidad de tus datos y asegúrate de que se puede calcular sin saber nada de cómo están guardados**; si lo consigues, la compactación, la deduplicación, el cambio de motor de almacenamiento y hasta la migración a otro dispositivo se vuelven problemas locales y reversibles, y si no lo consigues, cada uno de ellos será un evento de coordinación global. Los paquetes de Git no son una optimización inteligente, son la **prueba de que esa frontera se trazó bien**.
+
+**Reproduce el experimento y observa tus propias cadenas**
+
 1. Crea un fichero de miles de líneas y cuarenta commits que añadan una línea cada uno, y empaqueta con `git repack -a -d`.
 2. Compara el tamaño lógico y el de disco de sus blobs con `git cat-file --batch-all-objects --batch-check`.
 3. Repite el experimento con contenido aleatorio y explica por qué desaparecen los deltas.
 4. Reempaqueta el mismo repositorio con profundidad uno y con profundidad doscientos y compara tamaño y tiempo.
 5. Lee las longitudes de cadena de un repositorio grande que uses con `git verify-pack -v` y busca el peor caso.
 6. Desempaqueta un paquete con `git unpack-objects` en un repositorio vacío y comprueba que los identificadores no cambian.
-</Challenge>

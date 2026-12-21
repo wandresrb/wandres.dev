@@ -7,18 +7,12 @@ position: "33.3"
 duration: "18 min"
 ---
 
-<Lead>
 Un mismo fichero de dependencias, un mismo algoritmo y una misma máquina pueden producir dos ejecuciones distintas, las dos correctas, sin que haya cambiado nada más que la versión de la herramienta. El nivel 14 ya avisó de que la extensión lineal casi nunca es única y de que alguien decide cuál sale; lo que no podía verse desde allí es dónde vive esa decisión cuando el orden lo produce un algoritmo. Vive en una línea: la que saca un elemento del conjunto de disponibles. Cambiar `pop` por `shift` en la implementación de la lección anterior reordena la mitad del build sin romper ninguna dependencia, y esa libertad es a la vez la fuente de los fallos intermitentes y la medida del paralelismo que el sistema no aprovecha.
-</Lead>
-
-<Goals>
 
 - Localizar en una implementación concreta la línea que elige entre los órdenes válidos.
 - Contar las ordenaciones topológicas de un grafo pequeño con la recursión sobre sus fuentes.
 - Decidir si una magnitud del sistema es invariante frente a la reordenación o no lo es.
 - Construir el orden canónico de un DAG y comprobar que dos desempates dan el mismo artefacto.
-
-</Goals>
 
 ## Dos ejecuciones, dos listas
 
@@ -36,9 +30,9 @@ Las dos secuencias respetan las cuatro aristas y las dos son legítimas. La dife
 
 Los sospechosos habituales son cuatro, y los cuatro son estructuras de datos que alguien eligió por motivos ajenos al problema: el orden de inserción de un `Map`, el orden en que el sistema de ficheros lista un directorio, la política de la cola de trabajos y el orden real de terminación cuando varias tareas corren a la vez. El último es el peor, porque cambia entre ejecuciones de la misma máquina.
 
-<Callout type="info" title="La pila y la cola no son intercambiables aunque las dos sean correctas">
+**La pila y la cola no son intercambiables aunque las dos sean correctas**
+
 Vaciar `libres` como cola procesa el grafo por capas: primero lo que no depende de nada, luego lo que solo dependía de eso, y así sucesivamente. Vaciarlo como pila baja por una rama hasta el fondo antes de mirar las demás. La corrección es la misma y las consecuencias no. Por capas sale el reparto natural para lanzar trabajo en paralelo, porque cada capa es un conjunto de tareas mutuamente independientes. Por ramas sale localidad: una rama que termina libera antes sus artefactos intermedios, de modo que el pico de disco y de memoria suele ser bastante menor. Un sistema con un solo trabajador y poco espacio quiere la pila; uno con veinte trabajadores quiere la cola. Es la misma decisión que separa BFS de DFS en el nivel 30, tomada sobre la frontera de tareas listas.
-</Callout>
 
 ## Cuántas hay
 
@@ -70,9 +64,9 @@ La segunda fila lleva la hipótesis en la que se juega todo, y conviene enunciar
 
 La quinta fila es la que más tiempo hace perder. Cuando fallan dos tareas independientes, cuál de las dos aparece en el informe depende de la ordenación, y por eso el mismo cambio produce mensajes distintos en el portátil y en integración continua. No hay ningún fallo intermitente: hay dos fallos y un orden que decide cuál se cuenta.
 
-<Callout type="warn" title="El orden se cuela en el artefacto por la puerta de atrás">
+**El orden se cuela en el artefacto por la puerta de atrás**
+
 La hipótesis de la tabla se rompe casi siempre en el mismo sitio, y no es en la lógica de las tareas sino en cómo se empaquetan sus salidas. Un archivo `tar` guarda las entradas en el orden en que se le pasaron; un enlazador coloca los símbolos en el orden de los objetos; un fichero de bloqueo se escribe en el orden en que el resolvedor visitó los paquetes. En los tres casos el contenido lógico es idéntico y los bytes no, y como las cachés modernas se indexan por el hash del contenido, dos artefactos equivalentes con bytes distintos son dos entradas distintas: el sistema deja de acertar y nadie entiende por qué. El síntoma clásico es un fichero de bloqueo que aparece modificado en cada revisión con las mismas versiones reordenadas. La defensa es ordenar explícitamente justo antes de escribir, y ese `sort` es legítimo porque no ordena dependencias: ordena nombres, que sí tienen un orden total.
-</Callout>
 
 ## El orden canónico
 
@@ -112,18 +106,18 @@ Si la hipótesis de la invariancia se puede enunciar, se puede probar. El protoc
 
 Lo mismo hacen, y por el mismo motivo, los ejecutores de tests que aleatorizan el orden de los ficheros: una suite es un DAG casi sin aristas, así que casi cualquier orden es válido, y un test que solo pasa después de otro está declarando una arista que nadie escribió.
 
-<Callout type="tip" title="Dos ejecuciones y un diff, no una discusión">
+**Dos ejecuciones y un diff, no una discusión**
+
 La comprobación cabe en un guion de cinco líneas y merece estar en integración continua: ejecutar el build con el desempate normal, guardar la salida, ejecutar con el desempate invertido y comparar los dos directorios con una herramienta binaria. Las diferencias que aparezcan casi siempre son de tres tipos, y los tres se arreglan: marcas de tiempo incrustadas en los artefactos, que se corrigen fijando una fecha de referencia; rutas absolutas del directorio de trabajo, que se corrigen compilando en relativo; y listas que nadie ordenó antes de escribir. Solo cuando no queda ninguna de las tres, lo que sobrevive es una dependencia sin declarar, y el diff dice cuál.
-</Callout>
 
-<Callout type="dios" title="Lo que tiene que ser determinista es el resultado, no el recorrido">
+**Lo que tiene que ser determinista es el resultado, no el recorrido**
+
 La reacción natural al descubrir que hay ocho ordenaciones posibles es fijar una: ordenar todo por nombre, poner un solo trabajador, congelar la semilla. Es comprensible y casi siempre equivocada, porque compra reproducibilidad al precio de todo el paralelismo y, sobre todo, porque no arregla nada. Un sistema cuyo artefacto depende de la ordenación tiene una tarea que lee algo que no declaró, y congelar el orden solo garantiza que esa tarea se equivoque siempre de la misma manera, que es más cómodo de vivir y exactamente igual de falso. La exigencia correcta está un escalón por encima y se enuncia sobre el conjunto de las ordenaciones y no sobre una: el resultado tiene que ser el mismo para todas las extensiones lineales válidas, y la ejecución tiene que quedar libre de elegir cualquiera. Puesta así, la aparente tensión entre determinismo y paralelismo desaparece, porque las dos palabras hablan de cosas distintas, una del artefacto y la otra del recorrido. Y la maniobra que consigue esa separación es siempre la misma con tres nombres: el aislamiento de un build hermético, la pureza de una función sin efectos y el direccionamiento por contenido de una caché obligan los tres a que cada unidad sea función de sus entradas declaradas, con lo que el orden deja de importar. De ahí sale el reflejo de diagnóstico que vale para cualquier sistema con dependencias. Cuando un resultado cambia entre dos ejecuciones, la pregunta no es qué orden se eligió esta vez, sino qué unidad leyó algo que no estaba en su lista.
-</Callout>
 
-<Challenge title="Cuenta y baraja">
+**Cuenta y baraja**
+
 1. Enumera en papel las ocho ordenaciones topológicas del grafo de la primera sección y marca en cuáles `lint` va la última.
 2. Aplica la recursión de las fuentes al grafo con `a` antes que `b` y que `c`, y con `b` y `c` antes que `d`, y comprueba el resultado enumerando a mano.
 3. Implementa `canonico` y ejecútalo con el comparador de nombres y con su inverso; verifica que las dos salidas respetan todas las aristas.
 4. Ejecuta la suite de tests de tu proyecto con el orden aleatorio activado tres veces seguidas y anota si alguna combinación falla.
 5. Ejecuta tu build dos veces con la caché vacía y compara los artefactos byte a byte; clasifica cada diferencia en marca de tiempo, ruta o lista sin ordenar.
-</Challenge>

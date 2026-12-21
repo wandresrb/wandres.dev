@@ -1,6 +1,6 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
-import { captcha, jwt, magicLink } from "better-auth/plugins";
+import { admin, captcha, jwt, magicLink } from "better-auth/plugins";
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { magicLinkMessage, type EmailBinding } from "./email";
 
@@ -18,6 +18,27 @@ export interface AuthEnv {
 }
 
 const MAGIC_LINK_MINUTES = 10;
+
+export const MCP_SCOPES = ["structure:read", "structure:write"] as const;
+
+export const mcpResource = (origin: string) => `${origin}/api/mcp`;
+
+interface RoleLookup {
+  prepare(sql: string): {
+    bind(...values: unknown[]): {
+      first<T>(): Promise<T | null>;
+    };
+  };
+}
+
+async function isAdmin(database: unknown, userId: string | undefined) {
+  if (!userId) return false;
+  const row = await (database as RoleLookup)
+    .prepare('SELECT role, banned FROM "user" WHERE id = ?')
+    .bind(userId)
+    .first<{ role: string | null; banned: number | null }>();
+  return row?.role === "admin" && !row.banned;
+}
 
 export function isLocalAuth(e: AuthEnv): boolean {
   return /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(
@@ -145,6 +166,7 @@ export function authOptions(
         },
       }),
       jwt(),
+      admin(),
       oauthProvider({
         loginPage: `${origin}/sign-in`,
         consentPage: `${origin}/consent`,
@@ -159,6 +181,7 @@ export function authOptions(
           "review:read",
           "review:write",
           "github:token",
+          ...MCP_SCOPES,
         ],
         resources: [
           {
@@ -173,11 +196,18 @@ export function authOptions(
             ],
             accessTokenTtl: 900,
           },
+          {
+            identifier: mcpResource(origin),
+            name: "MCP de wandres.dev",
+            allowedScopes: [...MCP_SCOPES],
+            accessTokenTtl: 900,
+          },
         ],
         clientRegistrationDefaultResources: [resource],
         cachedTrustedClients: new Set([e.NATIVE_CLIENT_ID]),
-        clientPrivileges: () => false,
-        resourcePrivileges: () => false,
+        clientPrivileges: ({ session }) => isAdmin(database, session?.userId),
+        resourcePrivileges: ({ session }) =>
+          isAdmin(database, session?.userId),
       }),
     ],
   } satisfies BetterAuthOptions;

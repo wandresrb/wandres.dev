@@ -7,18 +7,12 @@ position: "27.2"
 duration: "18 min"
 ---
 
-<Lead>
 El diagnóstico de la lección anterior señalaba un culpable concreto: sumar demasiado pronto. La reparación consiste, literalmente, en no sumar. En lugar de un número, cada réplica guarda un mapa que asigna a cada identificador de réplica el total de incrementos que esa réplica ha aportado; el valor observable se obtiene sumando el mapa entero en el momento de leer, y la fusión de dos mapas toma el máximo casilla por casilla. Con ese cambio, dos incrementos concurrentes dejan de competir porque ya no ocupan el mismo sitio, y el máximo —que en la lección anterior era el villano que descartaba trabajo— pasa a ser exactamente la operación correcta, porque ahora se aplica entre dos versiones de la misma casilla y no entre dos operaciones distintas. Esta lección construye la estructura completa, demuestra las tres propiedades una por una, y examina la invariante silenciosa de la que depende todo el edificio y que es lo primero que se rompe en producción.
-</Lead>
-
-<Goals>
 
 - Implementar un contador creciente completo con incremento, lectura, fusión y comparación de estados.
 - Entender por qué la fusión tiene que ser el máximo y no la suma, y qué representa ese máximo.
 - Comprobar conmutatividad, asociatividad e idempotencia sobre la estructura real, no sobre la definición.
 - Identificar la invariante de propiedad de casilla y las tres formas habituales de violarla sin darse cuenta.
-
-</Goals>
 
 ## De un número a un mapa: la información que faltaba
 
@@ -52,7 +46,8 @@ function fusionar(a, b) {
 
 Vuelve ahora al experimento que fracasaba. Ana y Ben parten del mismo mapa, cada uno incrementa el suyo sin conexión y cada uno acaba con un mapa distinto: Ana tiene su casilla a uno, Ben tiene la suya a uno. Cuando se fusionan, el máximo se aplica entre la casilla de Ana en un lado y su ausencia en el otro, y entre la casilla de Ben y su ausencia; ninguna comparación enfrenta a Ana contra Ben. El resultado contiene ambas casillas, la suma da dos y no se ha descartado nada. El conflicto no se ha resuelto: **ha dejado de existir**, porque las dos operaciones nunca escribieron en el mismo sitio.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Ana tiene ana igual a 1] --> F[fusion casilla por casilla]
   B[Ben tiene ben igual a 1] --> F
   F --> M[mapa con ana igual a 1 y ben igual a 1]
@@ -60,7 +55,8 @@ Vuelve ahora al experimento que fracasaba. Ana y Ben parten del mismo mapa, cada
   F --> N[el maximo nunca compara a Ana contra Ben]
   class M t-green
   class V t-green
-  class N t-blue`} />
+  class N t-blue
+```
 
 Merece la pena mirar el tamaño real del cambio, porque es menor de lo que parece. No hemos inventado ninguna operación nueva ni hemos añadido relojes: hemos **descompuesto una suma global en una familia de sumas locales**, cada una de ellas con un único escritor. Y un dato con un único escritor no puede entrar en conflicto consigo mismo. Toda la maquinaria posterior de este track es, en el fondo, la búsqueda de descomposiciones de ese tipo para operaciones cada vez menos amables.
 
@@ -109,40 +105,41 @@ valor(repetido); // 8
 
 Falta una cuarta condición que no es una ley algebraica sino una exigencia sobre las operaciones locales, y que se olvida con frecuencia: cada escritura debe producir un estado **mayor o igual** que el anterior en el orden del retículo. Incrementar la cumple porque solo sube una casilla. Si alguna operación local pudiera bajar una casilla, la fusión con una copia antigua la restauraría al valor alto y la operación quedaría deshecha. Esa es, palabra por palabra, la razón por la que la lección siguiente necesita una estructura distinta para restar.
 
-<Callout type="tip" title="El identificador de réplica no es el usuario ni el dispositivo">
+**El identificador de réplica no es el usuario ni el dispositivo**
+
 La clave del mapa debe identificar a la **instancia de almacenamiento**, no a la persona ni al aparato. Un mismo usuario con dos pestañas que comparten `IndexedDB` es una sola réplica y debe usar una sola clave; el mismo usuario tras reinstalar la aplicación es una réplica nueva, porque su contabilidad anterior desapareció y reutilizar la clave antigua con un contador a cero haría que el máximo restaurara valores viejos. Genera el identificador con `crypto.randomUUID` la primera vez que se crea el almacén local, guárdalo junto a los datos y no lo derives jamás de un correo electrónico, de un identificador de sesión ni de una huella del navegador.
-</Callout>
 
 ## La invariante que sostiene el edificio
 
 Todo lo anterior depende de una regla que el código no impone y que conviene enunciar en voz alta: **una réplica solo escribe en su propia casilla**. Si dos réplicas escriben en la misma clave, el máximo vuelve a enfrentar operaciones distintas y la pérdida de actualización reaparece intacta, solo que ahora escondida bajo una estructura que parece correcta. Y la invariante se rompe de tres maneras muy concretas, las tres vistas en sistemas reales.
 
-<Cards>
-  <Card icon="👯" title="Identificadores duplicados">
-    Dos instalaciones que generan la misma clave, por restaurar una copia de seguridad o por clonar un perfil. Comparten casilla y se pisan en silencio.
-  </Card>
-  <Card icon="🖊️" title="Escritura ajena">
-    Un proceso de mantenimiento o una migración que corrige la casilla de otra réplica. Es la única forma de que el máximo llegue a descartar trabajo.
-  </Card>
-  <Card icon="♻️" title="Reutilización tras reinstalar">
-    Una clave que vuelve a empezar desde cero. La fusión con cualquier copia antigua deshace todos los incrementos posteriores a la reinstalación.
-  </Card>
-  <Card icon="🧮" title="Compactar sumando casillas">
-    Fundir varias entradas en una para ahorrar espacio. Rompe la propiedad de casilla y hace que un mensaje rezagado cuente dos veces lo mismo.
-  </Card>
-</Cards>
+**Identificadores duplicados**
+
+Dos instalaciones que generan la misma clave, por restaurar una copia de seguridad o por clonar un perfil. Comparten casilla y se pisan en silencio.
+
+**Escritura ajena**
+
+Un proceso de mantenimiento o una migración que corrige la casilla de otra réplica. Es la única forma de que el máximo llegue a descartar trabajo.
+
+**Reutilización tras reinstalar**
+
+Una clave que vuelve a empezar desde cero. La fusión con cualquier copia antigua deshace todos los incrementos posteriores a la reinstalación.
+
+**Compactar sumando casillas**
+
+Fundir varias entradas en una para ahorrar espacio. Rompe la propiedad de casilla y hace que un mensaje rezagado cuente dos veces lo mismo.
 
 La defensa práctica es barata y conviene ponerla desde el primer día: la función de incremento recibe el identificador propio de un único sitio del sistema, ninguna otra ruta del código puede escribir el mapa, y una comprobación en la fusión rechaza cualquier estado entrante en el que la casilla propia sea mayor que la local, porque eso solo puede significar que otra instancia está usando tu clave. Esa comprobación cuesta una línea, no se dispara nunca en un sistema sano, y cuando se dispara ha detectado un fallo que de otro modo aparecería meses después como un total que no cuadra.
 
-<Callout type="dios" title="El G-Counter y el vector de versiones son el mismo objeto leído de dos maneras">
-Si el mapa de esta lección te ha resultado familiar es porque ya lo habías construido: es, entrada por entrada, el mismo objeto que el nivel veintidós presentaba como reloj vectorial y como vector de versiones. Un mapa de réplicas a naturales, monótono en cada casilla, fusionado por máximo elemento a elemento. No se parecen: **son idénticos**, y esa coincidencia no es una casualidad pedagógica sino la puerta de entrada al resultado más útil de todo el nivel. Lo único que los distingue es la función que usamos para observarlos. Si sumas el mapa, obtienes un contador y la respuesta es un número que crece. Si comparas dos mapas casilla a casilla, obtienes la relación causal entre dos estados y la respuesta es *precede*, *sucede*, *igual* o *concurrente*. El estado replicado es el mismo, la fusión es la misma, el coste es el mismo; cambia la pregunta, y con ella el tipo de dato. Eso obliga a corregir la definición ingenua con la que casi todo el mundo llega a este material. Un tipo de dato replicado convergente **no es una estructura de datos**: es un par formado por un retículo y una consulta, y prácticamente toda la dificultad conceptual del campo desaparece en cuanto se separan esas dos mitades. La mitad del retículo es donde vive la corrección, y es genérica, demostrable y reutilizable: si tu estado sube siempre y tu fusión es la cota superior mínima, convergerás, y la demostración no depende de para qué sirva el dato. La mitad de la consulta es donde vive el significado, y es específica del dominio, indemostrable en abstracto y responsable de todas las decisiones de producto: qué se ve, qué gana, qué se considera presente. Los errores de diseño que veremos en el resto del track casi siempre consisten en mezclar las dos mitades, es decir, en intentar arreglar en la fusión un problema que era de la consulta, o al revés. Hay tres consecuencias operativas que se deducen de inmediato. La primera es de economía: si dos tipos de datos comparten retículo, comparten estado, y no hay ninguna razón para pagar dos veces por él. Si tu documento ya arrastra un vector de versiones para detectar concurrencia, tienes un contador gratis dentro; y a la inversa, cualquier contador creciente que ya mantengas te está dando, sin coste añadido, la información causal necesaria para decidir a quién enviarle qué. La segunda es de diseño: cuando te enfrentes a un tipo de dato nuevo, no busques *el CRDT que hace esto*, busca primero un estado monótono que contenga la información suficiente y después escribe la consulta encima; el catálogo de retículos útiles es corto —contadores, conjuntos que crecen, mapas de máximos, órdenes parciales de operaciones— y casi todo lo demás son consultas distintas sobre esos pocos. Y la tercera es de coste, y da título a la última lección del nivel: como el retículo es un mapa indexado por réplicas, su tamaño depende del número de escritores y no del número de operaciones, sea cual sea la consulta que le pongas encima. Esa propiedad, que aquí parece un detalle de implementación de un contador de juguete, es la que decide si un sistema local-first sobrevive a tres años de uso real.
-</Callout>
+**El G-Counter y el vector de versiones son el mismo objeto leído de dos maneras**
 
-<Challenge title="Construye el contador y rompe su invariante">
+Si el mapa de esta lección te ha resultado familiar es porque ya lo habías construido: es, entrada por entrada, el mismo objeto que el nivel veintidós presentaba como reloj vectorial y como vector de versiones. Un mapa de réplicas a naturales, monótono en cada casilla, fusionado por máximo elemento a elemento. No se parecen: **son idénticos**, y esa coincidencia no es una casualidad pedagógica sino la puerta de entrada al resultado más útil de todo el nivel. Lo único que los distingue es la función que usamos para observarlos. Si sumas el mapa, obtienes un contador y la respuesta es un número que crece. Si comparas dos mapas casilla a casilla, obtienes la relación causal entre dos estados y la respuesta es *precede*, *sucede*, *igual* o *concurrente*. El estado replicado es el mismo, la fusión es la misma, el coste es el mismo; cambia la pregunta, y con ella el tipo de dato. Eso obliga a corregir la definición ingenua con la que casi todo el mundo llega a este material. Un tipo de dato replicado convergente **no es una estructura de datos**: es un par formado por un retículo y una consulta, y prácticamente toda la dificultad conceptual del campo desaparece en cuanto se separan esas dos mitades. La mitad del retículo es donde vive la corrección, y es genérica, demostrable y reutilizable: si tu estado sube siempre y tu fusión es la cota superior mínima, convergerás, y la demostración no depende de para qué sirva el dato. La mitad de la consulta es donde vive el significado, y es específica del dominio, indemostrable en abstracto y responsable de todas las decisiones de producto: qué se ve, qué gana, qué se considera presente. Los errores de diseño que veremos en el resto del track casi siempre consisten en mezclar las dos mitades, es decir, en intentar arreglar en la fusión un problema que era de la consulta, o al revés. Hay tres consecuencias operativas que se deducen de inmediato. La primera es de economía: si dos tipos de datos comparten retículo, comparten estado, y no hay ninguna razón para pagar dos veces por él. Si tu documento ya arrastra un vector de versiones para detectar concurrencia, tienes un contador gratis dentro; y a la inversa, cualquier contador creciente que ya mantengas te está dando, sin coste añadido, la información causal necesaria para decidir a quién enviarle qué. La segunda es de diseño: cuando te enfrentes a un tipo de dato nuevo, no busques *el CRDT que hace esto*, busca primero un estado monótono que contenga la información suficiente y después escribe la consulta encima; el catálogo de retículos útiles es corto —contadores, conjuntos que crecen, mapas de máximos, órdenes parciales de operaciones— y casi todo lo demás son consultas distintas sobre esos pocos. Y la tercera es de coste, y da título a la última lección del nivel: como el retículo es un mapa indexado por réplicas, su tamaño depende del número de escritores y no del número de operaciones, sea cual sea la consulta que le pongas encima. Esa propiedad, que aquí parece un detalle de implementación de un contador de juguete, es la que decide si un sistema local-first sobrevive a tres años de uso real.
+
+**Construye el contador y rompe su invariante**
+
 1. Implementa las cuatro funciones y verifica sobre estados reales las tres propiedades del retículo, no solo su enunciado.
 2. Añade `comparar` y úsala para decidir, antes de cada sincronización, si hace falta enviar algo y en qué dirección.
 3. Simula veinte réplicas con incrementos aleatorios y fusiones en orden arbitrario, y comprueba que todas terminan con el mismo total.
 4. Fuerza la violación de la invariante haciendo que dos réplicas compartan clave y mide cuántos incrementos se pierden por cada mil.
 5. Añade la comprobación defensiva que rechaza un estado entrante cuya casilla propia supere a la local, y provoca que se dispare.
 6. Escribe la consulta causal sobre el mismo mapa y confirma con un caso concreto que contador y vector de versiones son la misma estructura.
-</Challenge>

@@ -7,18 +7,12 @@ position: "25.5"
 duration: "24 min"
 ---
 
-<Lead>
 Todo lo anterior de este nivel evitaba el problema en lugar de resolverlo: si el estado vive dentro de una corrutina y los demás le hablan por un canal, no hay estado compartido y no hay nada que proteger. Pero hay sistemas donde esa reorganización no es viable o no es honesta, y entonces hay que enfrentarse a la pregunta directamente. La respuesta refleja —tomar un cerrojo— es la peor de las disponibles en un programa de corrutinas, y no por una cuestión de estilo: un cerrojo bloquea un hilo, y en un modelo donde miles de corrutinas comparten un puñado de hilos, bloquear uno es apagar una fracción medible de la máquina. Kotlin ofrece tres alternativas que no bloquean nada, y elegir entre ellas es una decisión de diseño con criterios objetivos.
-</Lead>
-
-<Goals>
 
 - Explicar por qué un cerrojo tradicional es incompatible con la suspensión y qué diagnóstico emite el compilador.
 - Usar `Mutex` y `withLock` con corrección, sabiendo que no es reentrante y por qué se diseñó así.
 - Serializar el acceso a un estado por confinamiento con un despachador de paralelismo uno.
 - Construir un actor sobre un canal y un tipo sellado, y elegir entre las tres estrategias con criterio.
-
-</Goals>
 
 ## Por qué bloquear es la respuesta equivocada
 
@@ -36,9 +30,9 @@ synchronized(cerrojo) {
 }
 ```
 
-<Callout type="info" title="Los atómicos siguen siendo válidos">
+**Los atómicos siguen siendo válidos**
+
 Nada de esto invalida las operaciones atómicas. Si el estado compartido es un contador, una referencia o algo que cabe en una operación de comparación e intercambio, un tipo atómico es más simple y más rápido que cualquier alternativa de esta lección. La discusión empieza cuando la invariante abarca varias variables o cuando dentro de la sección crítica hay que suspender.
-</Callout>
 
 ## Mutex: exclusión que suspende
 
@@ -81,7 +75,8 @@ La comparación con la alternativa histórica es instructiva. Durante años el i
 
 Conviene ser exacto sobre qué garantiza. No garantiza el mismo hilo: garantiza que no se ejecuten dos tareas simultáneamente, y por tanto no sirve para nada que dependa de variables locales al hilo. Lo que sí aporta, y es lo que importa, es que el propio acto de despachar establece la relación de precedencia necesaria para que lo que una tarea escribió sea visible para la siguiente. Y a diferencia de dedicar un hilo entero al estado, no inmoviliza ningún recurso: los hilos se toman prestados del despachador base solo mientras hay trabajo.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Varias corrutinas tocan un estado] --> B[Cabe en una operacion atomica]
   B -->|Si| C[Tipo atomico]
   B -->|No| D[Hay suspension dentro de la seccion critica]
@@ -89,7 +84,8 @@ Conviene ser exacto sobre qué garantiza. No garantiza el mismo hilo: garantiza 
   D -->|Si| F[Mutex con withLock]
   F --> G[El estado tiene protocolo y orden]
   E --> G
-  G -->|Si| H[Actor sobre canal y mensajes sellados]`} />
+  G -->|Si| H[Actor sobre canal y mensajes sellados]
+```
 
 ## El actor y el criterio de elección
 
@@ -119,29 +115,30 @@ Ese código es todo el patrón: un canal, un bucle, un `when` exhaustivo y una v
 
 El coste del actor tampoco hay que esconderlo. Cada operación pasa a ser un objeto asignado, un envío por canal y un cambio de corrutina, lo que lo descarta para estados que se tocan un millón de veces por segundo. Las lecturas dejan de ser gratuitas: consultar el valor exige un viaje de ida y vuelta, y si esa consulta es frecuente casi siempre conviene publicar el estado además en un `StateFlow` que el actor actualice, dejando el buzón únicamente para las escrituras. Y el orden, que es su gran virtud, es también una restricción: dos operaciones independientes que podrían ejecutarse a la vez no lo harán nunca, porque el actor tiene un solo hilo lógico de ejecución por diseño.
 
-<Cards>
-  <Card icon="⚛️" title="Atómicos">
-    Para estado que cabe en una sola operación. Sin suspensión, sin espera, coste mínimo. Se rompe en cuanto la invariante abarca dos campos.
-  </Card>
-  <Card icon="🔐" title="Mutex">
-    Para secciones críticas cortas que necesitan suspender dentro. Sencillo y local, no reentrante, y la contención se paga en latencia de espera.
-  </Card>
-  <Card icon="🧭" title="Confinamiento">
-    Para estados con muchas operaciones donde poner un cerrojo en cada una sería ruido. Serializa por construcción y no necesita disciplina del programador.
-  </Card>
-  <Card icon="📬" title="Actor">
-    Para estado con protocolo, orden y necesidad de contrapresión. El mensaje es explícito y auditable, a cambio de un salto de indirección y de respuestas diferidas.
-  </Card>
-</Cards>
+**Atómicos**
 
-<Callout type="dios" title="Las cuatro estrategias no compiten por eficiencia sino por dónde ponen la frontera del estado, y esa frontera es la única decisión arquitectónica real que tomas al escribir concurrencia">
+Para estado que cabe en una sola operación. Sin suspensión, sin espera, coste mínimo. Se rompe en cuanto la invariante abarca dos campos.
+
+**Mutex**
+
+Para secciones críticas cortas que necesitan suspender dentro. Sencillo y local, no reentrante, y la contención se paga en latencia de espera.
+
+**Confinamiento**
+
+Para estados con muchas operaciones donde poner un cerrojo en cada una sería ruido. Serializa por construcción y no necesita disciplina del programador.
+
+**Actor**
+
+Para estado con protocolo, orden y necesidad de contrapresión. El mensaje es explícito y auditable, a cambio de un salto de indirección y de respuestas diferidas.
+
+**Las cuatro estrategias no compiten por eficiencia sino por dónde ponen la frontera del estado, y esa frontera es la única decisión arquitectónica real que tomas al escribir concurrencia**
+
 La tentación al llegar a este punto es ordenar las cuatro opciones por rendimiento y quedarse con la primera que sirva, y ese es exactamente el razonamiento que produce sistemas que funcionan durante seis meses. Lo que de verdad distingue a un atómico, un mutex, un despachador confinado y un actor no es su coste por operación —que difiere en un orden de magnitud, cuando la diferencia que importa suele estar en dos o tres— sino dónde queda dibujada la frontera entre lo que está protegido y lo que no, y sobre todo quién es responsable de mantener esa frontera intacta cuando el código cambie. Con un atómico, la frontera es la variable: es la más nítida que existe y también la más estrecha, y en el momento en que aparece una segunda variable que debe ser coherente con la primera, la frontera desaparece sin que nada avise, porque dos operaciones atómicas consecutivas no son una operación atómica y el código sigue compilando. Con un mutex, la frontera es cada bloque `withLock`, es decir, es una convención distribuida por todo el fichero que depende de que absolutamente todos los accesos recuerden pasar por ella; el compilador no verifica nada, la clase que expone una propiedad mutable sin protegerla no da ningún error, y basta un método público añadido con prisa para abrir un agujero que solo se manifestará bajo carga. Con el confinamiento, la frontera es el contexto de ejecución, un escalón más arriba y bastante más difícil de perforar por accidente, aunque tampoco es infalible: nada impide que alguien lea la propiedad desde fuera del despachador, y la garantía se pierde en silencio. Con un actor, la frontera es el tipo mismo: el estado es una variable local dentro de una lambda y no existe ninguna expresión sintáctica capaz de alcanzarla desde fuera, de modo que la protección deja de depender de la disciplina de nadie y pasa a ser una imposibilidad del lenguaje. Ordenadas así, las cuatro opciones forman una escala clarísima: cuanto más arriba, más difícil es equivocarse y más caro resulta cada acceso, porque lo que estás comprando con esos nanosegundos es la eliminación de una clase entera de errores futuros. El criterio de elección se sigue de ahí y no depende de gustos: mide cuántos sitios del código pueden tocar ese estado, cuántos programadores lo tocarán en el próximo año y qué ocurre exactamente el día que uno de ellos olvide la convención. Si la respuesta a la última pregunta es *nada grave, un test lo pilla*, quédate abajo en la escala. Si es *corrupción silenciosa que aparecerá bajo carga en producción*, sube hasta que el error se vuelva inexpresable.
-</Callout>
 
-<Challenge title="Cuatro implementaciones del mismo estado">
+**Cuatro implementaciones del mismo estado**
+
 1. Implementa un contador compartido incrementado por mil corrutinas con las cuatro estrategias y comprueba que las cuatro dan mil. Mide el tiempo de cada una.
 2. Añade al estado una segunda variable que deba mantenerse coherente con la primera y repite. Observa cuál de las cuatro versiones deja de ser correcta sin dar ningún error.
 3. Provoca el interbloqueo del `Mutex` no reentrante llamando desde dentro de un `withLock` a otro método que también lo toma. Documenta cómo se manifiesta y cómo lo detectaste.
 4. Sustituye el confinamiento por un `ThreadLocal` y comprueba empíricamente que el paralelismo uno no garantiza el mismo hilo.
 5. Convierte tu actor en un componente con petición y respuesta usando `CompletableDeferred`, dale un buzón de capacidad pequeña y satúralo. Explica qué le ocurre al emisor y por qué eso es lo correcto.
-</Challenge>

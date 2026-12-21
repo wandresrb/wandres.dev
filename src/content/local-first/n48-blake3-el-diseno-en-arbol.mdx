@@ -7,18 +7,12 @@ position: "48.3"
 duration: "21 min"
 ---
 
-<Lead>
 La lección anterior terminó con un diagnóstico incómodo: la lentitud de SHA-256 sobre ficheros grandes no es un problema de implementación sino la sombra de su estructura, y por tanto no admite optimización sino rediseño. BLAKE3 es exactamente ese rediseño hecho a conciencia y publicado con especificación, implementación de referencia legible y vectores de prueba. Su idea central se puede enunciar en una frase: en lugar de encadenar el estado a lo largo de todo el mensaje, se parte la entrada en trozos que se resumen sin conocerse entre sí, y los resultados se combinan en un árbol binario hasta una raíz. Esa independencia entre trozos es la mercancía que se compra, y todo lo demás —los hilos, los carriles vectoriales, las actualizaciones incrementales y la verificación parcial que veremos en la lección siguiente— son consecuencias suyas. Conviene sin embargo resistir la tentación de contarlo como una historia de progreso sin factura, porque la factura existe, es concreta y hay que ponerla sobre la mesa antes de decidir nada.
-</Lead>
-
-<Goals>
 
 - Describir la estructura interna de BLAKE3: trozos, bloques, nodos padre, banderas y valores encadenados.
 - Explicar de dónde sale exactamente el paralelismo, distinguiendo el de hilos del de carriles vectoriales.
 - Entender la separación de dominios que evita que el árbol sea maleable y por qué es imprescindible.
 - Enumerar sin adornos qué se paga por todo esto y en qué escenarios la ventaja se estrecha o desaparece.
-
-</Goals>
 
 ## El árbol por dentro
 
@@ -26,7 +20,8 @@ La estructura es sorprendentemente pequeña de describir y se puede comprobar le
 
 Los trozos se combinan de dos en dos. Un nodo padre no contiene datos: su bloque de entrada son los sesenta y cuatro bytes que resultan de concatenar el valor encadenado del hijo izquierdo con el del hijo derecho, y su salida es a su vez un valor encadenado de la misma forma. Se repite hasta llegar a un único nodo, y ese nodo, marcado como raíz, produce la salida final. La función de compresión que se usa en los trozos y en los nodos padre es la misma, derivada de BLAKE2s, y ejecuta siete rondas por bloque.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   R[raiz con bandera ROOT] --> P1[nodo padre]
   R --> P2[nodo padre]
   P1 --> T1[trozo 0 de 1024 bytes]
@@ -37,7 +32,8 @@ Los trozos se combinan de dos en dos. Un nodo padre no contiene datos: su bloque
   class T2 t-green
   class T3 t-green
   class T4 t-green
-  class R t-mauve`} />
+  class R t-mauve
+```
 
 La pieza que hace todo esto seguro y que suele omitirse en las explicaciones divulgativas son las banderas. Cada llamada a la compresión lleva un campo de bandera que indica si el bloque es el primero de un trozo, si es el último, si se trata de un nodo padre y si es la raíz, además de las banderas propias de los modos con clave. Esa separación de dominios impide que un nodo interno pueda reinterpretarse como una hoja o al revés, que es el ataque clásico contra los árboles de resúmenes construidos con ingenuidad. A ello se suma que cada trozo lleva su contador de posición dentro de la compresión, de modo que dos trozos de contenido idéntico en posiciones distintas no producen el mismo valor encadenado.
 
@@ -79,9 +75,9 @@ Hay dos fuentes de paralelismo y conviene no confundirlas, porque operan en esca
 
 La segunda fuente es menos evidente y es la que más aporta dentro de un solo núcleo. Como los trozos son independientes, se pueden colocar varios en los carriles de un registro vectorial y avanzarlos simultáneamente instrucción a instrucción. Un registro de doscientos cincuenta y seis bits sostiene ocho estados de treinta y dos bits en paralelo; uno de quinientos doce bits sostiene dieciséis. Esto es exactamente lo que SHA-256 no podía hacer con un flujo único, y no por falta de registros anchos sino porque no tenía valores independientes que meter en ellos. El repositorio oficial incluye implementaciones optimizadas para SSE2, SSE4.1, AVX2, AVX-512, NEON y WebAssembly, con detección del soporte del procesador en tiempo de ejecución.
 
-<Callout type="tip" title="El paralelismo de carriles es el que cambia la comparación honesta">
+**El paralelismo de carriles es el que cambia la comparación honesta**
+
 Es fácil descartar la ventaja de BLAKE3 diciendo que solo importa si tienes muchos núcleos libres, y esa objeción es válida para el paralelismo de hilos pero no para el otro. El aprovechamiento de carriles vectoriales ocurre dentro de un único hilo, sin coordinación, sin reparto y sin coste de arranque, y por tanto mejora también el caso de un proceso que resume mientras el resto de la máquina hace otra cosa. Al comparar funciones conviene por eso medir siempre dos escenarios: monohilo y multihilo. La brecha en el primero se debe a los carriles; la del segundo suma los núcleos encima.
-</Callout>
 
 Merece la pena señalar dónde se detiene esta escalada, porque el límite llega antes de lo que se espera. En cuanto la función es lo bastante rápida, el cuello de botella deja de ser el cálculo y pasa a ser traer los bytes hasta el procesador. A partir de ese punto añadir hilos no mejora nada y la comparación entre funciones se vuelve irrelevante para el tiempo total, porque las dos están esperando al disco. Ese umbral es una noticia excelente y hay que enunciarla: el objetivo práctico no es que el resumen sea infinitamente rápido, sino que deje de aparecer en el perfil, y una vez alcanzado ese punto no hay ninguna ganancia adicional que obtener.
 
@@ -96,9 +92,9 @@ b3sum --length 64 fichero.bin           # salida extendida sin cambiar de funcio
 b3sum --derive-key "miapp 2026-08-05 clave de cifrado" < material.bin
 ```
 
-<Callout type="info" title="La cadena de contexto es separación de dominios convertida en API">
+**La cadena de contexto es separación de dominios convertida en API**
+
 El modo de derivación obliga a escribir una cadena de contexto porque el propósito es que dos usos distintos de la misma clave maestra produzcan subclaves que no guardan relación. La recomendación oficial de formato para esa cadena incluye el nombre de la aplicación, una marca temporal fija y el propósito concreto, y el motivo de exigir que esté escrita en el código y no venga de una variable es que si el atacante controla el contexto, controla la separación. Es un ejemplo poco frecuente de una decisión criptográfica correcta impuesta por la forma de la interfaz en lugar de por la documentación.
-</Callout>
 
 ## Qué cuesta
 
@@ -108,34 +104,35 @@ La segunda es que no hay silicio dedicado. SHA-256 cuenta con instrucciones espe
 
 La tercera es el tamaño mínimo. Por debajo de mil veinticuatro bytes no hay árbol, no hay más de un trozo y no hay nada que repartir. Si tu carga de trabajo son millones de objetos de doscientos bytes, la ventaja estructural de BLAKE3 no se manifiesta y la decisión debe tomarse por otros criterios.
 
-<Cards>
-  <Card icon="⚡" title="Gana en flujo grande">
-    Hilos y carriles se reparten un fichero grande, y el límite acaba siendo el ancho de banda de memoria y no el algoritmo.
-  </Card>
-  <Card icon="🔑" title="Modos integrados">
-    Clave y derivación vienen de serie, sin HMAC alrededor, porque el diseño no sufre extensión de longitud.
-  </Card>
-  <Card icon="📏" title="Pierde en objetos diminutos">
-    Con entradas por debajo del trozo no hay árbol que repartir y la ventaja estructural se evapora.
-  </Card>
-  <Card icon="🏗️" title="Implementación compleja">
-    La versión rápida son varias rutas por conjunto de instrucciones más detección en ejecución, frente a un algoritmo mucho más simple de portar.
-  </Card>
-</Cards>
+**Gana en flujo grande**
+
+Hilos y carriles se reparten un fichero grande, y el límite acaba siendo el ancho de banda de memoria y no el algoritmo.
+
+**Modos integrados**
+
+Clave y derivación vienen de serie, sin HMAC alrededor, porque el diseño no sufre extensión de longitud.
+
+**Pierde en objetos diminutos**
+
+Con entradas por debajo del trozo no hay árbol que repartir y la ventaja estructural se evapora.
+
+**Implementación compleja**
+
+La versión rápida son varias rutas por conjunto de instrucciones más detección en ejecución, frente a un algoritmo mucho más simple de portar.
 
 La cuarta entrada es la complejidad de implementación, y conviene medirla bien. La implementación de referencia es pequeña y legible, y precisamente por eso es la que hay que leer para entender el diseño; pero la implementación rápida es otra cosa, con una ruta de código por conjunto de instrucciones, detección del procesador en tiempo de ejecución y multihilo opcional. Esa superficie es mantenible por un equipo especializado y es exactamente el tipo de código donde un error no se manifiesta como fallo sino como resultado incorrecto en una máquina concreta. La respuesta razonable es no escribir la tuya y usar la oficial o un enlace a ella.
 
 La quinta es institucional. BLAKE3 no está en la norma federal, y en un contexto sujeto a certificación esa ausencia decide sola. Sí está especificado en un proyecto comunitario de especificaciones criptográficas, cuenta con vectores de prueba oficiales y con implementaciones en muchos lenguajes, y su adopción incluye herramientas de construcción, gestores de paquetes, sistemas de ficheros y varios proyectos del ecosistema local-first. Eso no equivale a una norma, pero está lejos de ser una curiosidad de laboratorio.
 
-<Callout type="dios" title="Todo acumulador secuencial cuya combinación sea asociativa puede convertirse en un árbol">
-Lo que BLAKE3 hace no es una técnica exclusiva de la criptografía, y verlo así convierte esta lección en una herramienta reutilizable. El patrón general es este: **un cálculo secuencial se paraleliza cuando se puede reescribir como una reducción sobre una operación asociativa**, porque la asociatividad es precisamente el permiso para reagrupar los paréntesis y por tanto para repartir el trabajo. Una suma, un máximo, una concatenación de estados, la composición de transformaciones afines, la fusión de dos CRDT: todos ellos aceptan la reescritura en árbol y todos se benefician igual. Un resumen encadenado no la aceptaba porque su combinación no era asociativa, era una aplicación de función sobre un estado opaco, y el rediseño consistió exactamente en fabricar una operación asociativa donde no la había: combinar dos valores encadenados en uno solo. **La paralelización no se descubrió, se diseñó, y el diseño consistió en cambiar la operación hasta que fuera asociativa.** Ahora la parte que separa esto de un ejercicio de programación funcional y lo devuelve a la criptografía. Al reagrupar libremente, un árbol ingenuo permite que la misma secuencia de valores encadenados se reinterprete con otra forma de árbol, y de ahí salen segundas preimágenes sin tocar la función de compresión: basta con presentar un nodo interno como si fuera una hoja. La cura es la separación de dominios, y por eso las banderas de trozo, de padre y de raíz, junto con el contador de posición, no son adorno sino la pieza que hace que la reescritura sea segura. La lección transferible es que **cuando conviertas un cálculo secuencial en un árbol, la asociatividad te da el rendimiento y solo la separación de dominios te devuelve la unicidad**: sin ella has construido una función más rápida y también más maleable, y ese defecto no aparece en ningún banco de pruebas porque no es un problema de velocidad sino de que dos entradas distintas empiezan a valer lo mismo.
-</Callout>
+**Todo acumulador secuencial cuya combinación sea asociativa puede convertirse en un árbol**
 
-<Challenge title="Comprueba la estructura con tus propias manos">
+Lo que BLAKE3 hace no es una técnica exclusiva de la criptografía, y verlo así convierte esta lección en una herramienta reutilizable. El patrón general es este: **un cálculo secuencial se paraleliza cuando se puede reescribir como una reducción sobre una operación asociativa**, porque la asociatividad es precisamente el permiso para reagrupar los paréntesis y por tanto para repartir el trabajo. Una suma, un máximo, una concatenación de estados, la composición de transformaciones afines, la fusión de dos CRDT: todos ellos aceptan la reescritura en árbol y todos se benefician igual. Un resumen encadenado no la aceptaba porque su combinación no era asociativa, era una aplicación de función sobre un estado opaco, y el rediseño consistió exactamente en fabricar una operación asociativa donde no la había: combinar dos valores encadenados en uno solo. **La paralelización no se descubrió, se diseñó, y el diseño consistió en cambiar la operación hasta que fuera asociativa.** Ahora la parte que separa esto de un ejercicio de programación funcional y lo devuelve a la criptografía. Al reagrupar libremente, un árbol ingenuo permite que la misma secuencia de valores encadenados se reinterprete con otra forma de árbol, y de ahí salen segundas preimágenes sin tocar la función de compresión: basta con presentar un nodo interno como si fuera una hoja. La cura es la separación de dominios, y por eso las banderas de trozo, de padre y de raíz, junto con el contador de posición, no son adorno sino la pieza que hace que la reescritura sea segura. La lección transferible es que **cuando conviertas un cálculo secuencial en un árbol, la asociatividad te da el rendimiento y solo la separación de dominios te devuelve la unicidad**: sin ella has construido una función más rápida y también más maleable, y ese defecto no aparece en ningún banco de pruebas porque no es un problema de velocidad sino de que dos entradas distintas empiezan a valer lo mismo.
+
+**Comprueba la estructura con tus propias manos**
+
 1. Resume un fichero de mil veinticuatro bytes y otro de mil veinticinco y observa que el segundo ya construye un nodo padre.
 2. Mide el mismo fichero grande con un solo hilo y con todos, y separa cuánto aporta cada fuente de paralelismo.
 3. Implementa la pila de valores encadenados con la regla de los ceros por la derecha y comprueba que reproduce la raíz.
 4. Quita mentalmente la bandera de nodo padre de tu implementación y construye dos entradas distintas con la misma raíz.
 5. Compara los tiempos en una máquina con extensiones de SHA y en otra sin ellas, y anota cómo cambia la conclusión.
 6. Deriva dos subclaves con cadenas de contexto distintas y verifica que no guardan ninguna relación observable.
-</Challenge>

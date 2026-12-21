@@ -7,18 +7,12 @@ position: "36.4"
 duration: "19 min"
 ---
 
-<Lead>
 De las tres familias, la segunda es la única que consigue que todas las réplicas descarten exactamente las mismas operaciones sin que nadie arbitre, y por eso merece una lección entera. Su formulación de referencia es el trabajo de Martin Kleppmann, Dominic Mulligan, Victor Gomes y Alastair Beresford sobre una operación de movimiento de alta disponibilidad para árboles replicados, publicado en 2021 y 2022, y su idea central se puede resumir en una frase engañosamente sencilla: el estado del árbol se define como el resultado de aplicar todas las operaciones de movimiento en orden total, saltándose las que en su turno cerrarían un ciclo. Lo engañoso está en *en su turno*, porque las operaciones no llegan en orden y la seguridad depende del estado. La consecuencia es un bucle de deshacer, aplicar y rehacer que el algoritmo ejecuta cada vez que aterriza algo con sello intermedio. Esta lección lo desmonta pieza a pieza, explica qué hay que guardar para poder deshacer y hace la cuenta honesta de lo que cuesta.
-</Lead>
-
-<Goals>
 
 - Reducir crear, borrar y mover a una única operación con la que basta para modelar el árbol entero.
 - Construir el orden total sobre las operaciones y entender por qué elimina una de las dos clases de conflicto.
 - Implementar el bucle de deshacer, aplicar y rehacer con reevaluación de la seguridad en cada paso.
 - Cuantificar el coste en historia y en trabajo, y saber en qué escenarios se vuelve visible.
-
-</Goals>
 
 ## Una sola operación para todo el árbol
 
@@ -42,9 +36,9 @@ Conviene notar que ese orden total es **compatible** con la causalidad pero much
 
 Lo que el orden total **no** resuelve es el ciclo, y ahí está toda la dificultad restante. Aplicar en orden no impide que una operación, evaluada contra el estado que le corresponde, resulte insegura. Lo que sí garantiza es que la evaluación dé el mismo resultado en todas partes, siempre que todas las réplicas evalúen contra el mismo estado, es decir, siempre que todas apliquen en el orden acordado. Y esa condición es la que obliga a lo que viene ahora.
 
-<Callout type="info" title="Un orden total no es un orden de llegada">
+**Un orden total no es un orden de llegada**
+
 Merece la pena separar dos cosas que la palabra orden confunde. El orden total es una función de los sellos, se calcula igual en todas partes y no depende de la red. El orden de llegada es un accidente del transporte y es distinto en cada réplica. El algoritmo define el estado en términos del primero y recibe operaciones según el segundo, y esa discrepancia es la única razón por la que existe el bucle de deshacer y rehacer. Si la red entregase todo en orden total, el algoritmo se reduciría a comprobar la seguridad y aplicar, sin más.
-</Callout>
 
 ## El bucle: deshacer, aplicar, rehacer
 
@@ -89,7 +83,8 @@ function deshacer(estado, op) {
 
 El detalle que más gente pasa por alto está en la tercera fase: al rehacer, una operación **puede cambiar de veredicto**. Una que era efectiva puede volverse insegura porque la operación recién insertada movió el árbol bajo sus pies, y una que estaba marcada como inefectiva puede volverse aplicable porque la nueva deshizo el lazo que la bloqueaba. Por eso `hacer` recalcula siempre y nunca confía en la marca anterior. Un algoritmo que cachee el veredicto converge a estados distintos según el orden de llegada, que es exactamente lo que se pretendía evitar.
 
-<Mermaid code={`sequenceDiagram
+```mermaid
+sequenceDiagram
   participant R as Registro ordenado
   participant E as Estado del arbol
   Note over R: llega una operacion con sello intermedio
@@ -97,34 +92,36 @@ El detalle que más gente pasa por alto está en la tercera fase: al rehacer, un
   R->>E: aplicar la nueva si es segura
   R->>E: rehacer las deshechas en orden
   Note over R,E: cada rehecho vuelve a comprobar la seguridad
-  Note over R,E: el veredicto puede cambiar en ambos sentidos`} />
+  Note over R,E: el veredicto puede cambiar en ambos sentidos
+```
 
 Observa también la simetría entre `hacer` y `deshacer`, porque es lo que hace correcto al conjunto. `hacer` decide si la operación es efectiva y, en caso afirmativo, guarda el padre anterior; `deshacer` lee esa marca y, si la operación no fue efectiva, no toca nada. Sin esa asimetría de tratamiento —revertir solo lo que se aplicó— una operación inefectiva reescribiría el padre del nodo al deshacerse y corrompería el estado silenciosamente. Es el tipo de error que no aparece en las pruebas simples porque exige que una operación insegura quede en medio de la secuencia y que después llegue otra más antigua.
 
 Hay un requisito previo que el fragmento anterior da por hecho y que en un sistema real hay que implementar: una operación no se puede aplicar si depende de otras que aún no han llegado. Cuando eso ocurre se guarda en una zona de espera y se reintenta cuando el hueco causal se rellena, con la misma mecánica de entrega causal que ya conoces de los relojes vectoriales. Sin esa espera, el registro tendría agujeros y la reevaluación de seguridad se haría contra estados que nunca existieron.
 
-<Callout type="warn" title="El orden total no exime de respetar la causalidad">
+**El orden total no exime de respetar la causalidad**
+
 Es fácil confundirse aquí y suponer que, si el estado se define por el orden total, basta con colocar cada operación en su posición y recalcular. No basta, y la razón es que el orden total ordena lo que ya tienes, no lo que te falta. Una operación que mueve un nodo bajo un padre que aún no has visto crear no se puede evaluar contra ningún estado sensato, porque el destino no existe en tu mapa. El orden total decide **en qué posición** va cada operación; la causalidad decide **cuándo puedes** aplicarla. Son dos mecanismos con dos funciones distintas y hacen falta los dos.
-</Callout>
 
 ## Qué se guarda y qué cuesta
 
 La factura de este algoritmo tiene tres partidas y conviene mirarlas por separado, porque no duelen en los mismos escenarios.
 
-<Cards>
-  <Card icon="📜" title="El registro completo">
-    Hay que conservar todas las operaciones de movimiento, incluidas las que no surtieron efecto, porque su veredicto puede cambiar y porque hacen falta para reevaluar el pasado.
-  </Card>
-  <Card icon="↩️" title="El padre anterior">
-    Cada operación efectiva cachea el padre que el nodo tenía antes. Sin ese dato no se puede deshacer, y calcularlo desde cero exigiría reconstruir el estado.
-  </Card>
-  <Card icon="🏷️" title="La marca de efectividad">
-    Distinguir efectivas de inefectivas no es cosmético: el padre anterior de un nodo es el destino de la última operación efectiva que lo tocó, no de la última que llegó.
-  </Card>
-  <Card icon="🔁" title="El trabajo por llegada tardía">
-    Insertar una operación con sello intermedio cuesta proporcional al número de operaciones posteriores, y cada una de ellas vuelve a pagar la comprobación de seguridad.
-  </Card>
-</Cards>
+**El registro completo**
+
+Hay que conservar todas las operaciones de movimiento, incluidas las que no surtieron efecto, porque su veredicto puede cambiar y porque hacen falta para reevaluar el pasado.
+
+**El padre anterior**
+
+Cada operación efectiva cachea el padre que el nodo tenía antes. Sin ese dato no se puede deshacer, y calcularlo desde cero exigiría reconstruir el estado.
+
+**La marca de efectividad**
+
+Distinguir efectivas de inefectivas no es cosmético: el padre anterior de un nodo es el destino de la última operación efectiva que lo tocó, no de la última que llegó.
+
+**El trabajo por llegada tardía**
+
+Insertar una operación con sello intermedio cuesta proporcional al número de operaciones posteriores, y cada una de ellas vuelve a pagar la comprobación de seguridad.
 
 La partida que asusta sobre el papel es la última, porque en el peor caso una operación muy vieja obliga a deshacer y rehacer todo lo que hay detrás. Pero la distribución real de ese peor caso es benigna en la mayoría de los productos: los sellos que llegan muy retrasados son los de dispositivos que estuvieron mucho tiempo desconectados, y esos son minoría frente al flujo normal, donde casi todo llega con el sello mayor y entra por el camino trivial.
 
@@ -134,18 +131,18 @@ Las cifras que Loro publicó al implementarlo dan una idea del orden de magnitud
 
 De ahí sale un consejo de modelado con más recorrido del que parece: si tu jerarquía puede crecer en profundidad sin límite, ponle uno. Casi ningún dominio necesita de verdad doscientos niveles de anidamiento, y quien los alcanza suele estar usando el árbol para algo que no es una jerarquía, como codificar una secuencia larga colgando cada elemento del anterior. Un límite razonable convierte la comprobación de seguridad en una constante pequeña y elimina de golpe la única forma conocida de hacer lenta a esta familia.
 
-<Callout type="tip" title="La poda de historia no es libre">
+**La poda de historia no es libre**
+
 La tentación evidente al ver el tamaño del registro es podarlo: descartar las operaciones anteriores a un punto y guardar el estado resultante como base. Se puede hacer, pero con una condición estricta que conviene enunciar antes de intentarlo. Solo es seguro podar hasta un sello que todas las réplicas hayan superado, porque cualquier operación que llegue con sello anterior al corte ya no se podrá colocar en su sitio ni reevaluar. Determinar ese punto exige saber por dónde va cada réplica, y una réplica que reaparece tras meses de silencio invalida la suposición. En sistemas con dispositivos que van y vienen, el corte seguro avanza mucho más despacio de lo que a uno le gustaría.
-</Callout>
 
-<Callout type="dios" title="Aquí el estado es una caché y el registro es la verdad, y esa inversión es la idea de fondo del nivel">
+**Aquí el estado es una caché y el registro es la verdad, y esa inversión es la idea de fondo del nivel**
+
 Conviene subir un peldaño y mirar qué clase de arquitectura acabas de construir, porque el algoritmo concreto es menos importante que el desplazamiento conceptual que trae consigo. En todo lo anterior del track, el estado convergente era el objeto primario: aplicabas operaciones sobre él, la función de fusión garantizaba que el orden daba igual, y la historia se podía tirar en cuanto todos hubieran visto todo. Aquí eso se invierte. El objeto primario es el **registro ordenado de operaciones**, y el árbol que ves en pantalla es una función derivada de ese registro, un resultado calculado que se puede tirar y recomputar en cualquier momento. Deshacer y rehacer no es un truco para incorporar llegadas tardías: es la manifestación operativa de que el estado ya no tiene autoridad propia. La razón profunda de esa inversión es la que la primera lección estableció y conviene volver a decir ahora que se ve funcionando: cuando la corrección es una propiedad global, la decisión de aceptar o rechazar una operación no se puede tomar mirando la operación, hay que tomarla mirando el estado completo en el punto exacto de la historia que le corresponde, y eso significa que las decisiones del pasado son **revisables**. Un sistema donde las decisiones del pasado son revisables no puede tirar el pasado. Fíjate en que esta es exactamente la forma de la familia de algoritmos que el nivel anterior presentó para secuencias: guardar las operaciones tal como se emitieron y recorrer el grafo de eventos para derivar el estado es la misma postura arquitectónica, y no es casualidad que la propia gente de Loro haya señalado el parecido entre este bucle y la forma en que su recorredor de grafo de eventos incorpora actualizaciones remotas. Lo que empezó como dos técnicas para dos problemas distintos —secuencias y árboles— converge en un mismo patrón: **persistir intención, derivar estado**. La consecuencia práctica para tu diseño es directa y vale para mucho más que los árboles. En el momento en que tu dominio tenga una invariante global que proteger, la pregunta deja de ser qué estructura de datos elijo y pasa a ser cuánta historia estoy dispuesto a conservar, porque conservar historia es lo único que compra el derecho a cambiar de opinión sobre el pasado. Todo lo demás —el coste de la poda, la zona de espera causal, el tamaño del documento en disco— son consecuencias de haber contestado a esa pregunta.
-</Callout>
 
-<Challenge title="Construye el bucle y rómpelo">
+**Construye el bucle y rómpelo**
+
 1. Implementa la operación única de cuatro componentes con nodo de basura y comprueba que crear, borrar y mover pasan todos por el mismo camino de código.
 2. Escribe el bucle completo y verifica con tres réplicas y entrega desordenada que el árbol final es idéntico en las tres.
 3. Cachea el veredicto de seguridad en lugar de recalcularlo al rehacer, y construye el guion de operaciones que hace divergir a dos réplicas.
 4. Instrumenta cuántas operaciones se deshacen por cada llegada y representa la distribución con un dispositivo que se desconecta durante mil operaciones.
 5. Mide el coste de la comprobación de seguridad en árboles de profundidad diez, cien y trescientos, y comprueba si la sensibilidad a la profundidad aparece también en tu implementación.
-</Challenge>

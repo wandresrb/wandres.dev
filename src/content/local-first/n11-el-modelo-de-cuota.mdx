@@ -7,18 +7,12 @@ position: "11.1"
 duration: "16 min"
 ---
 
-<Lead>
 Casi todo el que empieza a guardar datos en el navegador arrastra una cifra en la cabeza: cinco megas, cincuenta, algún número redondo aprendido en un tutorial de hace una década. Esa cifra es un fósil. El almacenamiento del navegador dejó hace tiempo de repartirse en cuotas fijas por API y pasó a funcionar como un presupuesto: un espacio que se asigna al origen entero, que el navegador calcula de forma dinámica mirando cuánto queda libre en el disco, y que puede encoger mientras tu aplicación está abierta porque el usuario acaba de descargarse una película. Programar contra un número que crees conocer es, en este terreno, la manera más eficaz de escribir una aplicación que funciona impecablemente en tu portátil y falla en el del cliente.
-</Lead>
-
-<Goals>
 
 - Entender que la cuota se asigna al origen completo y no a cada API de almacenamiento por separado.
 - Ver por qué el navegador la calcula de forma dinámica a partir del espacio libre del disco.
 - Reconocer la única cifra realmente fija del almacenamiento web: los 5 MB de `localStorage`.
 - Escribir código que trate el límite como desconocido y el fallo por cuota como un camino previsto.
-
-</Goals>
 
 ## El origen es la unidad de contabilidad
 
@@ -56,7 +50,8 @@ Que el origen sea la unidad tiene además una lectura arquitectónica que convie
 
 La segunda idea cuesta más de interiorizar porque contradice el hábito de pensar en límites. El presupuesto no es un valor grabado en el navegador: es una **función del estado del disco**. El cálculo concreto varía entre implementaciones y ninguna se compromete públicamente con una fórmula estable, pero el principio es común y está documentado: cuanto más espacio libre haya, más capacidad se concede. Chrome, por ejemplo, puede llegar a emplear hasta el 80% del espacio en disco para el almacenamiento web; cuánto de ese conjunto acaba disponible para un origen concreto vuelve a ser una decisión dinámica del propio navegador.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   D[espacio libre en disco] --> N[el navegador calcula la capacidad total]
   N --> P[presupuesto disponible para el origen]
   P --> I[IndexedDB]
@@ -64,13 +59,14 @@ La segunda idea cuesta más de interiorizar porque contradice el hábito de pens
   P --> O[OPFS]
   class D t-blue
   class N t-mauve
-  class P t-green`} />
+  class P t-green
+```
 
 De aquí se deduce algo que rara vez se dice en voz alta: tu límite **puede bajar sin que tú escribas nada**. Un usuario que llena el disco con vídeos reduce el espacio libre, y con él la capacidad que el navegador está dispuesto a conceder. La aplicación que ayer cabía holgadamente hoy puede recibir un fallo de cuota en la primera transacción del día, sin que su volumen de datos haya crecido un solo byte. El límite no es una propiedad de tu aplicación: es una propiedad del entorno, y el entorno cambia sin avisarte.
 
-<Callout type="warn" title="El fallo por cuota no es un bug de tu código">
+**El fallo por cuota no es un bug de tu código**
+
 Cuando una transacción de IndexedDB aborta con un `QuotaExceededError`, el impulso natural es buscar la fuga en tu propio código. A veces la hay, pero muchas veces no: el error describe el estado del sistema, no un defecto de tu programa. Tratarlo como una excepción imprevista —dejar que suba, que rompa el flujo y que el usuario vea una pantalla en blanco— es el verdadero fallo. Es un resultado posible de cualquier escritura, tan legítimo como el éxito, y merece la misma dignidad en tu diseño: un camino explícito, con su mensaje, su purga de lo prescindible y su reintento.
-</Callout>
 
 Conviene añadir que ese presupuesto tampoco se negocia solo contigo. La capacidad que el navegador dedica al almacenamiento web se reparte entre todos los orígenes que la reclaman en la misma máquina, de modo que tu margen depende también de lo que hayan acumulado sitios que no controlas ni conoces. No hay manera de consultarlo, de influir en él ni de reservarlo por adelantado. Es, una vez más, una propiedad del entorno y no un parámetro de tu aplicación.
 
@@ -95,9 +91,9 @@ A esa restricción de tamaño se suma otra que pesa más en la práctica: `local
 
 Migrar desde `localStorage` hacia un almacén asíncrono es, por todo lo anterior, una de las inversiones con mejor retorno en una aplicación local-first, y tiene una propiedad que la abarata mucho: puede hacerse de forma incremental y perezosa. En el arranque lees la clave antigua, la vuelcas en IndexedDB, la eliminas del almacén síncrono y a partir de ese momento consultas únicamente el nuevo. El coste son unas líneas y una versión de transición; el beneficio es dejar de estar sujeto a un techo que no crece y de bloquear el hilo principal en cada guardado.
 
-<Callout type="tip" title="Los 5 MB no son la medida del navegador">
+**Los 5 MB no son la medida del navegador**
+
 El daño mayor de esa cifra no es su tamaño, sino la creencia que instaló: que el navegador es un almacén de juguete. Es falso desde hace años. Bajo el mismo origen conviven IndexedDB, Cache Storage y OPFS, cuyo presupuesto lo gestiona el navegador de forma dinámica y puede alcanzar órdenes de magnitud muy superiores en una máquina con espacio libre. Si tu diseño evita guardar datos localmente porque recuerdas los 5 MB, estás renunciando a una arquitectura local-first entera por una restricción que solo se aplica a la API más antigua y limitada del conjunto.
-</Callout>
 
 ## Programar sin conocer el número
 
@@ -122,29 +118,30 @@ try {
 
 Fíjate en el orden y sobre todo en la última rama, porque es la que separa una degradación digna de una pérdida silenciosa: si ni siquiera tras purgar cabe el documento, lo que no se puede hacer es descartarlo. El trabajo del usuario tiene que salir por alguna puerta —una descarga, un envío al servidor, el portapapeles en el peor de los casos— antes de que la aplicación admita que no puede guardarlo.
 
-<Cards>
-  <Card icon="⚠️" title="No codifiques un límite">
-    Cualquier constante que represente la cuota estará equivocada en la mitad de las máquinas y obsoleta en la otra mitad al cabo de un mes de uso.
-  </Card>
-  <Card icon="📏" title="Mide en lugar de adivinar">
-    El `StorageManager` ofrece una estimación de uso y cuota, con sus reservas; la lección cuatro de este nivel la exprime y define qué se puede concluir de ella.
-  </Card>
-  <Card icon="🧯" title="El fallo es un camino, no una excepción">
-    Envuelve cada escritura significativa y decide qué hacer al fallar: purgar lo prescindible, avisar, degradar o exportar antes de perder nada.
-  </Card>
-  <Card icon="🧭" title="El presupuesto es del origen">
-    Auditar tu consumo significa mirar todas las APIs a la vez, no solo la que estás usando hoy. Las cachés viejas cuentan igual que tus datos.
-  </Card>
-</Cards>
+**No codifiques un límite**
 
-<Callout type="dios" title="La cuota no es un límite que negocias: es un entorno que habitas">
+Cualquier constante que represente la cuota estará equivocada en la mitad de las máquinas y obsoleta en la otra mitad al cabo de un mes de uso.
+
+**Mide en lugar de adivinar**
+
+El `StorageManager` ofrece una estimación de uso y cuota, con sus reservas; la lección cuatro de este nivel la exprime y define qué se puede concluir de ella.
+
+**El fallo es un camino, no una excepción**
+
+Envuelve cada escritura significativa y decide qué hacer al fallar: purgar lo prescindible, avisar, degradar o exportar antes de perder nada.
+
+**El presupuesto es del origen**
+
+Auditar tu consumo significa mirar todas las APIs a la vez, no solo la que estás usando hoy. Las cachés viejas cuentan igual que tus datos.
+
+**La cuota no es un límite que negocias: es un entorno que habitas**
+
 El error de fondo al pensar en cuotas es tratarlas como una restricción de recurso comparable a la memoria de un proceso —un número que averiguas una vez, contra el que planificas y del que te mantienes lejos— cuando en realidad son un contrato de disponibilidad con un tercero que ni te consulta ni te avisa. Ese cambio de categoría lo reorganiza todo. Si la cuota fuera un número, la ingeniería correcta consistiría en medirlo y respetarlo; como es una función del espacio libre del disco de un desconocido, evaluada por el navegador en cada momento y aplicada al origen entero, la ingeniería correcta consiste en no depender de su valor. Fíjate en la asimetría que esto crea con el desarrollo de servidor, donde el disco es tuyo, lo dimensionas y una alerta te avisa al 80%: aquí no hay alerta, no hay dimensionado y el 80% de hoy puede ser el 100% de mañana porque alguien descargó una serie. La consecuencia arquitectónica es que el volumen de datos que tu aplicación aspira a guardar localmente deja de ser una decisión de producto y pasa a ser una hipótesis que cada máquina confirma o refuta por su cuenta. Y hay una segunda consecuencia, más sutil, que el resto del nivel desarrollará: si el presupuesto es dinámico y compartido por todo el origen, entonces el navegador necesita alguna política para recuperar espacio cuando escasea, y esa política —el desalojo— convierte una cuestión de tamaño en una cuestión de permanencia. La pregunta interesante nunca fue cuánto cabe. Siempre fue durante cuánto tiempo se queda.
-</Callout>
 
-<Challenge title="Audita el presupuesto real de un origen">
+**Audita el presupuesto real de un origen**
+
 1. Abre una aplicación web que uses a diario y localiza en las herramientas del navegador el desglose de almacenamiento por origen: anota cuánto ocupa cada API por separado.
 2. Comprueba qué proporción de ese total corresponde a cachés antiguas o a datos que la aplicación ya no lee, y estima cuánto presupuesto se está desperdiciando.
 3. Busca en tu propio código cualquier constante, comentario o supuesto que represente un límite de almacenamiento, y sustitúyelo por la pregunta correcta: qué hacer cuando la escritura falle.
 4. Calcula con la fórmula de dos bytes por unidad de código cuánto texto real te cabe de verdad en `localStorage`, y contrástalo con lo que estás guardando ahí hoy.
 5. Provoca el fallo a propósito: escribe en bucle hasta agotar el presupuesto en un perfil de prueba y observa qué ve el usuario cuando llega el `QuotaExceededError`.
-</Challenge>

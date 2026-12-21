@@ -7,18 +7,12 @@ position: "26.1"
 duration: "18 min"
 ---
 
-<Lead>
 De las dos maneras de construir un tipo de dato replicado que converge, la basada en estado es la que menos supone sobre el mundo. Una réplica no transmite lo que hizo: transmite lo que es. El receptor no reproduce ninguna acción, se limita a combinar el objeto recibido con el suyo mediante una función que debe cumplir tres leyes algebraicas y ninguna condición más. De esas tres leyes se deduce absolutamente todo lo demás: que da igual el orden de llegada, que da igual recibir catorce veces el mismo mensaje, que da igual perder la mitad de los envíos mientras alguno llegue alguna vez. Es el contrato de red más barato que se conoce en sistemas distribuidos, y esta lección trata de qué compra ese contrato y qué factura a cambio.
-</Lead>
-
-<Goals>
 
 - Reconocer el semirretículo de unión que subyace a toda la familia y por qué sus tres leyes bastan para garantizar convergencia.
 - Separar la mezcla de la actualización, y ver que la carga de la demostración recae sobre la segunda.
 - Enumerar con precisión las garantías que esta familia **no** le pide al canal de comunicación.
 - Cuantificar el coste por sincronización y entender por qué depende del tamaño del estado y no del tamaño del cambio.
-
-</Goals>
 
 ## Tres leyes y un orden que aparece solo
 
@@ -47,14 +41,16 @@ const valor = (estado) => Object.values(estado).reduce((s, n) => s + n, 0);
 
 Fíjate en por qué el máximo es la elección correcta y la suma sería catastrófica. Cada entrada del mapa registra un hecho monótono —cuánto ha contribuido esa réplica hasta donde yo sé— y ese hecho no se acumula al recibirlo dos veces: se refina. Sumar convertiría cada retransmisión en un incremento fantasma, que es precisamente el fallo que la idempotencia existe para prohibir. La suma aparece una sola vez, al final, cuando se proyecta el estado a un valor observable, y esa proyección no forma parte del CRDT.
 
-<Mermaid code={`flowchart BT
+```mermaid
+flowchart BT
   V0[estado vacio] --> A[replica A vale 1]
   V0 --> B[replica B vale 2]
   A --> M[mezcla A vale 1 y B vale 2]
   B --> M
   M --> T[cualquier estado posterior]
   class V0 t-blue
-  class M t-green`} />
+  class M t-green
+```
 
 El diagrama tiene un elemento en la base que conviene nombrar porque hace falta más adelante: el **estado neutro**, el que no aporta información alguna y que mezclado con cualquier otro lo deja intacto. En el contador es el mapa vacío. Su existencia no es un detalle de implementación sino la que permite arrancar una réplica nueva sin coordinarse con nadie: se crea en el fondo del retículo y todo lo que reciba la hará subir. Un tipo cuyo estado inicial no sea neutro obliga a distinguir entre réplicas nuevas y antiguas, y esa distinción es una fuente inagotable de errores en el arranque en frío.
 
@@ -83,9 +79,9 @@ const decrementar = (e, replica, n = 1) => ({
 const valorPN = (e) => valor(e.mas) - valor(e.menos);
 ```
 
-<Callout type="warn" title="La monotonía se rompe casi siempre por la puerta de atrás">
+**La monotonía se rompe casi siempre por la puerta de atrás**
+
 En las implementaciones reales el fallo casi nunca está en la función de mezcla, que suele escribirse con cuidado y probarse. Está en el código de compactación que borra entradas antiguas para ahorrar espacio, en la migración de esquema que reescribe registros, en el arreglo de urgencia que corrige un dato mal escrito editando la base directamente. Todos ellos hacen descender el estado en el retículo, ninguno pasa por la mezcla y por eso ninguno se somete a sus pruebas. Cuando audites un sistema de esta familia, la pregunta no es si la mezcla es correcta, sino qué caminos hay en tu código que escriban estado sin pasar por una actualización monótona.
-</Callout>
 
 ## Lo que le pide al canal: prácticamente nada
 
@@ -108,20 +104,21 @@ setInterval(async () => {
 
 Merece la pena detenerse en el bloque de captura vacío, porque en cualquier otro protocolo sería una negligencia y aquí es la respuesta correcta. Un fallo de envío no deja al sistema en un estado inconsistente ni pierde información: solo significa que la convergencia ocurrirá cinco segundos más tarde. No hace falta distinguir entre un error de red, un vecino caído y una respuesta corrupta, porque el tratamiento es idéntico en los tres casos y consiste en no hacer nada.
 
-<Cards>
-  <Card icon="🔁" title="No necesita exactamente una vez">
-    La idempotencia convierte la duplicación en una operación nula. El transporte puede reintentar sin coordinarse con nadie.
-  </Card>
-  <Card icon="🔀" title="No necesita orden">
-    Ni orden causal ni orden FIFO por emisor. La conmutatividad y la asociatividad los hacen irrelevantes.
-  </Card>
-  <Card icon="📉" title="No necesita fiabilidad">
-    Perder un envío solo retrasa la convergencia. El estado siguiente es un superconjunto informativo del perdido.
-  </Card>
-  <Card icon="🕸️" title="No necesita conocer la topología">
-    Basta con que el grafo de intercambios sea conexo con el tiempo. Nadie tiene que saber quién existe.
-  </Card>
-</Cards>
+**No necesita exactamente una vez**
+
+La idempotencia convierte la duplicación en una operación nula. El transporte puede reintentar sin coordinarse con nadie.
+
+**No necesita orden**
+
+Ni orden causal ni orden FIFO por emisor. La conmutatividad y la asociatividad los hacen irrelevantes.
+
+**No necesita fiabilidad**
+
+Perder un envío solo retrasa la convergencia. El estado siguiente es un superconjunto informativo del perdido.
+
+**No necesita conocer la topología**
+
+Basta con que el grafo de intercambios sea conexo con el tiempo. Nadie tiene que saber quién existe.
 
 Merece la pena subrayar lo que esto significa en producto. Un sistema de esta familia sobrevive a un cliente que se queda tres meses sin conexión, a un servidor que se restaura desde una copia de seguridad de la semana pasada, a un despliegue que duplica mensajes durante veinte minutos y a una partición de red que aísla a la mitad de los nodos. Ninguno de esos escenarios requiere código especial, porque ninguno es un caso especial: todos son el caso normal con distintos retrasos.
 
@@ -133,18 +130,18 @@ Hay paliativos y conviene conocer sus límites. La compresión ayuda cuando el e
 
 Conviene además contar el segundo coste, que se olvida con frecuencia porque no aparece en las facturas de tráfico. El estado de un tipo replicado no es el contenido que el usuario ve: es el contenido más los metadatos que hacen posible la mezcla, y esos metadatos crecen con el número de réplicas que han escrito alguna vez y con el número de elementos que han existido alguna vez, incluidos los borrados. Un conjunto que ha visto pasar un millón de elementos y conserva mil arrastra las lápidas del resto, y esas lápidas viajan en cada sincronización junto con el contenido vivo. La poda de metadatos es un problema propio y difícil, porque retirar una lápida antes de que todos la hayan visto reintroduce el elemento borrado.
 
-<Callout type="note" title="Esta familia hace que almacenar y transmitir sean el mismo problema">
+**Esta familia hace que almacenar y transmitir sean el mismo problema**
+
 Un efecto lateral valioso y poco comentado es que el objeto que se envía por la red y el objeto que se guarda en disco son el mismo, con la misma serialización y la misma función para combinarlos. Eso significa que una copia de seguridad es un mensaje válido, que restaurar una copia antigua es indistinguible de recibir un mensaje atrasado y que un fichero exportado por un usuario en 2026 se puede mezclar en 2031 sin ninguna maquinaria de migración de historial. En la familia de la lección siguiente esas tres cosas son problemas distintos con soluciones distintas, y la unificación que aquí sale gratis pesa mucho en la longevidad de los datos, que es uno de los siete ideales del track.
-</Callout>
 
-<Callout type="dios" title="La mezcla no es una función que resuelve conflictos: es la mínima cota superior de lo que dos réplicas saben">
+**La mezcla no es una función que resuelve conflictos: es la mínima cota superior de lo que dos réplicas saben**
+
 Conviene detenerse en lo que realmente hemos construido, porque la lectura ingenua —una función que combina dos versiones— deja escapar la idea entera. La mezcla no arbitra entre dos estados: **calcula el estado que corresponde exactamente al conocimiento conjunto de dos réplicas, ni más ni menos**, y ese es el contenido literal de la mínima cota superior. Por encima de ambos, porque no puede olvidar nada que alguno supiera; el mínimo de los que están por encima, porque no puede inventarse nada que ninguno supiera. Que esa función exista y sea única para cada par de estados no es una comodidad de la implementación: es lo que convierte la sincronización en un problema resuelto y no en una negociación. Fíjate en la reordenación conceptual que esto provoca. En la arquitectura de la que venimos, sincronizar era transferir cambios y decidir cuáles sobreviven, de modo que el estado era el resultado accidental de una secuencia de decisiones y la historia importaba. Aquí el estado es un punto de un retículo, la sincronización es una operación algebraica sobre ese retículo y la historia no importa en absoluto: dos réplicas que llegan al mismo punto por caminos completamente distintos son indistinguibles, y lo son por definición, no por casualidad. De ahí sale la propiedad que hace a esta familia irrompible frente a una red hostil, y hay que verla como lo que es, un cambio de dominio del problema. Nadie ha construido un transporte muy bueno; se ha construido una estructura de datos para la que el transporte no puede equivocarse, porque los tres errores que un transporte comete —perder, duplicar, desordenar— corresponden uno a uno con las tres leyes del semirretículo, y cada ley los neutraliza de antemano. Esa correspondencia no es una coincidencia afortunada: es el motivo por el que las tres leyes son esas tres y no otras. Y explica también, por anticipado, la forma que tendrá el resto del nivel. Si el coste de esta familia es enviar el objeto entero, la pregunta obvia es si se puede enviar solo el trozo que cambió **sin dejar de enviar algo que sea, en sí mismo, un elemento del retículo**. La respuesta es que sí, se llaman deltas, y ocupan la cuarta lección precisamente porque son la manera de conservar todo lo que acabamos de ganar pagando una fracción de lo que cuesta.
-</Callout>
 
-<Challenge title="Construye un semirretículo y trata de romperlo">
+**Construye un semirretículo y trata de romperlo**
+
 1. Implementa el contador que solo crece y verifica con casos escritos a mano las tres leyes: idempotencia, conmutatividad y asociatividad.
 2. Sustituye el `Math.max` de la mezcla por una suma y comprueba cuántas retransmisiones hacen falta para que el valor observado se dispare.
 3. Escribe una función que decida si un estado precede a otro usando únicamente la mezcla, sin comparar campos, y comprueba que devuelve tres desenlaces y no dos.
 4. Añade a tu implementación una compactación que borre entradas de réplicas inactivas y demuestra con un ejemplo concreto que rompe la convergencia.
 5. Mide el tamaño serializado de un documento realista de tu aplicación y calcula el tráfico mensual de un usuario que lo edita cincuenta veces al día bajo esta familia.
-</Challenge>

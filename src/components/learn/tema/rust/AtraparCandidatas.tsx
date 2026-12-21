@@ -216,9 +216,9 @@ export default function AtraparCandidatas(props: {
         </For>
       </ol>
 
-      <div class="wandres-code-block ac-suite">
-        <div class="wandres-code-caption">
-          <span class="wandres-code-name">tu suite</span>
+      <div class="code-figure ac-suite">
+        <div class="code-caption">
+          <span class="code-name">tu suite</span>
           <span class="ac-cuenta" aria-live="polite">
             atrapa {atrapadas()} de {candidatas.length}
           </span>

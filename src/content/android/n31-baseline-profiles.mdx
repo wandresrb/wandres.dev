@@ -7,18 +7,12 @@ position: "31.2"
 duration: "22 min"
 ---
 
-<Lead>
 Existe una intuición muy arraigada, heredada de los lenguajes compilados de escritorio, según la cual el código que se instala en un dispositivo ya está traducido a instrucciones de la máquina y listo para correr. En Android eso dejó de ser cierto hace casi una década, y la mayoría de los desarrolladores no llegó a enterarse porque el cambio se hizo por debajo, sin romper nada visible. Lo que hoy se instala es fundamentalmente código intermedio, y el entorno de ejecución decide sobre la marcha qué merece traducirse y qué no, observando lo que el usuario hace. La consecuencia es incómoda y rara vez se enuncia con claridad: durante los primeros días de vida de cada instalación, tu aplicación corre medida sistemáticamente peor que en cualquier prueba que hayas hecho sobre un dispositivo que llevaba semanas con ella. Un `baseline profile` es el mecanismo por el cual esa penalización de novedad se puede eliminar de antemano.
-</Lead>
-
-<Goals>
 
 - Explicar el modelo de compilación de ART y por qué el código nace interpretado en cada instalación.
 - Leer y escribir la sintaxis de un fichero `baseline profile`, incluidos sus indicadores de uso.
 - Generar el perfil con el complemento de Gradle y una prueba de `Macrobenchmark` que recorra el camino crítico.
 - Verificar en el dispositivo que el perfil se instaló y se compiló, y cuantificar su ganancia real.
-
-</Goals>
 
 ## Por qué tu código nace lento en cada instalación
 
@@ -28,20 +22,21 @@ En ese modelo, la instalación no compila prácticamente nada. El código empiez
 
 El sistema funciona bien y es el motivo por el que las instalaciones son rápidas y el almacenamiento razonable. Pero tiene un agujero temporal evidente: hasta que ese ciclo de observación y compilación se completa, cosa que puede llevar días de uso real, el usuario está ejecutando código interpretado en las rutas más importantes. Y esa ventana coincide exactamente con el periodo en el que decide si conserva la aplicación o la desinstala.
 
-<Cards>
-  <Card icon="🐌" title="Interpretado">
-    Estado inicial de todo el código tras instalar. Correcto pero lento, y es lo que el usuario sufre los primeros días.
-  </Card>
-  <Card icon="⚙️" title="Compilado en caliente">
-    El compilador de tiempo de ejecución traduce lo que observa frecuente. Ayuda dentro de la sesión, no antes de ella.
-  </Card>
-  <Card icon="📜" title="Perfil local">
-    Anotación acumulada de lo caliente, que un servicio en segundo plano convierte en compilación anticipada al cabo de días.
-  </Card>
-  <Card icon="🚀" title="Baseline profile">
-    Ese mismo perfil, calculado por ti y empaquetado con la aplicación, aplicado en la instalación. El día cero deja de ser lento.
-  </Card>
-</Cards>
+**Interpretado**
+
+Estado inicial de todo el código tras instalar. Correcto pero lento, y es lo que el usuario sufre los primeros días.
+
+**Compilado en caliente**
+
+El compilador de tiempo de ejecución traduce lo que observa frecuente. Ayuda dentro de la sesión, no antes de ella.
+
+**Perfil local**
+
+Anotación acumulada de lo caliente, que un servicio en segundo plano convierte en compilación anticipada al cabo de días.
+
+**Baseline profile**
+
+Ese mismo perfil, calculado por ti y empaquetado con la aplicación, aplicado en la instalación. El día cero deja de ser lento.
 
 Existe además un mecanismo complementario que conviene conocer para no atribuir al perfil ganancias que no le corresponden: la tienda agrega perfiles anónimos de usuarios reales y los distribuye a instalaciones nuevas del mismo binario. Es un buen mecanismo, pero solo actúa cuando ya hay una masa de usuarios con esa versión concreta, lo que deja desprotegida cada nueva publicación durante sus primeros días, que suelen ser los de mayor volumen de instalación.
 
@@ -62,9 +57,9 @@ Durante el ensamblado, el complemento convierte ese texto en el formato binario 
 
 Hay un pariente cercano que se confunde a menudo con el perfil de referencia y que merece nombre propio: el perfil de arranque. No sirve para decidir qué se compila, sino para reordenar físicamente las clases dentro del fichero de código intermedio, de modo que las que se necesitan durante el arranque queden contiguas. La ganancia no viene de la traducción sino de la localidad: menos fallos de página al leer del almacenamiento. Se genera con el mismo mecanismo y se declara aparte.
 
-<Callout type="tip" title="Un perfil es una hipótesis sobre el uso, no un volcado">
+**Un perfil es una hipótesis sobre el uso, no un volcado**
+
 La tentación al generar un perfil es recorrer toda la aplicación para cubrirlo todo. Es un error. Un perfil que lo contiene todo equivale a la compilación anticipada total, con su coste de instalación y de almacenamiento, y diluye la ventaja de localidad. El perfil debe recorrer el arranque y las dos o tres interacciones que la inmensa mayoría de los usuarios realiza en los primeros segundos. Todo lo demás es mejor dejarlo al compilador de tiempo de ejecución, que ya hace bien su trabajo cuando tiene tiempo de observar.
-</Callout>
 
 ## Generar, incluir y verificar
 
@@ -105,7 +100,8 @@ adb shell cmd package compile -f -m speed-profile com.ejemplo.app
 adb shell cmd package compile --reset com.ejemplo.app
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Prueba de Macrobenchmark que recorre el camino critico] --> B[Perfil capturado del entorno de ejecucion]
   B --> C[Fichero de reglas en texto plano]
   C --> D[Empaquetado en el artefacto durante el ensamblado]
@@ -116,7 +112,8 @@ adb shell cmd package compile --reset com.ejemplo.app
   H --> I[Registrado junto a la telemetria de arranque]
   class C t-blue
   class G t-green
-  class H t-yellow`} />
+  class H t-yellow
+```
 
 ## La ganancia real y los límites honestos
 
@@ -126,18 +123,18 @@ Pero conviene enunciar los límites con la misma claridad. Un perfil no acelera 
 
 La medición correcta de la ganancia exige comparar el mismo binario bajo dos modos de compilación distintos, uno sin perfil y otro con compilación parcial guiada por el perfil empaquetado, y hacerlo con suficientes iteraciones para que la diferencia supere el ruido. Comparar contra una compilación totalmente anticipada resulta útil como límite superior teórico: si el perfil ya te sitúa cerca de ese número, no queda margen por ese camino y el problema está en otra parte.
 
-<Callout type="info" title="El perfil no sustituye a la disciplina, la revela">
+**El perfil no sustituye a la disciplina, la revela**
+
 Cuando un equipo mide su arranque con compilación total anticipada y descubre que apenas mejora respecto al estado sin perfil, la conclusión es clara y desagradable: el arranque no está limitado por la traducción de código sino por trabajo bloqueante, entrada y salida, o inicializaciones excesivas. En ese escenario, invertir en el perfil produce ganancias marginales y la energía debe ir a otro sitio. Ese contraste entre los tres modos de compilación es, además de una medición, un diagnóstico arquitectónico muy barato.
-</Callout>
 
-<Callout type="dios" title="La compilación dejó de ser un momento y pasó a ser una negociación">
+**La compilación dejó de ser un momento y pasó a ser una negociación**
+
 Lo que un `baseline profile` revela, más allá de su utilidad práctica, es que en una plataforma móvil moderna la frontera entre lo que se decide en tiempo de compilación y lo que se decide en tiempo de ejecución se ha vuelto porosa hasta el punto de dejar de ser una frontera. El modelo clásico era limpio y binario: había un momento de traducción, anterior a la ejecución y ajeno a ella, y después había ejecución. Ese modelo se rompió cuando el coste de traducirlo todo resultó insoportable en un dispositivo con batería y almacenamiento finitos y con un catálogo de aplicaciones que el usuario apenas usa. Lo que lo sustituyó es un régimen de decisión continua en el que el entorno de ejecución observa, mide, apuesta y revisa sus apuestas, y en el que el desarrollador no elige entre compilar o no compilar sino que participa en una negociación aportando información previa sobre lo que va a ocurrir. El perfil es exactamente eso: una declaración de expectativas sobre el comportamiento futuro del usuario, formulada por quien conoce el producto, entregada a un sistema que de otro modo tendría que descubrirla por observación y a costa de la experiencia de los primeros días. Esto tiene una consecuencia intelectual que trasciende Android y que conviene interiorizar, porque reaparece en la compilación anticipada de otros entornos, en las cachés de código de los navegadores y en cualquier sistema con optimización guiada por perfiles: el conocimiento del dominio se ha convertido en una entrada legítima del compilador. Ya no basta con escribir código correcto y confiar en que alguien lo traduzca bien. Hay que saber qué hace la gente con él, en qué orden y con qué frecuencia, y ser capaz de expresarlo en un formato que la máquina pueda usar. El perfil no es un fichero de configuración: es la parte del diseño que hasta ahora vivía solo en la cabeza del equipo, escrita por fin en un sitio donde la máquina puede leerla.
-</Callout>
 
-<Challenge title="Cuantifica lo que tu perfil aporta de verdad">
+**Cuantifica lo que tu perfil aporta de verdad**
+
 1. Mide el arranque en frío de tu aplicación bajo los tres modos de compilación disponibles y construye la tabla comparativa completa.
 2. Genera un perfil que recorra solo el arranque y el primer desplazamiento, y compáralo con otro que recorra media aplicación.
 3. Verifica en el dispositivo que el perfil llegó y se compiló, y registra ese estado junto con tu telemetría de arranque.
 4. Provoca deliberadamente un perfil desactualizado renombrando una clase del camino crítico y observa qué informa la verificación.
 5. Escribe la tarea de integración continua que regenera el perfil y falla la construcción si la ganancia medida cae por debajo del umbral acordado.
-</Challenge>

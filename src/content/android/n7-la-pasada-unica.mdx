@@ -7,18 +7,12 @@ position: "7.1"
 duration: "18 min"
 ---
 
-<Lead>
 Todo el sistema de layout de Compose cabe en una frase de tres verbos: el padre pasa `Constraints`, el hijo se mide, el padre lo coloca. Lo que hace interesante a esa frase no es lo que dice sino lo que prohíbe. En cuanto un hijo ha devuelto su tamaño, el padre no puede pedirle que se vuelva a medir con otras condiciones: si lo intenta, el runtime lanza una excepción en el acto. Esa prohibición no es una carencia de la API ni una simplificación pendiente de resolver. Es la decisión de diseño que convierte el layout de una operación con coste potencialmente exponencial en una travesía lineal del árbol, y es el motivo por el que existen los intrínsecos y `SubcomposeLayout`, que son las dos escapatorias reguladas que estudiarás al final del nivel.
-</Lead>
-
-<Goals>
 
 - Reconstruir el protocolo completo de una pasada de layout y el papel de cada actor.
 - Entender qué son exactamente unos `Constraints` y qué información viaja en cada dirección.
 - Explicar por qué medir dos veces está prohibido y qué coste evita esa prohibición.
 - Separar la fase de medida de la fase de colocación y aprovechar la diferencia.
-
-</Goals>
 
 ## El protocolo, verbo a verbo
 
@@ -28,24 +22,26 @@ Esa estructura admite tres formas que conviene nombrar porque aparecen constante
 
 En sentido contrario solo sube un dato: el tamaño elegido, encapsulado en un `Placeable`. El `Placeable` es la prueba material de que ese hijo ya fue medido; expone su anchura y su altura, y guarda dentro la instrucción de dónde dibujarse cuando se lo coloque. El padre acumula los `Placeable` de todos sus hijos, decide con esa información su propio tamaño —siempre dentro de los `Constraints` que él recibió— y termina colocando cada uno en unas coordenadas relativas a su propio origen.
 
-<Cards>
-  <Card icon="📐" title="Constraints fijos">
-    Mínimo igual a máximo en un eje. El hijo no elige: se le dicta la medida. Es lo que produce un modificador de tamaño exacto y lo que un contenedor entrega a un hijo con peso.
-  </Card>
-  <Card icon="📦" title="Constraints acotados">
-    Mínimo cero y máximo finito. El hijo elige lo que quiera hasta el techo. Es el caso normal y el que hace que la mayoría de composables se ajusten a su contenido.
-  </Card>
-  <Card icon="♾️" title="Constraints sin tope">
-    Máximo infinito en un eje. Aparece dentro de contenedores desplazables. Ningún hijo debe intentar ocupar todo el espacio disponible ahí, porque no lo hay.
-  </Card>
-  <Card icon="🧾" title="Placeable">
-    El recibo de una medida ya consumida. Contiene el tamaño elegido y la orden de colocación pendiente. Su mera existencia certifica que ese hijo ya no se puede volver a medir.
-  </Card>
-</Cards>
+**Constraints fijos**
+
+Mínimo igual a máximo en un eje. El hijo no elige: se le dicta la medida. Es lo que produce un modificador de tamaño exacto y lo que un contenedor entrega a un hijo con peso.
+
+**Constraints acotados**
+
+Mínimo cero y máximo finito. El hijo elige lo que quiera hasta el techo. Es el caso normal y el que hace que la mayoría de composables se ajusten a su contenido.
+
+**Constraints sin tope**
+
+Máximo infinito en un eje. Aparece dentro de contenedores desplazables. Ningún hijo debe intentar ocupar todo el espacio disponible ahí, porque no lo hay.
+
+**Placeable**
+
+El recibo de una medida ya consumida. Contiene el tamaño elegido y la orden de colocación pendiente. Su mera existencia certifica que ese hijo ya no se puede volver a medir.
 
 Hay una asimetría en el protocolo que conviene tener presente desde el principio: hacia abajo viaja un rango y hacia arriba viaja un valor. El padre no sabe qué habría hecho el hijo con otras condiciones, solo qué hizo con las que le dio; y el hijo no sabe por qué recibió ese rango ni qué hará el padre con su respuesta. Toda la información que cruza la frontera cabe en esos dos objetos, y esa parquedad deliberada es lo que permite que cualquier subárbol funcione dentro de cualquier contenedor sin acuerdos previos.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Padre recibe constraints de su propio padre] --> B[Calcula constraints para cada hijo]
   B --> C[Cada hijo se mide una sola vez]
   C --> D[Cada hijo devuelve un placeable con su tamano]
@@ -53,7 +49,8 @@ Hay una asimetría en el protocolo que conviene tener presente desde el principi
   E --> F[El padre coloca cada placeable en coordenadas propias]
   F --> G[El tamano del padre sube al nivel superior]
   class C t-green
-  class F t-blue`} />
+  class F t-blue
+```
 
 La cadena de modificadores participa del mismo protocolo y esto explica por qué el orden importa tanto. Cada modificador de layout es un nodo más del árbol, intercalado entre el padre y el composable al que se aplica. Los `Constraints` descienden por la cadena de izquierda a derecha, transformándose en cada eslabón, y los tamaños vuelven a subir de derecha a izquierda. Un relleno aplicado antes de un tamaño y uno aplicado después producen resultados distintos no por un capricho de la API, sino porque el primero reduce el techo que recibe el siguiente eslabón y el segundo se aplica sobre un tamaño ya decidido.
 
@@ -70,9 +67,9 @@ Modifier
     .padding(16.dp)   // y su contenido recibe 68.dp de techo
 ```
 
-<Callout type="info" title="Los constraints se cuentan en pixeles y caben en un solo valor">
+**Los constraints se cuentan en pixeles y caben en un solo valor**
+
 Los cuatro números son enteros en píxeles, no unidades independientes de densidad: la conversión ocurre en el borde, cuando un modificador traduce lo que escribiste a píxeles del dispositivo. Y se empaquetan en un único valor de sesenta y cuatro bits repartiendo los bits disponibles entre las cuatro cifras, lo que impone un techo práctico a las dimensiones representables y explica por qué el infinito es un valor centinela y no una cantidad enorme. Comprobar si un eje está acotado antes de operar con su máximo no es una precaución teórica: sumar algo a un máximo infinito produce basura silenciosa.
-</Callout>
 
 Una consecuencia de que los modificadores sean nodos del árbol es que la pregunta de qué tamaño tiene un composable está mal formulada. Lo que tiene tamaño es cada eslabón de la cadena, y pueden diferir entre sí: un nodo con relleno mide más que el contenido que envuelve, y un nodo con un tamaño impuesto puede medir menos que lo que hay dentro, que quedará desbordado. Cuando el resultado en pantalla no coincide con lo esperado, el error casi nunca está en el composable sino en el punto de la cadena donde los `Constraints` dejaron de ser los que creías.
 
@@ -84,9 +81,9 @@ El problema aparecía al anidarlos. Si un contenedor mide dos veces a cada hijo 
 
 Compose corta ese nudo por la vía radical: cada `Measurable` acepta una única llamada de medida por pasada. La segunda no devuelve un resultado erróneo ni recalcula en silencio, lanza una excepción. Con esa regla, el coste del layout es proporcional al número de nodos y a nada más, sea cual sea la profundidad. Un árbol de mil nodos cuesta mil medidas, siempre, y esa previsibilidad es lo que permite anidar composables con la libertad con la que se anidan funciones.
 
-<Callout type="warn" title="La prohibicion viaja con el Measurable, no con el composable">
+**La prohibicion viaja con el Measurable, no con el composable**
+
 El límite no se cuenta por composable sino por instancia de `Measurable` dentro de la pasada. Un `Layout` propio que recorra su lista de hijos dos veces —una para calcular un total y otra para medir de verdad— falla, aunque la intención fuera inocente. La forma correcta es un único recorrido que mida y acumule a la vez, guardando los `Placeable` en una lista. Si de verdad necesitas conocer un tamaño antes de decidir cómo medir, ya no estás en el caso ordinario: estás en el territorio de los intrínsecos o de la subcomposición, y ambos tienen un precio que se estudia más adelante.
-</Callout>
 
 El corolario menos obvio es que la regla también acota el peor caso de una recomposición. Cuando un estado cambia y obliga a remedir, el trabajo afectado es proporcional al número de nodos invalidados, no a alguna potencia de la profundidad del subárbol. Eso permite razonar sobre el coste de una pantalla mirando su árbol una sola vez, sin tener que auditar qué contenedor de la cadena tiene la costumbre de medir dos veces a los suyos. En un sistema con dobles medidas, el mismo componente insertado dos niveles más abajo cuesta cuatro veces más; en Compose cuesta exactamente lo mismo, y esa invariancia es lo que hace viable extraer y reutilizar composables sin pensar en su ubicación.
 
@@ -126,18 +123,18 @@ Esa independencia entre fases tiene una lectura operativa que conviene adoptar c
 
 Hay un último matiz sobre el orden que evita un malentendido frecuente. Que la colocación sea posterior no significa que sea una segunda travesía completa del árbol equivalente a la medida: recorre los mismos nodos, pero sin construir nada ni negociar tamaños, ejecutando lambdas ya preparadas. Es sensiblemente más barata, y por eso el sistema puede permitirse repetirla sola muchas veces entre dos medidas sin que el coste se note.
 
-<Callout type="tip" title="Las coordenadas relativas y la direccion de lectura">
+**Las coordenadas relativas y la direccion de lectura**
+
 Al colocar hay dos verbos casi idénticos. Uno coloca en coordenadas absolutas dentro del padre; el otro espeja horizontalmente las posiciones cuando la dirección de lectura del entorno es de derecha a izquierda. Salvo que estés construyendo algo deliberadamente asimétrico —una barra de progreso que siempre crece hacia el mismo lado, por ejemplo—, la variante relativa es la correcta, y usarla por defecto te ahorra descubrir en pruebas de localización que tu contenedor propio es el único elemento de la pantalla que no se ha espejado.
-</Callout>
 
-<Callout type="dios" title="La regla no limita lo que puedes construir, fija lo que puedes prometer">
+**La regla no limita lo que puedes construir, fija lo que puedes prometer**
+
 La tentación al conocer la pasada única es leerla como una restricción que habrá que sortear, y casi todos los contenedores mal escritos nacen de ahí. Vista de cerca es lo contrario: es un contrato que reparte responsabilidades de forma que ninguna de las dos partes pueda arruinar a la otra. El padre promete que los `Constraints` que baja son definitivos, y con esa promesa el hijo puede decidir su tamaño de una vez, sin reservas ni tanteos. El hijo promete que el tamaño que sube es final, y con esa promesa el padre puede colocar sin miedo a que el suelo se mueva bajo sus pies. Ninguno de los dos necesita conocer al otro, y de esa ignorancia mutua sale la composabilidad real del sistema: puedes meter cualquier subárbol dentro de cualquier contenedor sin que el resultado dependa de cuántas veces el contenedor tuviera la costumbre de medir. El coste lineal es la consecuencia visible; la invariante de composición es la conquista de fondo. Cuando en tu propio contenedor sientas la necesidad de medir dos veces, la pregunta útil no es cómo esquivar la excepción, sino cuál de las dos promesas estabas intentando romper. Casi siempre la respuesta es que querías información que el protocolo no transporta hacia arriba antes de tiempo, y para eso el sistema ofrece dos puertas —los intrínsecos y la subcomposición— que no rompen el contrato: lo pagan. Esa es la diferencia entre una escapatoria y una fuga, y es también la razón de que ambas puertas sean caras a propósito. Un mecanismo que hiciera gratis lo que la regla prohíbe habría devuelto al sistema entero al régimen exponencial del que salió.
-</Callout>
 
-<Challenge title="Comprobar la pasada en lugar de creerla">
+**Comprobar la pasada en lugar de creerla**
+
 1. Escribe un `Layout` propio que mida a sus hijos con los `Constraints` que recibe y coloque cada uno debajo del anterior. Añade una traza dentro del bloque de medida y otra dentro del bloque de colocación, y observa cuántas veces se ejecuta cada una durante una animación de desplazamiento.
 2. Intenta deliberadamente medir un mismo `Measurable` dos veces y lee el mensaje exacto de la excepción. Guárdalo: es el error que más veces reconocerás a partir de ahora.
 3. Coloca el mismo par de modificadores de relleno y tamaño en los dos órdenes posibles dentro de un contenedor de fondo coloreado y explica el resultado en términos de qué `Constraints` recibe cada eslabón.
 4. Mete tu contenedor dentro de un contenedor con desplazamiento vertical y comprueba qué le llega como altura máxima. Decide qué debe hacer tu contenedor cuando ese valor es infinito y escríbelo.
 5. Sustituye una animación de desplazamiento escrita con el modificador de valor directo por la variante con lambda y mide la diferencia en número de medidas por fotograma.
-</Challenge>

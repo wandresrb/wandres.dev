@@ -43,6 +43,10 @@ export async function handleApi(request: Request, path: string) {
   let userId: string | undefined;
   let setCookies: string[] = [];
   const authorization = request.headers.get("authorization");
+  if (path === "mcp") {
+    const { mcpRequest } = await import("../mcp");
+    return mcpRequest(request, auth, origin, e.DB);
+  }
   if (path === "github/callback")
     return request.method === "GET"
       ? githubCallback(request, e, e.DB, githubDeps)

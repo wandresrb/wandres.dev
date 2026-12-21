@@ -7,18 +7,12 @@ position: "29.5"
 duration: "21 min"
 ---
 
-<Lead>
 Hasta aquí el registro ha vivido solo, y en un modelo real eso no ocurre nunca: vive como valor de un mapa que representa un documento, o como campo de un elemento de una lista, o dentro de otro mapa a tres niveles de profundidad. La buena noticia es que la composición más obvia funciona sin sorpresas, porque el producto de retículos es un retículo y fusionar un mapa punto a punto conserva las tres leyes. La mala es que hay dos sitios donde la composición se rompe y ninguno de los dos avisa. El primero es la clave: si la identidad de una entrada depende de su posición, la fusión empareja registros que no eran el mismo. El segundo, y es el que arruina implementaciones que por lo demás estaban bien, aparece cuando el valor de un registro es a su vez una estructura convergente, porque en ese momento el registro está eligiendo entre dos objetos que sabían fusionarse y tirando uno.
-</Lead>
-
-<Goals>
 
 - Componer registros dentro de mapas y listas conservando las tres leyes del semirretículo.
 - Entender por qué la clave de una entrada nunca puede ser su posición y qué la sustituye.
 - Resolver el conflicto entre asignar una clave y borrarla concurrentemente sin resucitar ni perder.
 - Identificar y corregir el fallo de anidamiento que hace que un contador dentro de un registro pierda incrementos.
-
-</Goals>
 
 ## El mapa, y la clave que no puede ser la posición
 
@@ -40,9 +34,9 @@ La trampa aparece al bajar a listas, y es de las que se descubren tarde y en pro
 
 La corrección es que cada elemento lleve un identificador estable creado al nacer, independiente de su posición y nunca reutilizado, y que la lista guarde el orden por separado como un problema aparte. Es la misma idea que sostiene los conjuntos con semántica de observación y las secuencias de los niveles siguientes, y aquí basta con enunciarla como restricción: la clave de fusión identifica al objeto, no a su sitio.
 
-<Callout type="warn" title="Ningún índice, ninguna ruta, ningún hash del contenido">
+**Ningún índice, ninguna ruta, ningún hash del contenido**
+
 Las tres tentaciones habituales para identificar un elemento sin inventar identificadores fallan por el mismo motivo. El índice cambia al insertar delante. La ruta dentro del documento cambia al mover el elemento. El hash del contenido cambia al editarlo, y además fusiona por accidente dos elementos que casualmente tenían el mismo valor. Un identificador estable no se deriva del estado: se genera una vez y se transporta.
-</Callout>
 
 ## Asignar mientras otro borra
 
@@ -112,7 +106,8 @@ function fusionarRegistroAnidado(a, b, fusionarValor) {
 
 Fusionar hacia dentro cuando los identificadores difieren sería igual de incorrecto que no hacerlo nunca, y conviene entender por qué: dos contenedores creados por separado no comparten historia, así que sumar sus contadores o unir sus conjuntos fabricaría un objeto que ninguna de las dos personas escribió ni pidió. La identidad es precisamente lo que autoriza a fusionar; sin ella, la fusión inventa.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   R[registro cuyo valor es un contenedor] --> C[comparar identidad de objeto]
   C -->|misma identidad| D[fusionar hacia dentro con el supremo del componente]
   C -->|identidad distinta| E[elegir por sello y conservar la perdedora]
@@ -120,11 +115,12 @@ Fusionar hacia dentro cuando los identificadores difieren sería igual de incorr
   E --> H[la perdedora sigue alcanzable como huerfana]
   class D t-green
   class G t-green
-  class E t-yellow`} />
+  class E t-yellow
+```
 
-<Callout type="tip" title="La perdedora no debe desaparecer, debe dejar de ser alcanzable">
+**La perdedora no debe desaparecer, debe dejar de ser alcanzable**
+
 Cuando dos asignaciones de contenedor compiten, el objeto perdedor no tiene por qué destruirse: basta con que deje de estar en el camino de lectura habitual. Las librerías serias hacen exactamente esto y ofrecen una operación para consultar las versiones en conflicto de un campo, de modo que la interfaz puede enseñarlas si quiere. El coste es un puntero por conflicto, la duración es hasta la siguiente asignación que domine a ambas, y a cambio la pérdida deja de ser irreversible.
-</Callout>
 
 ## La regla de composición
 
@@ -132,30 +128,31 @@ Todo lo anterior se resume en una regla que conviene escribir en el módulo de f
 
 De ahí sale también la razón por la que el atajo más popular del sector es también el más caro. Meter un objeto entero serializado dentro de un campo de última escritura es cómodo, funciona en la demostración y convierte cada campo interno de ese objeto en una víctima: dos personas que editan atributos distintos del mismo objeto anidado pierden una entera, y ninguna estructura convergente que hubiera dentro conserva su garantía. No es un problema del formato ni del tamaño; es que la serialización borra la identidad de los objetos internos y sin identidad no hay fusión posible.
 
-<Cards>
-  <Card icon="🆔" title="Identidad al nacer">
-    Cada contenedor recibe un identificador único que no se deriva de la clave, la posición ni el contenido, y que viaja con él para siempre.
-  </Card>
-  <Card icon="🪆" title="Misma identidad, fusión hacia dentro">
-    Si los dos lados son el mismo objeto no hubo asignación, hubo edición concurrente, y la fusión correcta es la del componente.
-  </Card>
-  <Card icon="🧷" title="Identidad distinta, elección con rastro">
-    Dos contenedores creados por separado no se mezclan. Se elige uno y el otro queda alcanzable como versión en conflicto.
-  </Card>
-  <Card icon="📦" title="Nunca un objeto serializado">
-    Un blob dentro de un registro destruye la identidad de todo lo que contiene y con ella cualquier garantía de sus componentes.
-  </Card>
-</Cards>
+**Identidad al nacer**
 
-<Callout type="dios" title="Las garantías de un CRDT no son composicionales por defecto, y su pérdida no produce ningún síntoma">
+Cada contenedor recibe un identificador único que no se deriva de la clave, la posición ni el contenido, y que viaja con él para siempre.
+
+**Misma identidad, fusión hacia dentro**
+
+Si los dos lados son el mismo objeto no hubo asignación, hubo edición concurrente, y la fusión correcta es la del componente.
+
+**Identidad distinta, elección con rastro**
+
+Dos contenedores creados por separado no se mezclan. Se elige uno y el otro queda alcanzable como versión en conflicto.
+
+**Nunca un objeto serializado**
+
+Un blob dentro de un registro destruye la identidad de todo lo que contiene y con ella cualquier garantía de sus componentes.
+
+**Las garantías de un CRDT no son composicionales por defecto, y su pérdida no produce ningún síntoma**
+
 El aprendizaje que hay que llevarse de este nivel entero, y que va bastante más allá de los registros, es que la propiedad que tanto trabajo cuesta demostrar para una estructura individual no se hereda automáticamente al meterla dentro de otra. Estamos acostumbrados a que la composición sea segura porque en la mayor parte de la programación lo es: una función correcta llamada desde otra función sigue siendo correcta, un tipo válido dentro de otro tipo sigue siendo válido. Aquí no. Un contador que no puede perder incrementos, colocado dentro de un registro que elige por sello, pierde incrementos, y no porque el contador fallara ni porque el registro fallara, sino porque el registro sustituyó el supremo del contador por una decisión propia. La garantía no vivía en el contador: vivía en que alguien invocara su fusión, y el contenedor dejó de invocarla. Lo que hace este fallo tan duradero es que el resultado sigue superando todas las pruebas que solemos aplicar. El documento converge, porque elegir por sello es conmutativo, asociativo e idempotente; el verificador de semirretículo pasa en verde; dos réplicas que intercambien estados terminan idénticas; la telemetría no registra nada porque no ocurrió nada anómalo. El sistema converge y miente, que es la combinación exacta que hemos ido encontrando en cada lección de este nivel y que conviene reconocer ya como una firma. Cuando un diseño replicado falla, casi nunca falla divergiendo: falla acordando algo que no respeta lo que nadie quiso. La consecuencia práctica es que la revisión de un modelo replicado tiene que hacerse en dos pasadas independientes y con criterios distintos. La primera pregunta si converge, y se responde con álgebra sobre la función de fusión de cada componente. La segunda pregunta si cada componente conserva su propia garantía dentro del contenedor que lo aloja, y esa no se responde con álgebra sino recorriendo el árbol del documento nodo a nodo y comprobando que en ningún punto del camino hay un contenedor que trate a su hijo como opaco. Un solo campo mal compuesto en un modelo de cuarenta anula, para todo lo que cuelgue de él, el trabajo de los quince niveles que dedicaste a las estructuras convergentes, y lo hace sin emitir un solo error. Por eso las librerías que resuelven esto de verdad no ofrecen tipos sueltos que puedas anidar a tu gusto, sino un modelo de documento completo con identidad de objeto integrada, y por eso su rigidez aparente —no puedes meter cualquier cosa en cualquier sitio— no es una limitación de diseño sino exactamente la propiedad que estás pagando.
-</Callout>
 
-<Challenge title="Anida y comprueba">
+**Anida y comprueba**
+
 1. Implementa el mapa de registros con fusión punto a punto y verifica las tres leyes sobre documentos generados al azar.
 2. Modela una lista identificando elementos por índice, provoca inserciones concurrentes y encuentra el objeto híbrido que nadie escribió.
 3. Repite el experimento con identificadores estables y comprueba que los campos ya no se cruzan entre elementos distintos.
 4. Implementa las dos semánticas de borrado contra escritura y decide cuál quiere tu producto para cada colección, por escrito.
 5. Mete un contador dentro de un registro opaco, genera incrementos concurrentes desde tres réplicas y mide exactamente cuántos desaparecen.
 6. Añade identidad de objeto y fusión hacia dentro, repite la medición y comprueba que el total vuelve a ser la suma real de los incrementos.
-</Challenge>

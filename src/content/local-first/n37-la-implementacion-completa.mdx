@@ -7,18 +7,12 @@ position: "37.2"
 duration: "20 min"
 ---
 
-<Lead>
 Con el contrato escrito, la implementación es corta y casi aburrida, y esa brevedad es el mejor indicio de que el diseño era correcto: cuando una estructura convergente necesita casos especiales, ramas condicionales o comprobaciones de orden, casi siempre es que alguna de las tres decisiones previas se tomó mal. Lo que sigue es la clase entera, sin dependencias, sin librerías y sin abreviar, con los cuatro campos del estado justificados uno a uno y los cinco métodos comentados. Hay exactamente un punto donde se concentra la dificultad de todo el archivo, y es la mezcla: dos líneas que casi todo el mundo escribe de la forma cómoda en vez de la correcta, con una consecuencia que no aparece en ninguna prueba secuencial y que destruye datos en producción. Terminaremos ejecutando la clase para ver una sesión completa y comprobar que volver a añadir algo retirado funciona por construcción y no por un caso especial.
-</Lead>
-
-<Goals>
 
 - Justificar los cuatro campos del estado y separar los que convergen de los que son contabilidad local.
 - Escribir alta, baja y consulta de forma que la eliminación observada salga sola del código.
 - Implementar la mezcla como una unión componente a componente y ver por qué el atajo cómodo pierde datos.
 - Ejecutar la clase completa y verificar el ciclo de añadir, retirar y volver a añadir.
-
-</Goals>
 
 ## Los cuatro campos del estado
 
@@ -47,9 +41,9 @@ class ORSet {
 
 La elección del mapa de elemento a conjunto de etiquetas, en lugar de una lista plana de pares, no es indiferente. La consulta de presencia es la operación más frecuente con diferencia y con esta forma cuesta lo que cuesta mirar las etiquetas de un solo elemento, mientras que con una lista plana habría que recorrerla entera. El precio es que la mezcla se complica, porque hay que fusionar los conjuntos internos y no solo las claves, y ahí es exactamente donde aparece el error de la tercera sección. El conjunto de bajas, en cambio, es deliberadamente plano: mantenerlo así hace que su unión sea trivialmente correcta y que comprobar si una etiqueta está muerta no dependa de encontrar antes el elemento adecuado, que es justo lo que hará falta cuando ese conjunto se sustituya por un vector resumido.
 
-<Callout type="info" title="Por qué no se guarda el elemento dentro de la etiqueta">
+**Por qué no se guarda el elemento dentro de la etiqueta**
+
 Sería posible que la etiqueta llevara consigo a qué elemento pertenece, y algunas implementaciones lo hacen para poder podar por elemento. Aquí no se hace porque duplica información que ya está en el mapa y porque rompe la propiedad de que la etiqueta sea comprimible: dos etiquetas consecutivas de la misma réplica sobre elementos distintos dejarían de resumirse con una sola entrada. La regla general es que la etiqueta identifique al acto y nada más, y que la relación con el elemento viva en el mapa que ya existe para eso.
-</Callout>
 
 ## Alta, baja y consulta
 
@@ -124,9 +118,9 @@ conmutativa con el merge malo: false
 
 La etiqueta `P:1` desapareció. El daño no es que el elemento deje de estar presente —sigue estándolo, porque queda `Q:1`— sino algo mucho peor de diagnosticar: una retirada posterior creerá haber observado todas las altas del elemento cuando en realidad solo vio una, y el alta perdida podrá resucitar más tarde si llega desde otra réplica que sí la conservaba. El síntoma que reportará el usuario será un elemento que reaparece semanas después, y ningún volcado del estado en el momento del fallo contendrá la pista, porque la información se destruyó en una mezcla anterior.
 
-<Callout type="warn" title="Este error no lo detecta ninguna prueba secuencial">
+**Este error no lo detecta ninguna prueba secuencial**
+
 Una batería de pruebas que añada, retire y consulte sobre una sola réplica pasa entera con la mezcla defectuosa, porque nunca llega a mezclar dos estados que compartan clave con etiquetas distintas. Tampoco lo detecta una prueba de dos réplicas que trabajen sobre elementos distintos. Hace falta exactamente el caso de esta sección: dos réplicas que añaden **el mismo valor** de forma independiente. Si tu suite no tiene ese caso, no tienes evidencia de que tu mezcla sea correcta, y la comprobación de conmutatividad de la lección siguiente es la forma barata de obtenerla.
-</Callout>
 
 ## La clase entera en funcionamiento
 
@@ -164,14 +158,14 @@ Lo que hay que mirar en esa salida no es que funcione, sino **por qué** funcion
 
 El último detalle que conviene señalar del estado impreso es que `A:1` sigue ahí. La etiqueta muerta no se borra del mapa de altas, y no se borra a propósito: eliminarla sería perder la información de que existió, y esa información hace falta para que una mezcla posterior con una réplica que aún no la conocía no la resucite. Ese residuo es la lápida de toda la vida, y su acumulación es el problema que ocupará las últimas lecciones del bloque.
 
-<Callout type="dios" title="El código correcto es más pequeño que el incorrecto, y eso es un criterio de diseño y no una coincidencia">
-Conviene detenerse en una regularidad que este archivo exhibe de forma casi caricaturesca y que, una vez reconocida, sirve como detector de errores en cualquier sistema distribuido que escribas. Compara las dos versiones de la mezcla. La correcta recorre los dos mapas y une; la defectuosa usa la sintaxis de expansión y reemplaza. La defectuosa es **más corta, más idiomática y más elegante a la vista**, y es exactamente por eso que se escribe sola: la construcción cómoda del lenguaje implementa la semántica equivocada, porque los mapas de JavaScript se diseñaron para representar registros en los que la clave más reciente gana, que es la semántica de la última escritura, que es precisamente la que llevamos cuatro lecciones desmontando. El fenómeno se repite con una insistencia que deja de parecer casual en cuanto se buscan más casos: `Object.assign` sobrescribe, la propagación de objetos sobrescribe, el `set` de un mapa sobrescribe, la asignación a una propiedad sobrescribe, y una actualización de estado en la mayoría de los marcos de interfaz también sobrescribe. Todas las herramientas cómodas del ecosistema encarnan la misma suposición —que existe un lugar único donde vive el valor actual y que escribir consiste en ocuparlo—, que es la suposición que solo es válida cuando hay un árbitro. Programar sin árbitro significa, en la práctica cotidiana y línea a línea, **renunciar sistemáticamente al atajo idiomático y sustituir cada sobrescritura por una combinación**. De ahí sale una heurística de revisión de código que vale su peso en oro y que se puede aplicar sin entender el algoritmo: en un módulo de convergencia, cualquier aparición de una asignación que sustituya un valor compuesto por otro es sospechosa hasta que se demuestre lo contrario, y cualquier operación que reduzca el tamaño del estado —un `delete`, un filtrado, un truncamiento, una limpieza de lo que parece basura— es un candidato a destruir información que otra réplica necesitará. Las operaciones legítimas en este terreno son unir, añadir y marcar; las ilegítimas son reemplazar, quitar y limpiar, por muy razonables que parezcan en la revisión. Y el corolario que más tiempo ahorra a largo plazo es que esa asimetría se puede convertir en una barrera automática en lugar de en una advertencia que alguien recordará durante tres semanas: encapsula el estado convergente detrás de una interfaz que solo exponga uniones, prohíbe el acceso directo a los mapas y conjuntos internos, y haz que la única forma de cambiar el estado sea una operación que por construcción no puede quitar nada. Cuando el tipo hace imposible el error, deja de hacer falta acordarse de él, y la diferencia entre una implementación que aguanta cinco años y una que empieza a perder datos al sexto mes casi nunca está en el algoritmo, que es idéntico en las dos, sino en si alguien podía escribir un atajo cómodo sin que nada se lo impidiera.
-</Callout>
+**El código correcto es más pequeño que el incorrecto, y eso es un criterio de diseño y no una coincidencia**
 
-<Challenge title="Implementa y rompe deliberadamente">
+Conviene detenerse en una regularidad que este archivo exhibe de forma casi caricaturesca y que, una vez reconocida, sirve como detector de errores en cualquier sistema distribuido que escribas. Compara las dos versiones de la mezcla. La correcta recorre los dos mapas y une; la defectuosa usa la sintaxis de expansión y reemplaza. La defectuosa es **más corta, más idiomática y más elegante a la vista**, y es exactamente por eso que se escribe sola: la construcción cómoda del lenguaje implementa la semántica equivocada, porque los mapas de JavaScript se diseñaron para representar registros en los que la clave más reciente gana, que es la semántica de la última escritura, que es precisamente la que llevamos cuatro lecciones desmontando. El fenómeno se repite con una insistencia que deja de parecer casual en cuanto se buscan más casos: `Object.assign` sobrescribe, la propagación de objetos sobrescribe, el `set` de un mapa sobrescribe, la asignación a una propiedad sobrescribe, y una actualización de estado en la mayoría de los marcos de interfaz también sobrescribe. Todas las herramientas cómodas del ecosistema encarnan la misma suposición —que existe un lugar único donde vive el valor actual y que escribir consiste en ocuparlo—, que es la suposición que solo es válida cuando hay un árbitro. Programar sin árbitro significa, en la práctica cotidiana y línea a línea, **renunciar sistemáticamente al atajo idiomático y sustituir cada sobrescritura por una combinación**. De ahí sale una heurística de revisión de código que vale su peso en oro y que se puede aplicar sin entender el algoritmo: en un módulo de convergencia, cualquier aparición de una asignación que sustituya un valor compuesto por otro es sospechosa hasta que se demuestre lo contrario, y cualquier operación que reduzca el tamaño del estado —un `delete`, un filtrado, un truncamiento, una limpieza de lo que parece basura— es un candidato a destruir información que otra réplica necesitará. Las operaciones legítimas en este terreno son unir, añadir y marcar; las ilegítimas son reemplazar, quitar y limpiar, por muy razonables que parezcan en la revisión. Y el corolario que más tiempo ahorra a largo plazo es que esa asimetría se puede convertir en una barrera automática en lugar de en una advertencia que alguien recordará durante tres semanas: encapsula el estado convergente detrás de una interfaz que solo exponga uniones, prohíbe el acceso directo a los mapas y conjuntos internos, y haz que la única forma de cambiar el estado sea una operación que por construcción no puede quitar nada. Cuando el tipo hace imposible el error, deja de hacer falta acordarse de él, y la diferencia entre una implementación que aguanta cinco años y una que empieza a perder datos al sexto mes casi nunca está en el algoritmo, que es idéntico en las dos, sino en si alguien podía escribir un atajo cómodo sin que nada se lo impidiera.
+
+**Implementa y rompe deliberadamente**
+
 1. Escribe la clase completa en un archivo propio y ejecuta la sesión de esta lección, comprobando que obtienes exactamente las mismas etiquetas.
 2. Sustituye la mezcla correcta por la defectuosa y ejecuta toda tu batería de pruebas secuenciales para ver cuántas siguen pasando.
 3. Añade la prueba mínima que detecta el fallo: dos réplicas que añaden el mismo valor de forma independiente y una comprobación de que el conjunto tiene dos etiquetas.
 4. Haz que `merge` mute a su primer argumento y comprueba qué le ocurre a una comprobación de conmutatividad escrita de la forma obvia.
 5. Encapsula el estado detrás de una interfaz que solo permita uniones y comprueba que ya no es posible escribir la mezcla defectuosa.
-</Challenge>

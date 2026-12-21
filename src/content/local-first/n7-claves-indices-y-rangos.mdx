@@ -7,18 +7,12 @@ position: "7.4"
 duration: "17 min"
 ---
 
-<Lead>
 Sin lenguaje de consulta, todo lo que IndexedDB puede responder rápido está decidido de antemano por dos cosas: cómo se identifican los registros y qué proyecciones ordenadas mantienes sobre ellos. Las claves y los índices no son configuración accesoria, son el plan de acceso completo de tu base local, y se declaran en la migración, meses antes de que sepas qué preguntas te va a hacer la interfaz. Diseñarlos bien es la diferencia entre una consulta que responde en un milisegundo y un recorrido completo del almacén filtrando en JavaScript.
-</Lead>
-
-<Goals>
 
 - Elegir entre clave en línea y fuera de línea con criterio, no por costumbre.
 - Entender el generador automático: su monotonía, sus huecos y cuándo retrocede.
 - Crear índices únicos, compuestos y multivalor, y conocer sus incompatibilidades.
 - Construir rangos de consulta, incluidos los de prefijo sobre claves compuestas.
-
-</Goals>
 
 ## Dónde vive la clave
 
@@ -36,20 +30,21 @@ miniaturas.put(unBlob, "portada-978-84");
 
 La regla práctica es simple: si el identificador pertenece conceptualmente al dato, ponlo en línea; si es un detalle de almacenamiento —una ruta, un hash de contenido, una clave binaria— déjalo fuera y ahorra bytes en cada registro. Los valores que no son objetos, como un `Blob` o una cadena, solo pueden usar clave fuera de línea.
 
-<Cards>
-  <Card icon="🗄️" title="Clave en línea">
-    Vive dentro del valor, extraída por `keyPath`. Admite rutas anidadas y es la opción natural para entidades con identidad propia.
-  </Card>
-  <Card icon="🏷️" title="Clave fuera de línea">
-    Se pasa aparte en cada escritura. Obligatoria cuando el valor no es un objeto, y más limpia para almacenes de contenido binario.
-  </Card>
-  <Card icon="➕" title="add frente a put">
-    `add` falla con `ConstraintError` si la clave ya existe; `put` sobrescribe sin preguntar. La elección expresa tu intención, no tu comodidad.
-  </Card>
-  <Card icon="🔢" title="Generador automático">
-    Con `autoIncrement` el motor asigna la clave. Si además hay `keyPath`, escribe el número generado dentro del objeto que guardas.
-  </Card>
-</Cards>
+**Clave en línea**
+
+Vive dentro del valor, extraída por `keyPath`. Admite rutas anidadas y es la opción natural para entidades con identidad propia.
+
+**Clave fuera de línea**
+
+Se pasa aparte en cada escritura. Obligatoria cuando el valor no es un objeto, y más limpia para almacenes de contenido binario.
+
+**add frente a put**
+
+`add` falla con `ConstraintError` si la clave ya existe; `put` sobrescribe sin preguntar. La elección expresa tu intención, no tu comodidad.
+
+**Generador automático**
+
+Con `autoIncrement` el motor asigna la clave. Si además hay `keyPath`, escribe el número generado dentro del objeto que guardas.
 
 ## El generador y sus huecos
 
@@ -71,9 +66,9 @@ eventos.put({ id: 900, texto: "manual" });
 eventos.put({ texto: "cuatro" }); // id 901, el contador salto
 ```
 
-<Callout type="info" title="Un generador no es un identificador de sincronización">
+**Un generador no es un identificador de sincronización**
+
 En local-first, dos dispositivos con generadores independientes producirán la clave 42 para registros distintos. El autoincremento sirve como identificador local; la identidad que viaja por la red tiene que ser un identificador global, un UUID o un hash de contenido, guardado como propiedad del valor y respaldado por su propio índice único.
-</Callout>
 
 ## Índices: únicos, compuestos y multivalor
 
@@ -99,13 +94,15 @@ notas.createIndex("por_etiqueta", "etiquetas", { multiEntry: true });
 
 `multiEntry` solo tiene sentido cuando la propiedad es un array: genera una entrada de índice por elemento, y es la única manera de responder rápido a la pregunta "dame todas las notas con la etiqueta local-first". No se puede combinar con un `keyPath` compuesto: son mutuamente excluyentes.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Almacen de notas] --> B[Indice por libreta y fecha]
   A --> C[Indice multivalor por etiqueta]
   B --> D[Clave compuesta ordenada por componentes]
   D --> E[Solo se puede acotar por prefijo]
   C --> F[Una entrada por elemento del array]
-  F --> G[Consulta directa por etiqueta suelta]`} />
+  F --> G[Consulta directa por etiqueta suelta]
+```
 
 El índice compuesto ordena lexicográficamente componente a componente, exactamente igual que un índice de árbol equilibrado en cualquier motor relacional. De ahí sale la restricción más importante y la que más gente ignora: **solo puedes acotar por un prefijo de los componentes**. Un índice sobre libreta y fecha responde consultas por libreta, y por libreta más rango de fecha; no responde nada que empiece filtrando por fecha.
 
@@ -139,17 +136,17 @@ idx.getAllKeys(rango, 20);   // sus claves primarias, sin deserializar valores
 idx.count(rango);            // cuenta en el indice, sin leer registros
 ```
 
-<Callout type="warn" title="Un rango no es un filtro">
+**Un rango no es un filtro**
+
 `IDBKeyRange` expresa un intervalo contiguo sobre un único orden, y nada más. No hay disyunción, no hay negación y no hay condiciones sobre otras propiedades. Todo lo que no sea un intervalo se resuelve recorriendo con un cursor y descartando en JavaScript, así que conviene diseñar el índice para que el intervalo sea lo más selectivo posible.
-</Callout>
 
-<Callout type="dios" title="Los índices son el plan de consulta que escribes con meses de antelación y sin poder cambiarlo en caliente">
+**Los índices son el plan de consulta que escribes con meses de antelación y sin poder cambiarlo en caliente**
+
 En una base relacional el índice es una optimización que llega tarde y se corrige rápido: escribes la consulta que necesitas, mides, descubres que hace un recorrido completo, añades el índice con una sentencia y el planificador lo aprovecha sin que toques una línea de código. Ese ciclo, que damos por descontado, no existe en IndexedDB, y no por una carencia de la implementación sino por dos propiedades estructurales que se refuerzan entre sí. La primera es que no hay planificador: no existe un componente que mire tu consulta, examine los índices disponibles y elija el camino, porque no existe la consulta como objeto declarativo, solo existe el acceso imperativo que tú programas contra un índice concreto que nombras a mano. La segunda es que el índice solo puede nacer dentro de una transacción de actualización de versión, lo que significa que añadir uno no es un ajuste operativo sino un despliegue: exige subir el número de versión, exige que el usuario recargue, exige coordinar las pestañas abiertas y exige recorrer todos los registros existentes para construir la proyección, sobre un dispositivo que no controlas y con una batería que no es tuya. La conclusión es que en IndexedDB el diseño de índices se parece mucho más al diseño de un esquema de almacenamiento embebido que a la afinación de una base de datos: tienes que enumerar por adelantado las preguntas que tu interfaz hará durante el próximo año, decidir cuáles merecen una proyección ordenada y aceptar que el resto se responderán recorriendo y filtrando en JavaScript. Y como la regla del prefijo limita los índices compuestos a acotar por sus primeros componentes, el orden en que colocas esos componentes es una decisión de arquitectura que quedará congelada en la versión del esquema, no una preferencia estética. Pensar primero las consultas y después el almacén es aquí obligatorio, porque el coste de equivocarse no se paga en milisegundos sino en migraciones.
-</Callout>
 
-<Challenge title="Diseña el plan de acceso">
+**Diseña el plan de acceso**
+
 1. Crea el mismo almacén con clave en línea y fuera de línea, y compara el tamaño de los registros y la comodidad del código.
 2. Inserta con clave explícita 500, deja que el generador continúe y anota la siguiente clave asignada; después aborta una transacción y comprueba que el contador retrocede.
 3. Crea un índice único sobre una propiedad con duplicados existentes y observa cómo falla la migración completa.
 4. Escribe un índice compuesto y comprueba en la práctica que puedes acotar por su primer componente pero no por el segundo aislado.
-</Challenge>

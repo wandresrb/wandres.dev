@@ -7,18 +7,12 @@ position: "4.4"
 duration: "19 min"
 ---
 
-<Lead>
 Un `APK` es un archivo comprimido con una estructura muy concreta, y llegar hasta él exige una cadena de transformaciones que casi nadie mira porque Gradle la esconde tras un botón. Merece la pena abrirla: el código pasa por dos compiladores distintos y dos representaciones de bytecode, los recursos se convierten en una tabla binaria, todo se comprime en un zip con reglas de alineación, y al final una firma criptográfica sella el resultado. Cada etapa explica un error que tarde o temprano te vas a encontrar, y varias explican por qué tu app pesa lo que pesa.
-</Lead>
-
-<Goals>
 
 - Seguir la cadena completa desde el fuente Kotlin hasta el paquete instalable.
 - Distinguir el bytecode de la máquina virtual Java del formato `DEX` y saber por qué existen los dos.
 - Entender qué hacen `D8` y `R8`, y por qué el segundo necesita reglas de conservación.
 - Comprender los esquemas de firma, la alineación de bloques y el papel de la firma gestionada por la tienda.
-
-</Goals>
 
 ## De Kotlin a bytecode, y de ahí a DEX
 
@@ -30,7 +24,8 @@ La diferencia entre pila y registros no es teórica: cambia el número de instru
 
 La herramienta que traduce se llama `D8`. Además de cambiar de formato, aplica azucarado sintáctico: reescribe expresiones lambda, métodos por defecto de interfaz y parte de las APIs modernas de la biblioteca estándar para que funcionen en versiones antiguas del sistema. Ese proceso es lo que permite escribir código moderno y seguir soportando dispositivos de hace años.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   K[Fuentes Kotlin y Java] --> C[Compilador a bytecode JVM]
   C --> D8[D8 traduce a DEX y azucara]
   C --> R8[R8 optimiza reduce y ofusca]
@@ -41,30 +36,32 @@ La herramienta que traduce se llama `D8`. Además de cambiar de formato, aplica 
   LIB[Librerias nativas y assets] --> Z
   Z --> AL[Alineacion de bloques]
   AL --> F[Firma criptografica]
-  F --> OUT[Paquete instalable]`} />
+  F --> OUT[Paquete instalable]
+```
 
-<Callout type="info" title="El límite de los sesenta y cinco mil métodos">
+**El límite de los sesenta y cinco mil métodos**
+
 Un archivo `DEX` direcciona sus métodos con un índice de dieciséis bits, lo que impone un techo de algo más de sesenta y cinco mil referencias por archivo. Cualquier app con dependencias serias lo supera, y por eso existe el modo multi-DEX: el paquete lleva varios archivos numerados en lugar de uno. Desde Android 5 esto es transparente porque el sistema los precompila juntos al instalar, pero el límite sigue ahí y sigue siendo la razón de que reducir el número de métodos importe. Es también el origen de una regla que se repite sin explicar: cuidado con las dependencias enormes que arrastras por usar una función.
-</Callout>
 
 ## R8: reducir, optimizar y ofuscar en una sola pasada
 
 En compilaciones de publicación, `D8` no trabaja solo: lo hace `R8`, que engloba las tres tareas que antes hacían herramientas separadas. Construye el grafo de accesibilidad de la app partiendo de unos puntos de entrada y ejecuta tres transformaciones encadenadas.
 
-<Cards>
-  <Card icon="✂️" title="Reducción">
-    Elimina clases, métodos y campos que nadie alcanza desde los puntos de entrada. En apps con dependencias grandes suele quitar más de la mitad del código.
-  </Card>
-  <Card icon="⚡" title="Optimización">
-    Incorpora métodos pequeños en su llamador, propaga constantes, elimina ramas muertas y simplifica jerarquías de clases que quedaron con un solo hijo.
-  </Card>
-  <Card icon="🔤" title="Ofuscación">
-    Renombra todo lo que no sea público hacia identificadores cortos. Reduce tamaño y, de paso, dificulta la ingeniería inversa.
-  </Card>
-  <Card icon="📉" title="Reducción de recursos">
-    En paralelo se descartan recursos que ningún código ni ningún otro recurso referencia, siempre que no se acceda a ellos por nombre en tiempo de ejecución.
-  </Card>
-</Cards>
+**Reducción**
+
+Elimina clases, métodos y campos que nadie alcanza desde los puntos de entrada. En apps con dependencias grandes suele quitar más de la mitad del código.
+
+**Optimización**
+
+Incorpora métodos pequeños en su llamador, propaga constantes, elimina ramas muertas y simplifica jerarquías de clases que quedaron con un solo hijo.
+
+**Ofuscación**
+
+Renombra todo lo que no sea público hacia identificadores cortos. Reduce tamaño y, de paso, dificulta la ingeniería inversa.
+
+**Reducción de recursos**
+
+En paralelo se descartan recursos que ningún código ni ningún otro recurso referencia, siempre que no se acceda a ellos por nombre en tiempo de ejecución.
 
 Los puntos de entrada del grafo no los eliges tú por completo: el plugin los deriva de lo que el sistema puede invocar sin pasar por tu código. Todo componente declarado en el manifiesto es una raíz, porque Android lo instancia por nombre. Lo mismo ocurre con las clases referenciadas desde recursos y con cualquier cosa anotada para conservarse. Desde ahí, `R8` propaga la accesibilidad hacia dentro y lo que no queda alcanzado desaparece.
 
@@ -83,9 +80,9 @@ El talón de Aquiles es la reflexión. `R8` decide qué sobra recorriendo llamad
 
 Merece la pena distinguir dos niveles de conservación. Conservar una clase entera con todos sus miembros es la regla más contundente y la más cara: bloquea reducción, optimización y renombrado de todo lo que hay dentro. Conservar únicamente los nombres permite que el optimizador siga trabajando sobre los cuerpos y solo impide el renombrado, que suele ser lo único que la reflexión necesita. Escribir reglas amplias porque funcionan es la forma más habitual de desperdiciar el trabajo de `R8` sin darse cuenta.
 
-<Callout type="tip" title="Guarda siempre el mapa de ofuscación">
+**Guarda siempre el mapa de ofuscación**
+
 Cada compilación con `R8` produce un archivo de correspondencias entre los nombres originales y los ofuscados. Sin él, cualquier traza de error que llegue desde producción es ilegible: una pila de nombres de una sola letra. Ese archivo es específico de cada compilación, así que uno de ayer no sirve para el binario de hoy. Subirlo a la consola de la tienda con cada publicación, o guardarlo como artefacto en la integración continua, es la diferencia entre poder diagnosticar un fallo remoto y no poder hacerlo.
-</Callout>
 
 ## Empaquetado: qué hay dentro del archivo
 
@@ -120,20 +117,20 @@ Como cada esquema cubre un rango de versiones distinto, un paquete real suele ll
 
 La rotación de claves merece una nota aparte. Antes de existir, el certificado de una app era literalmente irremplazable: comprometerlo significaba no poder actualizar jamás, y publicar de nuevo con otra identidad perdiendo instalaciones, reseñas e historial. El esquema que introdujo la rotación permite firmar con una clave nueva demostrando, mediante una cadena de prueba, que quien firma es el legítimo sucesor del certificado anterior. Es la corrección de un fallo de diseño que costó muy caro a varios equipos durante los primeros años de la plataforma.
 
-<Callout type="note" title="Verificar una firma es una operación que puedes hacer tú">
+**Verificar una firma es una operación que puedes hacer tú**
+
 Las herramientas de la plataforma incluyen un verificador que informa de qué esquemas cubren un paquete, con qué certificado está firmado y qué huella digital tiene ese certificado. Esa huella es el dato que reclaman los servicios externos cuando hay que registrar la app —enlaces verificados con tu dominio, autenticación con proveedores de identidad, claves de mapas—. Un error clásico consiste en registrar la huella de la clave de depuración y no entender por qué la función deja de operar en la versión publicada: son certificados distintos, y con firma gestionada por la tienda ni siquiera es la tuya la que acaba en el dispositivo.
-</Callout>
 
 La pieza que cambia la práctica es la firma gestionada por la tienda. Tú firmas con una clave de subida, la tienda verifica que eres tú, y después vuelve a firmar el paquete que llega al dispositivo con la clave real de la app, que custodia ella. Esto resuelve el problema de la clave perdida —una clave de subida comprometida se sustituye, la clave de la app no se toca— y es además la condición técnica para que la tienda pueda generar paquetes distintos por dispositivo, porque cada uno de esos paquetes necesita ser firmado después de generarse.
 
-<Callout type="dios" title="Toda la cadena existe para trasladar coste del dispositivo al servidor">
-Si observas las cuatro etapas juntas, aparece un mismo principio repetido con obstinación: hacer el trabajo caro una vez, en una máquina potente, para que el dispositivo no tenga que hacerlo nunca. El formato `DEX` con su tabla de constantes compartida existe para que cargar clases cueste menos memoria en un teléfono barato. El azucarado sintáctico se hace al compilar para que el sistema del usuario no necesite entender construcciones que no conoce. `R8` reordena y elimina código durante minutos en tu servidor de integración para ahorrar milisegundos y megabytes en millones de dispositivos. La alineación de bloques se calcula al empaquetar para que el sistema pueda mapear archivos directamente en memoria en lugar de copiarlos al abrir la app. El manifiesto se compila a binario para que el instalador lo lea sin parsear texto. Incluso el esquema de firma moderno se diseñó para que verificar un paquete de cien megabytes sea un recorrido lineal y no una comprobación entrada por entrada. Entender esto convierte la cadena de build de un ritual opaco en un argumento coherente, y además reordena tus prioridades como desarrollador: los minutos que tarda una compilación de publicación no son tiempo perdido, son tiempo comprado a cada arranque de la app en cada dispositivo del mundo. Quien desactiva `R8` porque le molestan las reglas de conservación no está simplificando su build, está trasladando ese coste a sus usuarios, multiplicado por su base instalada.
-</Callout>
+**Toda la cadena existe para trasladar coste del dispositivo al servidor**
 
-<Challenge title="Abre un paquete y reconstruye la cadena">
+Si observas las cuatro etapas juntas, aparece un mismo principio repetido con obstinación: hacer el trabajo caro una vez, en una máquina potente, para que el dispositivo no tenga que hacerlo nunca. El formato `DEX` con su tabla de constantes compartida existe para que cargar clases cueste menos memoria en un teléfono barato. El azucarado sintáctico se hace al compilar para que el sistema del usuario no necesite entender construcciones que no conoce. `R8` reordena y elimina código durante minutos en tu servidor de integración para ahorrar milisegundos y megabytes en millones de dispositivos. La alineación de bloques se calcula al empaquetar para que el sistema pueda mapear archivos directamente en memoria en lugar de copiarlos al abrir la app. El manifiesto se compila a binario para que el instalador lo lea sin parsear texto. Incluso el esquema de firma moderno se diseñó para que verificar un paquete de cien megabytes sea un recorrido lineal y no una comprobación entrada por entrada. Entender esto convierte la cadena de build de un ritual opaco en un argumento coherente, y además reordena tus prioridades como desarrollador: los minutos que tarda una compilación de publicación no son tiempo perdido, son tiempo comprado a cada arranque de la app en cada dispositivo del mundo. Quien desactiva `R8` porque le molestan las reglas de conservación no está simplificando su build, está trasladando ese coste a sus usuarios, multiplicado por su base instalada.
+
+**Abre un paquete y reconstruye la cadena**
+
 1. Compila una variante de depuración y otra de publicación, y compara los tamaños de ambos paquetes.
 2. Descomprime el paquete con cualquier herramienta de zip y localiza los archivos `DEX`, la tabla de recursos y las librerías nativas.
 3. Cuenta los métodos de cada archivo `DEX` y observa cuántos eliminó `R8` entre una variante y otra.
 4. Localiza el mapa de correspondencias generado y desofusca una traza de error de ejemplo con él.
 5. Inspecciona el esquema de firma del paquete y comprueba qué versiones del sistema quedan cubiertas.
-</Challenge>

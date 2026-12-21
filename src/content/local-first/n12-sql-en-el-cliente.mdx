@@ -7,18 +7,12 @@ position: "12.5"
 duration: "17 min"
 ---
 
-<Lead>
 Has instalado un motor, entiendes qué se perdió al compilarlo, sabes por dónde se conecta al almacenamiento y has elegido sobre qué medio va a escribir. Queda la pregunta que justifica las cuatro lecciones anteriores y que casi nunca se hace con la seriedad que merece: **qué cambia realmente en tu aplicación**. La respuesta no es que las consultas sean más cómodas de escribir. Es que un conjunto entero de decisiones de diseño que habías tomado por obligación —desnormalizar, duplicar, mantener índices a mano, precalcular agregados, inventar convenciones de clave compuesta— deja de tener sentido, y a cambio aparecen obligaciones nuevas que en un almacén de objetos no existían. Esta lección hace ese inventario en ambas direcciones.
-</Lead>
-
-<Goals>
 
 - Entender qué aporta un planificador de consultas dentro del cliente y cómo interrogarlo.
 - Manejar índices reales, incluidos los compuestos, los parciales y los de cobertura, y verificar que se usan.
 - Rediseñar el modelo de datos que habías deformado para sobrevivir a un almacén clave-valor.
 - Reconocer con precisión qué problemas **no** resuelve tener SQL, para no descubrirlos en producción.
-
-</Goals>
 
 ## El planificador entra en tu cliente
 
@@ -53,20 +47,21 @@ Conviene además ejecutar el análisis de estadísticas después de la carga ini
 
 En un almacén de objetos un índice es, en la práctica, una vía de acceso por un campo o por una ruta de campos. Aquí el vocabulario es mucho más rico, y merece recorrerlo porque cada variante resuelve un problema que antes resolvías duplicando datos.
 
-<Cards>
-  <Card icon="🧱" title="Compuestos y ordenados">
-    Un índice sobre varias columnas sirve para filtrar por un prefijo y además entrega las filas ya ordenadas. El orden de las columnas no es cosmético: determina qué consultas puede atender.
-  </Card>
-  <Card icon="✂️" title="Parciales">
-    Un índice que solo incluye las filas que cumplen una condición. Si el noventa por ciento de tus documentos están archivados, indexar solo los activos reduce el índice a una décima parte.
-  </Card>
-  <Card icon="🧮" title="Sobre expresiones">
-    Puedes indexar el resultado de una expresión y no solo una columna, lo que permite acelerar búsquedas insensibles a mayúsculas o consultas sobre un campo extraído de un documento JSON.
-  </Card>
-  <Card icon="📗" title="De cobertura">
-    Si el índice contiene todas las columnas que la consulta necesita, el motor responde sin tocar la tabla. Es la optimización con mejor relación entre esfuerzo y resultado que existe.
-  </Card>
-</Cards>
+**Compuestos y ordenados**
+
+Un índice sobre varias columnas sirve para filtrar por un prefijo y además entrega las filas ya ordenadas. El orden de las columnas no es cosmético: determina qué consultas puede atender.
+
+**Parciales**
+
+Un índice que solo incluye las filas que cumplen una condición. Si el noventa por ciento de tus documentos están archivados, indexar solo los activos reduce el índice a una décima parte.
+
+**Sobre expresiones**
+
+Puedes indexar el resultado de una expresión y no solo una columna, lo que permite acelerar búsquedas insensibles a mayúsculas o consultas sobre un campo extraído de un documento JSON.
+
+**De cobertura**
+
+Si el índice contiene todas las columnas que la consulta necesita, el motor responde sin tocar la tabla. Es la optimización con mejor relación entre esfuerzo y resultado que existe.
 
 ```sql
 -- Compuesto: filtra por carpeta y devuelve ya ordenado por fecha
@@ -79,9 +74,9 @@ CREATE INDEX idx_doc_activos ON documentos(modificado_en DESC) WHERE archivado =
 CREATE INDEX idx_doc_titulo_norm ON documentos(lower(titulo));
 ```
 
-<Callout type="tip" title="Los índices también se pagan">
+**Los índices también se pagan**
+
 Cada índice es una estructura que hay que mantener en cada inserción, actualización y borrado, y que ocupa páginas dentro del mismo fichero cuya cuota vigilaste en el nivel 11. En el cliente esto pesa más que en un servidor por dos motivos: la escritura es la operación cara en OPFS, y el espacio no es tuyo sino prestado por el navegador. La disciplina correcta es la misma que en cualquier base seria, aplicada con más severidad: crea el índice cuando una consulta concreta lo pida, verifica con el plan que se usa, y bórralo cuando la consulta desaparezca del código.
-</Callout>
 
 ## Lo que se rediseña
 
@@ -91,7 +86,8 @@ Merece la pena mencionar dos capacidades que suelen decidir la adopción por sí
 
 Nada de eso hace falta ahora, y sostenerlo es peor que inútil: es deuda. La normalización vuelve a ser asequible porque la unión la ejecuta el motor sobre páginas ya en su caché, sin materializar objetos intermedios ni cruzar ninguna frontera. Las restricciones de integridad —claves foráneas, unicidad, comprobaciones— pasan a estar declaradas en el esquema y verificadas por el motor, en lugar de vivir dispersas en funciones que alguien puede saltarse.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   subgraph Antes
     A1[Un objeto por registro] --> A2[Clonado estructurado por registro]
     A2 --> A3[Union manual en JavaScript]
@@ -103,7 +99,8 @@ Nada de eso hace falta ahora, y sostenerlo es peor que inútil: es deuda. La nor
     B3 --> B4[Una sola travesia con el resultado]
   end
   class A2 t-red
-  class B4 t-green`} />
+  class B4 t-green
+```
 
 Ese diagrama contiene el argumento cuantitativo del nivel entero. En el modelo anterior, el número de veces que un dato cruza la frontera entre el motor de almacenamiento y tu código crece con el número de **registros examinados**. En el nuevo, crece con el número de **filas devueltas**. Una consulta que examina cincuenta mil filas para devolver veinte pasa de cincuenta mil travesías a una. Y como aprendiste en la lección 3 del nivel 10, esa travesía es también la que va del Worker al hilo principal, de modo que el ahorro se cobra dos veces.
 
@@ -123,35 +120,36 @@ db.exec(`PRAGMA user_version = ${migraciones.length}`);
 
 Conviene cerrar el nivel enumerando lo que sigue siendo tuyo, porque la euforia de tener un motor completo hace olvidar que el motor solo responde preguntas sobre los datos que ya tiene.
 
-<Cards>
-  <Card icon="🔄" title="La convergencia">
-    Dos ficheros locales con el mismo esquema no se ponen de acuerdo solos. Sigues necesitando captura de cambios, orden causal y una política de conflictos, exactamente igual que antes.
-  </Card>
-  <Card icon="📡" title="La reactividad">
-    El motor no avisa a tu interfaz de que un resultado ha cambiado. La invalidación la publica tu capa de escritura, y decidir su granularidad es una decisión de diseño, no un detalle.
-  </Card>
-  <Card icon="🧯" title="La durabilidad">
-    Sigue gobernada por el modelo de cuota del nivel 11 y por la ausencia de una sincronización real hasta el disco. Tener transacciones no te exime de diseñar para el desalojo.
-  </Card>
-  <Card icon="🚧" title="La frontera del Worker">
-    La capa de datos sigue siendo un servicio remoto con protocolo propio. Conviene diseñarla gruesa, con operaciones de caso de uso, no exponiendo la base método a método.
-  </Card>
-</Cards>
+**La convergencia**
+
+Dos ficheros locales con el mismo esquema no se ponen de acuerdo solos. Sigues necesitando captura de cambios, orden causal y una política de conflictos, exactamente igual que antes.
+
+**La reactividad**
+
+El motor no avisa a tu interfaz de que un resultado ha cambiado. La invalidación la publica tu capa de escritura, y decidir su granularidad es una decisión de diseño, no un detalle.
+
+**La durabilidad**
+
+Sigue gobernada por el modelo de cuota del nivel 11 y por la ausencia de una sincronización real hasta el disco. Tener transacciones no te exime de diseñar para el desalojo.
+
+**La frontera del Worker**
+
+La capa de datos sigue siendo un servicio remoto con protocolo propio. Conviene diseñarla gruesa, con operaciones de caso de uso, no exponiendo la base método a método.
 
 No resuelve la **sincronización**. Un fichero local con esquema y transacciones no converge solo con el de otro dispositivo; tener SQL no te da resolución de conflictos ni orden causal, y la captura de cambios sigue siendo trabajo tuyo, normalmente mediante disparadores que escriben en una tabla de bitácora. No resuelve la **reactividad**: el motor no notifica a tu interfaz que un resultado ha cambiado, y aunque en C existen ganchos de actualización y de confirmación, lo pragmático es que tu propia capa de escritura publique qué se ha tocado para que la interfaz invalide lo que corresponda. No resuelve la **durabilidad**, que sigue gobernada por el modelo de cuota del nivel 11 y por la ausencia de una sincronización real hasta el disco. Y no elimina la frontera del Worker: sigue siendo una interfaz remota que conviene diseñar gruesa, con operaciones de caso de uso y no con métodos finos.
 
-<Callout type="note" title="La copia de seguridad se vuelve trivial, y eso es una ventaja de producto">
+**La copia de seguridad se vuelve trivial, y eso es una ventaja de producto**
+
 Hay una instrucción que convierte la exportación en una operación de una línea y con base consistente: escribir una copia compacta de la base actual en otro destino, incluso en un almacenamiento distinto del que estás usando. Sirve como copia de seguridad, como exportación para el usuario y como semilla para importar datos preparados en el servidor. Que el artefacto resultante sea un fichero SQLite estándar significa que el usuario puede abrirlo con herramientas que tú no escribiste, y eso es exactamente la propiedad de longevidad que el nivel 4 planteó como requisito y que ningún almacén propio del navegador podía ofrecer.
-</Callout>
 
-<Callout type="dios" title="El cliente deja de consumir respuestas y empieza a formular preguntas, y eso reordena la organización entera">
+**El cliente deja de consumir respuestas y empieza a formular preguntas, y eso reordena la organización entera**
+
 Lo verdaderamente disruptivo de tener SQL en el navegador no es de rendimiento sino de **quién puede preguntar qué, y sin permiso de quién**. Durante treinta años el reparto ha sido estable: los datos y la capacidad de interrogarlos vivían juntos en el servidor, y el cliente accedía a través de una lista finita de preguntas previamente autorizadas, materializadas en endpoints. Todo el aparato conceptual que damos por natural —el ciclo de vida de una API, los contratos entre equipos, la conversación eterna sobre si el frontal pide demasiados campos o demasiado pocos, la existencia misma de un equipo de backend como cuello de botella de las preguntas nuevas— es una consecuencia de ese reparto, no una ley de la naturaleza. Cuando el subconjunto de datos que el usuario necesita cabe en su propio disco y el motor que sabe interrogarlo también, la lista finita de preguntas se vuelve infinita y gratuita, y una función de producto que antes costaba un endpoint, una revisión, un despliegue y dos semanas pasa a costar escribir una consulta. Pero la simetría es implacable y hay que decirla entera: lo que el cliente gana en autonomía lo gana también en responsabilidad, porque un esquema desplegado en cien mil navegadores es un esquema que no puedes migrar de golpe, ni revertir, ni inspeccionar cuando algo va mal, ni arreglar con un parche en caliente. Has ganado la capacidad de preguntar y has perdido la capacidad de corregir centralizadamente, y ese intercambio es el mismo que hizo la industria al pasar de las aplicaciones de escritorio a la web, solo que recorrido en dirección contraria y con la memoria colectiva del porqué ya borrada. Quien adopte esto sin entenderlo reinventará, uno por uno y a base de incidentes, todos los problemas que la distribución de software instalado tenía resueltos: versiones, compatibilidad hacia atrás, migraciones idempotentes, telemetría de esquema y la humildad de diseñar sabiendo que el código que escribes hoy convivirá durante años con datos escritos por versiones tuyas que ya no recuerdas.
-</Callout>
 
-<Challenge title="Rediseña una parte real">
+**Rediseña una parte real**
+
 1. Elige la vista más lenta de tu aplicación actual y escribe la consulta única que la resolvería entera. Cuenta cuántas llamadas al almacén sustituye.
 2. Ejecuta el plan de esa consulta antes y después de crear el índice que creas necesario. Guarda ambas salidas: es la prueba de que el índice sirve para algo.
 3. Localiza en tu modelo tres campos duplicados que existían solo para evitar una unión y elimínalos, sustituyéndolos por la unión correspondiente y una restricción de clave foránea.
 4. Construye la tabla de bitácora de cambios con disparadores de inserción, actualización y borrado, y comprueba que una transacción abortada no deja rastro en ella.
 5. Implementa la exportación consistente a un fichero descargable y ábrelo con una herramienta externa al navegador. Ese momento es la comprobación empírica de todo el nivel.
-</Challenge>

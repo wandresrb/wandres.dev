@@ -55,9 +55,9 @@ export default function CaraPublica(props: {
   return (
     <figure class="cp not-prose">
       <div class="cp-paneles">
-        <div class="wandres-code-block cp-bloque">
-          <div class="wandres-code-caption">
-            <span class="wandres-code-name">src/lib.rs</span>
+        <div class="code-figure cp-bloque">
+          <div class="code-caption">
+            <span class="code-name">src/lib.rs</span>
             <span class="cp-quien">crate {props.crate}</span>
           </div>
           <div class="cp-codigo" data-falla={lib().ok ? undefined : ""}>
@@ -120,9 +120,9 @@ export default function CaraPublica(props: {
             )}
           </Show>
         </div>
-        <div class="wandres-code-block cp-bloque">
-          <div class="wandres-code-caption">
-            <span class="wandres-code-name">src/main.rs</span>
+        <div class="code-figure cp-bloque">
+          <div class="code-caption">
+            <span class="code-name">src/main.rs</span>
             <span class="cp-quien">otro crate</span>
           </div>
           <ul class="cp-usos" aria-live="polite">

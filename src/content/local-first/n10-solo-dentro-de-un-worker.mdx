@@ -7,18 +7,12 @@ position: "10.2"
 duration: "15 min"
 ---
 
-<Lead>
 Hay restricciones de plataforma que se sortean con un `polyfill`, otras que se sortean con una bandera de configuración y otras que no se sortean en absoluto. Esta es de las terceras: el manejador de acceso síncrono de OPFS no existe fuera de un Web Worker, y no existirá. La lección no consiste en aprenderse la regla —cabe en una línea— sino en aceptar que una sola línea de la especificación puede reorganizar por completo la arquitectura de una aplicación, y en entender por qué esa línea está ahí y no va a moverse.
-</Lead>
-
-<Goals>
 
 - Enunciar la restricción con precisión y saber qué error obtienes al violarla.
 - Entender la garantía que protege: el hilo principal no puede bloquearse jamás.
 - Distinguir qué parte de OPFS sí vive en el hilo principal y por qué no te sirve.
 - Situar el contraste con alternativas como sql.js, que corren en el hilo principal y pagan otro precio.
-
-</Goals>
 
 ## La regla, sin matices
 
@@ -57,9 +51,9 @@ if (!enWorker) {
 
 No es una comprobación de capacidad, es una comprobación de contexto, y esa distinción importa: no estás preguntando si el navegador soporta OPFS —eso se hace con `navigator.storage` y `createSyncAccessHandle` en el prototipo—, estás preguntando si tu propio código está donde debe. Los dos fallos se parecen en el síntoma y no tienen nada que ver en la causa.
 
-<Callout type="warn" title="No hay bandera, no hay origin trial, no hay excepción">
+**No hay bandera, no hay origin trial, no hay excepción**
+
 Esto no es una limitación de una implementación temprana pendiente de madurar. Es una decisión de diseño consciente, sostenida por todos los motores, y estable en 2026. Cualquier artículo que te prometa acceso síncrono a OPFS en el hilo principal está describiendo algo que no ocurre, o confundiendo el manejador con la API de escritura por streams, que es otra cosa y verás dentro de un momento.
-</Callout>
 
 ## Por qué el hilo principal no puede permitírselo
 
@@ -67,14 +61,16 @@ El hilo principal de una pestaña hace, en el mismo bucle, cinco cosas: ejecuta 
 
 Una llamada síncrona a `read` sobre un fichero puede resolverse en microsegundos si la página está en la caché del sistema operativo. También puede tardar decenas de milisegundos si el disco está saturado, si el fichero está en un volumen cifrado, si el equipo está paginando o si el usuario tiene un disco mecánico. Ese peor caso es el que manda: durante ese tiempo la pestaña no responde al teclado, no repinta y no avanza ninguna animación. Multiplícalo por las miles de lecturas que hace una consulta compleja y el resultado no es una aplicación lenta, es una aplicación congelada. Y no habría forma de mitigarlo desde tu código: no puedes trocear una llamada síncrona, no puedes cederle el turno al bucle de eventos en mitad de una pila de WebAssembly, y no puedes prometer que el disco responderá rápido.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   M[Hilo principal] -->|createSyncAccessHandle| X[InvalidStateError]
   M -->|createWritable| Y[Escritura por streams sin acceso posicional]
   W[Worker dedicado] -->|createSyncAccessHandle| Z[Manejador sincrono completo]
   Z --> DB[Motor de base de datos viable]
   class X t-red
   class Z t-green
-  class DB t-green`} />
+  class DB t-green
+```
 
 Pon números al presupuesto. Una pantalla a sesenta imágenes por segundo te concede algo más de dieciséis milisegundos por fotograma para ejecutar tu código, calcular el `layout` y pintar; a ciento veinte, la mitad. Una sola lectura fría de disco puede comerse ese presupuesto entero, y una consulta que toque doscientas páginas puede comerse el de treinta fotogramas seguidos. La cifra que nadie discute es que a partir de unos cincuenta milisegundos de tarea bloqueante el usuario percibe que la interfaz no le responde. Con acceso síncrono a disco en el hilo principal, superar ese umbral no sería un fallo excepcional: sería el caso normal en cuanto la base creciera.
 
@@ -84,26 +80,27 @@ La plataforma ya cometió este error una vez y aprendió de él. `localStorage` 
 
 OPFS no te deja sin nada en el hilo principal: te deja con una API distinta, y la diferencia entre ambas es justo lo que explica por qué necesitas el worker.
 
-<Cards>
-  <Card icon="🌊" title="createWritable">
-    Devuelve un `FileSystemWritableFileStream`: escribes por streams y confirmas al cerrar. Es asíncrono, funciona en el hilo principal y sirve perfectamente para guardar un fichero entero.
-  </Card>
-  <Card icon="📄" title="getFile">
-    Te da un `File`, que es un `Blob`: puedes leerlo entero o por rangos con `slice`, siempre de forma asíncrona. Suficiente para exportar, importar o mostrar un adjunto.
-  </Card>
-  <Card icon="🚫" title="Lo que falta">
-    No hay escritura posicional en el sitio, no hay tamaño síncrono y no hay truncado inmediato. Muchas implementaciones de `createWritable` escriben primero en un fichero temporal y lo intercambian al cerrar.
-  </Card>
-  <Card icon="🧩" title="La consecuencia">
-    Con esa semántica puedes guardar documentos, no puedes gestionar páginas de un B-tree. Una base de datos necesita modificar 4 KB en mitad de un fichero de dos gigabytes sin reescribirlo entero.
-  </Card>
-</Cards>
+**createWritable**
+
+Devuelve un `FileSystemWritableFileStream`: escribes por streams y confirmas al cerrar. Es asíncrono, funciona en el hilo principal y sirve perfectamente para guardar un fichero entero.
+
+**getFile**
+
+Te da un `File`, que es un `Blob`: puedes leerlo entero o por rangos con `slice`, siempre de forma asíncrona. Suficiente para exportar, importar o mostrar un adjunto.
+
+**Lo que falta**
+
+No hay escritura posicional en el sitio, no hay tamaño síncrono y no hay truncado inmediato. Muchas implementaciones de `createWritable` escriben primero en un fichero temporal y lo intercambian al cerrar.
+
+**La consecuencia**
+
+Con esa semántica puedes guardar documentos, no puedes gestionar páginas de un B-tree. Una base de datos necesita modificar 4 KB en mitad de un fichero de dos gigabytes sin reescribirlo entero.
 
 Dicho de otro modo: el hilo principal recibe una API pensada para **ficheros**, y el worker recibe una API pensada para **almacenamiento en bloque**. No es la misma herramienta con distinto envoltorio; son dos abstracciones diferentes, y solo una de ellas sostiene un motor transaccional.
 
-<Callout type="info" title="La API del hilo principal no es inútil: es para otra cosa">
+**La API del hilo principal no es inútil: es para otra cosa**
+
 Que no sirva para un pager no significa que sobre. `createWritable` y `getFile` son exactamente lo que quieres para importar una base de datos que el usuario arrastra a la ventana, para exportar una copia de seguridad a su disco, para escribir un adjunto grande sin cargarlo entero en memoria o para servir un fichero a un elemento multimedia. Una aplicación local-first madura usa las dos vías a la vez: la síncrona en el worker para el motor, la asíncrona en el hilo principal para todo lo que sea un fichero de verdad con vida propia.
-</Callout>
 
 ## El contraste: sql.js y el precio de la simplicidad
 
@@ -137,14 +134,14 @@ Ese cuadro es también el guion de la decisión: si tu aplicación cabe holgadam
 
 La ruta de OPFS invierte exactamente ese cuadro: escritura incremental de páginas, bases de varios gigabytes, durabilidad por transacción, y a cambio un worker obligatorio, una frontera de hilos y un problema de exclusividad entre pestañas. No es que una opción sea mejor: es que la restricción de la plataforma te obliga a elegir de forma explícita entre simplicidad arquitectónica y capacidad real, y a elegirlo el primer día, porque el cambio de una a otra no es una refactorización local.
 
-<Callout type="dios" title="La restricción no es un obstáculo: es la factura de una decisión que ya se tomó">
-Hay una forma perezosa de leer esta lección —"vaya fastidio, tendré que montar un worker"— y una forma que te hará mejor arquitecto. La restricción no está protegiendo a OPFS de ti: está protegiendo al usuario de una clase entera de aplicaciones inutilizables, y lo hace en el único momento en que aún es barato, que es cuando escribes la primera línea. Piensa en lo que pasaría si el manejador estuviera disponible en el hilo principal: funcionaría de maravilla en tu portátil, con la base caliente en caché y cien filas de prueba, y empezaría a fallar en producción sobre discos lentos, con volúmenes cifrados, con equipos paginando y con bases de un gigabyte, es decir, exactamente en las condiciones que nunca reproduces. El desastre sería difuso, tardío e imposible de atribuir. La plataforma ya vivió esa película con `localStorage`, que sigue ahí como monumento a la decisión contraria, y esta vez decidió cobrar por adelantado: en lugar de un fallo probabilístico en casa del usuario, un error determinista en tu consola el primer día. Ese es el patrón profundo, y se repite en todo el diseño de las APIs web modernas —desde la exigencia de contextos seguros hasta el aislamiento entre orígenes para `SharedArrayBuffer`—: convertir una violación de garantías en un error temprano y ruidoso. Aceptar la restricción de buena gana, en lugar de pelearla, es lo que separa una arquitectura local-first que sobrevive al primer usuario con veinte mil registros de una que se descubre insostenible cuando ya es tarde. Lo que viene ahora es contabilizar la factura completa, porque no se acaba en el worker.
-</Callout>
+**La restricción no es un obstáculo: es la factura de una decisión que ya se tomó**
 
-<Challenge title="Comprueba la frontera">
+Hay una forma perezosa de leer esta lección —"vaya fastidio, tendré que montar un worker"— y una forma que te hará mejor arquitecto. La restricción no está protegiendo a OPFS de ti: está protegiendo al usuario de una clase entera de aplicaciones inutilizables, y lo hace en el único momento en que aún es barato, que es cuando escribes la primera línea. Piensa en lo que pasaría si el manejador estuviera disponible en el hilo principal: funcionaría de maravilla en tu portátil, con la base caliente en caché y cien filas de prueba, y empezaría a fallar en producción sobre discos lentos, con volúmenes cifrados, con equipos paginando y con bases de un gigabyte, es decir, exactamente en las condiciones que nunca reproduces. El desastre sería difuso, tardío e imposible de atribuir. La plataforma ya vivió esa película con `localStorage`, que sigue ahí como monumento a la decisión contraria, y esta vez decidió cobrar por adelantado: en lugar de un fallo probabilístico en casa del usuario, un error determinista en tu consola el primer día. Ese es el patrón profundo, y se repite en todo el diseño de las APIs web modernas —desde la exigencia de contextos seguros hasta el aislamiento entre orígenes para `SharedArrayBuffer`—: convertir una violación de garantías en un error temprano y ruidoso. Aceptar la restricción de buena gana, en lugar de pelearla, es lo que separa una arquitectura local-first que sobrevive al primer usuario con veinte mil registros de una que se descubre insostenible cuando ya es tarde. Lo que viene ahora es contabilizar la factura completa, porque no se acaba en el worker.
+
+**Comprueba la frontera**
+
 1. Llama a `createSyncAccessHandle` desde el hilo principal y captura el error. Anota su `name` exacto y compáralo con lo que dice la especificación.
 2. Repite la llamada dentro de un worker dedicado sobre el mismo fichero y confirma que funciona.
 3. Escribe 4 KB en mitad de un fichero de 10 MB usando `createWritable` desde el hilo principal. Mide cuánto tarda y explica el resultado a la luz de su semántica de confirmación al cerrar.
 4. Carga una base de 200 MB en `sql.js` y mide el consumo de memoria de la pestaña. Estima a partir de ahí el umbral en el que esa opción deja de ser viable en un móvil.
 5. Redacta en tres frases la decisión arquitectónica que tomarías para una aplicación de notas de un solo usuario, y justifica por qué la restricción de esta lección inclina la balanza.
-</Challenge>

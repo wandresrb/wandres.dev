@@ -7,18 +7,12 @@ position: "36.3"
 duration: "23 min"
 ---
 
-<Lead>
 Un dispatcher decide dos cosas: en qué hilo corre una corrutina y cuándo. Los dispatchers de prueba renuncian por completo a la primera —todo ocurre en un único hilo— para tomar el control absoluto de la segunda, y ahí es donde empieza la parte interesante. El estándar convierte el momento de la ejecución en algo que tú decides explícitamente llamando a una función; el no confinado lo elimina como problema ejecutando todo lo que pueda tan pronto como pueda. Elegir entre ambos no es una cuestión de gusto sino de qué propiedad quieres que tu test verifique, y la elección equivocada produce tests que pasan mientras el código está roto.
-</Lead>
-
-<Goals>
 
 - Contrastar el modelo de encolado del dispatcher estándar con la ejecución ávida del no confinado.
 - Justificar por qué el estándar reproduce la semántica de producción y en qué casos el no confinado la falsea peligrosamente.
 - Convertir un dispatcher codificado a fuego en una dependencia inyectada sin contaminar la firma pública.
 - Controlar el orden de ejecución con el planificador y decidir cuál de sus tres verbos corresponde a cada aserción.
-
-</Goals>
 
 ## Dos modelos de ejecución, no dos sabores
 
@@ -46,9 +40,9 @@ fun elNoConfinadoEjecutaAlVuelo() = runTest(UnconfinedTestDispatcher()) {
 
 La conclusión práctica es incómoda: el no confinado es cómodo precisamente porque oculta la asincronía, y ocultar la asincronía es la mejor forma de no detectar los errores que la asincronía provoca. Un componente que publica un estado antes de haber terminado de inicializarlo, o que asume que una corrutina lanzada ya ha corrido cuando la siguiente línea se ejecuta, pasará el test con el no confinado y fallará en producción con cualquier dispatcher real.
 
-<Callout type="warn" title="Comparte siempre el planificador">
+**Comparte siempre el planificador**
+
 Si construyes un dispatcher de prueba a mano dentro de un `runTest`, pásale `testScheduler`. Un dispatcher con planificador propio tiene su propio reloj virtual, y entonces `advanceUntilIdle` en el test no mueve nada de lo que ocurre dentro del componente.
-</Callout>
 
 ## Inyectar el dispatcher en vez de codificarlo
 
@@ -90,20 +84,21 @@ class ReglaDelPrincipal(
 }
 ```
 
-<Cards>
-  <Card icon="🎛️" title="Estándar por defecto">
-    Úsalo salvo que tengas una razón concreta. Te obliga a decir cuándo avanza el trabajo y por tanto verifica que tu código no asume ejecución inmediata.
-  </Card>
-  <Card icon="⚡" title="No confinado para colectores">
-    Su hueco legítimo es arrancar un recolector de flujo que debe estar suscrito antes de que la primera emisión ocurra. Ahí la avidez es exactamente lo que necesitas.
-  </Card>
-  <Card icon="🔌" title="Uno por rol">
-    Inyecta un dispatcher por responsabilidad, no uno por clase. Si dos componentes comparten el mismo rol temporal, comparten el mismo parámetro.
-  </Card>
-  <Card icon="🚫" title="Nunca en la firma pública">
-    El parámetro va con valor por defecto y en la posición final. Quien usa la biblioteca no debería tener que saber que existe.
-  </Card>
-</Cards>
+**Estándar por defecto**
+
+Úsalo salvo que tengas una razón concreta. Te obliga a decir cuándo avanza el trabajo y por tanto verifica que tu código no asume ejecución inmediata.
+
+**No confinado para colectores**
+
+Su hueco legítimo es arrancar un recolector de flujo que debe estar suscrito antes de que la primera emisión ocurra. Ahí la avidez es exactamente lo que necesitas.
+
+**Uno por rol**
+
+Inyecta un dispatcher por responsabilidad, no uno por clase. Si dos componentes comparten el mismo rol temporal, comparten el mismo parámetro.
+
+**Nunca en la firma pública**
+
+El parámetro va con valor por defecto y en la posición final. Quien usa la biblioteca no debería tener que saber que existe.
 
 ## Los tres verbos del planificador
 
@@ -130,7 +125,8 @@ fun elDebounceDescartaLasPulsacionesRapidas() = runTest {
 
 La elección entre ellos comunica intención. Usar `advanceUntilIdle` en todas partes es cómodo y equivale a decir *que ocurra todo*: sirve para comprobar el resultado final, pero renuncia a afirmar nada sobre los estados intermedios, que es justamente donde viven los errores de orden. Usar `runCurrent` y `advanceTimeBy` con valores concretos es lo que convierte un test en una afirmación sobre la secuencia y no solo sobre el destino.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Lanzar corrutina] --> B{Que dispatcher}
   B -->|Estandar| C[Encolar en el planificador]
   C --> D[El control vuelve al test]
@@ -139,16 +135,17 @@ La elección entre ellos comunica intención. Usar `advanceUntilIdle` en todas p
   E -->|advanceTimeBy| G[Hasta el instante indicado]
   E -->|advanceUntilIdle| H[Vaciar la cola entera]
   B -->|No confinado| I[Ejecutar ya en este hilo]
-  I --> J[Hasta la primera suspension real]`} />
+  I --> J[Hasta la primera suspension real]
+```
 
-<Callout type="dios" title="El dispatcher codificado dentro de una función no es un detalle de implementación: es una decisión sobre el tiempo tomada por quien no tiene la información para tomarla">
+**El dispatcher codificado dentro de una función no es un detalle de implementación: es una decisión sobre el tiempo tomada por quien no tiene la información para tomarla**
+
 Hay una simetría que casi nunca se explicita y que ordena todo este asunto. Nadie discute que una clase no debe construir por dentro su cliente HTTP, su conexión a base de datos ni su reloj del sistema, porque son dependencias con el mundo exterior y quien las fija le arrebata al llamante la capacidad de decidir. Un dispatcher es exactamente eso mismo aplicado al recurso más escaso y más compartido que tiene un proceso: los hilos. Cuando una función escribe `withContext` con un dispatcher literal, está afirmando que sabe mejor que todo el resto del sistema en qué pool debe correr ese trabajo, y esa afirmación es casi siempre falsa, porque la información necesaria para decidirlo —si el llamante ya está en un pool adecuado, si el trabajo se va a ejecutar mil veces en un bucle, si hay contención en ese pool ahora mismo— vive fuera de la función. El síntoma más visible de ese error es que el código se vuelve imposible de probar con tiempo virtual, y por eso la conversación suele plantearse como una cuestión de testabilidad; pero la testabilidad es aquí el canario, no la enfermedad. Un sistema con dispatchers repartidos por dentro de sus funciones acumula saltos de contexto redundantes que nadie puede ver en una traza de código, sufre inversiones de prioridad cuando un trabajo de cálculo largo aterriza en el pool de entrada y salida, y es incapaz de reaccionar a un cambio de política sin editar decenas de ficheros. Que además no se pueda testear con un reloj virtual es la manifestación más barata y más temprana de todo ese conjunto de problemas, y ahí está su valor: el test falla o se vuelve lento el mismo día que se introduce el acoplamiento, no dos años después en una incidencia de madrugada. Por eso la regla no debería enunciarse como *inyecta el dispatcher para poder testear*, sino al revés: si te cuesta testearlo con tiempo virtual es porque has fijado una política de ejecución en un sitio donde no se puede razonar sobre ella, y el test simplemente te lo está diciendo antes que nadie.
-</Callout>
 
-<Challenge title="Recupera el control del reloj">
+**Recupera el control del reloj**
+
 1. Coge una clase tuya que use `withContext` con un dispatcher literal y conviértelo en un parámetro con valor por defecto. Comprueba que ningún llamante existente necesitó cambios.
 2. Escribe el mismo test dos veces, una con el dispatcher estándar y otra con el no confinado, sobre un componente que lanza una corrutina y publica estado. Encuentra una aserción que pase con uno y falle con el otro.
 3. Implementa un debounce y verifica con `advanceTimeBy` que las pulsaciones separadas por menos del umbral no disparan consultas. Después sustituye todas las llamadas por `advanceUntilIdle` y anota qué aserciones dejaste de poder escribir.
 4. Construye un dispatcher de prueba sin pasarle `testScheduler` y observa qué ocurre cuando llamas a `advanceUntilIdle` desde el test. Explica el resultado en términos de dos relojes independientes.
 5. Instala una regla que sustituya el dispatcher principal y comprueba qué falla exactamente si olvidas restaurarlo al terminar. Ejecuta la suite completa dos veces para ver el efecto acumulado.
-</Challenge>

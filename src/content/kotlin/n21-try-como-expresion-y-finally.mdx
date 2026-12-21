@@ -7,18 +7,12 @@ position: "21.2"
 duration: "17 min"
 ---
 
-<Lead>
 La primera vez que uno descubre que en Kotlin la captura de excepciones devuelve un valor tiende a archivarlo como una comodidad menor, del mismo cajón que la interpolación de cadenas. Es un error de apreciación. Cuando la captura es una expresión, el resultado del intento y el resultado del respaldo tienen que ser dos ramas del mismo tipo, y esa exigencia empuja a escribir el respaldo en el mismo sitio donde está el intento, en lugar de declarar una variable mutable arriba y rellenarla desde ramas dispersas. La forma cambia y con ella cambia lo que el compilador puede comprobar. Pero la lección más importante de este nivel no es sintáctica sino de criterio: casi todo el mal uso de las excepciones en producción no proviene de escribir mal la captura, sino de usar el canal de excepciones para comunicar cosas que no son excepcionales en absoluto, y de esperar del bloque final garantías que ese bloque nunca prometió.
-</Lead>
-
-<Goals>
 
 - Escribir la captura como expresión, entendiendo cómo se infiere su tipo a partir de todas las ramas y qué papel juega `Nothing` en ellas.
 - Enumerar lo que el bloque final garantiza y lo que no, incluida la razón por la que retornar desde él es un defecto.
 - Sustituir la pareja de adquisición y liberación manual por el idioma de la biblioteca estándar en lugar de escribirla a mano.
 - Distinguir un fallo verdaderamente excepcional de un resultado previsible del dominio, y decidir el canal en consecuencia.
-
-</Goals>
 
 ## La captura produce un valor
 
@@ -61,9 +55,9 @@ Nótese la última rama, que no es decorativa. Al capturar un supertipo para pod
 
 Conviene fijar una advertencia sobre el orden. Las ramas se prueban de arriba abajo y la primera compatible gana, de modo que capturar un supertipo antes que un subtipo deja a este último inalcanzable. Y capturar el supertipo de todas las excepciones, ya sea directamente o mediante el tipo raíz de la plataforma, atrapa también cosas que no son errores del programa sino señales del entorno, como veremos con la cancelación en la última lección de este nivel.
 
-<Callout type="tip" title="La forma expresión empuja al respaldo correcto">
+**La forma expresión empuja al respaldo correcto**
+
 Cuando la captura devuelve un valor, escribir un respaldo obliga a producir algo del mismo tipo justo ahí, y eso hace visible de inmediato si el respaldo es honesto. Si al escribirlo descubres que no tienes ningún valor razonable que devolver, acabas de recibir una señal de diseño: ese fallo no debía ser capturado en ese punto, sino propagado hacia una capa que sí sepa qué hacer con él.
-</Callout>
 
 ## El bloque final: lo que garantiza y lo que no
 
@@ -82,7 +76,8 @@ fun leer(): Int {
 }
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Bloque de intento] --> B{Lanza algo}
   B -- No --> C[Valor del intento]
   B -- Si --> D{Hay rama compatible}
@@ -93,7 +88,8 @@ fun leer(): Int {
   F --> G
   G --> H{El bloque final retorna o lanza}
   H -- Si --> I[Sustituye el resultado y oculta el fallo original]
-  H -- No --> J[Se conserva el resultado o la excepcion]`} />
+  H -- No --> J[Se conserva el resultado o la excepcion]
+```
 
 Hay además dos escenarios en los que ni siquiera se ejecuta, y conviene tenerlos presentes antes de apoyar en él ninguna garantía de corrección: la terminación abrupta del proceso y un error que impida al propio entorno seguir funcionando. El bloque final es una herramienta de limpieza ordenada, no un mecanismo transaccional.
 
@@ -120,17 +116,17 @@ fun conectar(url: String): Conexion =
     pool.abrir(url) ?: throw IllegalStateException("pool sin inicializar")
 ```
 
-<Cards>
-  <Card icon="⚠️" title="Señal de excepción">
-    Invariante rota, error de programación, indisponibilidad de infraestructura. Nadie cerca puede repararlo y el diagnóstico importa más que la recuperación.
-  </Card>
-  <Card icon="📦" title="Señal de valor">
-    Ausencia, validación fallida, entrada del usuario incorrecta, competencia por un recurso. Lo espera la especificación y el invocador decide.
-  </Card>
-  <Card icon="⏱️" title="Señal de coste">
-    Construir la traza de pila es caro. Si el fallo ocurre en un bucle caliente o por cada petición, el canal de excepciones es también una decisión de rendimiento.
-  </Card>
-</Cards>
+**Señal de excepción**
+
+Invariante rota, error de programación, indisponibilidad de infraestructura. Nadie cerca puede repararlo y el diagnóstico importa más que la recuperación.
+
+**Señal de valor**
+
+Ausencia, validación fallida, entrada del usuario incorrecta, competencia por un recurso. Lo espera la especificación y el invocador decide.
+
+**Señal de coste**
+
+Construir la traza de pila es caro. Si el fallo ocurre en un bucle caliente o por cada petición, el canal de excepciones es también una decisión de rendimiento.
 
 Existe además una familia de excepciones que Kotlin lanza y que jamás deben capturarse para continuar, porque significan que el programa tiene un defecto. La biblioteca estándar ofrece tres funciones para producirlas y la elección entre ellas no es de estilo: comunica de quién es la culpa. La comprobación de argumentos culpa a quien llamó, la de estado culpa al objeto y a la secuencia de uso, y la de aserción culpa a una invariante interna que debería ser imposible de romper.
 
@@ -144,14 +140,14 @@ fun transferir(importe: Dinero, destino: Cuenta) {
 
 El detalle relevante es que el mensaje va dentro de una lambda y por tanto solo se construye si la condición falla, de modo que interpolar información costosa no penaliza el camino correcto. Estas tres funciones están pensadas para fallar rápido y ruidosamente durante el desarrollo, no para dirigir el flujo en producción: capturarlas para continuar equivale a decidir que el programa siga ejecutándose sobre una suposición que acaba de demostrarse falsa.
 
-<Callout type="dios" title="La excepción es un canal de comunicación entre capas distantes, no un tipo de retorno con mala prensa">
-Merece la pena entender por qué la pregunta correcta no es si las excepciones son buenas o malas, sino qué canal está uno usando y quién escucha en el otro extremo. Una función tiene dos formas de comunicar hacia fuera: el valor de retorno, que habla exclusivamente con su invocador inmediato y aparece en la firma para que el compilador lo verifique, y la excepción, que atraviesa silenciosamente todos los marcos intermedios hasta encontrar a alguien dispuesto a escuchar. Esa diferencia no es de estilo: es una diferencia de destinatario. Cuando un fallo forma parte de la conversación con quien acaba de llamar, mandarlo por el canal que salta por encima de esa conversación es una equivocación de dirección, y todo lo que sigue después es consecuencia de ella: el invocador no está obligado a mirar, el tipo no comunica nada, la revisión no lo detecta y la lógica de recuperación acaba escrita en una capa que ya perdió el contexto para recuperarse. Cuando el fallo, en cambio, indica que alguna suposición del sistema se ha roto, el invocador inmediato es exactamente la persona equivocada a quien preguntar, y obligarle a decidir sería el error simétrico: ahí el canal que atraviesa capas es el correcto porque el único que puede responder es el que gobierna el proceso completo. La forma expresión y el bloque final son detalles de ergonomía dentro de ese esquema; lo que decide si un sistema es diagnosticable a las tres de la mañana es haber acertado, operación por operación, sobre quién es el destinatario del fallo. Las tres lecciones siguientes desarrollan las herramientas para el primer caso, pero ninguna de ellas sustituye a esta pregunta.
-</Callout>
+**La excepción es un canal de comunicación entre capas distantes, no un tipo de retorno con mala prensa**
 
-<Challenge title="Recoloca tus fallos">
+Merece la pena entender por qué la pregunta correcta no es si las excepciones son buenas o malas, sino qué canal está uno usando y quién escucha en el otro extremo. Una función tiene dos formas de comunicar hacia fuera: el valor de retorno, que habla exclusivamente con su invocador inmediato y aparece en la firma para que el compilador lo verifique, y la excepción, que atraviesa silenciosamente todos los marcos intermedios hasta encontrar a alguien dispuesto a escuchar. Esa diferencia no es de estilo: es una diferencia de destinatario. Cuando un fallo forma parte de la conversación con quien acaba de llamar, mandarlo por el canal que salta por encima de esa conversación es una equivocación de dirección, y todo lo que sigue después es consecuencia de ella: el invocador no está obligado a mirar, el tipo no comunica nada, la revisión no lo detecta y la lógica de recuperación acaba escrita en una capa que ya perdió el contexto para recuperarse. Cuando el fallo, en cambio, indica que alguna suposición del sistema se ha roto, el invocador inmediato es exactamente la persona equivocada a quien preguntar, y obligarle a decidir sería el error simétrico: ahí el canal que atraviesa capas es el correcto porque el único que puede responder es el que gobierna el proceso completo. La forma expresión y el bloque final son detalles de ergonomía dentro de ese esquema; lo que decide si un sistema es diagnosticable a las tres de la mañana es haber acertado, operación por operación, sobre quién es el destinatario del fallo. Las tres lecciones siguientes desarrollan las herramientas para el primer caso, pero ninguna de ellas sustituye a esta pregunta.
+
+**Recoloca tus fallos**
+
 1. Reescribe una asignación de tu código que use una variable mutable rellenada dentro de una captura, convirtiéndola en la forma expresión.
 2. Encuentra un bloque final con retorno o con una operación que pueda lanzar. Describe qué información se pierde exactamente en cada caso.
 3. Sustituye una pareja manual de apertura y cierre por la función de uso, y explica qué ocurre cuando fallan a la vez el cuerpo y el cierre.
 4. Lista cinco fallos de tu dominio y clasifícalos según su destinatario: el invocador inmediato o el gobernante del proceso. Justifica cada uno.
 5. Busca un sitio donde captures una excepción para devolver un valor por defecto y valora si la operación no debería haber devuelto un tipo nulable desde el principio.
-</Challenge>

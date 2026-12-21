@@ -7,18 +7,12 @@ position: "34.5"
 duration: "22 min"
 ---
 
-<Lead>
 Llegado este punto conviene formular la pregunta incómoda: si Kotlin/Native arranca al instante, consume poca memoria y produce binarios autónomos, por qué no se usa para todo. La respuesta no es una sola sino tres, y las tres se derivan de la misma decisión estudiada en la primera lección. Sin máquina virtual no hay metadatos de tipos completos en ejecución, y por tanto no hay reflexión. Sin carga dinámica de clases, todo lo que el programa pueda necesitar tiene que estar dentro del binario, y por tanto el binario abulta. Y sin información de perfil ni recompilación, el optimizador no puede especular, y por tanto el rendimiento sostenido en cargas largas se queda por debajo del de una JVM caliente. Ninguna de las tres es un defecto pendiente de corregir: son el precio, y saber cuál es el precio es lo que permite decidir si compensa.
-</Lead>
-
-<Goals>
 
 - Delimitar qué subconjunto de la reflexión sobrevive en Native y qué mecanismos de tiempo de compilación lo sustituyen.
 - Explicar de dónde sale el tamaño de un binario nativo y aplicar las reducciones que de verdad funcionan.
 - Comparar rendimiento frente a la JVM separando arranque, latencia, rendimiento sostenido y memoria.
 - Decidir con criterio explícito cuándo Native es la elección correcta y cuándo no lo es.
-
-</Goals>
 
 ## La reflexión que no existe
 
@@ -60,9 +54,9 @@ object Registro {
 }
 ```
 
-<Callout type="note" title="El filtro real es el ecosistema, no la reflexión">
+**El filtro real es el ecosistema, no la reflexión**
+
 La restricción que decide proyectos rara vez es la reflexión en sí, sino su corolario: en Native solo puedes usar bibliotecas multiplataforma. Ni una sola dependencia pensada para la JVM va a funcionar, por trivial que sea. Antes de discutir arranques y tamaños, la pregunta útil es si las cinco o seis bibliotecas que sostienen tu proyecto tienen versión multiplataforma.
-</Callout>
 
 ## El tamaño del binario
 
@@ -74,9 +68,9 @@ Esa última observación tiene una consecuencia que conviene subrayar: la elimin
 
 También conviene desactivar expectativas sobre lo que no va a ocurrir. El tamaño base no baja con la escala del proyecto: los primeros megabytes son el runtime y la parte inevitable de la biblioteca estándar, y se pagan igual en un programa de diez líneas que en uno de cien mil. La curva es plana al principio y luego crece despacio, lo que significa que Native penaliza mucho a los proyectos pequeños y apenas a los grandes, exactamente al revés de lo que la intuición sugiere.
 
-<Callout type="tip" title="Mide el artefacto que se distribuye">
+**Mide el artefacto que se distribuye**
+
 El número que importa no es el tamaño del binario recién compilado sino el del artefacto instalado: para una aplicación de iOS, el crecimiento del paquete final con el framework incorporado y ya comprimido. La diferencia entre ambas cifras es habitualmente de un factor considerable y discutir la primera lleva a optimizar lo que nadie descarga.
-</Callout>
 
 ## El rendimiento comparado
 
@@ -100,7 +94,8 @@ fun main(args: Array<String>) {
 
 Queda un eje que las comparativas suelen omitir y que en la práctica cuesta más que cualquier diferencia de nanosegundos: el instrumental. En la JVM hay un ecosistema maduro de perfiladores, grabadores de eventos y herramientas de análisis de volcados de memoria que funcionan en producción con sobrecarga mínima. En Native, el perfilado se hace con las herramientas nativas de cada plataforma, las trazas de pila necesitan simbolización para ser legibles, y el análisis de fugas es considerablemente más artesanal. Si tu operación depende de diagnosticar en caliente, eso pesa.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Necesitas un binario sin maquina virtual] --> B[El proceso vive milisegundos o segundos]
   B -->|Si| C[Native encaja bien]
   B -->|No| D[Es el lado iOS de un modulo compartido]
@@ -109,7 +104,8 @@ Queda un eje que las comparativas suelen omitir y que en la práctica cuesta má
   F -->|Si| G[Descarta Native]
   F -->|No| H[La carga es larga y muy caliente]
   H -->|Si| I[La JVM rinde mas en sostenido]
-  H -->|No| C`} />
+  H -->|No| C
+```
 
 Hay un matiz que evita conclusiones apresuradas: si lo único que buscabas era arranque y binario autónomo pero tu código y tus dependencias son de la JVM, la comparación honesta no es contra la JVM sino contra la compilación anticipada de imágenes nativas del propio ecosistema JVM, que conserva las bibliotecas a cambio de sus propias restricciones sobre reflexión. Kotlin/Native compite en el hueco donde eso tampoco sirve: cuando el destino es una plataforma Apple, cuando hay que integrarse en un anfitrión escrito en C, o cuando el módulo es compartido.
 
@@ -117,35 +113,36 @@ Hay un matiz que evita conclusiones apresuradas: si lo único que buscabas era a
 
 Los cuatro casos siguientes cubren casi todas las decisiones reales, y merece la pena leerlos como umbrales y no como preferencias. El primero es forzoso, el segundo y el tercero son claros, y el cuarto es el que más veces se elige mal.
 
-<Cards>
-  <Card icon="📱" title="El lado Apple de un módulo compartido">
-    El caso dominante y el único donde no hay alternativa. Aquí la pregunta no es si conviene Native sino cómo diseñar bien su frontera.
-  </Card>
-  <Card icon="⌨️" title="Procesos efímeros">
-    Herramientas de línea de comandos, ganchos, funciones de vida corta. Todo lo que muere antes de que un compilador dinámico llegue a calentarse.
-  </Card>
-  <Card icon="🔌" title="Anfitriones nativos">
-    Bibliotecas que se cargan dentro de un proceso escrito en C o Swift, donde arrastrar una máquina virtual entera no es una opción realista.
-  </Card>
-  <Card icon="🖥️" title="Servicios de larga vida">
-    El caso donde normalmente no compensa: ecosistema restringido, rendimiento sostenido menor y ninguna ventaja que el arranque pueda compensar.
-  </Card>
-</Cards>
+**El lado Apple de un módulo compartido**
+
+El caso dominante y el único donde no hay alternativa. Aquí la pregunta no es si conviene Native sino cómo diseñar bien su frontera.
+
+**Procesos efímeros**
+
+Herramientas de línea de comandos, ganchos, funciones de vida corta. Todo lo que muere antes de que un compilador dinámico llegue a calentarse.
+
+**Anfitriones nativos**
+
+Bibliotecas que se cargan dentro de un proceso escrito en C o Swift, donde arrastrar una máquina virtual entera no es una opción realista.
+
+**Servicios de larga vida**
+
+El caso donde normalmente no compensa: ecosistema restringido, rendimiento sostenido menor y ninguna ventaja que el arranque pueda compensar.
 
 Queda una situación intermedia que genera discusiones largas: el servicio que se despliega en una plataforma de ejecución bajo demanda, donde los procesos nacen y mueren con cada petición y el arranque forma parte de la latencia percibida. Ahí la ventaja de Native es real y grande, pero la pregunta previa sigue mandando: si la lógica depende de bibliotecas del ecosistema JVM, la comparación pertinente no es contra la máquina virtual sino contra las imágenes nativas anticipadas de ese mismo ecosistema, que conservan las dependencias a cambio de imponer sus propias restricciones sobre lo dinámico.
 
-<Callout type="info" title="El criterio se puede escribir en dos líneas">
+**El criterio se puede escribir en dos líneas**
+
 Elige Native si el proceso vive poco, si el destino es una plataforma Apple dentro de un módulo compartido, o si hay que incrustarse en un anfitrión nativo. Descártalo si dependes de bibliotecas que solo existen para la JVM, si la carga es larga y muy caliente, o si tu operación necesita el instrumental de diagnóstico de la máquina virtual. Todo lo demás es afinado.
-</Callout>
 
-<Callout type="dios" title="La pregunta no es si Kotlin/Native es bueno sino cuánto dura tu proceso y de qué bibliotecas depende, porque esas dos respuestas determinan la elección correcta con independencia de tus preferencias">
+**La pregunta no es si Kotlin/Native es bueno sino cuánto dura tu proceso y de qué bibliotecas depende, porque esas dos respuestas determinan la elección correcta con independencia de tus preferencias**
+
 La discusión sobre compilación anticipada frente a máquina virtual arrastra una carga ideológica que no le corresponde y que empuja a los equipos a elegir por identidad en lugar de por medida: hay quien considera que un binario nativo es intrínsecamente más serio y quien considera que renunciar a un ecosistema de veinticinco años es una imprudencia, y ambas posiciones se sostienen sin mirar un solo número. Lo que este nivel debería haber dejado montado es que la elección se reduce, casi sin residuo, a dos parámetros observables. El primero es la duración del proceso, que determina qué fracción de su vida pasa un programa por debajo de su velocidad definitiva: un binario nativo corre a velocidad máxima desde la primera instrucción y por eso gana por goleada cuando el proceso vive milisegundos, mientras que una máquina virtual necesita ejecutar código muchas veces para justificar el coste de optimizarlo y por eso gana cuando el proceso vive semanas ejecutando el mismo bucle sobre datos con una distribución estable. Ese cruce existe, es medible en tu carga concreta con una tarde de trabajo, y ninguna opinión lo mueve. El segundo parámetro es la lista de dependencias, y actúa como una eliminatoria previa más que como un factor a ponderar: si tu proyecto se apoya en tres bibliotecas que solo existen para la JVM, el debate sobre arranque y tamaño es puramente ornamental porque el código no va a compilar, y la única discusión real es si reescribir esas piezas compensa lo que ganas. Aplicado con honestidad, este par de preguntas expulsa a Kotlin/Native de la mayoría de los servicios de servidor, lo instala sin competencia en el lado Apple del código compartido, lo hace muy atractivo en herramientas de línea de comandos y en bibliotecas incrustadas en anfitriones nativos, y deja una franja intermedia donde la respuesta depende de números concretos. Un ingeniero maduro no defiende el target, lo sitúa: sabe que la restricción de reflexión es la contrapartida de la eliminación de código muerto que hace viable el binario, que el tamaño es la contrapartida de no tener una máquina virtual instalada, y que el rendimiento sostenido menor es la contrapartida de que el usuario no pague nunca por optimizar. Todo el nivel ha sido, en el fondo, la misma frase repetida desde cuatro ángulos: cuando quitas la máquina virtual, no desaparece el trabajo que hacía, solo cambia de sitio.
-</Callout>
 
-<Challenge title="Medir antes de opinar">
+**Medir antes de opinar**
+
 1. Escribe un programa que resuelva una tarea real y compílalo para JVM y para Native. Mide el tiempo total del proceso para una entrada pequeña y para una mil veces mayor. Localiza el punto de cruce.
 2. Mide la memoria residente máxima de ambas versiones en las dos entradas y explica la diferencia.
 3. Reduce el binario nativo en pasos —modo publicación, eliminación de símbolos, poda de dependencias— y anota cuántos bytes aporta cada paso.
 4. Toma una pieza de código que use reflexión en la JVM y reescríbela para Native con generación en compilación. Compara ambas versiones en líneas, rendimiento y momento en que se detectan los errores.
 5. Escribe media página justificando el target de un proyecto tuyo usando solo los dos parámetros de la sección final. Si no puedes decidir con ellos, identifica qué medida te falta.
-</Challenge>

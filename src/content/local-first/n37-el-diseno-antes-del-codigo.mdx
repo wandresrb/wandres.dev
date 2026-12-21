@@ -7,18 +7,12 @@ position: "37.1"
 duration: "18 min"
 ---
 
-<Lead>
 Escribir un conjunto que converge es sorprendentemente fácil si las tres decisiones de diseño se toman antes y sorprendentemente imposible si se toman sobre la marcha. La tentación es abrir el editor y empezar por la clase, porque la estructura parece obvia —un conjunto de cosas presentes y otro de cosas retiradas— y porque el código que sale de esa intuición compila, pasa las pruebas secuenciales y funciona durante meses hasta el día en que dos personas tocan el mismo elemento sin conexión. Esta lección no escribe todavía la implementación: la diseña. Fijaremos qué guarda el estado y por qué no puede guardar menos, qué información lleva dentro cada etiqueta y por qué esa forma concreta y no otra, y sobre todo por qué la operación de borrado no puede ser una función del elemento sino que tiene que arrastrar consigo el conjunto exacto de etiquetas que quien borraba tenía delante. Las tres decisiones se justifican aquí ejecutando las alternativas equivocadas y mirando cómo fallan.
-</Lead>
-
-<Goals>
 
 - Descartar por experimento las dos estructuras ingenuas y entender exactamente en qué caso pierden datos.
 - Elegir la forma de la etiqueta sabiendo qué propiedades se obtienen y cuáles se renuncian con cada opción.
 - Formular la eliminación observada y ver por qué es la única que no aniquila trabajo concurrente.
 - Escribir el contrato de la estructura antes de implementarla, para poder verificarlo después.
-
-</Goals>
 
 ## Las dos estructuras ingenuas, y cómo fallan
 
@@ -81,28 +75,29 @@ Volver a añadir dejó de funcionar. Una etiqueta derivada del valor no identifi
 
 Decidido que se etiqueta el acto, queda elegir la forma de la etiqueta, y la elección no es cosmética porque determina qué se podrá hacer después. Hay tres candidatos razonables y cada uno regala unas propiedades y cobra otras.
 
-<Cards>
-  <Card icon="🎲" title="Aleatorio de 128 bits">
-    No exige contador ni estado, funciona el primer día y nunca colisiona en la práctica. A cambio es opaco: no se ordena, no se resume y solo se puede podar enumerándolo entero.
-  </Card>
-  <Card icon="🔢" title="Réplica más contador">
-    Ocupa poco, se ordena de forma natural y sobre todo es resumible: un vector de versiones describe con una entrada un número arbitrario de etiquetas consecutivas.
-  </Card>
-  <Card icon="⏱️" title="Marca de tiempo">
-    Legible y aparentemente ordenada, pero depende de relojes que se desvían y que el usuario puede cambiar. Dos réplicas pueden generar la misma etiqueta.
-  </Card>
-  <Card icon="🧬" title="Lo que toda etiqueta debe cumplir">
-    Única sin coordinación, generable sin red, estable una vez emitida y comparable por igualdad. Lo demás es optimización.
-  </Card>
-</Cards>
+**Aleatorio de 128 bits**
+
+No exige contador ni estado, funciona el primer día y nunca colisiona en la práctica. A cambio es opaco: no se ordena, no se resume y solo se puede podar enumerándolo entero.
+
+**Réplica más contador**
+
+Ocupa poco, se ordena de forma natural y sobre todo es resumible: un vector de versiones describe con una entrada un número arbitrario de etiquetas consecutivas.
+
+**Marca de tiempo**
+
+Legible y aparentemente ordenada, pero depende de relojes que se desvían y que el usuario puede cambiar. Dos réplicas pueden generar la misma etiqueta.
+
+**Lo que toda etiqueta debe cumplir**
+
+Única sin coordinación, generable sin red, estable una vez emitida y comparable por igualdad. Lo demás es optimización.
 
 Elegiremos el par formado por identificador de réplica y contador local, escrito como una cadena con dos puntos en medio para que las trazas sean legibles. La decisión se justifica por la única propiedad que la alternativa aleatoria no tiene: **es comprimible**. Un conjunto de etiquetas emitidas por la misma réplica con contadores seguidos se describe con un solo número, y esa propiedad es la que permitirá, tres lecciones más adelante, que el estado deje de crecer con el número de operaciones. Empezar por el par cuando parece innecesario evita reescribirlo todo cuando deja de serlo.
 
 El contador exige a cambio una disciplina que conviene fijar ahora porque es la fuente de un fallo desagradable y difícil de diagnosticar. El contador es monótono, lo incrementa únicamente su propia réplica, y **tiene que persistirse junto al estado**. Una réplica que reinicia y vuelve a empezar en cero reemite etiquetas que ya usó, y esas etiquetas pueden estar retiradas en otra parte de la red: el resultado es un elemento nuevo que nace muerto, en un dispositivo distinto y semanas después. El identificador de réplica, por su lado, se genera una vez por instalación y no se comparte jamás entre dispositivos.
 
-<Callout type="tip" title="El identificador de réplica no es el identificador de usuario">
+**El identificador de réplica no es el identificador de usuario**
+
 Es un error frecuente y silencioso usar el identificador de la cuenta como identificador de réplica. Una misma persona escribe desde el portátil, el móvil y una pestaña de incógnito, y si las tres se llaman igual sus contadores colisionan y las etiquetas dejan de ser únicas. El identificador tiene que ser por instalación, generado localmente la primera vez, guardado en el almacenamiento persistente y nunca derivado de nada que el usuario pueda compartir consigo mismo.
-</Callout>
 
 ## Por qué la baja tiene que arrastrar lo observado
 
@@ -133,7 +128,8 @@ baja sin contexto     -> vive leche: false
 baja observada        -> vive leche: true vivas: [ 'B:1' ]
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   P[que recibe la operacion de borrado] --> V[el valor del elemento]
   P --> O[el valor mas las etiquetas observadas]
   V --> V1[la marca alcanza altas que aun no existian]
@@ -141,13 +137,14 @@ baja observada        -> vive leche: true vivas: [ 'B:1' ]
   O --> O1[la marca alcanza solo lo que se vio]
   O1 --> O2[el alta concurrente sobrevive por su etiqueta nueva]
   class V2 t-red
-  class O2 t-green`} />
+  class O2 t-green
+```
 
 Lo interesante es que la eliminación observada no necesita ninguna maquinaria adicional para lograr eso. No consulta relojes, no compara vectores, no pregunta a nadie. Se limita a leer el estado local en el momento de ejecutarse y a convertir esa lectura en el alcance de la operación, con lo que la información causal que necesita ya estaba delante y era gratis. Una baja concurrente con un alta no la alcanza por la razón más simple imaginable: **no puede haber visto una etiqueta que todavía no existía**.
 
-<Callout type="dios" title="La eliminación observada es una lectura convertida en argumento, y ese truco resuelve mucho más que un conjunto">
+**La eliminación observada es una lectura convertida en argumento, y ese truco resuelve mucho más que un conjunto**
+
 Conviene detenerse en el mecanismo exacto de lo que acaba de ocurrir, porque es la técnica más reutilizable de todo el track y casi nunca se enuncia como técnica. Una operación distribuida cualquiera se puede escribir de dos maneras. La primera, que es la que sale sola, la escribe como una **intención**: quita esto, pon aquello, cambia lo otro; la operación nombra lo que quiere lograr y deja que el receptor decida sobre qué actúa. La segunda la escribe como un **efecto sobre lo observado**: quita estas etiquetas concretas que yo estaba mirando, reemplaza este valor concreto que yo tenía delante; la operación nombra su alcance exacto y ese alcance viaja con ella. Las dos formas coinciden cuando no hay concurrencia, y esa coincidencia es la trampa: en secuencial se comportan igual y las pruebas no las distinguen. Bajo concurrencia divergen radicalmente, porque una intención aplicada en un estado que ha cambiado alcanza cosas que su autor no consideró, mientras que un efecto sobre lo observado es inmune a lo que haya pasado mientras tanto: lo que no estaba en su alcance no está, y punto. La consecuencia de diseño es que **una operación debe llevar dentro su propio contexto causal, y ese contexto debe capturarse en el emisor y no reconstruirse en el receptor**. Fíjate en que la eliminación observada es exactamente eso y en que resuelve el problema sin ningún reloj, sin ningún vector y sin ninguna coordinación: capturar el conjunto de etiquetas vivas es leer el pasado que esta réplica conoce, y llevarlo como argumento es congelarlo. Ese mismo movimiento es el que hace correctas todas las estructuras difíciles que quedan por delante, con adaptaciones que son casi triviales: una inserción en una secuencia lleva los identificadores de sus vecinos observados en lugar de un índice, porque el índice es una intención y los vecinos son un efecto; un movimiento en un árbol lleva el identificador del padre observado en lugar de una ruta, porque la ruta se desplaza y el identificador no; una escritura sobre un registro lleva el contexto que dominó en lugar de una marca de tiempo, porque el contexto describe lo que se vio y la marca solo describe cuándo. Y el precio es siempre el mismo y hay que aceptarlo desde el principio: capturar el contexto significa transmitirlo, y transmitirlo significa que las operaciones pesan más que las intenciones que sustituyen. Todo el trabajo de optimización que verás en este track —vectores en lugar de listas de etiquetas, deltas en lugar de estados, resúmenes en lugar de historia— es la factura de esta única decisión, y merece la pena pagarla porque la alternativa no es un sistema más barato sino uno que pierde datos.
-</Callout>
 
 ## El contrato que queda fijado
 
@@ -155,14 +152,14 @@ Antes de implementar conviene escribir lo que la estructura promete, porque ser�
 
 La primera es de **estado**: la estructura guarda un mapa de elemento a conjunto de etiquetas que lo añadieron, más un conjunto plano de etiquetas retiradas, más los dos datos locales que no forman parte del estado compartido —identificador de réplica y contador—. La segunda es de **lectura**: un elemento está presente si y solo si alguna de sus etiquetas no figura entre las retiradas. La tercera es de **alta**: añadir emite una etiqueta nueva que no ha existido nunca y no consulta nada más. La cuarta es de **baja**: retirar marca exactamente las etiquetas vivas observadas en ese instante y ninguna otra. La quinta es de **mezcla**: la unión se hace componente a componente, uniendo los conjuntos internos del mapa y nunca reemplazándolos.
 
-<Callout type="note" title="Lo local no converge, y eso está bien">
-El identificador de réplica y el contador viven en el mismo objeto que el estado compartido, pero no forman parte de él y no deben compararse al verificar la convergencia. Dos réplicas que han visto exactamente las mismas operaciones tienen el mismo mapa de altas y el mismo conjunto de bajas, y siguen teniendo contadores distintos porque han emitido cantidades distintas de etiquetas. Mezclar esos dos campos, o incluirlos en la serialización que se compara en las pruebas, produce fallos que parecen de convergencia y son de contabilidad local.
-</Callout>
+**Lo local no converge, y eso está bien**
 
-<Challenge title="Cierra el diseño antes de escribir la clase">
+El identificador de réplica y el contador viven en el mismo objeto que el estado compartido, pero no forman parte de él y no deben compararse al verificar la convergencia. Dos réplicas que han visto exactamente las mismas operaciones tienen el mismo mapa de altas y el mismo conjunto de bajas, y siguen teniendo contadores distintos porque han emitido cantidades distintas de etiquetas. Mezclar esos dos campos, o incluirlos en la serialización que se compara en las pruebas, produce fallos que parecen de convergencia y son de contabilidad local.
+
+**Cierra el diseño antes de escribir la clase**
+
 1. Ejecuta los dos experimentos ingenuos de esta lección y añade un tercero donde la baja preceda causalmente al alta, para comprobar que ahí sí debe ganar la baja.
 2. Escribe en tu proyecto la función que genera el identificador de réplica y decide dónde se persiste, verificando que sobrevive a un cierre de pestaña.
 3. Documenta por escrito la elección de forma de etiqueta y qué renuncias si más adelante quisieras cambiarla por identificadores aleatorios.
 4. Redacta las cinco cláusulas del contrato en tu propio repositorio, con una frase por cláusula, antes de escribir la primera línea de la implementación.
 5. Busca en tu modelo actual todas las operaciones escritas como intención y márcalas, porque cada una es una candidata a reescribirse como efecto sobre lo observado.
-</Challenge>

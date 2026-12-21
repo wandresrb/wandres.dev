@@ -7,18 +7,12 @@ position: "23.4"
 duration: "22 min"
 ---
 
-<Lead>
 El push es la única forma que tiene tu aplicación de existir cuando nadie la está mirando, y esa capacidad tiene un precio arquitectónico que casi todos los equipos descubren tarde. Un mensaje que va de tu servidor a un teléfono no viaja por una conexión tuya: viaja por un canal único que el sistema operativo mantiene abierto para todas las aplicaciones a la vez, precisamente para no tener que mantener cientos de conexiones simultáneas que devorarían la batería. Ese canal compartido es lo que hace posible el push en un dispositivo móvil, y también lo que explica todas sus restricciones. Tú no controlas la conexión, no controlas cuándo se entrega, no controlas si se entrega, y ni siquiera controlas qué parte de tu código se ejecuta al llegar el mensaje, porque eso depende de un detalle de la carga útil que la mayoría de la gente rellena por costumbre. Entender el push consiste en aceptar que estás publicando una intención de entrega en un sistema de mejor esfuerzo, y diseñar en consecuencia.
-</Lead>
-
-<Goals>
 
 - Describir el recorrido completo de un mensaje y qué garantiza y qué no cada tramo.
 - Gestionar el ciclo de vida del token de registro sin dejar destinatarios fantasma en tu servidor.
 - Elegir con criterio entre carga útil de notificación, de datos o mixta según el código que quieras ejecutar.
 - Anticipar las restricciones reales de entrega: prioridad, tiempo de vida, contracción, cuotas y ahorro de energía.
-
-</Goals>
 
 ## El token: identidad frágil de un destinatario
 
@@ -44,9 +38,9 @@ Hay dos reglas operativas que eliminan familias enteras de fallos. La primera es
 
 La segunda es tratar el registro como una operación que puede fallar y debe reintentarse. La rotación puede llegar mientras el dispositivo está sin red o mientras tu sesión ha caducado, y si esa única llamada se pierde el usuario queda mudo para siempre sin que nadie lo detecte. Delegar el envío a un trabajo persistente con reintentos, en lugar de a una corrutina que muere con el proceso, es la diferencia entre un sistema fiable y uno que pierde silenciosamente un porcentaje de su base cada mes.
 
-<Callout type="warn" title="Un token sin fecha es un destinatario que no existe">
+**Un token sin fecha es un destinatario que no existe**
+
 Almacena junto a cada token la fecha del último registro correcto y la del último envío con éxito. Un token que lleva meses sin refrescarse y acumula errores de destinatario no registrado es basura que infla tus cifras de alcance y consume cuota. La higiene mínima consiste en purgar por respuesta de error y caducar por antigüedad, y sin ella cualquier medición de la tasa de entrega es ficción.
-</Callout>
 
 ## Del servidor a la infraestructura
 
@@ -56,20 +50,21 @@ De esa arquitectura se sigue una regla que no admite excepciones: los envíos se
 
 Existen tres formas de dirigir un mensaje y sirven para cosas distintas. El envío a token individual es preciso y es el único adecuado para contenido personal. El envío a tema permite que los dispositivos se suscriban por interés y que un único envío alcance a todos los suscritos, con la contrapartida de que la suscripción la controla el cliente y por tanto un tema nunca debe transportar información sensible. El envío a grupo de dispositivos cubre el caso de una persona con varios aparatos.
 
-<Cards>
-  <Card icon="🎯" title="Token individual">
-    Máxima precisión y única opción válida para contenido personal. Exige mantener el inventario de tokens al día.
-  </Card>
-  <Card icon="📡" title="Tema">
-    Difusión por interés con un solo envío. La suscripción es del cliente, así que nunca contenido sensible.
-  </Card>
-  <Card icon="🧮" title="Condición de temas">
-    Expresiones lógicas sobre varias suscripciones para segmentar sin mantener listas en tu servidor.
-  </Card>
-  <Card icon="📱" title="Grupo de dispositivos">
-    Un usuario con varios aparatos tratado como un destinatario único, con contracción coherente entre ellos.
-  </Card>
-</Cards>
+**Token individual**
+
+Máxima precisión y única opción válida para contenido personal. Exige mantener el inventario de tokens al día.
+
+**Tema**
+
+Difusión por interés con un solo envío. La suscripción es del cliente, así que nunca contenido sensible.
+
+**Condición de temas**
+
+Expresiones lógicas sobre varias suscripciones para segmentar sin mantener listas en tu servidor.
+
+**Grupo de dispositivos**
+
+Un usuario con varios aparatos tratado como un destinatario único, con contracción coherente entre ellos.
 
 ## La carga útil decide qué código se ejecuta
 
@@ -117,7 +112,8 @@ override fun onMessageReceived(mensaje: RemoteMessage) {
 
 El mensaje mixto, con los dos bloques, es la peor opción de las tres y aparece por acumulación histórica más que por decisión: en segundo plano el sistema muestra el bloque de notificación y entrega los datos únicamente en los extras de la intención de apertura, de modo que tu lógica solo corre si el usuario toca. Cualquier procesamiento que dependa de esos datos se ejecutará tarde o nunca.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Tu servidor envia el mensaje] --> B[Infraestructura de Firebase]
   B --> C{Tipo de carga util}
   C -->|solo notificacion| D{Estado de la app}
@@ -127,7 +123,8 @@ El mensaje mixto, con los dos bloques, es la peor opción de las tres y aparece 
   G --> H[Guardas en local y decides si mostrar]
   H --> I[Notificacion construida por ti]
   class E t-yellow
-  class I t-green`} />
+  class I t-green
+```
 
 ## Lo que la entrega no garantiza
 
@@ -143,14 +140,14 @@ Sobre todo lo anterior actúan las políticas de energía del dispositivo, que s
 
 La consecuencia arquitectónica de todo esto es una sola y merece formularse como regla: el push es una señal, no un transporte de datos. El mensaje debe decir algo cambió aquí, y tu cliente debe ir a buscar la verdad a tu servidor. Un diseño que transporta el contenido dentro de la carga útil y lo trata como fuente de verdad producirá estados divergentes en cuanto un mensaje se pierda, se duplique o llegue fuera de orden, que son las tres cosas que el sistema explícitamente permite que ocurran.
 
-<Callout type="dios" title="La señal, el estado y la falacia del canal fiable">
-Detrás del push hay una lección de sistemas distribuidos que conviene extraer con cuidado porque se aplica mucho más allá de las notificaciones. Todo el que aprende a usar esta tecnología pasa por la misma tentación inicial: como el mensaje admite datos arbitrarios, parece natural meter dentro el contenido completo y tratar la llegada como el evento que actualiza el estado del cliente. Ese diseño funciona en desarrollo con una fidelidad engañosa, porque en un emulador conectado y despierto la entrega es inmediata, ordenada y exacta, y falla en producción de formas que resultan desconcertantes hasta que se identifica su origen común: se ha construido un sistema de replicación de estado sobre un canal que no promete ni orden, ni unicidad, ni entrega. La corrección conceptual es la misma que se descubrió hace décadas en el diseño de protocolos y que se reformula en cada generación de tecnología: separar la señalización del transporte de estado. Un aviso de que algo cambió es idempotente por naturaleza, tolera duplicados sin consecuencias, tolera el desorden porque solo importa el último, y tolera la pérdida porque cualquier sincronización posterior lo subsume. Un fragmento de estado transportado por el mismo canal no tolera nada de eso: duplicarlo corrompe, desordenarlo revierte y perderlo deja un agujero permanente que ninguna reconexión repara. La regla que se desprende es sencilla de enunciar y sorprendentemente difícil de sostener bajo presión de entrega, porque el atajo siempre parece más barato: el canal no fiable transporta la invitación a sincronizar, y el canal fiable, que es tu petición autenticada al servidor, transporta la verdad. Quien interioriza esa separación obtiene además una ventaja inesperada, y es que su cliente se vuelve inmune a la clase entera de problemas de entrega. Ya no importa si el mensaje llegó tarde, dos veces o fuera de orden, porque la única consecuencia de recibirlo es preguntar; y preguntar de más nunca ha roto un sistema bien diseñado.
-</Callout>
+**La señal, el estado y la falacia del canal fiable**
 
-<Challenge title="Audita la fiabilidad de tu canal push">
+Detrás del push hay una lección de sistemas distribuidos que conviene extraer con cuidado porque se aplica mucho más allá de las notificaciones. Todo el que aprende a usar esta tecnología pasa por la misma tentación inicial: como el mensaje admite datos arbitrarios, parece natural meter dentro el contenido completo y tratar la llegada como el evento que actualiza el estado del cliente. Ese diseño funciona en desarrollo con una fidelidad engañosa, porque en un emulador conectado y despierto la entrega es inmediata, ordenada y exacta, y falla en producción de formas que resultan desconcertantes hasta que se identifica su origen común: se ha construido un sistema de replicación de estado sobre un canal que no promete ni orden, ni unicidad, ni entrega. La corrección conceptual es la misma que se descubrió hace décadas en el diseño de protocolos y que se reformula en cada generación de tecnología: separar la señalización del transporte de estado. Un aviso de que algo cambió es idempotente por naturaleza, tolera duplicados sin consecuencias, tolera el desorden porque solo importa el último, y tolera la pérdida porque cualquier sincronización posterior lo subsume. Un fragmento de estado transportado por el mismo canal no tolera nada de eso: duplicarlo corrompe, desordenarlo revierte y perderlo deja un agujero permanente que ninguna reconexión repara. La regla que se desprende es sencilla de enunciar y sorprendentemente difícil de sostener bajo presión de entrega, porque el atajo siempre parece más barato: el canal no fiable transporta la invitación a sincronizar, y el canal fiable, que es tu petición autenticada al servidor, transporta la verdad. Quien interioriza esa separación obtiene además una ventaja inesperada, y es que su cliente se vuelve inmune a la clase entera de problemas de entrega. Ya no importa si el mensaje llegó tarde, dos veces o fuera de orden, porque la única consecuencia de recibirlo es preguntar; y preguntar de más nunca ha roto un sistema bien diseñado.
+
+**Audita la fiabilidad de tu canal push**
+
 1. Instrumenta el ciclo de vida del token registrando cada rotación y cada error de destinatario no registrado, y mide qué porcentaje de tu inventario es basura.
 2. Convierte un mensaje mixto de tu sistema en uno de datos exclusivamente y demuestra que tu código ahora se ejecuta también en segundo plano.
 3. Envía la misma notificación con prioridad alta y con prioridad normal a un dispositivo en reposo profundo y cronometra la diferencia de entrega.
 4. Diseña la clave de contracción y el tiempo de vida de tus tres tipos de mensaje más frecuentes, justificando cada valor con la caducidad real del contenido.
 5. Refactoriza el mensaje que más datos transporta para que sea solo una señal, y comprueba que el estado del cliente sigue siendo correcto si lo entregas duplicado y fuera de orden.
-</Challenge>

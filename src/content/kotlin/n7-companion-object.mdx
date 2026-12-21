@@ -7,18 +7,12 @@ position: "7.3"
 duration: "17 min"
 ---
 
-<Lead>
 Kotlin no tiene miembros estáticos, y esa ausencia es una de las decisiones de diseño más deliberadas del lenguaje. Un miembro estático de Java es una anomalía dentro de un lenguaje orientado a objetos: no tiene receptor, no participa en la herencia, no puede implementar una interfaz, no puede ser sobrescrito ni pasado como valor, y sin embargo se declara con la misma sintaxis que un miembro normal, invitando a confundirlo con él. Kotlin lo sustituye por algo que sí es un objeto de pleno derecho, ligado al ciclo de vida de la clase que lo contiene: el compañero. La sustitución no es gratis, y su factura se paga en una indirección, en una clase extra cargada y en una interoperabilidad con Java que hay que reconstruir a mano cuando importa.
-</Lead>
-
-<Goals>
 
 - Justificar la eliminación de `static` desde el sistema de tipos y no desde el gusto sintáctico.
 - Leer la traducción de un `companion object` a clase anidada más campo estático en la clase externa.
 - Elegir con criterio entre `const val`, `val` con `@JvmField` y propiedad con acceso, sabiendo dónde acaba cada uno.
 - Diseñar una fachada natural para consumidores Java con `@JvmStatic` sin romper el modelo de Kotlin.
-
-</Goals>
 
 ## Un objeto de verdad en lugar de un agujero
 
@@ -79,24 +73,26 @@ Ese último detalle merece subrayarse porque es la prueba de que el compañero n
 
 Esta es la parte que más gente escribe por costumbre y por eso mismo se equivoca. Dentro de un compañero hay tres formas de declarar un valor y las tres se compilan a sitios distintos.
 
-<Cards>
-  <Card icon="🧊" title="const val">
-    Solo para primitivos y cadenas. Genera un campo estático final en la clase externa y, sobre todo, el valor se inserta literalmente en cada sitio de llamada. Leerlo no dispara la inicialización de la clase.
-  </Card>
-  <Card icon="📦" title="val normal">
-    Campo privado estático en la clase externa más un método de acceso en el compañero. Desde Kotlin es transparente; desde Java hay que pasar por `Clase.Companion.getX()`.
-  </Card>
-  <Card icon="🔓" title="val con JvmField">
-    Expone un campo público estático en la clase externa, sin método de acceso. Es lo que necesitas para que Java lea `Clase.X` sin ceremonia, y lo único válido cuando el valor no es una constante de compilación.
-  </Card>
-  <Card icon="📄" title="Constante de nivel superior">
-    Un `const val` fuera de toda clase acaba como campo estático de la clase sintética del fichero. Es la opción correcta cuando la constante pertenece al módulo y no a un tipo concreto.
-  </Card>
-</Cards>
+**const val**
+
+Solo para primitivos y cadenas. Genera un campo estático final en la clase externa y, sobre todo, el valor se inserta literalmente en cada sitio de llamada. Leerlo no dispara la inicialización de la clase.
+
+**val normal**
+
+Campo privado estático en la clase externa más un método de acceso en el compañero. Desde Kotlin es transparente; desde Java hay que pasar por `Clase.Companion.getX()`.
+
+**val con JvmField**
+
+Expone un campo público estático en la clase externa, sin método de acceso. Es lo que necesitas para que Java lea `Clase.X` sin ceremonia, y lo único válido cuando el valor no es una constante de compilación.
+
+**Constante de nivel superior**
+
+Un `const val` fuera de toda clase acaba como campo estático de la clase sintética del fichero. Es la opción correcta cuando la constante pertenece al módulo y no a un tipo concreto.
 
 La inserción literal de `const val` tiene una consecuencia de compatibilidad binaria que se olvida siempre: si publicas una biblioteca y cambias el valor de una constante insertada, los consumidores ya compilados seguirán usando el valor viejo hasta que se recompilen. Para un número de versión o un límite que puede cambiar, un `val` con `@JvmField` es más seguro que un `const val`, aunque cueste un acceso indirecto. La regla operativa: `const val` para valores que forman parte del contrato y no cambiarán jamás, `val` para todo lo demás.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   K[Codigo Kotlin dentro del companion] --> A[const val]
   K --> B[val sin anotacion]
   K --> C[val con JvmField]
@@ -104,7 +100,8 @@ La inserción literal de `const val` tiene una consecuencia de compatibilidad bi
   B --> B2[Campo privado estatico mas getter en la clase Companion]
   C --> C2[Campo publico estatico directo en la clase externa]
   class A2 t-yellow
-  class C2 t-green`} />
+  class C2 t-green
+```
 
 ## Reconstruir la fachada para Java
 
@@ -135,22 +132,22 @@ Merece la pena entender que `@JvmStatic` no convierte nada en estático de verda
 
 La contrapartida es que el puente duplica la firma en el artefacto: hay dos métodos con el mismo nombre, uno estático en la clase externa y otro de instancia en el compañero. En bibliotecas con reflexión, generación de código o comprobadores de compatibilidad binaria, esa duplicación se ve y a veces sorprende. Y si anotas un miembro que también existe como propiedad, aparecerán además los accesores estáticos correspondientes.
 
-<Callout type="note" title="Extensiones sobre el compañero frente a extensiones sobre el tipo">
+**Extensiones sobre el compañero frente a extensiones sobre el tipo**
+
 Una extensión declarada sobre `Clase.Companion` se invoca con el nombre de la clase como receptor y se lee como una fábrica; una extensión declarada sobre `Clase` necesita una instancia previa. Confundirlas produce el error clásico de intentar llamar a una supuesta fábrica desde una instancia. La regla es tan simple como mirar quién debe existir antes de la llamada: si el objeto todavía no existe, la extensión tiene que ir sobre el compañero.
-</Callout>
 
-<Callout type="tip" title="Un compañero vacío también sirve">
+**Un compañero vacío también sirve**
+
 Aunque no tengas nada que meter dentro, declarar un `companion object` vacío te deja un punto de extensión: cualquier módulo posterior puede colgar de él funciones de extensión, que aparecerán como si fueran fábricas del tipo. Es un truco muy usado en bibliotecas para permitir que integraciones externas añadan constructores alternativos sin tocar el original.
-</Callout>
 
-<Callout type="dios" title="Kotlin no quitó static por elegancia: lo quitó porque static es un espacio de nombres disfrazado de miembro">
+**Kotlin no quitó static por elegancia: lo quitó porque static es un espacio de nombres disfrazado de miembro**
+
 Para ver la magnitud del cambio hay que aceptar primero una incomodidad: un método estático de Java no es un método. Un método es una operación con un receptor, seleccionable en tiempo de ejecución según el tipo dinámico de ese receptor, y por tanto sustituible, sobrescribible y capaz de cumplir un contrato declarado en una interfaz. Un miembro estático no tiene nada de eso. Se resuelve en compilación, no participa en el despacho virtual, no puede aparecer en una interfaz como obligación, no puede pasarse como valor sin envolverse, y su única relación con la clase que lo contiene es que comparte su nombre a modo de prefijo. Es, literalmente, una función libre alojada dentro de un espacio de nombres que resulta ser una clase. La ambigüedad de usar la misma sintaxis para dos cosas tan distintas ha costado décadas de confusión: código que no se puede probar porque una dependencia se resolvió estáticamente, jerarquías donde la fábrica no se puede sobrescribir en la subclase, patrones enteros como la plantilla estática que solo existen para rodear esa limitación. Kotlin corta el nudo eliminando la categoría y ofreciendo dos sustitutos, cada uno para una de las dos cosas que `static` mezclaba. Para la función libre que solo quería un prefijo de nombre, están las declaraciones de nivel superior, que se compilan como estáticas de verdad y sin clase que las justifique. Para el miembro que sí pertenece conceptualmente al tipo, está el compañero, que es un objeto real, con identidad, capaz de implementar interfaces, de recibir extensiones, de ser el receptor de un genérico y de sustituirse en una prueba. La lección de diseño trasciende a Kotlin: cuando un lenguaje ofrece una construcción que parece un miembro pero no obedece las reglas de los miembros, esa construcción acabará usándose para esconder acoplamientos que nadie puede ver en las firmas. El precio de la solución de Kotlin es honesto y hay que conocerlo: una clase extra, una indirección y un puente que hay que pedir con una anotación para que el vecino de Java no note la costura.
-</Callout>
 
-<Challenge title="Sigue la pista de cada declaración">
+**Sigue la pista de cada declaración**
+
 1. Declara en un compañero un `const val`, un `val` sin anotación y un `val` con `@JvmField`. Compila y usa `javap -p` para localizar en qué clase acabó cada uno y con qué modificadores.
 2. Comprueba experimentalmente la inserción literal: compila un consumidor contra tu biblioteca, cambia el valor del `const val`, recompila solo la biblioteca y ejecuta. Explica el resultado.
 3. Haz que tu compañero implemente una interfaz y pásalo como argumento a una función que la espera. Escribe en una frase por qué esto es imposible con miembros estáticos.
 4. Escribe una función de extensión sobre el compañero de una clase ajena y llámala como si fuera una fábrica del tipo. Razona qué visibilidad necesita el compañero para que funcione.
 5. Consume tu clase desde Java sin anotaciones y luego con `@JvmStatic` y `@JvmField`. Compara los sitios de llamada y localiza en el bytecode el método puente que genera la anotación.
-</Challenge>

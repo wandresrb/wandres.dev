@@ -7,18 +7,12 @@ position: "33.3"
 duration: "24 min"
 ---
 
-<Lead>
 Hay un momento inevitable en todo proyecto multiplataforma en el que el código común necesita algo que solo existe en cada plataforma por separado: la hora del sistema, un generador de números aleatorios criptográfico, una ruta de almacenamiento, un identificador de dispositivo. La respuesta del lenguaje a ese momento es un par de palabras clave cuya elegancia consiste en no introducir ningún concepto nuevo en tiempo de ejecución: `expect` marca una declaración que existe para el analizador pero no tiene cuerpo, y `actual` marca la declaración que la realiza en un objetivo concreto. El compilador empareja ambas por nombre completamente cualificado y por firma, y si alguna compilación se queda sin pareja el proyecto no compila. No hay tabla de búsqueda, no hay coste de indirección, no hay decisión en ejecución: al terminar la compilación de un objetivo lo único que queda es la realización, exactamente como si la hubieras escrito ahí desde el principio. Esa ausencia total de coste es la virtud del mecanismo, y también la trampa que lleva a mucha gente a usarlo para cosas que exigen justo lo contrario.
-</Lead>
-
-<Goals>
 
 - Enunciar la regla de emparejamiento entre declaración esperada y realización, y las condiciones que ambas deben cumplir.
 - Enumerar qué categorías de declaración admiten `expect` y qué restricciones tiene cada una.
 - Usar la realización mediante alias de tipo sabiendo qué se gana, qué se pierde y cuándo el compilador la rechaza.
 - Distinguir los casos legítimos del mecanismo de los que exigen una interfaz, y reconocer los síntomas del abuso.
-
-</Goals>
 
 ## El emparejamiento y sus reglas
 
@@ -54,9 +48,9 @@ Puede declararse esperada casi cualquier categoría de declaración de nivel sup
 
 Un detalle menor con consecuencias mayores: los nombres de los parámetros también forman parte del emparejamiento. Como el punto de llamada se resuelve contra la declaración común, quien invoca con argumentos nombrados usa los nombres de la parte esperada, y una realización que los cambie produce una divergencia entre lo que el lector ve en la firma de plataforma y lo que realmente se pasa. El compilador lo señala, y hace bien: en un mecanismo cuyo único contrato son las firmas, cualquier grieta en la firma es una grieta en todo el contrato.
 
-<Callout type="warn" title="Las clases esperadas han vivido mucho tiempo en beta">
+**Las clases esperadas han vivido mucho tiempo en beta**
+
 Durante buena parte del ciclo de las versiones dos, declarar una clase con `expect` ha producido un aviso del compilador que se silencia con una bandera explícita. No es un capricho burocrático: señala que las reglas de emparejamiento de miembros son la parte del mecanismo con más aristas y la que más ha cambiado.
-</Callout>
 
 ## La realización mediante alias de tipo
 
@@ -88,13 +82,15 @@ La elección entre alias y envoltorio no es de comodidad, y merece un criterio e
 
 Queda un detalle sobre el que casi todo el mundo se equivoca la primera vez: el alias no crea un tipo nuevo, de modo que no puedes darle miembros propios ni hacerlo distinto del original a efectos de sobrecarga. Si en algún momento necesitas que el tipo común y el de plataforma sean distinguibles, ya no querías un alias, y cuanto antes lo descubras menos código habrá que reescribir.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Necesito en comun algo que solo existe por plataforma] --> B[Es una hoja sin estado ni ciclo de vida]
   B -->|si| C[Declaracion esperada]
   B -->|no| D[Interfaz comun con implementacion inyectada]
   C --> E[Realizacion escrita a mano]
   C --> F[Realizacion mediante alias de tipo]
-  F --> G[Superficie ampliada en esa plataforma]`} />
+  F --> G[Superficie ampliada en esa plataforma]
+```
 
 ## El abuso clásico: creer que esto es un sistema de abstracción
 
@@ -114,35 +110,36 @@ expect class AlmacenDeSesion {
 
 La heurística que resiste el uso real es sencilla de enunciar y bastante afilada. Usa una declaración esperada cuando lo que necesitas es una **hoja**: una función pequeña, sin estado propio, que traduce una llamada del código común a la interfaz nativa correspondiente y de la que solo puede haber una versión sensata por plataforma. En cuanto aparezca estado que sobreviva entre llamadas, un ciclo de vida que alguien deba cerrar, o el deseo de sustituirla en pruebas, lo que tienes delante es una interfaz con implementaciones por plataforma, y el mecanismo correcto es el de la lección siguiente.
 
-<Cards>
-  <Card icon="✅" title="Legítimo">
-    Hora del sistema, aleatoriedad criptográfica, identificador de instalación, nombre de la plataforma, separador de rutas. Funciones puras o casi, sin estado y sin sustituto razonable.
-  </Card>
-  <Card icon="⚠️" title="Dudoso">
-    Un tipo con dos o tres miembros que envuelve una capacidad del sistema. Suele funcionar, pero conviene revisarlo cuando llegue la primera prueba que lo necesite falso.
-  </Card>
-  <Card icon="⛔" title="Abuso">
-    Clases con estado, con recursos que abrir y cerrar, o con más de un puñado de miembros. Aquí el mecanismo deja de ayudar y empieza a estorbar.
-  </Card>
-  <Card icon="📦" title="Publicado">
-    Cualquier declaración esperada que salga en el interfaz público de una biblioteca. Quien la consuma no podrá realizarla jamás para un objetivo que tú no cubriste.
-  </Card>
-</Cards>
+**Legítimo**
+
+Hora del sistema, aleatoriedad criptográfica, identificador de instalación, nombre de la plataforma, separador de rutas. Funciones puras o casi, sin estado y sin sustituto razonable.
+
+**Dudoso**
+
+Un tipo con dos o tres miembros que envuelve una capacidad del sistema. Suele funcionar, pero conviene revisarlo cuando llegue la primera prueba que lo necesite falso.
+
+**Abuso**
+
+Clases con estado, con recursos que abrir y cerrar, o con más de un puñado de miembros. Aquí el mecanismo deja de ayudar y empieza a estorbar.
+
+**Publicado**
+
+Cualquier declaración esperada que salga en el interfaz público de una biblioteca. Quien la consuma no podrá realizarla jamás para un objetivo que tú no cubriste.
 
 Hay un cuarto efecto, menos evidente y bastante insidioso, que aparece cuando la clase esperada crece: la firma común empieza a filtrar el vocabulario de la plataforma dominante. Como quien la escribe suele tener una plataforma en la cabeza, los nombres de los métodos, el orden de los parámetros y hasta el modelo de errores acaban calcados de la interfaz nativa que conocía mejor, y la realización de la otra plataforma se convierte en un ejercicio de traducción forzada. El síntoma es reconocible: una de las dos realizaciones es corta y directa, la otra es larga y llena de adaptaciones que existen solo para parecerse a la primera.
 
-<Callout type="note" title="Cuenta los agujeros, no las líneas">
+**Cuenta los agujeros, no las líneas**
+
 Una métrica útil y barata: el número de declaraciones esperadas de un proyecto debería crecer con el número de capacidades del sistema que usas, y mantenerse plano cuando crece el dominio. Si crece con el dominio, el mecanismo se está usando como sistema de abstracción.
-</Callout>
 
-<Callout type="dios" title="Una declaración esperada no es una abstracción sino un agujero en el código común con la forma exacta de su firma, y confundir ambas cosas es lo que convierte un proyecto multiplataforma en varios proyectos que casualmente comparten un repositorio">
+**Una declaración esperada no es una abstracción sino un agujero en el código común con la forma exacta de su firma, y confundir ambas cosas es lo que convierte un proyecto multiplataforma en varios proyectos que casualmente comparten un repositorio**
+
 Una abstracción, en el sentido fuerte del término, es un contrato que permite razonar sobre un programa sin conocer sus implementaciones: dado el contrato, cualquier implementación válida es intercambiable, verificable contra una batería común de pruebas y sustituible en el punto de uso. Una declaración esperada no cumple ninguna de esas tres condiciones. No es intercambiable, porque el compilador la fija a exactamente una realización por objetivo y la sustitución ocurre antes de que exista un programa. No es verificable como contrato, porque no hay ningún tipo que reciba a la vez a todas las realizaciones y por tanto no hay dónde escribir la prueba que compruebe que todas se comportan igual: puedes probar cada realización por separado, que es exactamente lo mismo que harías si no existiera el mecanismo, y lo único que el sistema garantiza es que las firmas coinciden, que es la propiedad menos interesante de un contrato. Y no es sustituible en el punto de uso, porque el punto de uso no recibe nada: consume un nombre global. Lo que sí es, y lo es de forma admirable, es un agujero perfectamente recortado en el código común, con la forma de una firma, que el compilador se niega a dejar sin rellenar. Vista así, la regla de diseño se vuelve casi trivial: los agujeros deben ser pequeños, poco numerosos y estar en el borde del sistema, porque un agujero grande en el centro de tu dominio no es una frontera, es un cisma. Cada miembro que añades a una clase esperada multiplica el número de comportamientos que deben coincidir sin que nadie los compare, y llegado cierto tamaño el código común deja de ser código compartido para convertirse en un archivo de cabeceras que documenta dos programas distintos. El síntoma clínico es reconocible desde fuera: cuando arreglar un error obliga a tocar cada realización una por una y a confiar en que no se olvidó ninguna, ya no estás compartiendo lógica, estás sincronizando copias a mano con ayuda del compilador para los nombres.
-</Callout>
 
-<Challenge title="Somete tus declaraciones esperadas al examen de la hoja">
+**Somete tus declaraciones esperadas al examen de la hoja**
+
 1. Enumera todas las declaraciones esperadas de tu proyecto y clasifícalas por número de miembros. Marca las que superen tres.
 2. Para cada una de las marcadas, intenta escribir una prueba que se ejecute contra todas sus realizaciones a la vez. Anota por qué no puedes.
 3. Convierte la mayor de ellas en una interfaz común más implementaciones por plataforma, dejando una única función esperada como fábrica.
 4. Realiza una clase esperada pequeña mediante alias de tipo y comprueba, desde el código de esa plataforma, cuántos miembros no previstos quedaron accesibles.
 5. Escribe la regla de tu equipo sobre cuándo se admite una declaración esperada, en una sola frase que mencione estado, ciclo de vida y capacidad de sustitución.
-</Challenge>

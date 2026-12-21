@@ -49,7 +49,7 @@ export function brandColors(mark: CatalogRoute["mark"]) {
 }
 
 export function routeLabel(
-  route: StudyRoute,
+  route: Pick<StudyRoute, "title" | "description" | "areaName">,
   progress: { done: number; total: number } | undefined,
   account: boolean,
 ): string {

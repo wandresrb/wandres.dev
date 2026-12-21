@@ -7,18 +7,12 @@ position: "35.3"
 duration: "22 min"
 ---
 
-<Lead>
 Kotlin/JS es el backend más antiguo después de la JVM y también el peor entendido, porque su premisa desafía la intuición: un lenguaje construido sobre la idea de que el compilador debe saberlo todo emite código para una plataforma cuya virtud principal es no saber nada hasta que se ejecuta. La resolución de esa tensión no consiste en imponer el sistema de tipos de Kotlin sobre JavaScript, cosa imposible, sino en trazar con precisión quirúrgica dónde termina el terreno comprobado y empieza el terreno de la promesa. A ese trazado sirven tres mecanismos que conviene no confundir porque resuelven problemas distintos: `dynamic` renuncia deliberadamente a la comprobación para un valor concreto, `external` afirma sin demostrar que algo existe fuera con una forma determinada, y `@JsExport` publica hacia afuera lo que se escribió dentro. Un objeto Kotlin compilado a JavaScript es un objeto JavaScript corriente, y esa identidad de representación es lo que hace barata la travesía y también lo que la hace peligrosa si uno se descuida.
-</Lead>
-
-<Goals>
 
 - Describir qué genera el compilador de Kotlin/JS y cómo el sistema de módulos elegido afecta a la forma del resultado.
 - Usar `dynamic` sabiendo exactamente qué comprobaciones desactiva y hasta dónde se propaga.
 - Escribir declaraciones `external` correctas y reconocer que son una afirmación no verificada.
 - Publicar una API con `@JsExport` y `@JsName`, anticipando la deformación de nombres y los tipos que no cruzan.
-
-</Goals>
 
 ## Qué genera el compilador
 
@@ -34,9 +28,9 @@ procesarPedido(pedido);
 
 Hay un detalle que sorprende a todo el mundo la primera vez: el compilador deforma los nombres de las funciones para dar cabida a las sobrecargas, que JavaScript no tiene. Una función sobrecargada aparecerá al otro lado con un sufijo derivado de su firma, ilegible e inestable entre versiones. La anotación `@JsName` sirve para fijar el nombre generado y es obligatoria en la práctica siempre que se exponga una sobrecarga.
 
-<Callout type="tip" title="Las declaraciones `external` no se deforman">
+**Las declaraciones `external` no se deforman**
+
 La deformación de nombres solo afecta a lo que el compilador genera. Las declaraciones `external` conservan su nombre tal cual, igual que las funciones que sobrescriben miembros heredados de una clase externa. Esto es lo que permite describir una biblioteca ajena sin salpicar el código de anotaciones.
-</Callout>
 
 ## `dynamic`, o la renuncia deliberada
 
@@ -66,9 +60,9 @@ fun adaptar(bruto: dynamic): Perfil = Perfil(
 )
 ```
 
-<Callout type="note" title="`dynamic` no existe en Kotlin/Wasm">
+**`dynamic` no existe en Kotlin/Wasm**
+
 Es la diferencia más citada entre ambos backends de web y no es un olvido: en Wasm los objetos ajenos no comparten representación con los propios, así que no hay nada sobre lo que aplicar una llamada sin resolver. El sustituto es `JsAny` acompañado de fragmentos `js` que hagan explícita la operación no tipada. Todo código que dependa de `dynamic` es, por definición, código que habrá que reescribir si algún día se migra el objetivo.
-</Callout>
 
 ## `external`: describir lo que ya existe
 
@@ -101,14 +95,16 @@ external interface Stripe {
 
 Las interfaces externas son una construcción puramente de compilación: no tienen información de tipos en ejecución, así que no pueden aparecer en comprobaciones con `is`, no valen como argumento de tipo reificado y una conversión con `as` hacia ellas siempre tiene éxito, lo cual significa que no comprueba nada. Son útiles precisamente por eso, para dar forma a un objeto de configuración sin generar código, pero conviene saber que no protegen de nada en ejecución.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Codigo JavaScript existente] --> B{Como lo describo}
   B -->|Sin tipos| C[dynamic]
   B -->|Con tipos afirmados| D[external]
   C --> E[Comprobacion en ejecucion por el motor]
   D --> F[Comprobacion estatica sobre una promesa]
   G[Codigo Kotlin propio] -->|JsExport| H[Visible desde JavaScript]
-  H --> I[Definiciones de tipos generadas]`} />
+  H --> I[Definiciones de tipos generadas]
+```
 
 ## `@JsExport`: publicar hacia afuera
 
@@ -135,18 +131,18 @@ El compilador puede emitir un fichero de definiciones de tipos a partir de lo ex
 
 Merece la pena insistir en el carácter de contrato que adquiere lo exportado. Mientras una declaración no lleve la anotación, el compilador es libre de renombrarla, de moverla o de eliminarla si nadie la usa; en cuanto la lleva, ese nombre pasa a formar parte de la superficie pública del módulo con las mismas obligaciones de compatibilidad que cualquier API publicada. Exportar de más no es una imprudencia menor: aumenta el tamaño del artefacto porque impide descartar código, y compromete a mantener nombres que quizá solo existían como detalle interno.
 
-<Callout type="tip" title="Exporta una fachada, no tu modelo de dominio">
+**Exporta una fachada, no tu modelo de dominio**
+
 El patrón que mejor envejece consiste en escribir una capa fina y explícita de fachada, anotada por completo con `@JsExport`, que traduzca entre el modelo interno y unos tipos pensados para el consumidor. Cuesta un fichero y devuelve tres cosas: libertad para refactorizar el interior sin romper a nadie, un fichero de definiciones de tipos que se lee, y un lugar único donde revisar qué se está prometiendo hacia fuera.
-</Callout>
 
-<Callout type="dios" title="Los tres mecanismos no son alternativas de estilo: son tres formas distintas de repartir la carga de la prueba entre el compilador, el programador y el motor">
+**Los tres mecanismos no son alternativas de estilo: son tres formas distintas de repartir la carga de la prueba entre el compilador, el programador y el motor**
+
 Conviene mirar `dynamic`, `external` y `@JsExport` no como tres funcionalidades sino como tres respuestas a la misma pregunta epistemológica, que es quién responde cuando algo no encaja. Con `dynamic` el programador declara que renuncia a saber y traslada íntegramente la verificación al motor, que la hará en el peor momento posible, que es el de la ejecución en casa del usuario; a cambio obtiene la capacidad de hablar con cualquier objeto sin describirlo antes, que es exactamente lo que hace falta cuando la forma del dato solo se conoce en ese instante. Con `external` el programador afirma una forma y el compilador acepta la afirmación como axioma: la comprobación vuelve a ser estática, pero está anclada en una premisa que nadie verificó, de modo que el error ya no es de tipos sino de correspondencia entre la descripción y la realidad, y se manifiesta como un desajuste silencioso cuando la biblioteca ajena cambia de versión sin avisar. Con `@JsExport` la dirección se invierte y quien queda expuesto es el propio código: el compilador renuncia a parte de su libertad de renombrar y eliminar para que exista un contrato estable, y ese contrato pasa a ser una superficie que hay que versionar con el mismo cuidado que cualquier API pública. La lectura que trasciende a Kotlin es que un lenguaje tipado que convive con un ecosistema sin tipos no puede elegir entre seguridad y pragmatismo de una vez y para todo el programa, sino que necesita instrumentos que permitan elegir localmente, y la calidad de un diseño se mide por lo pequeña y lo explícita que sea la región donde se renunció a saber. Un programa que use `dynamic` en tres funciones de adaptación es sólido; uno que lo use por comodidad en toda la capa de datos ha convertido a Kotlin en un JavaScript verboso y ha perdido la única razón por la que valía la pena escribirlo en Kotlin.
-</Callout>
 
-<Challenge title="Traza la frontera de tu módulo">
+**Traza la frontera de tu módulo**
+
 1. Escribe declaraciones `external` para una biblioteca de npm pequeña que ya uses y sustituye con ellas todo el `dynamic` que tuvieras.
 2. Provoca una deformación de nombres exportando dos sobrecargas y corrígela con `@JsName`. Observa el nombre generado antes del arreglo.
 3. Exporta una clase con `@JsExport`, genera el fichero de definiciones de tipos y revísalo como si fueras el consumidor. Rediseña lo que resulte ilegible.
 4. Demuestra que una conversión con `as` hacia una interfaz externa siempre tiene éxito, y escribe la validación que sí protege.
 5. Marca en tu código toda función que reciba o devuelva `dynamic` y comprueba si alguna está a más de una llamada de distancia del borde del sistema.
-</Challenge>

@@ -7,18 +7,12 @@ position: "27.4"
 duration: "20 min"
 ---
 
-<Lead>
 La ubicación responde a dónde; los sensores responden a cómo. Un acelerómetro no mide movimiento, mide fuerza específica y siempre está midiendo la gravedad. Un giroscopio no mide orientación, mide velocidad angular y su integral se desvía sin remedio. Un sensor de proximidad rara vez mide distancia: emite un binario disfrazado de centímetros. Todo el trabajo serio con sensores consiste en saber qué magnitud física entrega cada uno, con qué ruido, con qué sesgo y a qué coste, y en construir encima el filtro que convierte esa señal cruda en la afirmación que el producto necesita hacer.
-</Lead>
-
-<Goals>
 
 - Distinguir sensores físicos, sintéticos y de despertar, y elegir el adecuado para cada necesidad.
 - Registrar y liberar oyentes con corrección, entendiendo la reutilización del array de valores.
 - Traducir las constantes de retardo y la latencia máxima de informe en frecuencia y consumo reales.
 - Aplicar filtros de paso bajo, paso alto y complementario para separar señal, sesgo y deriva.
-
-</Goals>
 
 ## La taxonomía que decide el diseño
 
@@ -30,9 +24,9 @@ El segundo eje es el modo de reporte. Los sensores continuos entregan a la frecu
 
 El tercer eje, el más olvidado, es si el sensor despierta o no al procesador. Los sensores de despertar sacan al dispositivo del reposo profundo para entregar; los normales acumulan en el búfer del coprocesador y entregan cuando la CPU ya esté despierta por otra razón. Para el registro en segundo plano de una actividad prolongada, elegir el sensor sin despertar con un búfer amplio es la diferencia entre consumir microamperios y consumir miliamperios.
 
-<Callout type="info" title="El array de valores se reutiliza entre eventos">
+**El array de valores se reutiliza entre eventos**
+
 El objeto `SensorEvent` que llega al oyente y su array `values` pertenecen al sistema y se reutilizan en la siguiente entrega. Guardar una referencia a ese array —meterlo en una lista, pasarlo a otro hilo, retenerlo en un flujo— produce un fallo especialmente cruel: los datos históricos mutan solos y la corrupción aparece de forma no determinista bajo carga. La regla es copiar siempre lo que se vaya a conservar. Y para la marca temporal hay que usar el campo `timestamp` del evento, expresado en nanosegundos del reloj monótono, no la hora del sistema: es la única base fiable para calcular el intervalo entre muestras y para integrar correctamente.
-</Callout>
 
 ## Registro, frecuencia y agrupamiento
 
@@ -81,7 +75,8 @@ fun describir(sensor: Sensor?): String = when (sensor) {
 
 Ese `minDelay` es el límite físico real: pedir por debajo de él no produce error, simplemente no se cumple. Y un `minDelay` de cero identifica a un sensor de cambio, para el que hablar de frecuencia carece de sentido.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[sensor fisico] --> B[coprocesador de bajo consumo]
   B --> C{latencia maxima de informe}
   C -- cero --> D[entrega inmediata y despertares frecuentes]
@@ -90,7 +85,8 @@ Ese `minDelay` es el límite físico real: pedir por debajo de él no produce er
   D --> G[SensorEventListener]
   F --> G
   class E t-green
-  class D t-red`} />
+  class D t-red
+```
 
 ## Filtrado: separar la señal del ruido, del sesgo y de la deriva
 
@@ -119,33 +115,34 @@ Hay un detalle de marcos de referencia que arruina implementaciones enteras y ra
 
 La tercera contaminación, la deriva, es la más traicionera porque no se ve en una muestra sino en la acumulación. El giroscopio entrega velocidad angular con un sesgo pequeño pero sistemático; al integrar para obtener ángulo, ese sesgo se convierte en un error que crece de forma lineal con el tiempo, y en decenas de segundos la orientación estimada deja de tener relación con la real. La solución clásica es el filtro complementario: confiar en el giroscopio a corto plazo, donde es preciso y suave, y corregirlo continuamente con el acelerómetro y el magnetómetro, que son ruidosos pero no derivan porque están anclados a referencias físicas absolutas. En la práctica, para orientación conviene usar directamente el vector de rotación con `getRotationMatrix` y `getOrientation`, que ya implementa esa fusión con calidad de fabricante.
 
-<Cards>
-  <Card icon="📈" title="Acelerómetro">
-    Fuerza específica en tres ejes, gravedad incluida. Ruidoso y sin deriva. Base de la detección de movimiento, golpes y pasos.
-  </Card>
-  <Card icon="🌀" title="Giroscopio">
-    Velocidad angular. Suave y preciso a corto plazo, con deriva acumulativa al integrar. Nunca usar solo para orientación.
-  </Card>
-  <Card icon="💡" title="Luz">
-    Iluminancia en lux, sensor de cambio. Escala logarítmica y muy ruidosa: exige histéresis para no oscilar entre modos.
-  </Card>
-  <Card icon="📞" title="Proximidad">
-    En la mayoría de terminales es binario cerca o lejos. Comparar contra `maximumRange`, jamás asumir centímetros útiles.
-  </Card>
-</Cards>
+**Acelerómetro**
 
-<Callout type="warn" title="La histéresis es obligatoria en todo umbral">
+Fuerza específica en tres ejes, gravedad incluida. Ruidoso y sin deriva. Base de la detección de movimiento, golpes y pasos.
+
+**Giroscopio**
+
+Velocidad angular. Suave y preciso a corto plazo, con deriva acumulativa al integrar. Nunca usar solo para orientación.
+
+**Luz**
+
+Iluminancia en lux, sensor de cambio. Escala logarítmica y muy ruidosa: exige histéresis para no oscilar entre modos.
+
+**Proximidad**
+
+En la mayoría de terminales es binario cerca o lejos. Comparar contra `maximumRange`, jamás asumir centímetros útiles.
+
+**La histéresis es obligatoria en todo umbral**
+
 Cualquier decisión que compare una lectura contra un umbral fijo oscilará cuando el valor real se sitúe cerca de ese umbral, y en un sensor ruidoso eso ocurre constantemente. El sensor de luz es el caso arquetípico: una aplicación que cambia a tema oscuro por debajo de diez lux parpadeará sin descanso en una habitación con quince. La solución es doble: dos umbrales separados para entrar y para salir del estado, y una confirmación temporal que exija que la condición se sostenga durante un intervalo mínimo antes de actuar. La misma disciplina se aplica a la detección de agitado, a la de caída y a cualquier clasificador binario construido sobre una magnitud continua.
-</Callout>
 
-<Callout type="dios" title="Un sensor no entrega hechos, entrega una magnitud física contaminada">
+**Un sensor no entrega hechos, entrega una magnitud física contaminada**
+
 El error conceptual que arruina la mayoría de las integraciones de sensores es tratarlos como fuentes de verdad en lugar de como instrumentos de medida. Un instrumento tiene ruido, sesgo, deriva, saturación, resolución finita y una calibración que puede perderse; ignorar esas propiedades no las elimina, solo traslada su efecto a la capa de negocio, donde aparecen como errores inexplicables. El desarrollador experto razona en tres capas separadas y no las mezcla nunca. La primera es la adquisición, cuya única responsabilidad es obtener muestras con su marca temporal monótona correcta y a una frecuencia justificada. La segunda es el acondicionamiento, donde viven los filtros: paso bajo contra el ruido, paso alto contra la componente estática, fusión y complementario contra la deriva, histéresis contra la oscilación. Solo la tercera capa, alimentada por una señal ya limpia y con su incertidumbre acotada, tiene derecho a afirmar que el usuario ha dado un paso, ha girado el dispositivo o se lo ha acercado a la oreja. Cuando esas tres capas se colapsan en un solo oyente lleno de condicionales sobre valores crudos, el resultado es un código que funciona en el terminal del desarrollador y falla en la mitad del parque, porque cada fabricante calibra distinto, cada modelo tiene una frecuencia máxima distinta y cada búfer una capacidad distinta. Y hay una última asimetría que conviene tener presente: la frecuencia se pide, no se obtiene. Todo el diseño debe tolerar recibir la mitad de las muestras esperadas, o recibirlas en bloques de trescientas tras cinco segundos de silencio. Un algoritmo que asume cadencia uniforme es un algoritmo que aún no ha visto un dispositivo real en reposo profundo.
-</Callout>
 
-<Challenge title="De la señal cruda a la afirmación">
+**De la señal cruda a la afirmación**
+
 1. Registra el acelerómetro a cincuenta hercios y grafica el módulo crudo, el filtrado por paso bajo y la aceleración lineal en la misma escala.
 2. Integra la velocidad angular del giroscopio durante dos minutos con el dispositivo inmóvil y mide cuántos grados de deriva acumula.
 3. Compara tu filtro complementario contra el vector de rotación del sistema en una rotación controlada de noventa grados.
 4. Mide con `fifoMaxEventCount` el búfer real de tu terminal y comprueba qué latencia máxima de informe puedes pedir sin perder muestras.
 5. Implementa un detector de agitado con doble umbral y confirmación temporal, y cuenta los falsos positivos frente a la versión con un solo umbral.
-</Challenge>

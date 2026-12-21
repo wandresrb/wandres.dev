@@ -7,18 +7,12 @@ position: "34.2"
 duration: "24 min"
 ---
 
-<Lead>
 Hay una generación entera de código multiplataforma que arrastra cicatrices de una decisión que ya no existe. Entre 2017 y 2022, Kotlin/Native no permitía que dos hilos vieran el mismo objeto mutable: para compartir algo había que congelarlo, y congelar significaba volverlo inmutable de forma transitiva, permanente e irreversible, propagándose por todo el grafo alcanzable. Aquello no era una recomendación sino una comprobación en tiempo de ejecución que lanzaba una excepción en cuanto alguien escribía en un objeto congelado, casi siempre en producción y casi siempre lejos del punto donde se había cometido el error. Ese modelo está enterrado. Entender qué prometía y por qué fracasó no es arqueología: es la única forma de leer con criterio las bibliotecas que todavía lo suponen y de no reproducir sus contorsiones en código nuevo.
-</Lead>
-
-<Goals>
 
 - Reconstruir el modelo de objetos congelados y explicar qué problema real intentaba resolver.
 - Describir cómo funciona el recolector concurrente actual y qué garantías ofrece respecto a las pausas.
 - Compartir estado mutable entre hilos en Native con las mismas herramientas que en la JVM.
 - Identificar la clase de fuga que ningún recolector puede resolver por ti en la frontera con Objective-C.
-
-</Goals>
 
 ## Lo que había antes: congelar para poder compartir
 
@@ -35,9 +29,9 @@ val estado = AtomicReference(EstadoInicial().freeze())   // unica mutacion permi
 
 Las consecuencias eran desproporcionadas. Un `object` de nivel superior estaba congelado desde el arranque, de modo que cualquier caché global era ilegal salvo envolviéndola en referencias atómicas de valores congelados. Anotaciones como `@SharedImmutable` y `@ThreadLocal` existían para negociar excepciones puntuales. Los `Worker` transferían grafos de objetos desconectándolos del hilo emisor, y el compilador no verificaba nada: el fallo llegaba como `InvalidMutabilityException` en tiempo de ejecución. Cualquier biblioteca de terceros escrita para JVM y reutilizada en Native fallaba sin aviso porque en ningún sitio de su código decía nada de congelar.
 
-<Callout type="note" title="Por qué se derrumbó">
+**Por qué se derrumbó**
+
 El modelo era coherente y seguro, pero exigía que todo el ecosistema pensara en sus términos, y ese ecosistema ya existía escrito para la JVM. Un modelo de memoria solo triunfa si el código escrito ignorándolo funciona por defecto; el de Kotlin/Native exigía lo contrario, y esa asimetría fue la que lo condenó, no ningún defecto técnico de la implementación.
-</Callout>
 
 ## El recolector 2.0
 
@@ -45,7 +39,8 @@ La sustitución fue un recolector de trazado clásico, y con él la desaparició
 
 Esa última propiedad es la que da nombre a la segunda generación del recolector y la que resuelve el problema práctico que quedaba. Con marcado no concurrente, la pausa crecía con el tamaño del montículo, lo cual es tolerable en una herramienta de línea de comandos e inaceptable en una aplicación con presupuesto por fotograma. Con marcado concurrente, la parte del ciclo que exige detener los hilos se reduce a las fases de sincronización, y el coste deja de escalar con la cantidad de objetos vivos.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Modelo antiguo] --> B[Conteo de referencias por hilo]
   B --> C[Objetos congelados para compartir]
   C --> D[Workers y transferencia de grafos]
@@ -53,7 +48,8 @@ Esa última propiedad es la que da nombre a la segunda generación del recolecto
   F[Modelo actual] --> G[Recolector de trazado generacional]
   G --> H[Marcado concurrente sin pausa larga]
   H --> I[Estado compartido libre entre hilos]
-  I --> J[Corrutinas multihilo como norma]`} />
+  I --> J[Corrutinas multihilo como norma]
+```
 
 Merece la pena señalar un efecto colateral importante: al pasar de conteo de referencias a trazado, los ciclos de objetos dentro del montículo de Kotlin dejaron de ser fugas. En el modelo antiguo, dos objetos que se referenciaban mutuamente no se liberaban nunca; hoy el recolector los alcanza y los recoge sin que el programador tenga que romper el ciclo con referencias débiles.
 
@@ -110,9 +106,9 @@ Tres detalles del ejemplo anterior merecen lectura atenta porque condensan todo 
 
 Tres piezas concretas sustituyen a las del mundo antiguo. Los `Worker` y su transferencia de grafos quedan reemplazados por corrutinas sobre despachadores multihilo, que en Native funcionan igual que en JVM. Las referencias atómicas congeladas quedan reemplazadas por los tipos atómicos de `kotlin.concurrent`. Y `@SharedImmutable` desaparece sin sustituto porque su significado —esto se puede leer desde varios hilos— pasó a ser el comportamiento por defecto de cualquier valor.
 
-<Callout type="tip" title="Migrar bibliotecas antiguas es sobre todo borrar">
+**Migrar bibliotecas antiguas es sobre todo borrar**
+
 Cuando adaptes código de la época del congelado, la operación dominante es la eliminación: fuera las llamadas a congelar, fuera las anotaciones de compartición, fuera las referencias atómicas que solo existían para poder mutar algo congelado, y fuera los `Worker`. Lo que queda casi siempre es código idiomático que ya habría funcionado en la JVM, y el resultado suele ser bastante más corto que el original.
-</Callout>
 
 ## La fuga que sigue siendo tuya
 
@@ -137,14 +133,14 @@ class PresentadorCorrecto {
 
 Hay además un desfase temporal que despista al medir. La liberación en el lado Apple es determinista y ocurre cuando el contador llega a cero; la del lado Kotlin ocurre cuando el recolector decide pasar. Un objeto Objective-C retenido únicamente por un objeto Kotlin ya inalcanzable seguirá vivo hasta el siguiente ciclo de recolección, de modo que una prueba de fugas que compruebe la liberación inmediatamente después de soltar la referencia dará un falso positivo. Forzar una recolección antes de comprobar es la diferencia entre una prueba útil y una fuente de ruido.
 
-<Callout type="dios" title="El congelado no fracasó por ser incorrecto sino por exigir que el mundo entero se escribiera dos veces, y esa es la lección de diseño que sobrevive al modelo que la produjo">
-Conviene resistir la tentación de contar esta historia como el triunfo de una implementación mejor sobre una peor, porque el modelo de objetos congelados era técnicamente impecable en el sentido que más se valora en la academia: eliminaba una clase entera de errores por construcción, con una comprobación barata y una semántica que se podía explicar en un párrafo, y lo hacía sin pedirle al programador que razonara sobre visibilidad, barreras ni ordenamiento de memoria, que es precisamente donde todo el mundo se equivoca en la JVM. Lo que lo hundió no fue ningún defecto interno sino una propiedad externa y menos discutida: un modelo de memoria no compite contra otros modelos de memoria, compite contra el corpus de código ya escrito, y el único modelo que puede ganar esa competición es el que hace funcionar por defecto el código que se escribió sin conocerlo. Kotlin/Native exigía lo contrario. Una biblioteca de serialización escrita en 2019 para la JVM, sin una sola línea sobre concurrencia, fallaba en Native con una excepción de mutabilidad porque en algún punto guardaba una caché en un objeto de nivel superior; y el autor de esa biblioteca no tenía ningún incentivo para aprender un modelo ajeno, de modo que el coste de la incompatibilidad recaía íntegro sobre quien intentaba usar Kotlin fuera de la JVM. El resultado fue una espiral perfectamente medible: cada biblioteca que no compilaba en Native reducía el número de proyectos que lo adoptaban, y cada proyecto que no lo adoptaba reducía la presión sobre los autores para adaptarse. Lo que la migración al recolector concurrente compró no fue rendimiento, aunque también, sino compatibilidad semántica: hoy el código escrito ignorando por completo la existencia de Kotlin/Native se comporta en Native como se comporta en la JVM, con sus mismas garantías y sus mismas carreras de datos. Aceptar de vuelta esa clase de errores fue una decisión consciente y correcta, y encierra el principio que conviene llevarse: la seguridad que se compra al precio de que nadie pueda reutilizar lo ya escrito no es seguridad, es aislamiento, y el aislamiento en un ecosistema de software se paga siempre con la extinción.
-</Callout>
+**El congelado no fracasó por ser incorrecto sino por exigir que el mundo entero se escribiera dos veces, y esa es la lección de diseño que sobrevive al modelo que la produjo**
 
-<Challenge title="Enterrar el modelo antiguo con las manos">
+Conviene resistir la tentación de contar esta historia como el triunfo de una implementación mejor sobre una peor, porque el modelo de objetos congelados era técnicamente impecable en el sentido que más se valora en la academia: eliminaba una clase entera de errores por construcción, con una comprobación barata y una semántica que se podía explicar en un párrafo, y lo hacía sin pedirle al programador que razonara sobre visibilidad, barreras ni ordenamiento de memoria, que es precisamente donde todo el mundo se equivoca en la JVM. Lo que lo hundió no fue ningún defecto interno sino una propiedad externa y menos discutida: un modelo de memoria no compite contra otros modelos de memoria, compite contra el corpus de código ya escrito, y el único modelo que puede ganar esa competición es el que hace funcionar por defecto el código que se escribió sin conocerlo. Kotlin/Native exigía lo contrario. Una biblioteca de serialización escrita en 2019 para la JVM, sin una sola línea sobre concurrencia, fallaba en Native con una excepción de mutabilidad porque en algún punto guardaba una caché en un objeto de nivel superior; y el autor de esa biblioteca no tenía ningún incentivo para aprender un modelo ajeno, de modo que el coste de la incompatibilidad recaía íntegro sobre quien intentaba usar Kotlin fuera de la JVM. El resultado fue una espiral perfectamente medible: cada biblioteca que no compilaba en Native reducía el número de proyectos que lo adoptaban, y cada proyecto que no lo adoptaba reducía la presión sobre los autores para adaptarse. Lo que la migración al recolector concurrente compró no fue rendimiento, aunque también, sino compatibilidad semántica: hoy el código escrito ignorando por completo la existencia de Kotlin/Native se comporta en Native como se comporta en la JVM, con sus mismas garantías y sus mismas carreras de datos. Aceptar de vuelta esa clase de errores fue una decisión consciente y correcta, y encierra el principio que conviene llevarse: la seguridad que se compra al precio de que nadie pueda reutilizar lo ya escrito no es seguridad, es aislamiento, y el aislamiento en un ecosistema de software se paga siempre con la extinción.
+
+**Enterrar el modelo antiguo con las manos**
+
 1. Busca en una biblioteca multiplataforma pública anterior a 2023 todas las llamadas de congelado y las anotaciones de compartición. Explica qué problema resolvía cada aparición y qué queda al eliminarla.
 2. Escribe deliberadamente una carrera de datos en Native con un contador incrementado desde varios hilos sin sincronizar. Comprueba que compila, ejecuta y da un resultado incorrecto.
 3. Corrígela tres veces: con un tipo atómico, con un `Mutex` y confinando el estado. Mide las tres versiones.
 4. Activa los registros del recolector, genera basura en un bucle y observa la diferencia entre las recolecciones de la generación joven y las completas.
 5. Construye a propósito un ciclo entre un objeto Kotlin y uno Objective-C, demuestra con instrumentación que no se libera, y rómpelo con una referencia débil.
-</Challenge>

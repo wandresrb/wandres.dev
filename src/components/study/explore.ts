@@ -90,14 +90,8 @@ function render(root: HTMLElement) {
     "aria-label",
     state.view === "lista" ? "Ver como cuadrícula" : "Ver como lista",
   );
-  const grid = root.querySelector<HTMLElement>("[data-grid]");
-  const list = root.querySelector<HTMLElement>("[data-list]");
-  if (grid) grid.hidden = state.view !== "grilla";
-  if (list) list.hidden = state.view !== "lista";
 
-  const ids = [
-    ...root.querySelectorAll<HTMLElement>("[data-grid] [data-route-card]"),
-  ]
+  const ids = [...root.querySelectorAll<HTMLElement>("[data-route-card]")]
     .filter((card) =>
       matches(
         { search: card.dataset.search ?? "", area: card.dataset.area ?? "" },
@@ -259,8 +253,4 @@ export function initExplore(): void {
     }
   };
   sync();
-  new MutationObserver(sync).observe(document.body, {
-    childList: true,
-    subtree: true,
-  });
 }

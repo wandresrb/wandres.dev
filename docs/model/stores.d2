@@ -1,0 +1,142 @@
+direction: right
+
+browser: Browser {
+  engine: Rust + WASM engine
+  editor: Course editor
+  opfs: OPFS {
+    shape: cylinder
+    label: "OPFS\ncode blobs by hash\nLinux VM disk"
+  }
+  local: Local SQLite {
+    shape: cylinder
+    label: "Local SQLite\nevent log\nprojections: mastery, FSRS, streaks"
+  }
+  engine -> local
+  engine -> opfs
+}
+
+repo: Author Git repo {
+  label: "Author Git repo\nlessons, exercises, quizzes,\nevaluations, project templates"
+}
+
+ci: Workers Builds {
+  label: "Workers Builds\nbuild + publish packages"
+}
+
+worker: Worker wandres-dev {
+  label: "Worker wandres-dev\nsite, API, auth"
+}
+
+d1: D1 control plane {
+  shape: cylinder
+  label: "D1: control plane\nuser, session, account, verification\nuser_role, subscription, git_connection, feature_flag"
+}
+
+user_hub: Durable Object per user {
+  shape: cylinder
+  label: "UserHub (one per user, SQLite)\nhub_event, hub_setting, hub_note\nhub_workspace, hub_snapshot"
+}
+
+authoring_room: Durable Object per offering draft {
+  shape: cylinder
+  label: "AuthoringRoom (one per offering draft)\nCRDT of the draft documents\nco-authors and AI edits"
+}
+
+ai: AI Gateway {
+  label: "AI Gateway\nClaude Platform"
+}
+
+room: Durable Object per room {
+  shape: cylinder
+  label: "Room (one per board or session)\nCRDT document"
+}
+
+neon: Neon via Hyperdrive {
+  shape: cylinder
+  label: "Neon (Hyperdrive)\ncontent store index: objects, manifests\ncurriculum: concepts, levels, prerequisites, releases\nstructure: routes, offerings (courses, projects), modules\nlessons with content_path, lesson concepts (spiral)\nauthors, cohorts, enrollments\nactivities and versions\ndrafts, revisions, assets, AI suggestions\nsubmissions, outcomes, mentor comments, difficulty"
+}
+
+r2: R2 {
+  content_public: content-public {
+    shape: stored_data
+    label: "content-public (CAS)\nobjects and manifests by hash\nWASM runtimes, VM images"
+  }
+  content_private: content-private {
+    shape: stored_data
+    label: "content-private (CAS)\nhidden tests, reference solutions\nprivate manifests"
+  }
+  user_blobs: user-blobs {
+    shape: stored_data
+    label: "user-blobs\ncode blobs by hash"
+  }
+  run_details: run-details {
+    shape: stored_data
+    label: "run-details\nlogs and test output\nlifecycle: 30 days"
+  }
+  drafts: drafts {
+    shape: stored_data
+    label: "drafts (private)\ndraft revisions by hash\nuploaded assets, AI patches"
+  }
+  room_snapshots: room-snapshots {
+    shape: stored_data
+    label: "room-snapshots\nperiodic CRDT snapshots"
+  }
+}
+
+queues: Queues {
+  run_jobs: run-jobs {
+    shape: queue
+  }
+  outcomes: outcomes {
+    shape: queue
+  }
+  publish: publish {
+    shape: queue
+  }
+}
+
+runner: Containers / Sandbox {
+  label: "Containers / Sandbox\ncompile and run\nhidden tests"
+}
+
+publisher: Publisher {
+  label: "Publisher\nwrite only new objects\nnew manifest, move offering pointer\nrollback = move pointer back"
+}
+
+analytics: Analytics Engine
+
+repo -> ci: push
+ci -> r2.content_public: new objects + manifest
+ci -> r2.content_private: hidden tests
+ci -> neon: content layer loaders read structure
+
+browser -> worker: HTTPS
+browser.local <-> user_hub: sync events
+browser.opfs <-> r2.user_blobs: blobs by hash
+browser <-> room: live CRDT
+room -> r2.room_snapshots
+
+worker -> d1: auth, flags, plans
+worker -> user_hub
+worker -> neon: domain
+worker -> queues.run_jobs: submission
+queues.run_jobs -> runner
+runner -> r2.content_private: read
+runner -> r2.user_blobs: read snapshot
+runner -> r2.run_details: write details
+runner -> queues.outcomes: result
+queues.outcomes -> neon: submission, outcome, difficulty
+worker -> analytics: metrics
+
+browser.editor <-> authoring_room: live CRDT
+authoring_room -> r2.drafts: revisions
+worker -> ai: AI suggestions
+ai -> authoring_room: patches as proposals
+worker -> neon: drafts, revisions, assets
+worker -> queues.publish: publish offering
+queues.publish -> publisher
+publisher -> r2.drafts: read revisions
+publisher -> r2.content_public: new objects + manifest
+publisher -> r2.content_private: hidden tests
+publisher -> neon: manifest, offering_version, offering_release
+publisher -> ci: deploy hook

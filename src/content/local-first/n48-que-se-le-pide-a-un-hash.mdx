@@ -7,18 +7,12 @@ position: "48.1"
 duration: "18 min"
 ---
 
-<Lead>
 Cuando una arquitectura llega al punto de elegir función resumen, la conversación se reduce casi siempre a una pregunta mal planteada: cuál es más segura. Es mal planteada porque dentro del conjunto de funciones que hoy se consideran sólidas la diferencia de seguridad práctica es aproximadamente cero, ninguna tiene un ataque que te afecte y ninguna lo tendrá durante la vida útil de tu producto. La pregunta que sí discrimina aparece en cuanto miras dónde se ejecuta la función dentro de un sistema local-first, y la respuesta es incómoda: en el camino crítico de cada escritura, de cada sincronización y de cada lectura verificada. Un editor que guarda cada pocos segundos, un almacén que trocea, nombra y deduplica cada bloque, un cliente que comprueba todo lo que recibe porque decidió no confiar en el transporte. En ese régimen el coste por byte deja de ser una curiosidad de laboratorio y se convierte en el factor que determina qué garantías puedes permitirte tener activas todo el tiempo. Esta lección redacta el pliego de condiciones completo antes de mirar ninguna función concreta, porque quien elige sin ese pliego elige por moda.
-</Lead>
-
-<Goals>
 
 - Distinguir las tres resistencias clásicas y saber cuál protege qué dentro de un almacén direccionado por contenido.
 - Entender por qué la resistencia a colisiones importa aunque tu sistema no parezca tener adversarios.
 - Situar la velocidad como requisito de corrección y no como preferencia, con la contabilidad que lo justifica.
 - Reconocer las propiedades que no hay que pedirle a esta función y qué herramienta corresponde a cada una.
-
-</Goals>
 
 ## Las tres resistencias y cuál te va a doler
 
@@ -30,19 +24,21 @@ Ahora la parte que importa aquí, que es qué protege cada una en un almacén di
 
 La resistencia a colisiones protege un escenario distinto y menos evidente: aquel en el que el adversario controla las dos entradas. La objeción habitual es que ese adversario suena rebuscado, y en un sistema local-first no lo es en absoluto. Ocurre en cuanto hay un almacén compartido que deduplica: alguien sube un bloque cuyo resumen coincide con el de un bloque que tú subirás más tarde, el almacén observa que el nombre ya existe, no guarda tus bytes, y a partir de ese momento lo que te devuelve es lo del otro. Ocurre también en cuanto se firma la raíz de un árbol de resúmenes, porque una firma sobre un resumen colisionado vale igual para el documento inocente y para el gemelo preparado.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   A[Adversario controla una sola entrada] --> SP[Necesitas segunda preimagen]
   B[Adversario controla las dos entradas] --> RC[Necesitas resistencia a colisiones]
   SP --> L[Protege la lectura verificada]
   RC --> D[Protege deduplicacion y firmas sobre la raiz]
   class RC t-red
-  class SP t-green`} />
+  class SP t-green
+```
 
 La lección histórica está disponible y es barata de aprender: las funciones que han caído en producción cayeron primero por colisiones, no por preimagen, y siguieron siendo resistentes a preimagen mucho después de ser inservibles. Un sistema que solo necesitase segunda preimagen podría haber seguido usando funciones ya rotas durante años; ninguno de los sistemas que nos interesan está en ese caso, porque todos deduplican, firman raíces o aceptan contenido de terceros.
 
-<Callout type="note" title="No todas las colisiones sirven para lo mismo">
+**No todas las colisiones sirven para lo mismo**
+
 Dentro de la resistencia a colisiones hay una gradación que el vocabulario habitual esconde y que decide si un ataque es una curiosidad o una catástrofe. Una colisión de prefijo idéntico produce dos mensajes que empiezan igual y difieren en un bloque preparado, y explotarla exige que el formato de tu dato admita basura arbitraria en medio sin que nadie se dé cuenta. Una colisión de prefijo elegido es mucho peor: el atacante fija de antemano dos comienzos distintos y arbitrarios, por ejemplo dos documentos con contenidos completamente diferentes, y construye los sufijos que igualan los resúmenes. La segunda es la que convierte una función en inservible para firmar, y la historia reciente muestra que suele llegar unos años después de la primera. Cuando leas que una función tiene colisiones, la pregunta que discrimina es de qué tipo.
-</Callout>
 
 Hay una última precisión sobre el dimensionado que evita discusiones estériles. Ciento veintiocho bits de resistencia a colisiones no significan que haya que preocuparse cuando el almacén tenga dos elevado a ciento veintiocho objetos, sino que un atacante dedicado necesita del orden de esa cantidad de operaciones. Contra colisiones accidentales el margen es absurdo: con billones de bloques la probabilidad sigue siendo despreciable frente a la de un fallo de memoria no detectado en la misma máquina. El dimensionado se decide, por tanto, mirando al adversario y no al inventario.
 
@@ -68,20 +64,21 @@ Conviene además notar que el trabajo por byte no se paga una vez sino tantas ve
 
 ## Los cuatro puntos donde se paga
 
-<Cards>
-  <Card icon="✍️" title="En cada escritura">
-    Trocear, nombrar y actualizar la rama del árbol es trabajo por byte que se paga en la misma latencia que el usuario percibe como guardar.
-  </Card>
-  <Card icon="🔄" title="En cada sincronización">
-    Todo bloque que entra se comprueba contra su nombre antes de aceptarse, y todo bloque que sale se nombra antes de ofrecerse.
-  </Card>
-  <Card icon="🧊" title="En el arranque en frío">
-    Restaurar o auditar pasa el conjunto entero por la función, y ahí el coste por byte se multiplica por todo lo que el usuario tiene.
-  </Card>
-  <Card icon="🧬" title="En la deduplicación">
-    Cada bloque candidato se nombra antes de saber si ya estaba, de modo que se hashea incluso el trabajo que finalmente no se guarda.
-  </Card>
-</Cards>
+**En cada escritura**
+
+Trocear, nombrar y actualizar la rama del árbol es trabajo por byte que se paga en la misma latencia que el usuario percibe como guardar.
+
+**En cada sincronización**
+
+Todo bloque que entra se comprueba contra su nombre antes de aceptarse, y todo bloque que sale se nombra antes de ofrecerse.
+
+**En el arranque en frío**
+
+Restaurar o auditar pasa el conjunto entero por la función, y ahí el coste por byte se multiplica por todo lo que el usuario tiene.
+
+**En la deduplicación**
+
+Cada bloque candidato se nombra antes de saber si ya estaba, de modo que se hashea incluso el trabajo que finalmente no se guarda.
 
 Hay además una consecuencia energética que en móvil no es retórica. El trabajo por byte se paga en ciclos y los ciclos se pagan en batería, y un sistema que rehashea de forma agresiva en un dispositivo alimentado por batería obtiene un castigo doble: consume más y además compite con el hilo que dibuja la interfaz. Que la función sea paralelizable ayuda al primer problema y agrava el segundo si se ejecuta en el hilo principal, lo que anticipa una decisión de arquitectura que la tercera lección retomará.
 
@@ -107,9 +104,9 @@ La segunda es esperar confidencialidad. Un resumen no cifra: no hay clave, no ha
 
 La tercera es confundir integridad con autenticidad. El resumen dice que estos bytes son los que nombraste, no dice de quién vienen. Toda la confianza se desplaza al canal por el que obtuviste el nombre, que es una ventaja enorme porque concentra el problema en un punto pequeño, pero solo si se reconoce que el punto sigue ahí y que taparlo exige una firma o un código de autenticación sobre la raíz.
 
-<Callout type="warn" title="La extensión de longitud rompe la construcción ingenua de MAC">
+**La extensión de longitud rompe la construcción ingenua de MAC**
+
 Una función con estructura de relleno iterado, como SHA-256, tiene una propiedad incómoda: quien conoce el resumen de un mensaje y su longitud puede calcular el resumen de ese mismo mensaje seguido de un relleno y de un sufijo elegido, sin conocer el mensaje original. Eso invalida la construcción tentadora de calcular el resumen de la clave concatenada con el mensaje como código de autenticación, y es la razón histórica de que exista HMAC. La documentación de BLAKE3 declara explícitamente que su diseño es seguro frente a extensión de longitud, a diferencia de SHA-2, y por eso ofrece un modo con clave nativo que no necesita envoltorio. Es la primera diferencia con consecuencias de ingeniería que veremos entre las dos familias.
-</Callout>
 
 La cuarta petición equivocada es más sutil y merece atención: pedirle que sea un identificador opaco. Un nombre por contenido no es opaco por construcción, porque contenidos idénticos producen nombres idénticos y eso es precisamente lo que hace posible la deduplicación. En un almacén multiusuario esa misma propiedad permite a un tercero confirmar si un contenido concreto está presente sin llegar a leerlo. No es un defecto de la función: es la consecuencia inevitable de haber elegido nombrar por contenido, y la única forma de eliminarla es renunciar a la deduplicación entre usuarios o derivar las claves del propio contenido.
 
@@ -125,15 +122,15 @@ const errores = {
 
 Las cuatro comparten la misma raíz y por eso conviene recordarlas juntas: la función resumen resuelve un problema y solo uno, que es asignar a unos bytes un nombre corto que cualquiera pueda recalcular. Todo lo que se le pida por encima de eso lo hará mal, y lo hará mal en silencio, que es la peor forma de hacerlo. El síntoma de que estás pidiéndole demasiado es que en tu explicación aparece un verbo que no es nombrar ni comprobar.
 
-<Callout type="dios" title="La seguridad fija el techo de lo que puedes afirmar; la velocidad fija la frecuencia con que lo afirmas">
-El error de encuadre que domina esta discusión es tratar seguridad y rendimiento como dos ejes independientes entre los que se negocia. No lo son, y verlo cambia la decisión. La resistencia criptográfica determina qué eres capaz de afirmar sobre unos bytes sin confiar en nadie, y en el conjunto de funciones vivas esa capacidad es esencialmente la misma en todas: **el techo está saturado y ya no discrimina**. El coste por byte determina otra cosa, que casi nunca se enuncia: **con qué frecuencia estás dispuesto a ejercer esa capacidad**. Y esa segunda variable no se negocia una vez en una reunión de diseño, se negocia cada día, en cada revisión de rendimiento, en cada informe de un usuario que dice que abrir el proyecto tarda demasiado. Un sistema que verifica en cada lectura y otro que verifica solo al descargar tienen la misma criptografía sobre el papel y garantías completamente distintas en la práctica, porque el segundo acepta como buena cualquier corrupción posterior a la descarga. La forma útil de leer la elección de función es esta: **no estás eligiendo cuánta seguridad tiene tu sistema, estás eligiendo cuánta verificación puedes dejar encendida por defecto sin que nadie la apague**. Toda garantía que dependa de una opción configurable acabará apagada en algún despliegue, porque quien la apaga tiene un problema concreto de latencia delante y la garantía que sacrifica es abstracta y silenciosa. Por eso el argumento de velocidad, que suena a optimización prematura cuando se enuncia mal, es en realidad un argumento sobre qué propiedades sobrevivirán al contacto con producción. Las dos lecciones siguientes examinan cómo dos diseños distintos responden a este mismo pliego, y la cuarta muestra que el diseño en árbol no solo va más rápido sino que hace posible una garantía que la estructura secuencial no puede ofrecer a ningún precio.
-</Callout>
+**La seguridad fija el techo de lo que puedes afirmar; la velocidad fija la frecuencia con que lo afirmas**
 
-<Challenge title="Redacta el pliego de tu sistema antes de elegir función">
+El error de encuadre que domina esta discusión es tratar seguridad y rendimiento como dos ejes independientes entre los que se negocia. No lo son, y verlo cambia la decisión. La resistencia criptográfica determina qué eres capaz de afirmar sobre unos bytes sin confiar en nadie, y en el conjunto de funciones vivas esa capacidad es esencialmente la misma en todas: **el techo está saturado y ya no discrimina**. El coste por byte determina otra cosa, que casi nunca se enuncia: **con qué frecuencia estás dispuesto a ejercer esa capacidad**. Y esa segunda variable no se negocia una vez en una reunión de diseño, se negocia cada día, en cada revisión de rendimiento, en cada informe de un usuario que dice que abrir el proyecto tarda demasiado. Un sistema que verifica en cada lectura y otro que verifica solo al descargar tienen la misma criptografía sobre el papel y garantías completamente distintas en la práctica, porque el segundo acepta como buena cualquier corrupción posterior a la descarga. La forma útil de leer la elección de función es esta: **no estás eligiendo cuánta seguridad tiene tu sistema, estás eligiendo cuánta verificación puedes dejar encendida por defecto sin que nadie la apague**. Toda garantía que dependa de una opción configurable acabará apagada en algún despliegue, porque quien la apaga tiene un problema concreto de latencia delante y la garantía que sacrifica es abstracta y silenciosa. Por eso el argumento de velocidad, que suena a optimización prematura cuando se enuncia mal, es en realidad un argumento sobre qué propiedades sobrevivirán al contacto con producción. Las dos lecciones siguientes examinan cómo dos diseños distintos responden a este mismo pliego, y la cuarta muestra que el diseño en árbol no solo va más rápido sino que hace posible una garantía que la estructura secuencial no puede ofrecer a ningún precio.
+
+**Redacta el pliego de tu sistema antes de elegir función**
+
 1. Enumera todos los puntos de tu arquitectura donde se calcula un resumen y clasifícalos en escritura, sincronización, verificación y deduplicación.
 2. Para cada punto, decide si el adversario relevante controla una entrada o las dos, y anota qué resistencia necesitas ahí.
 3. Estima los bytes que pasan por la función en un guardado típico, en un arranque en frío y en una sincronización completa.
 4. Busca en tu código cualquier opción que permita saltarse la verificación y averigua en qué entornos está activa hoy.
 5. Comprueba si en algún sitio usas un resumen desnudo como código de autenticación y sustitúyelo por HMAC o por un modo con clave.
 6. Escribe en una página qué garantía concreta perdería tu sistema si la verificación en lectura se desactivara mañana sin avisar.
-</Challenge>

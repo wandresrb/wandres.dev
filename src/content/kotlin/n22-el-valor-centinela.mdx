@@ -7,18 +7,12 @@ position: "22.4"
 duration: "20 min"
 ---
 
-<Lead>
 De las dos modificaciones que sufre la firma de una función suspendida, la del parámetro añadido se explica sola en cuanto se entiende qué es una continuación. La otra, la ampliación del tipo de retorno, tiene una explicación menos evidente y bastante más interesante, porque revela que en Kotlin la suspensión es un desenlace posible y no el desenlace inevitable. Una función marcada como suspendida no se suspende cada vez que se la llama: se suspende solo cuando de verdad no puede terminar todavía, y en todos los demás casos devuelve su resultado por el mismo camino y con el mismo coste que una función ordinaria. La distinción entre ambos casos se transmite mediante un único objeto de la librería estándar cuyo valor no importa en absoluto y cuya identidad lo es todo. Este es probablemente el detalle más pequeño de todo el nivel y es también el que explica por qué el modelo entero resulta económicamente viable.
-</Lead>
-
-<Goals>
 
 - Explicar qué es `COROUTINE_SUSPENDED` y por qué el mecanismo exige un objeto singular en lugar de un nulo o una excepción.
 - Distinguir el camino rápido del camino lento en una llamada suspendida y describir qué ocurre en cada uno.
 - Enunciar el contrato de reanudación y las dos formas de violarlo.
 - Justificar con este mecanismo por qué el coste de suspenderse es incomparable con el de bloquear un hilo.
-
-</Goals>
 
 ## Un objeto que solo significa "todavía no"
 
@@ -37,9 +31,9 @@ Ese valor pertenece a un paquete cuyo nombre ya avisa de su naturaleza: reside e
 
 Las dos alternativas obvias fallan por razones que conviene tener claras. El nulo no sirve porque una función suspendida puede devolver legítimamente nulo, y entonces el llamante no podría distinguir un resultado ausente de una cesión de control. La excepción no sirve porque la suspensión es el caso normal en cualquier código asíncrono real y las excepciones son caras y semánticamente equivocadas para señalar un curso esperado. Lo que queda es un objeto singular, comparado por identidad y no por igualdad, que no pertenece a ningún tipo del dominio y que el programador nunca ve. La propagación hacia arriba es igual de directa: si una función descubre que su llamada se suspendió, no puede continuar, así que devuelve el mismo centinela a su propio llamante, y la cadena se desmonta hasta el constructor de la corrutina liberando el hilo por completo.
 
-<Callout type="tip" title="Existe pero no lo verás nunca">
+**Existe pero no lo verás nunca**
+
 El centinela es visible desde la librería estándar y desde el bytecode, pero no aparece jamás en código Kotlin ordinario. El compilador inserta las comparaciones, el compilador propaga el valor y el compilador se asegura de que ningún resultado de usuario pueda coincidir con él. Solo se manipula a mano al escribir adaptadores de bajo nivel, y ese es exactamente el terreno donde la librería expone las funciones que lo devuelven.
-</Callout>
 
 ## Los dos desenlaces de una llamada
 
@@ -75,7 +69,8 @@ suspend fun esperarValor(): Int = suspendCoroutine { cont ->
 }
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Llamada a una funcion suspendida] --> B{Puede terminar ahora}
   B -- si --> C[Devuelve el resultado por retorno]
   C --> D[El llamante continua en el mismo hilo]
@@ -83,23 +78,24 @@ suspend fun esperarValor(): Int = suspendCoroutine { cont ->
   E --> F[Cada nivel propaga el centinela hacia arriba]
   F --> G[El hilo queda libre para otra corrutina]
   G --> H[Mas tarde alguien llama a resumeWith]
-  H --> I[La ejecucion reentra por la etiqueta guardada]`} />
+  H --> I[La ejecucion reentra por la etiqueta guardada]
+```
 
 ## El contrato que nadie comprueba por ti
 
 De la existencia de dos desenlaces se sigue una obligación exacta, y es el único punto de todo el mecanismo donde el compilador no puede protegernos porque depende de código que se ejecuta más tarde. La regla tiene dos mitades y ambas son estrictas.
 
-<Cards>
-  <Card icon="✅" title="Si devuelves el centinela">
-    Alguien tiene que llamar a `resumeWith` sobre esa continuación exactamente una vez, ni cero ni dos. Cero significa una corrutina que nunca despierta y una fuga silenciosa de memoria. Dos lanza un error en tiempo de ejecución.
-  </Card>
-  <Card icon="⛔" title="Si devuelves un valor">
-    No debes llamar a `resumeWith` en absoluto. El resultado ya viajó por retorno, y reanudar además haría avanzar la máquina de estados dos veces desde el mismo punto.
-  </Card>
-  <Card icon="🧷" title="La variante cancelable">
-    `suspendCancellableCoroutine` añade a lo anterior la posibilidad de registrar qué hacer si la espera se aborta, y es la forma correcta de envolver cualquier API que ofrezca cancelación propia.
-  </Card>
-</Cards>
+**Si devuelves el centinela**
+
+Alguien tiene que llamar a `resumeWith` sobre esa continuación exactamente una vez, ni cero ni dos. Cero significa una corrutina que nunca despierta y una fuga silenciosa de memoria. Dos lanza un error en tiempo de ejecución.
+
+**Si devuelves un valor**
+
+No debes llamar a `resumeWith` en absoluto. El resultado ya viajó por retorno, y reanudar además haría avanzar la máquina de estados dos veces desde el mismo punto.
+
+**La variante cancelable**
+
+`suspendCancellableCoroutine` añade a lo anterior la posibilidad de registrar qué hacer si la espera se aborta, y es la forma correcta de envolver cualquier API que ofrezca cancelación propia.
 
 La primera mitad del contrato tiene una consecuencia que conviene subrayar porque produce fallos mudos. Una continuación que nunca se reanuda no lanza nada, no imprime nada y no aparece en ningún registro: simplemente la corrutina se queda para siempre en el estado en que estaba, con todas sus variables vivas retenidas en el montículo y con su lugar ocupado en la jerarquía de su alcance. Desde fuera se percibe como una operación que no termina nunca, y desde el perfilador, como memoria que no se libera. El caso típico es un adaptador con un camino de error olvidado.
 
@@ -125,9 +121,9 @@ suspend fun cargarUsuario(id: String): Usuario =
     }
 ```
 
-<Callout type="warn" title="La reanudación doble no es un aviso, es un error">
+**La reanudación doble no es un aviso, es un error**
+
 Reanudar una continuación dos veces lanza una excepción en tiempo de ejecución, y es un fallo especialmente difícil de diagnosticar porque suele venir de una API subyacente que invoca su callback más de una vez en circunstancias raras. Al escribir un adaptador, la pregunta que hay que hacerle a la API que se envuelve no es qué devuelve, sino cuántas veces puede llamar a su callback: si la respuesta es más de una, lo que se está envolviendo no es una función suspendida sino un flujo, y forzarlo a esta forma producirá caídas intermitentes.
-</Callout>
 
 ## Por qué esto sale barato
 
@@ -137,18 +133,18 @@ Compárese con la alternativa que reemplaza. Bloquear un hilo obliga al sistema 
 
 Y cuando el camino tomado es el rápido, ni siquiera hay eso. La llamada baja, encuentra el dato, vuelve por retorno y el llamante continúa en la instrucción siguiente sin haber tocado la etiqueta, sin haber guardado ninguna variable en el objeto de estado y sin que ningún despachador se entere de que hubo una operación potencialmente asíncrona. En ese caso, el coste añadido respecto a una función ordinaria se reduce a un parámetro más en la llamada y a una comparación de identidad, y es una diferencia que ninguna medición razonable distingue del ruido.
 
-<Callout type="tip" title="Barato no es gratis">
+**Barato no es gratis**
+
 Conviene no pasarse al extremo contrario. Una función suspendida con puntos de suspensión asigna su objeto de estado al entrar, aunque después tome el camino rápido en todas sus llamadas, y ese objeto es memoria real que el recolector acabará visitando. Existen optimizaciones, como la omisión de la máquina de estados cuando el cuerpo es una única llamada suspendida en posición final, pero el criterio sano es el habitual: la suspensión es órdenes de magnitud más barata que el bloqueo, no es más barata que no hacer nada, y una función marcada `suspend` que nunca cede el control es una función ordinaria con impuesto.
-</Callout>
 
-<Callout type="dios" title="La suspensión es opcional, y de esa opcionalidad se deriva toda la economía del modelo">
+**La suspensión es opcional, y de esa opcionalidad se deriva toda la economía del modelo**
+
 Hay una asimetría en el diseño de las corrutinas de Kotlin que rara vez se enuncia y que sostiene todo lo demás: la palabra `suspend` no promete que la función vaya a suspenderse, solo declara que podría. Esa diferencia entre lo posible y lo efectivo parece un matiz lógico y es en realidad la decisión económica central del modelo. Un diseño alternativo perfectamente razonable habría hecho que toda llamada suspendida cediera el control y volviera a través de una cola, lo que hubiera simplificado enormemente el compilador y hubiera dado garantías de equidad muy limpias, a cambio de convertir cada llamada en un viaje por el planificador. Con ese diseño, una caché consultada mediante una función suspendida costaría lo mismo que una petición de red, y el programador se vería obligado a mantener dos versiones de cada API, una barata y síncrona y otra cara y asíncrona, que es exactamente la fragmentación que las corrutinas venían a eliminar. Kotlin se negó a esa fragmentación, y el precio que pagó por negarse es este objeto centinela y las comparaciones de identidad que el compilador siembra por todo el código generado. A cambio obtuvo algo que va mucho más allá del rendimiento: obtuvo que una firma suspendida sea una descripción de capacidad en lugar de una descripción de coste. Cuando una función declara `suspend`, está diciendo que en algún escenario podría necesitar esperar, no que esperar sea lo que hace; y por eso puede escribirse una única API que sirva igual de bien cuando el dato está en memoria, cuando está en disco y cuando está al otro lado del mundo, sin que el llamante tenga que elegir entre variantes ni el diseñador tenga que anticipar el escenario. Ahí está la razón profunda de que el modelo permita construir abstracciones que atraviesan capas enteras sin que cada capa tenga que decidir si es rápida o lenta: la suspensión es una posibilidad declarada en el tipo y resuelta en cada llamada, y el camino rápido no es una optimización añadida después sino la mitad del contrato desde el primer día.
-</Callout>
 
-<Challenge title="Distingue el camino rápido del lento">
+**Distingue el camino rápido del lento**
+
 1. Escribe una función suspendida que consulte una caché y solo vaya a la red si falla. Razona qué ocurre en la máquina de estados en cada uno de los dos casos.
 2. Explica por qué el centinela se compara por identidad y no por igualdad, y qué fallaría si un tipo del usuario pudiera considerarse igual a él.
 3. Argumenta por qué el nulo y la excepción son señales inadecuadas para comunicar que una llamada cedió el control.
 4. Envuelve con `suspendCancellableCoroutine` una API tuya basada en callbacks y comprueba que tu adaptador llama a `resumeWith` exactamente una vez en todos los caminos posibles, incluido el de error.
 5. Enumera paso a paso lo que hace la máquina al suspenderse y lo que hace el sistema operativo al bloquear un hilo, y justifica de dónde sale la diferencia de magnitud.
-</Challenge>

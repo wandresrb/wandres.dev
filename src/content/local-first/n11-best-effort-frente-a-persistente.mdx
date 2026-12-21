@@ -7,18 +7,12 @@ position: "11.2"
 duration: "16 min"
 ---
 
-<Lead>
 Hay una frase que casi nadie lee y que debería estar impresa en la primera página de cualquier tutorial de IndexedDB: los datos que acabas de guardar pueden desaparecer sin que nadie te avise. No por un error, no por un fallo de disco, no por una acción del usuario: por diseño. El almacenamiento del navegador distingue dos modos —best-effort y persistente— que no son dos APIs distintas ni dos configuraciones de rendimiento, sino dos contratos de permanencia radicalmente diferentes. Y el hecho incómodo, el que reordena todo lo que creías sobre tu arquitectura local-first, es que salvo que hagas algo al respecto estás siempre en el primero.
-</Lead>
-
-<Goals>
 
 - Distinguir los dos modos de almacenamiento como contratos de permanencia y no como opciones de configuración.
 - Entender qué autoriza exactamente el modo best-effort y bajo qué condiciones se ejerce esa autorización.
 - Precisar qué garantiza y qué no garantiza el modo persistente, evitando confundirlo con inmortalidad.
 - Asumir la consecuencia de que el modo por defecto es el frágil y decidir qué datos no pueden vivir ahí.
-
-</Goals>
 
 ## Dos contratos, no dos APIs
 
@@ -44,7 +38,8 @@ Ese cubo es único para todos los contextos del origen. La pestaña que el usuar
 
 Conviene ser preciso, porque el rumor exagera en las dos direcciones. El modo best-effort no significa que el navegador borre tus datos por capricho, ni cada semana, ni cuando la pestaña se cierra. Significa una cosa concreta: si el sistema anda escaso de espacio, el navegador puede recuperar el que ocupan los orígenes en best-effort, y lo hará sin pedir permiso ni emitir un evento que puedas escuchar. El disparador es la **presión de almacenamiento**, un estado del dispositivo entero sobre el que tu aplicación no tiene ninguna influencia.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   W[la aplicacion escribe datos] --> B[cubo del origen en modo best effort]
   B --> P[el sistema anda escaso de espacio]
   P --> E[el navegador desaloja el origen completo]
@@ -52,15 +47,16 @@ Conviene ser preciso, porque el rumor exagera en las dos direcciones. El modo be
   S --> M[cubo persistente exento del desalojo automatico]
   class B t-yellow
   class E t-red
-  class M t-green`} />
+  class M t-green
+```
 
 Merece la pena detenerse en la naturaleza del disparador, porque es la clave de por qué esto no se puede prever. La presión de almacenamiento no la genera tu aplicación: la genera el conjunto del dispositivo —el sistema operativo, las descargas del usuario, otras aplicaciones, otros orígenes— y se evalúa fuera de tu proceso. Los criterios exactos con que un navegador elige a qué orígenes desalojar primero cuando llega ese momento no están publicados con detalle y no conviene construir sobre suposiciones al respecto. Lo único que puedes dar por cierto es la autorización misma: estando en best-effort, el borrado es un desenlace legítimo.
 
 El detalle que más gente pasa por alto es que el desalojo es **atómico respecto del origen**. No se libera el 30% de tus datos ni se eliminan los registros más antiguos: se vacía el cubo. Tu aplicación no se despierta con una base de datos incompleta y a medias, se despierta con una base de datos vacía, indistinguible de una primera visita. Esa característica, que a primera vista parece más brutal, resulta ser una bendición de diseño: no tienes que programar la reconciliación de un estado parcialmente amputado, sino un arranque en frío correcto. La lección cinco de este nivel convierte esa observación en una arquitectura.
 
-<Callout type="info" title="Sin evento, sin aviso, sin oportunidad de reaccionar">
+**Sin evento, sin aviso, sin oportunidad de reaccionar**
+
 No existe un `onbeforeevict` al que suscribirse. El desalojo puede ocurrir con tu pestaña cerrada, con el navegador cerrado o con el equipo en reposo, y tu código no se ejecuta durante el proceso. Esto descarta de raíz toda una familia de soluciones tentadoras: no puedes exportar de urgencia al recibir un aviso, ni subir al servidor lo pendiente en el último momento, ni siquiera dejar una marca que distinga un desalojo de una instalación nueva, porque esa marca vivía en el mismo cubo que se ha vaciado. Cualquier plan que dependa de reaccionar al desalojo es, literalmente, inejecutable. Solo sirve lo que hayas hecho antes.
-</Callout>
 
 Tampoco conviene consolarse pensando que se trata de un supuesto teórico. La presión de almacenamiento es un estado cotidiano en una parte enorme del parque de dispositivos: portátiles con el disco pequeño y lleno, equipos compartidos, teléfonos de gama media que llevan años acumulando fotografías. El perfil de máquina en el que un desalojo es plausible no es una rareza de laboratorio; es, con toda probabilidad, el de una fracción significativa de tus usuarios, y precisamente la fracción que menos margen tiene para volver a descargarlo todo.
 
@@ -68,20 +64,21 @@ Tampoco conviene consolarse pensando que se trata de un supuesto teórico. La pr
 
 La palabra *persistente* invita a un exceso de confianza que conviene cortar de inmediato. Conceder la persistencia exime al cubo del desalojo **automático** por presión de espacio, y eso es exactamente lo que garantiza: ni un ápice más. El usuario sigue pudiendo borrar los datos del sitio desde la interfaz del navegador, desinstalar la aplicación, usar un perfil temporal o cambiar de dispositivo. El disco sigue pudiendo fallar. Y la cuota sigue existiendo, porque persistencia y tamaño son dimensiones independientes: ser persistente no te concede más espacio, solo te protege del barrido.
 
-<Cards>
-  <Card icon="🛡️" title="Lo que sí cubre">
-    El desalojo automático por presión de espacio, que es la única causa de pérdida sobre la que tu código no podía hacer absolutamente nada.
-  </Card>
-  <Card icon="🧹" title="Lo que no cubre">
-    El borrado deliberado del usuario desde los ajustes del navegador, que es un derecho suyo y no un fallo que debas intentar impedir.
-  </Card>
-  <Card icon="👤" title="Tampoco cubre el dispositivo">
-    Un perfil nuevo, otro navegador, otro ordenador o un disco averiado dejan tus datos fuera de alcance, sea cual sea el modo del cubo original.
-  </Card>
-  <Card icon="📐" title="No es más espacio">
-    Persistencia y cuota son ejes ortogonales: te protege del desalojo, no del `QuotaExceededError`, que sigue esperándote cuando el presupuesto se agote.
-  </Card>
-</Cards>
+**Lo que sí cubre**
+
+El desalojo automático por presión de espacio, que es la única causa de pérdida sobre la que tu código no podía hacer absolutamente nada.
+
+**Lo que no cubre**
+
+El borrado deliberado del usuario desde los ajustes del navegador, que es un derecho suyo y no un fallo que debas intentar impedir.
+
+**Tampoco cubre el dispositivo**
+
+Un perfil nuevo, otro navegador, otro ordenador o un disco averiado dejan tus datos fuera de alcance, sea cual sea el modo del cubo original.
+
+**No es más espacio**
+
+Persistencia y cuota son ejes ortogonales: te protege del desalojo, no del `QuotaExceededError`, que sigue esperándote cuando el presupuesto se agote.
 
 La ortogonalidad entre permanencia y tamaño se ve mejor escrita que explicada. Son dos preguntas independientes que se responden con dos llamadas distintas, y las cuatro combinaciones posibles existen y significan cosas diferentes: un origen persistente puede estar a punto de agotar su presupuesto, y uno en best-effort puede tener espacio de sobra y aun así ser desalojado esta misma noche.
 
@@ -95,9 +92,9 @@ const [protegido, { usage, quota }] = await Promise.all([
 console.log({ protegido, ocupacion: usage / quota });
 ```
 
-<Callout type="warn" title="Persistente no significa que puedas dejar de sincronizar">
+**Persistente no significa que puedas dejar de sincronizar**
+
 El razonamiento peligroso empieza en cuanto llega la respuesta afirmativa: si el navegador ya no va a borrar nada, quizá la sincronización pueda relajarse o incluso posponerse a un momento más cómodo. Es un error de categoría. La persistencia protege este dispositivo de una causa concreta de pérdida; la sincronización protege al usuario de haber elegido este dispositivo. Un portátil robado, un disco averiado, un perfil que se corrompe o simplemente el teléfono que la persona lleva encima cuando quiere seguir trabajando dejan a la copia persistente exactamente igual de inalcanzable que si la hubieran desalojado. Ganar la exención es una buena noticia sobre un riesgo, no sobre todos.
-</Callout>
 
 Hay además un matiz de honestidad hacia el usuario que conviene no perder de vista. La persistencia no oculta tus datos ni los sustrae a su control: el navegador sigue mostrando el espacio que ocupa tu sitio en sus ajustes y sigue ofreciendo el botón que lo borra todo. Eso está bien y no debe intentar sortearse. Un origen persistente ha obtenido una exención del barrido automático, no un derecho de propiedad sobre un trozo del disco ajeno, y cualquier diseño que dependa de que el usuario no pueda borrar sus propios datos está construido sobre una premisa que la plataforma no comparte.
 
@@ -133,18 +130,18 @@ if (import.meta.env.DEV) {
 }
 ```
 
-<Callout type="note" title="Que sea el defecto no es un descuido de la plataforma">
+**Que sea el defecto no es un descuido de la plataforma**
+
 Podría parecer un fallo de diseño de la web que lo frágil sea lo predeterminado, pero es una decisión deliberada y defendible. Si cualquier sitio pudiera reclamar almacenamiento inamovible con solo escribir en él, el disco del usuario se convertiría en un vertedero acumulado por cada página visitada una vez, y recuperar espacio exigiría una auditoría manual imposible. Al hacer el desalojo la norma y la persistencia la excepción negociada, la plataforma protege al usuario del sitio y traslada al desarrollador la carga de justificar por qué sus datos merecen quedarse. Es la misma lógica que gobierna los permisos de cámara o notificaciones: el defecto favorece a quien no eligió nada.
-</Callout>
 
-<Callout type="dios" title="Best-effort no describe el almacenamiento: describe tu contrato con el usuario">
+**Best-effort no describe el almacenamiento: describe tu contrato con el usuario**
+
 La trampa conceptual de este par de modos es leerlos como una característica técnica del navegador cuando son, en realidad, una declaración sobre la promesa que tu aplicación puede hacerle legítimamente a quien la usa. Piénsalo desde el otro lado de la pantalla: cuando alguien escribe una nota en tu editor local-first y cierra la pestaña, no está entendiendo que ha realizado una escritura best-effort en un cubo desalojable; está entendiendo que ha guardado una nota. La distancia entre esas dos comprensiones es exactamente la deuda que contraes, y no la salda ningún código elegante ni ninguna base de datos rápida. Aquí es donde el ideal de longevidad del artículo fundacional de local-first —que tus datos duren más que la aplicación que los creó— deja de ser una aspiración filosófica y se vuelve una restricción de ingeniería verificable: por defecto, tus datos no duran más que la próxima vez que al usuario se le llene el disco. Y observa la ironía de la situación, porque es instructiva: la arquitectura local-first nace de desconfiar del servidor, de negarse a que la verdad viva en una máquina ajena que puede apagarse; pero al trasladar la verdad al cliente descubres que el cliente, sin persistencia concedida, ofrece una garantía de durabilidad *inferior* a la del servidor que acabas de despedir. Esa paradoja no invalida el enfoque, lo delimita. Lo que separa una aplicación local-first seria de una demo bonita no es qué CRDT usa ni con qué rapidez sincroniza: es haber respondido, con código y no con buenas intenciones, a la pregunta de qué le queda al usuario cuando el cubo se vacía.
-</Callout>
 
-<Challenge title="Determina el contrato real de tus datos">
+**Determina el contrato real de tus datos**
+
 1. Comprueba con `navigator.storage.persisted` en qué modo está hoy tu aplicación, y anota si el resultado te sorprende.
 2. Enumera cada dato que tu aplicación guarda localmente y clasifícalo en dos columnas: el que puedes volver a obtener de algún sitio y el que solo existe en ese cubo.
 3. Para cada elemento de la segunda columna, escribe la frase que le dirías al usuario si desapareciera mañana; si no puedes escribirla sin sonrojarte, ese dato no puede vivir en best-effort.
 4. Simula el desalojo borrando por completo el almacenamiento del sitio y recarga: observa si tu aplicación arranca limpiamente o si explota buscando algo que ya no está.
 5. Verifica que ninguna parte de tu plan de recuperación depende de una marca o un registro que viviera dentro del mismo cubo desalojado.
-</Challenge>

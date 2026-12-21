@@ -7,18 +7,12 @@ position: "15.3"
 duration: "19 min"
 ---
 
-<Lead>
 Las tres estrategias anteriores comparten una suposición que nadie discutió: cuando algo cambia, la consulta se vuelve a ejecutar. La cuarta la abandona. Si el resultado anterior sigue en memoria y sabes exactamente qué filas entraron y salieron de las tablas base, quizá no necesites recorrer nada: quizá puedas derivar el resultado nuevo aplicando al viejo una corrección proporcional al cambio y no al tamaño de los datos. La idea es vieja, tiene nombre desde los años ochenta —mantenimiento incremental de vistas materializadas— y es la única que rompe la dependencia entre el coste de mantener una pantalla al día y el volumen de la base. También es la que se resiste con más elegancia a que la implementes bien, y el motivo de esa resistencia enseña más sobre diseño de sistemas que la técnica misma.
-</Lead>
-
-<Goals>
 
 - Formular la regla del delta y comprobar para qué operadores se cumple de forma inmediata.
 - Entender por qué una unión obliga a conservar índices de ambos lados y por qué el coste deja de ser proporcional al cambio.
 - Distinguir los agregados que admiten inversa de los que no, y saber qué estructura auxiliar rescata a los segundos.
 - Reconocer las retracciones y las multiplicidades negativas como la pieza que hace componible todo el edificio.
-
-</Goals>
 
 ## La regla del delta y los operadores dóciles
 
@@ -63,7 +57,8 @@ Hay un concepto de la literatura clásica que ordena todo este apartado y que co
 
 **El orden con límite.** Una consulta que muestra los cincuenta elementos más recientes tiene un enemigo específico: una fila que cambia fuera de la ventana visible puede desplazar a otra que estaba dentro, y una fila borrada dentro de la ventana obliga a traer la primera de fuera, que por definición no está en el estado del operador. La solución práctica es mantener una reserva por debajo del límite y volver a consultar la base únicamente cuando la reserva se vacía, lo cual convierte el operador en un híbrido honesto entre las dos técnicas.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   D[Delta de las tablas base] --> F[Filtro y proyeccion transforman pieza a pieza]
   F --> J[Union necesita indices completos de ambos lados]
   J --> G[Agregado suma o resta sobre el acumulador]
@@ -72,7 +67,8 @@ Hay un concepto de la literatura clásica que ordena todo este apartado y que co
   R --> V[Vista al dia sin reconsultar nada]
   class D t-blue
   class J t-yellow
-  class V t-green`} />
+  class V t-green
+```
 
 ## Retracciones: por qué un cambio son dos hechos
 
@@ -99,26 +95,27 @@ Esta representación tiene además una consecuencia práctica que conviene antic
 
 La otra pieza, la que hace falta en cuanto los deltas dejan de llegar de uno en uno y en orden, es una marca temporal lógica que acompañe a cada cambio. Sin ella, dos deltas que atraviesan caminos distintos del grafo de operadores y se reencuentran en una unión pueden combinarse desalineados y producir resultados que nunca existieron en ningún estado real de la base. Con ella, cada operador puede retener lo que le llega hasta que sabe que ya no le llegará nada anterior, y emitir solo entonces. Es la idea central de lo que se conoce como flujo de datos diferencial, y es también lo que permite mantener consultas recursivas, donde el resultado depende de sí mismo y hay que iterar hasta que deja de cambiar.
 
-<Callout type="warn" title="El estado intermedio es el coste que nadie presupuesta">
+**El estado intermedio es el coste que nadie presupuesta**
+
 Al hablar de mantenimiento incremental todo el mundo mira el ahorro de tiempo por escritura y casi nadie mira el gasto de memoria permanente. Cada operador con estado —cada unión, cada agregación por grupo, cada distinto, cada ventana ordenada— retiene índices que en el peor caso son del tamaño de sus entradas, y ese peso lo pagas mientras la consulta viva esté suscrita, no mientras se ejecuta. Una sola vista incremental sobre una unión de dos tablas grandes puede ocupar más memoria en el hilo principal que toda la interfaz junta. Presupuesta las vistas incrementales como si fueran índices: pocas, elegidas, y solo donde reconsultar ya se ha demostrado insuficiente con números.
-</Callout>
 
 ## Qué motores lo intentan y qué renuncia hacen
 
-<Cards>
-  <Card icon="🌊" title="Flujo de datos diferencial">
-    La formulación general, nacida en el mundo de los sistemas distribuidos y llevada a producción por motores analíticos. Multiplicidades negativas, marcas temporales parcialmente ordenadas y soporte de recursión. Existen portes a JavaScript pensados para el navegador.
-  </Card>
-  <Card icon="🧩" title="Vistas parcialmente materializadas">
-    La línea de investigación que materializa solo la parte de la vista que alguien está mirando y calcula el resto bajo demanda. Es la respuesta directa al problema de la memoria y la que mejor encaja con una interfaz donde solo hay una pantalla visible.
-  </Card>
-  <Card icon="🧮" title="Motores locales con lenguaje propio">
-    Varios motores reactivos para local-first exponen un lenguaje de consulta acotado en lugar de SQL completo, precisamente para que cada consulta expresable tenga un plan incremental. La restricción no es una carencia: es el mecanismo.
-  </Card>
-  <Card icon="🪝" title="SQLite y los ganchos de fila">
-    El motor más usado en local-first no mantiene vistas incrementalmente. Lo que ofrece son ganchos que notifican fila a fila y al confirmar, es decir, la materia prima del delta. Lo que se construya encima es tuyo.
-  </Card>
-</Cards>
+**Flujo de datos diferencial**
+
+La formulación general, nacida en el mundo de los sistemas distribuidos y llevada a producción por motores analíticos. Multiplicidades negativas, marcas temporales parcialmente ordenadas y soporte de recursión. Existen portes a JavaScript pensados para el navegador.
+
+**Vistas parcialmente materializadas**
+
+La línea de investigación que materializa solo la parte de la vista que alguien está mirando y calcula el resto bajo demanda. Es la respuesta directa al problema de la memoria y la que mejor encaja con una interfaz donde solo hay una pantalla visible.
+
+**Motores locales con lenguaje propio**
+
+Varios motores reactivos para local-first exponen un lenguaje de consulta acotado en lugar de SQL completo, precisamente para que cada consulta expresable tenga un plan incremental. La restricción no es una carencia: es el mecanismo.
+
+**SQLite y los ganchos de fila**
+
+El motor más usado en local-first no mantiene vistas incrementalmente. Lo que ofrece son ganchos que notifican fila a fila y al confirmar, es decir, la materia prima del delta. Lo que se construya encima es tuyo.
 
 Frente a ese panorama, la pregunta útil al evaluar cualquiera de ellos no es si soporta mantenimiento incremental, porque todos dirán que sí, sino estas cuatro:
 
@@ -129,19 +126,19 @@ Frente a ese panorama, la pregunta útil al evaluar cualquiera de ellos no es si
 
 Conviene mirar con atención esa tercera tarjeta, porque contiene la decisión de diseño más reveladora de todo el ecosistema. Cuando un motor reactivo local te ofrece un lenguaje de consulta más pequeño que SQL —sin subconsultas arbitrarias, con uniones limitadas a caminos declarados, con un catálogo cerrado de agregados— la tentación es leerlo como inmadurez del producto. Es lo contrario. **Un lenguaje que solo deja expresar consultas incrementalizables es la única forma de prometer un modelo de coste**, porque garantiza que ninguna consulta que un desarrollador pueda escribir caerá fuera del conjunto que el motor sabe mantener sin reconsultar. SQL completo no admite esa promesa: siempre habrá una sentencia válida cuyo plan incremental no exista o sea peor que ejecutarla entera, y en el momento en que el motor tiene que degradar a reconsultar sin avisar, el modelo de coste que vendía deja de existir.
 
-<Callout type="tip" title="La primera vez sigue costando lo que cueste">
+**La primera vez sigue costando lo que cueste**
+
 Un detalle que arruina presupuestos y que no aparece en ninguna descripción entusiasta de la técnica: el mantenimiento incremental abarata las actualizaciones, no la inicialización. Suscribirse a una vista incremental exige construirla desde cero —recorrer las tablas, poblar los índices de cada unión, calcular todos los acumuladores—, y ese arranque cuesta como mínimo lo que costaría ejecutar la consulta entera, a menudo bastante más porque además hay que materializar estado que la consulta normal no guardaría. En una pantalla que se abre y se cierra continuamente puedes acabar pagando la construcción una y otra vez para amortizarla durante tres segundos. Mide siempre las dos cifras por separado, coste de arranque y coste por escritura, y decide con el cociente entre ellas y la vida media real de la pantalla.
-</Callout>
 
-<Callout type="dios" title="Restringir el lenguaje para comprar una propiedad es el mismo movimiento que hace un CRDT">
+**Restringir el lenguaje para comprar una propiedad es el mismo movimiento que hace un CRDT**
+
 Si en este punto tienes la sensación de haber visto antes esta forma de razonar, es porque la has visto, y reconocer el parentesco vale más que cualquiera de las técnicas concretas de la lección. El mantenimiento incremental funciona exactamente cuando un operador cumple una propiedad algebraica —que distribuya sobre la composición de cambios, que su acumulador admita inversa, que su combinación sea asociativa y conmutativa para que el orden de llegada de los deltas no altere el resultado—, y falla exactamente cuando esa propiedad no se cumple. Fíjate en la lista: distributividad, existencia de inversa, asociatividad, conmutatividad. Es palabra por palabra el mismo inventario de propiedades que hace converger un CRDT, y no es una coincidencia estética sino una identidad estructural, porque los dos problemas son el mismo problema formulado sobre ejes distintos. Un CRDT necesita que dos réplicas que reciben las mismas operaciones en cualquier orden lleguen al mismo estado; una vista incremental necesita que un resultado construido aplicando deltas sea idéntico al que se obtendría recalculando desde cero. Ambas son afirmaciones sobre la conmutación entre una operación y una composición, y ambas se compran de la única manera en que estas cosas se compran: restringiendo lo que se puede decir. Un CRDT no te deja escribir cualquier tipo de dato, solo los que forman un semirretículo; un motor reactivo no te deja escribir cualquier consulta, solo las que tienen plan incremental. En los dos casos la renuncia a expresividad no es un peaje que pagas a regañadientes por una implementación imperfecta, es el mecanismo mismo por el que se obtiene la garantía, y en los dos casos el error de diseño característico consiste en intentar recuperar la expresividad perdida a base de casos especiales, que es como se construyen los sistemas que funcionan en las demostraciones y divergen en producción. La lección práctica es incómoda pero clara: cuando elijas motor reactivo, no compares por cuántas consultas admite sino por cuáles garantiza mantener sin reconsultar, y desconfía especialmente del que las admite todas.
-</Callout>
 
-<Challenge title="Construye tu propio delta">
+**Construye tu propio delta**
+
 1. Implementa un mantenedor incremental para un recuento por grupo usando multiplicidades con signo. Comprueba que una modificación se comporta como una retracción seguida de una afirmación.
 2. Añade el mínimo por grupo y provoca el caso malo: borra la fila que ostenta el extremo. Mide cuánto cuesta y después implementa la reserva de los mejores valores.
 3. Escribe la regla de los tres términos para una unión y cuenta cuánta memoria ocupan los índices de ambos lados con tus tablas reales.
 4. Construye una consulta ordenada con límite de cincuenta, mantenla incrementalmente y cuenta cuántas veces tienes que volver a la base porque la reserva se agotó.
 5. Compara sobre tu base más grande el tiempo por escritura de la vista incremental frente al de reconsultar, y anota también la memoria retenida. Decide con esos dos números, no con uno.
 6. Toma tres consultas reales de tu aplicación y clasifícalas: incrementalizable sin estado, incrementalizable con estado costoso, o mejor reconsultar. Justifica cada clasificación por escrito.
-</Challenge>

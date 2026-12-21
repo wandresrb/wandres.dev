@@ -7,18 +7,12 @@ position: "23.3"
 duration: "19 min"
 ---
 
-<Lead>
 Toda biblioteca de concurrencia acaba ofreciendo dos formas de arrancar trabajo, y la razón es que hay dos preguntas distintas detrás. A veces lo que se quiere es que algo ocurra y basta con saber que ocurrirá; otras veces lo que se quiere es un dato que todavía no existe y que se necesitará más adelante. Kotlin llama a esas dos formas `launch` y `async`, y su gran acierto pedagógico y su gran trampa son la misma cosa: las escribe con una sintaxis casi idéntica. Un carácter de diferencia en el nombre separa un constructor que devuelve un `Job` y trata el fallo como un problema que hay que anunciar de otro que devuelve un `Deferred` y trata el fallo como parte del resultado que hay que entregar a quien lo reclame. Confundirlos no produce un error de compilación sino un comportamiento distinto ante los errores, que es la categoría de defecto que más tarda en aparecer y más cuesta reproducir.
-</Lead>
-
-<Goals>
 
 - Distinguir el contrato de disparar un efecto del contrato de producir un valor y elegir el constructor adecuado.
 - Explicar qué es un `Deferred` y por qué su comportamiento difiere de una promesa clásica.
 - Derivar desde la estructura del árbol por qué las excepciones se propagan de forma distinta en cada constructor.
 - Escribir código realmente paralelo evitando la espera prematura y el ámbito equivocado.
-
-</Goals>
 
 ## Dos constructores, dos contratos
 
@@ -36,9 +30,9 @@ suspend fun cargarPerfil(id: Id): Perfil = coroutineScope {
 
 Esta llamada dispara las tres corrutinas casi a la vez y no retorna hasta que las tres han terminado, incluida la de métricas aunque su resultado no se use en ninguna parte. Nótese que la elección entre uno y otro no es una cuestión de rendimiento sino de honestidad de la firma: quien lee la línea de métricas sabe de inmediato que su valor no importa, y quien lee las dos primeras sabe que sin ellas no hay perfil.
 
-<Callout type="tip" title="Si vas a ignorar el valor, no lo pidas">
+**Si vas a ignorar el valor, no lo pidas**
+
 Escribir `async` y no invocar nunca `await` es una señal casi infalible de un error de diseño, porque significa que se ha pedido un resultado que a nadie le importa y, de paso, que un fallo del cálculo quedará guardado sin que nadie lo consulte. Cuando se quiere un efecto en paralelo, `launch` es la elección correcta y además comunica la intención. La regla práctica es simple: cada `async` del código debería tener su `await` visible en la misma función.
-</Callout>
 
 ## `Deferred` no es una promesa clásica
 
@@ -67,13 +61,15 @@ if (haceFalta) {
 
 Conviene usarlo con parsimonia, porque introduce una asimetría peligrosa: la corrutina diferida es hija del ámbito desde que se crea, de modo que el bloque no retornará hasta que ella termine, y si nadie la arranca ni la cancela el ámbito entero se queda esperando a algo que jamás va a ocurrir. El arranque diferido es la única forma de provocar un bloqueo permanente en un ámbito estructurado que por lo demás está bien escrito.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Constructor de corrutina] --> B[launch devuelve Job]
   A --> C[async devuelve Deferred]
   B --> D[El fallo sube al padre de inmediato]
   C --> E[El fallo se guarda en el resultado]
   E --> F[Se relanza cuando alguien llama a await]
-  D --> G[Cancela hermanos y ambito]`} />
+  D --> G[Cancela hermanos y ambito]
+```
 
 ## Por qué las excepciones se comportan al revés
 
@@ -96,9 +92,9 @@ try {
 
 Aquí aparece la sutileza que engaña a casi todo el mundo. En un `async` hijo de un ámbito estructurado, envolver el `await` en un `try` captura la excepción, sí, pero no impide que el fallo haya subido también al padre por la vía estructural y haya cancelado a los hermanos. Es decir, capturar el error en el punto de espera no lo desactiva como fallo del árbol. La única forma de que un `async` falle sin arrastrar a nadie es que su padre sea un supervisor, que es justo el tema de la última lección de este nivel.
 
-<Callout type="warn" title="Un async sin espera es un fallo invisible">
+**Un async sin espera es un fallo invisible**
+
 Si un `async` falla y nadie invoca su `await`, la excepción queda almacenada en el `Deferred`. En un ámbito corriente el fallo sí habrá subido al padre y se notará por otra vía; pero bajo un supervisor no sube, y entonces desaparece por completo: no hay registro, no hay traza y no hay síntoma, solo un valor que nunca llegó. Es la causa más habitual de errores que solo se manifiestan como una pantalla vacía.
-</Callout>
 
 ## Paralelizar de verdad
 
@@ -127,26 +123,26 @@ suspend fun cargarTodos(ids: List<Id>): List<Perfil> = coroutineScope {
 
 Queda una advertencia sobre este idioma que se olvida con frecuencia: paralelizar una colección de tamaño desconocido significa abrir tantas peticiones simultáneas como elementos tenga, lo que puede agotar un pozo de conexiones o provocar que el servicio remoto empiece a rechazar. La estructura del árbol garantiza la corrección del flujo, no la prudencia con los recursos; limitar la concurrencia sigue siendo responsabilidad de quien escribe, normalmente con un semáforo o troceando la colección.
 
-<Cards>
-  <Card icon="🌳" title="Efecto sin valor">
-    Usa `launch`. Devuelve `Job`, el fallo se anuncia en el momento y la firma comunica que no hay resultado que recoger.
-  </Card>
-  <Card icon="📦" title="Valor que se necesitará">
-    Usa `async` y llama a `await`. El fallo viaja con el valor y se relanza en el punto de espera.
-  </Card>
-  <Card icon="🧭" title="Varias fuentes a la vez">
-    Crea todos los `async` primero y espera después. Cualquier `await` intercalado convierte el paralelismo en secuencia.
-  </Card>
-</Cards>
+**Efecto sin valor**
 
-<Callout type="dios" title="La simetría sintáctica esconde una asimetría semántica, y ese es exactamente el punto">
+Usa `launch`. Devuelve `Job`, el fallo se anuncia en el momento y la firma comunica que no hay resultado que recoger.
+
+**Valor que se necesitará**
+
+Usa `async` y llama a `await`. El fallo viaja con el valor y se relanza en el punto de espera.
+
+**Varias fuentes a la vez**
+
+Crea todos los `async` primero y espera después. Cualquier `await` intercalado convierte el paralelismo en secuencia.
+
+**La simetría sintáctica esconde una asimetría semántica, y ese es exactamente el punto**
+
 Vale la pena detenerse en por qué la biblioteca eligió que dos constructores con contratos opuestos se escriban casi igual, porque la decisión parece imprudente y sin embargo es profundamente coherente con el resto del diseño. La respuesta es que ambos son la misma operación estructural, crear un hijo en el árbol, y difieren únicamente en si ese hijo publica o no un resultado; hacerlos parecer distintos habría sugerido que se trata de dos mecanismos de concurrencia, cuando en realidad hay uno solo con dos formas de leer su salida. Lo que se deduce de ahí es que la diferencia en el manejo de excepciones no es una regla adicional que memorizar, sino el corolario obligado de esa única distinción: allí donde hay un canal de resultado, el error viaja por el canal, porque ese es el sitio donde alguien está mirando; allí donde no lo hay, el error tiene que interrumpir, porque no habrá otra oportunidad de ser visto. Cualquier otro reparto sería incoherente: un `launch` que guardase su excepción para siempre estaría perdiendo información sin que nadie pudiera recuperarla, y un `async` que interrumpiera al instante estaría haciendo imposible el patrón de pedir cinco cosas y tolerar que dos fallen. La consecuencia práctica que conviene llevarse es un cambio de pregunta a la hora de escribir el código: en lugar de preguntarse cuál de los dos constructores usar, hay que preguntarse quién es el destinatario del posible error de esta tarea. Si el destinatario es el propio flujo que la creó y que va a leer su resultado, el error pertenece al valor y corresponde `async`. Si el destinatario es el supervisor del componente, porque nadie va a leer nada y un fallo aquí significa que algo del sistema está roto, el error pertenece al árbol y corresponde `launch`. Formulada así, la elección deja de ser una cuestión de estilo y pasa a ser lo que siempre fue: una decisión sobre dónde se atienden los errores de este programa.
-</Callout>
 
-<Challenge title="Mide, rompe y observa">
+**Mide, rompe y observa**
+
 1. Escribe la misma operación con dos `await` intercalados y con los dos `async` primero, y mide el tiempo total de ambas. Explica la diferencia con el árbol en la mano.
 2. Haz fallar un `async` y captura la excepción en el `await`. Comprueba si sus hermanos siguen vivos y razona el resultado.
 3. Crea un `async` que falle y no lo esperes nunca, primero bajo un ámbito corriente y después bajo un supervisor. Compara qué se registra en cada caso.
 4. Sustituye un `async` cuyo valor no usas por un `launch` y describe qué información gana quien lea la firma.
 5. Busca en tu código un `async` lanzado sobre un ámbito de clase dentro de una función `suspend` y reescríbelo con `coroutineScope`. Enumera qué cambia al cancelar la llamada.
-</Challenge>

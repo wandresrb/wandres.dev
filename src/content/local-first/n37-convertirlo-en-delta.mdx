@@ -7,18 +7,12 @@ position: "37.5"
 duration: "20 min"
 ---
 
-<Lead>
 La clase de las lecciones anteriores es correcta y converge, y tiene un defecto que la vuelve inservible en cuanto sale del cuaderno: para sincronizar dos réplicas hay que enviar el estado entero. Añadir un elemento a una lista de quinientos significa transmitir los quinientos, con todas sus etiquetas y todas sus lápidas, para que el receptor descubra por su cuenta que solo uno era nuevo. La corrección es conocida, se llama difusión por deltas y tiene una elegancia que conviene apreciar antes de implementarla: el delta no es un formato nuevo, ni un registro de operaciones, ni un diff; es **un estado del mismo tipo que contiene solo lo que cambió**, y se aplica con la misma función de mezcla, que ya es conmutativa, asociativa e idempotente. No hay que demostrar nada nuevo, no hay que escribir un aplicador aparte y no hay que exigir orden de entrega. Lo que sí hay que asumir es una condición de fiabilidad que el estado completo no exigía, y esa asimetría es lo último que aprenderemos midiéndola.
-</Lead>
-
-<Goals>
 
 - Entender por qué un delta puede ser del mismo tipo que el estado y qué se gana con esa decisión.
 - Implementar la acumulación de cambios como una subclase que no toca la lógica de convergencia.
 - Medir sobre un caso realista la diferencia de tamaño por sincronización y acumulada.
 - Reconocer la condición de fiabilidad que introducen los deltas y el mecanismo que la satisface.
-
-</Goals>
 
 ## El delta es un estado, no un formato nuevo
 
@@ -71,9 +65,9 @@ class ORSetDelta extends ORSet {
 }
 ```
 
-<Callout type="warn" title="Lo recibido no entra en lo pendiente">
+**Lo recibido no entra en lo pendiente**
+
 El error de implementación más caro de esta variante consiste en registrar en el buzón pendiente también los cambios que llegan de fuera. La consecuencia es una tormenta: cada réplica reenvía a las demás lo que acaba de recibir de ellas, el tráfico crece con el cuadrado del número de participantes y el sistema converge igualmente, lo cual hace que el fallo pase inadvertido en las pruebas y solo aparezca en la factura de red. La regla es que el buzón registre exclusivamente los efectos de las operaciones **locales**, y por eso `aplicar` no lo toca.
-</Callout>
 
 ## La medida sobre un caso real
 
@@ -117,12 +111,14 @@ razon completo/delta: 190.3 a 1
 
 Diecisiete mil bytes frente a noventa y uno, una razón de 190 a 1 para tres operaciones. Y el contenido del delta merece una lectura porque enseña algo que el número esconde: la retirada de `articulo-0042` no aparece como una instrucción de borrar ese elemento, aparece como las dos etiquetas que estaban vivas, `R1:43` y `R2:43`. La tercera etiqueta del elemento, `R0:43`, no está porque ya figuraba entre las bajas y la eliminación observada solo marca lo vivo. El delta es literalmente el efecto, y por eso ninguna réplica que lo reciba necesita saber qué elemento se pretendía retirar ni en qué estado estaba.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   OP[operacion local] --> EST[estado completo]
   OP --> PEN[buzon pendiente] --> DR[drenar] --> RED[envio por la red]
   RED --> AP[aplicar en la otra replica] --> EST2[estado remoto]
   class RED t-green
-  class PEN t-blue`} />
+  class PEN t-blue
+```
 
 La diferencia acumulada importa más que la puntual, porque es la que se paga cada mes. Cincuenta sincronizaciones de una operación cada una, comparando lo que costaría enviar el estado completo cada vez con lo que cuesta enviar los deltas.
 
@@ -161,18 +157,18 @@ Todo lo anterior tiene una contrapartida que hay que enunciar con honestidad, po
 
 Las dos réplicas quedaron divergentes de forma permanente, sin ningún error visible y sin ninguna forma de darse cuenta por sí solas. La divergencia no se cura sola ni con más sincronizaciones, porque los deltas siguientes no contienen lo perdido; solo se cura retransmitiendo el que faltaba, cosa que solo puede hacer alguien que sepa que faltaba. De ahí que un sistema de deltas necesite **siempre** dos piezas que un sistema de estado completo no necesita: un acuse por parte del receptor de hasta dónde ha recibido, y un camino de reparación cuando ese acuse revela un hueco.
 
-<Callout type="tip" title="El camino de reparación puede ser el estado completo, y casi siempre debería serlo">
+**El camino de reparación puede ser el estado completo, y casi siempre debería serlo**
+
 No hace falta inventar un protocolo de retransmisión selectiva para arrancar. La estrategia que mejor relación coste-beneficio tiene es guardar los deltas emitidos en una ventana reciente, reenviar los que el acuse indique como ausentes si siguen ahí, y **caer al estado completo** si el hueco es más antiguo que la ventana o si el receptor no sabe decir desde cuándo le falta. Un dispositivo que estuvo tres semanas apagado no debe intentar reconstruirse a base de deltas: descarga el estado entero una vez y vuelve a la vía barata. Tener las dos vías es lo normal, y el error es creer que los deltas sustituyen al estado completo en lugar de complementarlo.
-</Callout>
 
-<Callout type="dios" title="Un delta no es una optimización del transporte: es la estructura reconociendo que ya sabía representar el cambio">
+**Un delta no es una optimización del transporte: es la estructura reconociendo que ya sabía representar el cambio**
+
 Vale la pena mirar de nuevo lo que ha pasado en esta lección, porque hay una diferencia de naturaleza —y no de grado— entre lo que acabamos de construir y lo que normalmente se entiende por enviar solo los cambios. La forma habitual de reducir tráfico consiste en calcular una diferencia entre dos versiones y transmitir instrucciones para reconstruir la segunda a partir de la primera, y esa técnica arrastra tres exigencias inevitables: el emisor tiene que saber qué versión tiene el receptor, el receptor tiene que aplicar las instrucciones en el orden correcto, y una instrucción aplicada dos veces o sobre la base equivocada corrompe el resultado. Es decir, el diff es un objeto **relativo**, solo tiene sentido respecto de una base concreta, y toda la complejidad de los protocolos de sincronización clásicos —números de secuencia, ventanas, confirmaciones, puntos de control, reconciliaciones— nace de administrar esa relatividad. Lo que ocurre aquí es de otra clase: el delta es un objeto **absoluto**, un estado por derecho propio, que significa lo mismo sea cual sea la base sobre la que se aplique y que no necesita saber nada del receptor. Y no es una coincidencia afortunada ni un truco de implementación: es la consecuencia directa de haber decidido, en la primera lección, que las operaciones fueran monótonas y que la mezcla fuera una unión. Una estructura cuyas operaciones solo añaden información y cuya combinación es un supremo tiene la propiedad de que **cualquier parte de ella es también una de ella**, y por tanto el fragmento producido por una operación ya era, sin que nadie lo diseñara así, un mensaje válido y autosuficiente. Los deltas no se añadieron a la estructura; estaban dentro desde el principio y la subclase de esta lección se limita a recogerlos. Esa es la razón profunda de que la implementación no necesite demostrar nada nuevo y de que no aparezca ni un número de secuencia en treinta líneas. Y conviene extraer de ahí la regla de diseño, porque se aplica mucho más allá de este conjunto: **cuando una estructura de datos hace que la representación del cambio coincida con la representación del estado, el problema de la sincronización deja de ser un problema de protocolo y pasa a ser un problema de entrega**. Todo lo difícil —el orden, la duplicación, la base común, la corrupción por aplicación parcial— desaparece de golpe, y lo único que queda es la pregunta de si el mensaje llegó, que es un problema resuelto desde hace cincuenta años y del que existen implementaciones excelentes en cualquier lenguaje. Ese desplazamiento del problema, de la semántica al transporte, es la ganancia real de esta familia de estructuras y el motivo por el que merecen el coste en metadatos que tanto se les reprocha. Se paga en bytes almacenados y se cobra en categorías enteras de fallo que no hay que diseñar, ni probar, ni depurar a las tres de la mañana.
-</Callout>
 
-<Challenge title="Mide tu propio caso">
+**Mide tu propio caso**
+
 1. Implementa la subclase, reproduce la medición con tus propios datos y anota la razón entre estado completo y delta para una sesión típica.
 2. Registra el error de meter lo recibido en el buzón pendiente y observa cómo crece el tráfico con tres réplicas conectadas entre sí.
 3. Añade el acuse de recepción y el almacén de deltas emitidos en una ventana, con caída al estado completo cuando el hueco sea más antiguo.
 4. Provoca la pérdida de un delta en tu integración continua y comprueba que tu mecanismo de reparación la detecta y la cura.
 5. Repite la medición acumulada con el conjunto diez veces más grande y comprueba que el tamaño del delta no cambia mientras el del estado completo se multiplica.
-</Challenge>

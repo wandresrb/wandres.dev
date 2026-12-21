@@ -1,5 +1,6 @@
 ---
 import "./Editor.css";
+import { Code } from "astro:components";
 import CheckIcon from "@lucide/solid/icons/check";
 import ChevronDownIcon from "@lucide/solid/icons/chevron-down";
 import CopyIcon from "@lucide/solid/icons/copy";
@@ -11,156 +12,144 @@ import FileTextIcon from "@lucide/solid/icons/file-text";
 import InfoIcon from "@lucide/solid/icons/info";
 import PlayIcon from "@lucide/solid/icons/play";
 import SquareTerminalIcon from "@lucide/solid/icons/square-terminal";
+import { codeLanguage, codeTheme, removeLineBreaks } from "@ui/code/shiki";
+
+interface TerminalEntry {
+  command: string;
+  output?: string;
+  language?: string;
+}
 
 interface Props {
-  proyecto?: string;
-  archivos?: readonly string[];
-  abierto?: string;
-  reproducir?: boolean;
-  crea?: Readonly<Record<string, readonly string[]>>;
-  notas?: Readonly<Record<string, string>>;
-  vista?: "proyecto" | "codigo";
+  project?: string;
+  tree?: readonly string[];
+  files?: Readonly<Record<string, string>>;
+  terminal?: readonly TerminalEntry[];
+  open?: string;
+  replay?: boolean;
+  creates?: Readonly<Record<string, readonly string[]>>;
+  notes?: Readonly<Record<string, string>>;
 }
-const {
-  proyecto,
-  archivos = [],
-  reproducir = false,
-  crea = {},
-  notas = {},
-  vista = "proyecto",
-} = Astro.props;
-const html = await Astro.slots.render("default");
-const patron = /<figure class="wandres-code-block[\s\S]*?<\/figure>/g;
-if (html.replace(patron, "").trim())
-  throw new Error(`Editor ${proyecto ?? ""}: solo acepta bloques de código`);
 
-const deTerminal = new Set(["cargo", "bash", "sh", "shell", "zsh", "console"]);
-const deComandos = new Set(["bash", "sh", "shell", "zsh"]);
-const bloques = [...html.matchAll(patron)].map(([b]) => ({
-  html: b,
-  lenguaje: b.match(/data-language="([^"]+)"/)?.[1] ?? "text",
-  titulo: b.match(/data-title="([^"]+)"/)?.[1],
-  version: b.match(/data-version="([^"]+)"/)?.[1],
-}));
-const deArchivo = bloques.filter((b) => !deTerminal.has(b.lenguaje));
-const enTerminal = bloques.filter((b) => deTerminal.has(b.lenguaje));
-for (const b of deArchivo)
-  if (!b.titulo || !archivos.includes(b.titulo))
-    throw new Error(
-      `Editor ${proyecto ?? ""}: ${b.titulo ?? b.lenguaje} no está en archivos`,
-    );
-if (archivos.length && !proyecto)
-  throw new Error("Editor: un árbol de archivos necesita proyecto");
-const salidas = enTerminal.filter((b) => !deComandos.has(b.lenguaje));
-const comandos = [...new Set(salidas.map((b) => b.titulo))];
-const sinBarra = (r: string) => r.replace(/\/$/, "");
-for (const [comando, rutas] of Object.entries(crea)) {
-  if (!salidas.some((b) => b.titulo === comando))
-    throw new Error(`Editor ${proyecto ?? ""}: ${comando} no tiene salida`);
-  for (const r of rutas)
-    if (!archivos.some((a) => sinBarra(a).startsWith(sinBarra(r))))
-      throw new Error(`Editor ${proyecto ?? ""}: ${r} no está en archivos`);
+const {
+  project,
+  tree = [],
+  files = {},
+  terminal = [],
+  replay = false,
+  creates = {},
+  notes = {},
+} = Astro.props;
+
+const fail = (message: string): never => {
+  throw new Error(`Editor ${project ?? ""}: ${message}`);
+};
+
+const filePaths = Object.keys(files);
+for (const path of filePaths)
+  if (!tree.includes(path)) fail(`${path} is not in tree`);
+if (tree.length && !project) fail("a file tree needs a project");
+
+const outputs = terminal.filter((entry) => entry.output !== undefined);
+const commands = [...new Set(outputs.map((entry) => entry.command))];
+const withoutSlash = (path: string) => path.replace(/\/$/, "");
+for (const [command, paths] of Object.entries(creates)) {
+  if (!commands.includes(command)) fail(`${command} has no output`);
+  for (const path of paths)
+    if (!tree.some((t) => withoutSlash(t).startsWith(withoutSlash(path))))
+      fail(`${path} is not in tree`);
 }
-for (const clave of Object.keys(notas))
-  if (
-    !deArchivo.some((b) => b.titulo === clave) &&
-    !salidas.some((b) => b.titulo === clave)
-  )
-    throw new Error(
-      `Editor ${proyecto ?? ""}: la nota ${clave} no tiene archivo ni salida`,
-    );
-const apareceCon = (ruta: string) =>
-  Object.entries(crea)
-    .filter(([, rutas]) =>
-      rutas.some(
-        (r) => sinBarra(r) === ruta || sinBarra(r).startsWith(`${ruta}/`),
+for (const key of Object.keys(notes))
+  if (!filePaths.includes(key) && !commands.includes(key))
+    fail(`note ${key} has no file or output`);
+
+const createdBy = (path: string) =>
+  Object.entries(creates)
+    .filter(([, paths]) =>
+      paths.some(
+        (p) => withoutSlash(p) === path || withoutSlash(p).startsWith(`${path}/`),
       ),
     )
-    .map(([comando]) => comando);
-const conContenido = [...new Set(deArchivo.map((b) => b.titulo!))];
-const abierto = Astro.props.abierto ?? conContenido[0];
-const botonCopiar = 'aria-label="Copiar código">Copiar</button>';
-const partir = (html: string) => {
-  const [antes, despues] = html.split(botonCopiar);
-  if (despues === undefined)
-    throw new Error(`Editor ${proyecto ?? ""}: bloque sin botón Copiar`);
-  return [antes + 'aria-label="Copiar código">', "</button>" + despues];
-};
-const codigo = deArchivo.map((b) =>
-  partir(
-    b.html.replace(
-      'class="wandres-code-block not-prose"',
-      'class="wandres-code-block not-prose has-line-numbers"',
-    ),
-  ),
-);
+    .map(([command]) => command);
 
-interface Nodo {
-  nombre: string;
-  ruta: string;
-  hijos: Nodo[];
-  esCarpeta: boolean;
-}
-const raiz: Nodo = {
-  nombre: proyecto ?? "",
-  ruta: "",
-  hijos: [],
-  esCarpeta: true,
+const languages: Record<string, string> = {
+  rs: "rust",
+  toml: "toml",
+  lock: "toml",
+  json: "json",
+  ts: "ts",
+  js: "js",
+  c: "c",
+  h: "c",
+  cpp: "cpp",
+  hpp: "cpp",
+  py: "python",
 };
-for (const ruta of archivos) {
-  const partes = ruta.replace(/\/$/, "").split("/");
-  let actual = raiz;
-  partes.forEach((parte, i) => {
-    const esUltima = i === partes.length - 1;
-    let hijo = actual.hijos.find((h) => h.nombre === parte);
-    if (!hijo) {
-      hijo = {
-        nombre: parte,
-        ruta: partes.slice(0, i + 1).join("/"),
-        hijos: [],
-        esCarpeta: !esUltima || ruta.endsWith("/"),
+const languageOf = (path: string) =>
+  codeLanguage(languages[path.split(".").at(-1) ?? ""] ?? "text");
+
+const openPath = Astro.props.open ?? filePaths[0];
+
+interface Node {
+  name: string;
+  path: string;
+  children: Node[];
+  isFolder: boolean;
+}
+const root: Node = { name: project ?? "", path: "", children: [], isFolder: true };
+for (const entry of tree) {
+  const parts = entry.replace(/\/$/, "").split("/");
+  let current = root;
+  parts.forEach((part, i) => {
+    const last = i === parts.length - 1;
+    let child = current.children.find((c) => c.name === part);
+    if (!child) {
+      child = {
+        name: part,
+        path: parts.slice(0, i + 1).join("/"),
+        children: [],
+        isFolder: !last || entry.endsWith("/"),
       };
-      actual.hijos.push(hijo);
+      current.children.push(child);
     }
-    actual = hijo;
+    current = child;
   });
 }
-const ordenar = (n: Nodo) => {
-  n.hijos.sort((a, b) =>
-    a.esCarpeta === b.esCarpeta
-      ? a.nombre.localeCompare(b.nombre)
-      : a.esCarpeta
+const sort = (node: Node) => {
+  node.children.sort((a, b) =>
+    a.isFolder === b.isFolder
+      ? a.name.localeCompare(b.name)
+      : a.isFolder
         ? -1
         : 1,
   );
-  n.hijos.forEach(ordenar);
+  node.children.forEach(sort);
 };
-ordenar(raiz);
-const filas: { nodo: Nodo; nivel: number }[] = [];
-const aplanar = (n: Nodo, nivel: number) => {
-  for (const h of n.hijos) {
-    filas.push({ nodo: h, nivel });
-    if (h.esCarpeta) aplanar(h, nivel + 1);
+sort(root);
+const rows: { node: Node; level: number }[] = [];
+const flatten = (node: Node, level: number) => {
+  for (const child of node.children) {
+    rows.push({ node: child, level });
+    if (child.isFolder) flatten(child, level + 1);
   }
 };
-aplanar(raiz, 1);
-const icono = (ruta: string) =>
-  /\.(rs|c|cc|cpp|h|hpp|py|ts|js)$/.test(ruta)
+flatten(root, 1);
+const iconOf = (path: string) =>
+  /\.(rs|c|cc|cpp|h|hpp|py|ts|js)$/.test(path)
     ? FileCodeIcon
-    : /\.(toml|json|ya?ml|lock)$/.test(ruta)
+    : /\.(toml|json|ya?ml|lock)$/.test(path)
       ? FileCogIcon
       : FileTextIcon;
-const nombreDe = (ruta: string) => ruta.split("/").at(-1)!;
-const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
+const nameOf = (path: string) => path.split("/").at(-1)!;
+const crumbs = (path?: string) => [project, ...(path?.split("/") ?? [])];
 ---
 
 <div
   class="editor not-prose"
   data-editor
-  data-abierto={abierto}
-  data-solo-terminal={archivos.length ? undefined : ""}
-  data-con-comandos={reproducir ? "" : undefined}
-  data-vista={vista}
+  data-abierto={openPath}
+  data-solo-terminal={tree.length ? undefined : ""}
+  data-con-comandos={replay ? "" : undefined}
 >
   <div class="editor-barra">
     <span class="editor-luces" aria-hidden="true">
@@ -168,50 +157,54 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
       <i></i>
       <i></i>
     </span>
-    <span class="editor-proyecto">{proyecto ?? "Terminal"}</span>
+    <span class="editor-proyecto">{project ?? "Terminal"}</span>
   </div>
   <div class="editor-cuerpo">
-    {archivos.length > 0 && (
-      <nav class="editor-arbol" aria-label={`Archivos de ${proyecto}`}>
+    {tree.length > 0 && (
+      <nav class="editor-arbol" aria-label={`Archivos de ${project}`}>
         <p class="editor-seccion">Explorador</p>
         <p class="editor-fila editor-raiz">
           <ChevronDownIcon aria-hidden="true" class="editor-flecha" />
-          <span>{proyecto}</span>
+          <span>{project}</span>
         </p>
         <ul>
-          {filas.map(({ nodo, nivel }) => {
-            const Icono = nodo.esCarpeta ? FolderOpenIcon : icono(nodo.ruta);
-            const abrible = conContenido.includes(nodo.ruta);
-            const aparece = apareceCon(nodo.ruta);
-            const contenido = (
+          {rows.map(({ node, level }) => {
+            const Icon = node.isFolder ? FolderOpenIcon : iconOf(node.path);
+            const openable = filePaths.includes(node.path);
+            const appearsWith = createdBy(node.path);
+            const content = (
               <>
-                {nodo.esCarpeta ? (
+                {node.isFolder ? (
                   <ChevronDownIcon aria-hidden="true" class="editor-flecha" />
                 ) : (
                   <span class="editor-flecha" aria-hidden="true" />
                 )}
-                <Icono aria-hidden="true" class="editor-icono" />
-                <span>{nodo.nombre}</span>
+                <Icon aria-hidden="true" class="editor-icono" />
+                <span>{node.name}</span>
               </>
             );
             return (
-              <li data-aparece={aparece.length ? aparece.join("|") : undefined}>
-                {abrible ? (
+              <li
+                data-aparece={
+                  appearsWith.length ? appearsWith.join("|") : undefined
+                }
+              >
+                {openable ? (
                   <button
                     type="button"
                     class="editor-fila editor-archivo focus-ring"
-                    data-ruta={nodo.ruta}
-                    data-nivel={nivel}
+                    data-ruta={node.path}
+                    data-nivel={level}
                   >
-                    {contenido}
+                    {content}
                   </button>
                 ) : (
                   <span
                     class="editor-fila"
-                    data-carpeta={nodo.esCarpeta ? "" : undefined}
-                    data-nivel={nivel}
+                    data-carpeta={node.isFolder ? "" : undefined}
+                    data-nivel={level}
                   >
-                    {contenido}
+                    {content}
                   </span>
                 )}
               </li>
@@ -221,34 +214,34 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
       </nav>
     )}
     <div class="editor-panel">
-      {conContenido.length > 0 && (
+      {filePaths.length > 0 && (
         <>
           <div
             class="editor-pestanas"
             role="tablist"
             aria-label="Archivos abiertos"
           >
-            {conContenido.map((ruta) => {
-              const Icono = icono(ruta);
+            {filePaths.map((path) => {
+              const Icon = iconOf(path);
               return (
                 <button
                   type="button"
                   role="tab"
                   class="editor-pestana focus-ring"
-                  data-ruta={ruta}
-                  title={ruta}
+                  data-ruta={path}
+                  title={path}
                 >
-                  <Icono aria-hidden="true" class="editor-icono" />
-                  <span>{nombreDe(ruta)}</span>
+                  <Icon aria-hidden="true" class="editor-icono" />
+                  <span>{nameOf(path)}</span>
                 </button>
               );
             })}
           </div>
           <p class="editor-migas" data-migas aria-hidden="true">
-            {migas(abierto).map((m, i) => (
+            {crumbs(openPath).map((crumb, i) => (
               <>
                 {i > 0 && <ChevronRightIcon class="editor-separador" />}
-                <span>{m}</span>
+                <span>{crumb}</span>
               </>
             ))}
           </p>
@@ -256,54 +249,72 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
             <p class="editor-vacio" data-vacio hidden>
               Todavía no hay archivos.
             </p>
-            {codigo.map(([antes, despues]) => (
-              <>
-                <Fragment set:html={antes} />
-                <CopyIcon aria-hidden="true" class="editor-copiar" />
-                <CheckIcon aria-hidden="true" class="editor-copiado" />
-                <Fragment set:html={despues} />
-              </>
+            {filePaths.map((path) => (
+              <figure
+                class="code-figure has-line-numbers editor-codigo"
+                data-code-block
+                data-ruta={path}
+              >
+                <figcaption class="code-caption">
+                  <span class="code-name">{path}</span>
+                  <button
+                    type="button"
+                    class="code-action editor-copiar-boton"
+                    data-code-action="copy"
+                    aria-label="Copiar código"
+                  >
+                    <CopyIcon aria-hidden="true" class="editor-copiar" />
+                    <CheckIcon aria-hidden="true" class="editor-copiado" />
+                  </button>
+                </figcaption>
+                <Code
+                  code={files[path]!}
+                  {...languageOf(path)}
+                  theme={codeTheme}
+                  transformers={[removeLineBreaks]}
+                />
+              </figure>
             ))}
           </div>
         </>
       )}
-      {Object.keys(notas).length > 0 && (
+      {Object.keys(notes).length > 0 && (
         <div class="editor-notas" aria-live="polite">
-          {Object.entries(notas).map(([clave, texto]) => (
-            <div class="editor-nota" data-nota={clave}>
+          {Object.entries(notes).map(([key, text]) => (
+            <div class="editor-nota" data-nota={key}>
               <InfoIcon aria-hidden="true" class="editor-icono" />
               <div>
-                <p class="editor-nota-clave">{clave}</p>
-                <p class="editor-nota-texto" set:html={texto} />
+                <p class="editor-nota-clave">{key}</p>
+                <p class="editor-nota-texto" set:html={text} />
               </div>
             </div>
           ))}
         </div>
       )}
-      {enTerminal.length > 0 && (
+      {terminal.length > 0 && (
         <section class="editor-terminal" aria-label="Terminal">
           <div class="editor-terminal-pestanas">
             <span class="editor-terminal-pestana">
               <SquareTerminalIcon aria-hidden="true" class="editor-icono" />
               Terminal
             </span>
-            {reproducir && (
+            {replay && (
               <span class="editor-correr-grupo" data-botones hidden>
-                {comandos.map((comando) => (
+                {commands.map((command) => (
                   <button
                     type="button"
                     class="editor-correr focus-ring"
-                    data-correr={comando}
+                    data-correr={command}
                   >
                     <PlayIcon aria-hidden="true" class="editor-icono" />
-                    <span set:html={comando} />
+                    <span>{command}</span>
                   </button>
                 ))}
               </span>
             )}
           </div>
           <div class="editor-terminal-cuerpo">
-            {reproducir && (
+            {replay && (
               <p class="editor-prompt editor-espera" data-espera hidden>
                 <span class="editor-signo" aria-hidden="true">
                   $
@@ -311,29 +322,43 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
                 <span class="editor-cursor" aria-hidden="true" />
               </p>
             )}
-            {enTerminal.map((b) =>
-              deComandos.has(b.lenguaje) ? (
-                <div class="editor-comandos">
-                  <Fragment set:html={partir(b.html)[0]} />
-                  <CopyIcon aria-hidden="true" class="editor-copiar" />
-                  <CheckIcon aria-hidden="true" class="editor-copiado" />
-                  <Fragment set:html={partir(b.html)[1]} />
-                </div>
+            {terminal.map((entry) =>
+              entry.output === undefined ? (
+                <figure class="code-figure editor-comandos" data-code-block>
+                  <figcaption class="code-caption">
+                    <button
+                      type="button"
+                      class="code-action editor-copiar-boton"
+                      data-code-action="copy"
+                      aria-label="Copiar código"
+                    >
+                      <CopyIcon aria-hidden="true" class="editor-copiar" />
+                      <CheckIcon aria-hidden="true" class="editor-copiado" />
+                    </button>
+                  </figcaption>
+                  <Code
+                    code={entry.command}
+                    {...codeLanguage("bash")}
+                    theme={codeTheme}
+                    transformers={[removeLineBreaks]}
+                  />
+                </figure>
               ) : (
-                <div
-                  class="editor-salida"
-                  data-comando={b.titulo}
-                  data-version={b.version}
-                >
-                  {b.titulo && (
-                    <p class="editor-prompt">
-                      <span class="editor-signo" aria-hidden="true">
-                        $
-                      </span>
-                      <span data-orden set:html={b.titulo} />
-                    </p>
-                  )}
-                  <Fragment set:html={b.html} />
+                <div class="editor-salida" data-comando={entry.command}>
+                  <p class="editor-prompt">
+                    <span class="editor-signo" aria-hidden="true">
+                      $
+                    </span>
+                    <span data-orden>{entry.command}</span>
+                  </p>
+                  <figure class="code-figure">
+                    <Code
+                      code={entry.output}
+                      {...codeLanguage(entry.language ?? "text")}
+                      theme={codeTheme}
+                      transformers={[removeLineBreaks]}
+                    />
+                  </figure>
                 </div>
               ),
             )}
@@ -365,7 +390,6 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
 
   interface Estado {
     archivo?: string;
-    version?: string;
     codigo?: [number, string?][];
     salida?: [number, string?][];
     corre?: string;
@@ -374,9 +398,6 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
 
   const estadoDe = (editor: HTMLElement): Estado | undefined =>
     editor.dataset.estado ? JSON.parse(editor.dataset.estado) : undefined;
-
-  const mismaVersion = (el: HTMLElement, version?: string) =>
-    (el.dataset.version ?? "") === (version ?? "");
 
   function quitarMarca(bloque: HTMLElement) {
     for (const marca of bloque.querySelectorAll("mark.editor-marca")) {
@@ -453,7 +474,7 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
   function montarArchivos(editor: HTMLElement) {
     const bloques = [
       ...editor.querySelectorAll<HTMLElement>(
-        ".editor-archivos .wandres-code-block",
+        ".editor-archivos .editor-codigo",
       ),
     ];
     const pestanas = [
@@ -491,10 +512,7 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
       const ruta1 = disponible(ruta)
         ? ruta
         : pestanas.find((p) => !p.hidden)?.dataset.ruta;
-      const version = editor.dataset.version;
-      const candidatos = bloques.filter((b) => b.dataset.title === ruta1);
-      const nuevo =
-        candidatos.find((b) => mismaVersion(b, version)) ?? candidatos[0];
+      const nuevo = bloques.find((b) => b.dataset.ruta === ruta1);
       const antes = visible;
       visible = nuevo;
       vacio.hidden = Boolean(nuevo);
@@ -529,7 +547,6 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
     const aplicar = () => {
       const estado = estadoDe(editor);
       if (!estado) return;
-      editor.dataset.version = estado.version ?? "";
       marcas = estado.codigo ?? [];
       abrir(estado.archivo ?? deseado);
     };
@@ -591,13 +608,8 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
         editor.dispatchEvent(new CustomEvent("editor:creado"));
     };
 
-    const salidaDe = (comando: string) => {
-      const candidatas = salidas.filter((s) => s.dataset.comando === comando);
-      return (
-        candidatas.find((s) => mismaVersion(s, editor.dataset.version)) ??
-        candidatas[0]
-      );
-    };
+    const salidaDe = (comando: string) =>
+      salidas.find((s) => s.dataset.comando === comando);
 
     const correr = (comando: string, animar = true) => {
       corrida?.kill();
@@ -644,7 +656,6 @@ const migas = (ruta?: string) => [proyecto, ...(ruta?.split("/") ?? [])];
 
     const aplicar = () => {
       const estado = estadoDe(editor);
-      editor.dataset.version = estado?.version ?? "";
       for (const comando of estado?.antes ?? [])
         if (!vistas.has(comando)) {
           vistas.add(comando);

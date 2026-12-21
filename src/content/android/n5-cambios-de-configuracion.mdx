@@ -7,18 +7,12 @@ position: "5.2"
 duration: "17 min"
 ---
 
-<Lead>
 La rotación tiene mala fama porque se enseña como un problema, cuando en realidad es la parte más honesta del diseño de Android. Todo lo que tu app muestra depende de un entorno que puede cambiar sin avisar: el ancho disponible, la densidad de la pantalla, si el sistema está en modo claro u oscuro, qué idioma prefiere el usuario, cuánto ha agrandado el tamaño de letra por accesibilidad. Esos datos viven en un objeto `Configuration` y los recursos que carga tu app se eligen a partir de él. Cuando uno de esos valores cambia, la respuesta por defecto del sistema es radical y sensata a la vez: tira la pantalla y la vuelve a construir desde cero, para garantizar que absolutamente todo lo que se muestre corresponde al entorno nuevo y no al viejo.
-</Lead>
-
-<Goals>
 
 - Entender qué es `Configuration` y por qué un cambio en él invalida los recursos ya resueltos.
 - Seguir la secuencia exacta de callbacks de una recreación y saber qué se pierde en cada paso.
 - Separar las tres capas de supervivencia: lo que muere, lo retenido y lo que vive porque el proceso vive.
 - Reconocer los cambios de configuración menos evidentes y decidir con criterio si declarar `configChanges`.
-
-</Goals>
 
 ## El sistema prefiere reconstruir a remendar
 
@@ -26,7 +20,8 @@ Un cambio de configuración es cualquier modificación del entorno que pueda alt
 
 Ahí está el motivo del comportamiento por defecto. Un texto ya medido, una imagen ya elegida por densidad, un color ya resuelto del tema, un cálculo de columnas ya hecho: todo eso quedó grabado en objetos que no tienen forma de saber que el entorno cambió. Actualizar quirúrgicamente cada uno sería un problema sin solución general, porque el sistema desconoce qué guardaste tú y dónde. Destruir y reconstruir, en cambio, es una operación con una garantía absoluta: nada del entorno viejo puede sobrevivir por descuido, porque no sobrevive nada en absoluto.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Cambia la configuracion del entorno] --> B[onPause]
   B --> C[Se guarda el estado de instancia]
   C --> D[onStop]
@@ -37,7 +32,8 @@ Ahí está el motivo del comportamiento por defecto. Un texto ya medido, una ima
   H --> I[Se recupera el mismo ViewModel retenido]
   I --> J[onStart y onResume con recursos nuevos]
   class F t-green
-  class E t-yellow`} />
+  class E t-yellow
+```
 
 Merece la pena fijarse en el orden exacto, porque contiene una garantía y una trampa. La garantía es que el guardado de estado ocurre antes de que la pantalla deje de verse, de modo que en ese instante todavía puedes leer con seguridad lo que haya en la interfaz. La trampa es que a partir de ese punto la actividad se considera con el estado ya guardado, y cualquier operación que intente modificar lo guardado después falla: es el origen del error clásico que se produce al mostrar un diálogo o completar una transacción de interfaz desde el resultado de una operación asíncrona que llegó tarde.
 
@@ -72,24 +68,25 @@ fun Formulario(vm: FormularioViewModel = viewModel()) {
 }
 ```
 
-<Cards>
-  <Card icon="💀" title="Muere siempre">
-    La instancia de `Activity`, el árbol de composición y todo lo declarado con `remember`. Su desaparición es la garantía que compra la recreación.
-  </Card>
-  <Card icon="♻️" title="Retenido en memoria">
-    El almacén de `ViewModel`, transferido intacto de una instancia a la siguiente. Sobrevive a la configuración y a nada más.
-  </Card>
-  <Card icon="👻" title="Vive porque vive el proceso">
-    Objetos únicos, cachés y propiedades estáticas. Nadie los toca, así que parecen a salvo hasta que el sistema recicla el proceso.
-  </Card>
-  <Card icon="💾" title="Guardado de verdad">
-    El paquete de estado de instancia y el disco. Es lo único que atraviesa las dos muertes, y es el tema de las dos lecciones siguientes.
-  </Card>
-</Cards>
+**Muere siempre**
 
-<Callout type="tip" title="La prueba que separa las tres capas en un minuto">
+La instancia de `Activity`, el árbol de composición y todo lo declarado con `remember`. Su desaparición es la garantía que compra la recreación.
+
+**Retenido en memoria**
+
+El almacén de `ViewModel`, transferido intacto de una instancia a la siguiente. Sobrevive a la configuración y a nada más.
+
+**Vive porque vive el proceso**
+
+Objetos únicos, cachés y propiedades estáticas. Nadie los toca, así que parecen a salvo hasta que el sistema recicla el proceso.
+
+**Guardado de verdad**
+
+El paquete de estado de instancia y el disco. Es lo único que atraviesa las dos muertes, y es el tema de las dos lecciones siguientes.
+
+**La prueba que separa las tres capas en un minuto**
+
 Coloca tres valores en la misma pantalla: uno en `remember`, uno en `rememberSaveable` y uno en el `ViewModel`. Gira el dispositivo y verás sobrevivir dos de los tres. Después activa la opción de desarrollador que no conserva actividades y gira otra vez: seguirán sobreviviendo los mismos dos, porque el proceso sigue vivo. Y por último mata el proceso desde la terminal con la app en segundo plano: solo sobrevivirá uno. Ese experimento de tres pasos enseña más que cualquier tabla, porque hace visible que rotación y muerte de proceso no son grados de lo mismo, sino cosas distintas.
-</Callout>
 
 ## Los cambios que nadie ve venir
 
@@ -141,14 +138,14 @@ En una app basada en Compose la tentación es mayor porque la recomposición par
 
 Hay además un detalle que sorprende a quien lo prueba por primera vez: la lista de valores que hay que declarar para que un solo cambio deje de recrear no es una, son varias, y omitir cualquiera de ellas deja la recreación activa en algún dispositivo. Declarar solo la orientación sin declarar el tamaño de pantalla funciona en un móvil y falla en una tableta. Esa fragilidad no es accidental: la plataforma no facilita el camino porque no quiere que sea el camino habitual.
 
-<Callout type="dios" title="Recrear es una decision de diseno sobre quien carga con la complejidad">
-Vale la pena preguntarse por qué Android eligió el camino aparentemente más caro. Reconstruir una pantalla entera para que el usuario gire el móvil parece un derroche cuando la alternativa, avisar del cambio y dejar que cada uno actualice lo suyo, existe y es más barata en ciclos de procesador. La respuesta es que el coste no se mide en ciclos sino en clases de error posibles, y ahí la comparación se invierte por completo. Un sistema que notifica el cambio y confía en que cada componente se actualice tiene un número ilimitado de estados incorrectos alcanzables: basta con que un solo componente olvide releer un solo recurso para que quede un texto en el idioma anterior, un color del tema claro sobre fondo oscuro, un ancho calculado para la orientación que ya no es. Y lo peor no es que ocurra, sino que ocurre de forma parcial, silenciosa y dependiente del orden de las notificaciones, que es la categoría de fallo más cara de diagnosticar que existe. Un sistema que destruye y reconstruye tiene exactamente cero estados incorrectos alcanzables por esa vía, porque no queda nada del entorno anterior que pueda estar desactualizado. Se ha pagado un coste de rendimiento a cambio de eliminar una familia entera de errores, y esa es casi siempre la operación correcta cuando el que paga el error es alguien que no puede depurarlo. Pero hay una segunda lectura, más profunda, y es lo que la decisión revela sobre la arquitectura que Android quiere de ti. Al hacer la recreación frecuente e inevitable, el sistema fuerza a que tus pantallas sean funciones de un estado que vive fuera de ellas, porque cualquier otra cosa se rompe el primer día. Es una restricción convertida en pedagogía: lo que parece un castigo por girar el dispositivo es en realidad un examen continuo que comprueba si separaste el estado de su presentación. Las apps que aprueban ese examen no solo sobreviven a la rotación, sobreviven a la muerte del proceso, a la navegación, al multiventana y a los plegables, porque todas esas situaciones piden exactamente la misma propiedad. Quien intenta desactivar el examen con `configChanges` no ha resuelto el problema; ha apagado la única alarma que le avisaba de que su estado estaba en el sitio equivocado.
-</Callout>
+**Recrear es una decision de diseno sobre quien carga con la complejidad**
 
-<Challenge title="Provoca todas las recreaciones que puedas">
+Vale la pena preguntarse por qué Android eligió el camino aparentemente más caro. Reconstruir una pantalla entera para que el usuario gire el móvil parece un derroche cuando la alternativa, avisar del cambio y dejar que cada uno actualice lo suyo, existe y es más barata en ciclos de procesador. La respuesta es que el coste no se mide en ciclos sino en clases de error posibles, y ahí la comparación se invierte por completo. Un sistema que notifica el cambio y confía en que cada componente se actualice tiene un número ilimitado de estados incorrectos alcanzables: basta con que un solo componente olvide releer un solo recurso para que quede un texto en el idioma anterior, un color del tema claro sobre fondo oscuro, un ancho calculado para la orientación que ya no es. Y lo peor no es que ocurra, sino que ocurre de forma parcial, silenciosa y dependiente del orden de las notificaciones, que es la categoría de fallo más cara de diagnosticar que existe. Un sistema que destruye y reconstruye tiene exactamente cero estados incorrectos alcanzables por esa vía, porque no queda nada del entorno anterior que pueda estar desactualizado. Se ha pagado un coste de rendimiento a cambio de eliminar una familia entera de errores, y esa es casi siempre la operación correcta cuando el que paga el error es alguien que no puede depurarlo. Pero hay una segunda lectura, más profunda, y es lo que la decisión revela sobre la arquitectura que Android quiere de ti. Al hacer la recreación frecuente e inevitable, el sistema fuerza a que tus pantallas sean funciones de un estado que vive fuera de ellas, porque cualquier otra cosa se rompe el primer día. Es una restricción convertida en pedagogía: lo que parece un castigo por girar el dispositivo es en realidad un examen continuo que comprueba si separaste el estado de su presentación. Las apps que aprueban ese examen no solo sobreviven a la rotación, sobreviven a la muerte del proceso, a la navegación, al multiventana y a los plegables, porque todas esas situaciones piden exactamente la misma propiedad. Quien intenta desactivar el examen con `configChanges` no ha resuelto el problema; ha apagado la única alarma que le avisaba de que su estado estaba en el sitio equivocado.
+
+**Provoca todas las recreaciones que puedas**
+
 1. Instrumenta una pantalla y provoca una recreación por cada vía distinta: rotación, tema oscuro, idioma de la app, escala de fuente y redimensionado de ventana. Anota cuáles no conocías.
 2. Registra el valor de `isChangingConfigurations` dentro de `onDestroy` y distingue el adiós técnico del adiós real al pulsar atrás.
 3. Coloca los tres valores del experimento de las tres capas y verifica cuál sobrevive a cada situación. Escribe la tabla con tus propios resultados.
 4. Pon una llamada de red dentro de `onCreate` y arrastra el divisor de la pantalla dividida durante unos segundos. Cuenta las peticiones y después mueve el disparo al `ViewModel`.
 5. Declara `configChanges` para la orientación en una pantalla con textos traducidos y cambia el idioma del sistema. Encuentra al menos un elemento que se quede en el idioma anterior.
-</Challenge>

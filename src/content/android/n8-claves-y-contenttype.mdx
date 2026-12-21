@@ -7,18 +7,12 @@ position: "8.2"
 duration: "18 min"
 ---
 
-<Lead>
 Hay una categoría de fallos de lista que nunca aparece en una prueba manual apresurada y que arruina aplicaciones enteras en producción: el usuario marca una casilla en la tercera fila, llega un dato nuevo por arriba, y la casilla marcada aparece ahora en la cuarta. Nadie ha escrito código incorrecto; simplemente nadie ha declarado qué significa que dos elementos sean *el mismo*. Por defecto, una lista perezosa responde a esa pregunta de la única forma que puede sin ayuda: por posición. Y la posición es la propiedad menos estable que tiene un dato. Declarar claves no es una micro-optimización cosmética, es completar el modelo: decirle al sistema cuál es la identidad de tus datos. El tipo de contenido resuelve un problema distinto y complementario —cuánta estructura de composición se puede reciclar entre elementos— y confundir ambos es el origen de la mitad de los consejos contradictorios que circulan sobre listas.
-</Lead>
-
-<Goals>
 
 - Explicar por qué la identidad posicional rompe el estado y las animaciones de un elemento.
 - Definir las tres condiciones que debe cumplir una clave para ser válida.
 - Distinguir el papel de la identidad frente al del tipo de contenido en la reutilización.
 - Reconocer los errores frecuentes con claves duplicadas, inestables o basadas en el índice.
-
-</Goals>
 
 ## La identidad por posición y su fragilidad
 
@@ -44,9 +38,9 @@ El síntoma no siempre es visible. Si la fila es puramente derivada de sus datos
 
 Esa dependencia del azar es lo que hace tan traicionero el problema. Una lista sin claves puede pasar meses en producción sin quejas, hasta el día en que alguien añade un icono que recuerda si está desplegado, o hasta que la fuente de datos deja de ser un catálogo estático y empieza a recibir actualizaciones en vivo. En ese momento el fallo no lo introduce quien lo destapa: llevaba ahí desde el principio, latente, esperando a que alguien pusiera algo que perder en el sitio equivocado.
 
-<Callout type="warn" title="Restaurar la lista tras la muerte del proceso">
+**Restaurar la lista tras la muerte del proceso**
+
 La posición del scroll se guarda y restaura como índice más desplazamiento, y el estado interno de los elementos guardado con `rememberSaveable` se archiva asociado a su clave. Por eso una clave tiene que ser de un tipo que el sistema sepa serializar: tipos primitivos, cadenas, o tipos marcados como `Parcelable`. Una clave que no se pueda guardar provoca una excepción en cuanto el sistema intenta archivar el estado de la pantalla, y ese momento suele ser precisamente el peor: cuando el proceso está a punto de morir en segundo plano.
-</Callout>
 
 ## Qué exige una clave para ser válida
 
@@ -58,20 +52,21 @@ La primera condición se incumple con más frecuencia de lo que parece, y su cas
 
 La segunda es la que produce fallos silenciosos. Usar el índice como clave es equivalente a no poner ninguna, con la desventaja de haber escrito código que aparenta corrección. Usar el resultado de `hashCode` del objeto completo es peor todavía: cualquier edición de un campo cambia la clave, el sistema concluye que ese elemento fue destruido y sustituido por otro distinto, y se pierde su estado y su animación en cada actualización.
 
-<Cards>
-  <Card icon="🔑" title="Identificador de dominio">
-    El identificador que ya viene de la base de datos o del servidor es casi siempre la clave correcta: único por construcción, estable por definición y primitivo.
-  </Card>
-  <Card icon="🧩" title="Clave compuesta">
-    Cuando la lista concatena fuentes distintas, antepón un prefijo por sección para garantizar unicidad global sin inventar identificadores nuevos.
-  </Card>
-  <Card icon="🚫" title="Nunca el indice">
-    Usar la posición como clave reproduce exactamente el comportamiento por defecto y transmite una falsa sensación de haber resuelto el problema.
-  </Card>
-  <Card icon="⚠️" title="Nunca el hash mutable">
-    Una clave derivada de campos que cambian convierte cada edición en una destrucción y una creación, y con ella se van el estado y la animación.
-  </Card>
-</Cards>
+**Identificador de dominio**
+
+El identificador que ya viene de la base de datos o del servidor es casi siempre la clave correcta: único por construcción, estable por definición y primitivo.
+
+**Clave compuesta**
+
+Cuando la lista concatena fuentes distintas, antepón un prefijo por sección para garantizar unicidad global sin inventar identificadores nuevos.
+
+**Nunca el indice**
+
+Usar la posición como clave reproduce exactamente el comportamiento por defecto y transmite una falsa sensación de haber resuelto el problema.
+
+**Nunca el hash mutable**
+
+Una clave derivada de campos que cambian convierte cada edición en una destrucción y una creación, y con ella se van el estado y la animación.
 
 Hay un caso frontera que merece nombre propio porque aparece en cuanto se pagina: el elemento **optimista**, esa fila que la interfaz muestra antes de que el servidor confirme su existencia y que todavía no tiene identificador real. Inventarle uno aleatorio la condena a perder su estado en cuanto llegue la confirmación, porque cambiará de clave; reutilizar el identificador del servidor no es posible porque aún no existe. La salida limpia es que el modelo genere el identificador en el cliente en el momento de crear el elemento y lo mantenga tras la confirmación, con lo que la clave es estable desde el primer instante y el servidor se limita a aceptarla. De nuevo, la solución no está en la lista: está en quién decide la identidad.
 
@@ -99,14 +94,16 @@ LazyColumn {
 
 La reutilización no copia datos ni conserva estado. Lo que conserva es el esqueleto: los nodos ya creados, los grupos de la tabla de composición y las estructuras internas asociadas. Si el elemento entrante tiene la misma forma que el saliente, ese esqueleto se rellena con los nuevos valores a un coste mucho menor que el de una composición completa. Si tiene una forma distinta, el intento fracasa y hay que construir todo de nuevo, con el trabajo desperdiciado del intento incluido.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   SALE[Un elemento abandona la ventana visible] --> POOL[Su composicion pasa a la reserva etiquetada con su tipo]
   ENTRA[Otro elemento entra por el extremo contrario] --> Q{Hay reserva con el mismo tipo de contenido}
   POOL --> Q
   Q -->|Si| REUSA[Reutiliza la estructura y solo actualiza los valores]
   Q -->|No| NUEVA[Compone el elemento entero desde cero]
   class REUSA t-green
-  class NUEVA t-yellow`} />
+  class NUEVA t-yellow
+```
 
 La reserva no es infinita ni global: se mantiene por lista y con un tamaño acotado, dimensionado para cubrir el trasiego normal de un desplazamiento. Eso explica por qué la reutilización rinde tanto en listas homogéneas y tan poco en listas donde cada elemento es distinto de sus vecinos: en el primer caso lo que sale es siempre compatible con lo que entra, y en el segundo la reserva se llena de esqueletos que nadie reclama.
 
@@ -132,18 +129,18 @@ Conviene además no confundir reutilización con conservación de estado, porque
 
 La asimetría entre ambos parámetros merece quedar fijada porque gobierna las prioridades. Una clave mal puesta produce **incorrección**: estado en la fila equivocada, animaciones imposibles, datos que el usuario perdió. Un tipo de contenido mal puesto produce solo **lentitud**: la lista sigue mostrando la verdad, pero trabaja más de lo necesario. La clave es un asunto de corrección y no es opcional; el tipo de contenido es un asunto de rendimiento y solo compensa medirlo en listas realmente heterogéneas.
 
-<Callout type="info" title="El tipo no tiene por que ser una cadena">
+**El tipo no tiene por que ser una cadena**
+
 Cualquier objeto comparable por igualdad y estable sirve como tipo de contenido: una cadena, un valor de una enumeración o la propia clase del elemento. Lo que importa es que dos elementos con la misma forma de interfaz compartan valor y que dos con formas distintas no lo compartan. Un error frecuente es dar tipos distintos a variantes que en realidad producen exactamente el mismo árbol, lo que fragmenta la reserva en compartimentos pequeños y anula el beneficio.
-</Callout>
 
-<Callout type="dios" title="Declarar la identidad es completar el modelo de datos, no adornar la vista">
+**Declarar la identidad es completar el modelo de datos, no adornar la vista**
+
 Hay una tentación muy extendida de clasificar las claves como un detalle de la capa de interfaz, algo que se añade al final cuando alguien reporta que una casilla se marcó sola. Esa clasificación está equivocada en su raíz, y verla bien cambia cómo se escriben las listas. Una clave no describe la vista: describe una propiedad del *dominio*, la respuesta a la pregunta de cuándo dos observaciones distintas se refieren a la misma cosa del mundo. Esa pregunta es exactamente la misma que responde la clave primaria de una tabla, la que responde un identificador en un protocolo de red, y la que responde tu propia noción de si el mensaje que acabas de recibir es uno nuevo o una versión editada de otro. Cuando una lista no tiene claves, lo que ocurre en realidad no es que le falte un parámetro: es que el modelo de datos nunca definió su identidad, y el sistema se ve obligado a inventar la peor sustituta disponible, la posición, que ni siquiera es una propiedad del dato sino del accidente de cómo se ordenó la colección hoy. Por eso los fallos que produce son tan característicos y tan difíciles de razonar: no son fallos de dibujado, son fallos ontológicos que se manifiestan en el dibujado. Y por eso el criterio para elegir una clave nunca puede salir de la interfaz. Sale de preguntarse qué hace que este dato sea este dato y no otro, y si esa pregunta no tiene respuesta en tu modelo, el problema no está en la lista: está en el modelo, y la lista solo ha sido lo bastante honesta como para enseñártelo.
-</Callout>
 
-<Challenge title="Rompe y repara la identidad">
+**Rompe y repara la identidad**
+
 1. Construye una lista de filas con una casilla recordada, inserta un elemento en cabeza sin claves y describe exactamente qué se descoloca.
 2. Añade claves de dominio, repite la inserción y comprueba que el estado viaja con el dato.
 3. Introduce a propósito una clave duplicada concatenando dos fuentes y lee el mensaje de la excepción que se produce.
 4. Sustituye la clave por el `hashCode` del objeto, edita un campo y explica por qué desaparece el estado y la animación.
 5. Convierte la lista en heterogénea con tres formas distintas, declara `contentType` y argumenta qué efecto tiene y cuál no.
-</Challenge>

@@ -1,0 +1,301 @@
+---
+import AdminLayout from "../../../../layouts/AdminLayout.astro";
+import AdminDialog from "../../../../components/admin/AdminDialog.astro";
+import MoveButtons from "../../../../components/admin/MoveButtons.astro";
+import StatusBadge from "../../../../components/admin/StatusBadge.astro";
+import { buttonVariants } from "@ui/solid/button";
+import { Card } from "@ui/solid/card";
+import { Field, FieldLabel } from "@ui/solid/field";
+import { BookOpenIcon, PencilIcon, PlusIcon } from "@ui/solid/icons";
+import { Input } from "@ui/solid/input";
+import { NativeSelect } from "@ui/solid/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@ui/solid/table";
+import { withAdminDb } from "@lib/admin/db";
+import { handlePost } from "@lib/admin/form";
+import { Badge } from "@ui/solid/badge";
+import { areaKey, layers, listKnowledgeAreas, offeringKinds, readRoute, routeStatuses, routeTypes, statuses, tiers, updateRoute } from "@lib/admin/structure";
+
+export const prerender = false;
+
+const data = await withAdminDb((db) => readRoute(db, Astro.params.route ?? ""));
+if (!data) return new Response(null, { status: 404 });
+const { route, offerings, areas, level, requires, requiredBy, candidates } = data;
+
+if (Astro.request.method === "POST")
+  return handlePost(Astro.request, Astro.url, (fields, intent) =>
+    withAdminDb((db) => updateRoute(db, route, fields, intent)),
+  );
+
+const slugPattern = "[a-z0-9]+(-[a-z0-9]+)*";
+const frameworks = await withAdminDb((db) => listKnowledgeAreas(db));
+const chosen = new Set(areas);
+const assigned = frameworks
+  .map((f) => ({ ...f, areas: f.areas.filter((a) => chosen.has(areaKey(f.id, a.code))) }))
+  .filter((f) => f.areas.length > 0);
+---
+
+<AdminLayout
+  title={route.title}
+  description={`${layers[route.layer]} · ${routeTypes[route.type]} · ${route.slug}`}
+  trail={[{ label: "Currículum", href: "/admin/curriculum" }]}
+>
+  <StatusBadge slot="badge" status={route.status} />
+  <Fragment slot="actions">
+    <button type="button" commandfor="editar-ruta" command="show-modal" class={buttonVariants({ variant: "outline" })}>
+      <PencilIcon aria-hidden="true" />
+      Editar
+    </button>
+    <button type="button" commandfor="nueva-oferta" command="show-modal" class={buttonVariants()}>
+      <PlusIcon aria-hidden="true" />
+      Curso o proyecto
+    </button>
+  </Fragment>
+
+  <section aria-labelledby="requisitos-titulo" class="flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-4">
+      <div class="flex items-baseline gap-2">
+        <h2 id="requisitos-titulo" class="type-label">Requisitos</h2>
+        <span class="type-data text-muted-foreground">{requires.length}</span>
+        <p class="type-caption text-muted-foreground">Nivel {level} de la malla{level === 1 ? ": no requiere nada" : ""}.</p>
+      </div>
+      <button type="button" commandfor="editar-requisitos" command="show-modal" class={buttonVariants({ variant: "outline", size: "sm" })}>
+        <PencilIcon aria-hidden="true" />
+        Requisitos
+      </button>
+    </div>
+    <Card class="gap-3 px-4 py-4">
+      <div class="flex flex-wrap items-baseline gap-2">
+        <span class="w-28 shrink-0 type-caption text-muted-foreground">Requiere</span>
+        {requires.length === 0 ? (
+          <span class="type-body-sm text-muted-foreground">Nada.</span>
+        ) : (
+          requires.map((r) => (
+            <a href={`/admin/curriculum/${r.slug}`} class="hover:underline hover:underline-offset-4">
+              <Badge variant="outline">{r.title}<span class="type-data text-muted-foreground">n{r.level}</span></Badge>
+            </a>
+          ))
+        )}
+      </div>
+      <div class="flex flex-wrap items-baseline gap-2">
+        <span class="w-28 shrink-0 type-caption text-muted-foreground">La requieren</span>
+        {requiredBy.length === 0 ? (
+          <span class="type-body-sm text-muted-foreground">Ninguna.</span>
+        ) : (
+          requiredBy.map((r) => (
+            <a href={`/admin/curriculum/${r.slug}`} class="hover:underline hover:underline-offset-4">
+              <Badge variant="outline">{r.title}<span class="type-data text-muted-foreground">n{r.level}</span></Badge>
+            </a>
+          ))
+        )}
+      </div>
+    </Card>
+  </section>
+
+  <section aria-labelledby="areas-titulo" class="flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-4">
+      <div class="flex items-baseline gap-2">
+        <h2 id="areas-titulo" class="type-label">Áreas de conocimiento</h2>
+        <span class="type-data text-muted-foreground">{areas.length}</span>
+        <p class="type-caption text-muted-foreground">Lo que la ruta cubre de CS2023 y SWEBOK.</p>
+      </div>
+      <button type="button" commandfor="editar-areas" command="show-modal" class={buttonVariants({ variant: "outline", size: "sm" })}>
+        <PencilIcon aria-hidden="true" />
+        Áreas
+      </button>
+    </div>
+    <Card class="gap-3 px-4 py-4">
+      {
+        assigned.length === 0 ? (
+          <p class="type-body-sm text-muted-foreground">Sin áreas asignadas.</p>
+        ) : (
+          assigned.map((f) => (
+            <div class="flex flex-wrap items-baseline gap-2">
+              <span class="w-28 shrink-0 type-caption text-muted-foreground">{f.id.toUpperCase().replace("-V", " v")}</span>
+              {f.areas.map((a) => (
+                <Badge variant="outline" title={a.name}>
+                  <span class="type-data">{a.code}</span>
+                  <span>{a.name}</span>
+                </Badge>
+              ))}
+            </div>
+          ))
+        )
+      }
+    </Card>
+  </section>
+
+  {
+    offerings.length === 0 ? (
+      <Card class="items-center gap-3 py-16 text-center">
+        <BookOpenIcon class="size-6 text-muted-foreground" aria-hidden="true" />
+        <p class="type-label">Esta ruta no tiene cursos ni proyectos</p>
+        <p class="type-body-sm text-muted-foreground">Agrega el primero; luego le armas los módulos y las lecciones.</p>
+      </Card>
+    ) : (
+      <Card class="py-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead class="w-20">Orden</TableHead>
+              <TableHead>Título</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead>Nivel</TableHead>
+              <TableHead class="text-right">Módulos</TableHead>
+              <TableHead>Estado</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {offerings.map((o, i) => (
+              <TableRow>
+                <TableCell>
+                  <MoveButtons intent="move-offering" id={o.id} first={i === 0} last={i === offerings.length - 1} label={o.title} />
+                </TableCell>
+                <TableCell>
+                  <a href={`/admin/curriculum/${route.slug}/${o.slug}`} class="font-medium hover:underline hover:underline-offset-4">{o.title}</a>
+                  <span class="ml-2 type-data text-muted-foreground">{o.slug}</span>
+                </TableCell>
+                <TableCell>{offeringKinds[o.kind]}</TableCell>
+                <TableCell class="text-muted-foreground">{o.tier ? tiers[o.tier] : "—"}</TableCell>
+                <TableCell class="text-right tabular-nums">{o.modules}</TableCell>
+                <TableCell><StatusBadge status={o.status} /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+    )
+  }
+
+  <AdminDialog id="nueva-oferta" title="Nuevo curso o proyecto" description="Se crea como borrador al final de la ruta.">
+    <form method="post" class="flex flex-col gap-4">
+      <input type="hidden" name="intent" value="create-offering" />
+      <Field>
+        <FieldLabel for="no-title">Título</FieldLabel>
+        <Input id="no-title" name="title" required />
+      </Field>
+      <Field>
+        <FieldLabel for="no-slug">Slug</FieldLabel>
+        <Input id="no-slug" name="slug" required pattern={slugPattern} />
+      </Field>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel for="no-kind">Tipo</FieldLabel>
+          <NativeSelect id="no-kind" name="kind" required>
+            {Object.entries(offeringKinds).map(([value, label]) => <option value={value}>{label}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel for="no-tier">Nivel</FieldLabel>
+          <NativeSelect id="no-tier" name="tier">
+            <option value="">Sin nivel</option>
+            {Object.entries(tiers).map(([value, label]) => <option value={value}>{label}</option>)}
+          </NativeSelect>
+        </Field>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" commandfor="nueva-oferta" command="close" class={buttonVariants({ variant: "outline" })}>Cancelar</button>
+        <button type="submit" class={buttonVariants()}>Crear</button>
+      </div>
+    </form>
+  </AdminDialog>
+
+  <AdminDialog id="editar-requisitos" title="Requisitos" description="Marca las rutas que hay que haber hecho antes. Guardar reemplaza los anteriores.">
+    <form method="post" class="flex flex-col gap-4">
+      <input type="hidden" name="intent" value="set-prerequisites" />
+      {
+        candidates.length === 0 ? (
+          <p class="type-body-sm text-muted-foreground">No hay otras rutas todavía.</p>
+        ) : (
+          <div class="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto pr-1">
+            {candidates.map((r) => (
+              <label class:list={["flex items-center gap-2 type-body-sm", r.blocked && "text-muted-foreground"]} title={r.blocked ? "Depende de esta ruta: requerirla cerraría un ciclo." : undefined}>
+                <input type="checkbox" name="requires" value={r.id} checked={requires.some((x) => x.id === r.id)} disabled={r.blocked} class="size-4 accent-primary" />
+                <span>{r.title}</span>
+                {r.blocked && <span class="type-caption">depende de esta</span>}
+                <span class="ml-auto type-data text-muted-foreground">nivel {r.level}</span>
+              </label>
+            ))}
+          </div>
+        )
+      }
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" commandfor="editar-requisitos" command="close" class={buttonVariants({ variant: "outline" })}>Cancelar</button>
+        <button type="submit" class={buttonVariants()}>Guardar</button>
+      </div>
+    </form>
+  </AdminDialog>
+
+  <AdminDialog id="editar-areas" title="Áreas de conocimiento" description="Marca lo que la ruta cubre. Guardar reemplaza las anteriores.">
+    <form method="post" class="flex flex-col gap-4">
+      <input type="hidden" name="intent" value="set-areas" />
+      <div class="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">
+        {
+          frameworks.map((f) => (
+            <fieldset class="flex flex-col gap-2">
+              <legend class="mb-1 type-label">
+                {f.name}
+                {f.version && <span class="ml-1 type-caption text-muted-foreground">v{f.version}</span>}
+              </legend>
+              <div class="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+                {f.areas.map((a) => (
+                  <label class="flex items-center gap-2 type-body-sm">
+                    <input type="checkbox" name="area" value={areaKey(f.id, a.code)} checked={chosen.has(areaKey(f.id, a.code))} class="size-4 accent-primary" />
+                    <span class="w-9 shrink-0 type-data text-muted-foreground">{a.code}</span>
+                    <span>{a.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))
+        }
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" commandfor="editar-areas" command="close" class={buttonVariants({ variant: "outline" })}>Cancelar</button>
+        <button type="submit" class={buttonVariants()}>Guardar</button>
+      </div>
+    </form>
+  </AdminDialog>
+
+  <AdminDialog id="editar-ruta" title="Editar ruta">
+    <form method="post" class="flex flex-col gap-4">
+      <input type="hidden" name="intent" value="update" />
+      <Field>
+        <FieldLabel for="er-title">Título</FieldLabel>
+        <Input id="er-title" name="title" required value={route.title} />
+      </Field>
+      <Field>
+        <FieldLabel for="er-slug">Slug</FieldLabel>
+        <Input id="er-slug" name="slug" required pattern={slugPattern} value={route.slug} />
+      </Field>
+      <div class="grid gap-4 sm:grid-cols-3">
+        <Field>
+          <FieldLabel for="er-layer">Capa</FieldLabel>
+          <NativeSelect id="er-layer" name="layer" required>
+            {Object.entries(layers).map(([value, label]) => <option value={value} selected={value === route.layer}>{label}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel for="er-type">Tipo</FieldLabel>
+          <NativeSelect id="er-type" name="type" required>
+            {Object.entries(routeTypes).map(([value, label]) => <option value={value} selected={value === route.type}>{label}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel for="er-status">Estado</FieldLabel>
+          <NativeSelect id="er-status" name="status" required>
+            {Object.entries(routeStatuses).map(([value, label]) => <option value={value} selected={value === route.status}>{label}</option>)}
+          </NativeSelect>
+        </Field>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" commandfor="editar-ruta" command="close" class={buttonVariants({ variant: "outline" })}>Cancelar</button>
+        <button type="submit" class={buttonVariants()}>Guardar</button>
+      </div>
+    </form>
+    <form method="post" class="flex items-center justify-between gap-4 border-t border-border pt-4">
+      <input type="hidden" name="intent" value="delete" />
+      <p class="type-caption text-muted-foreground">Solo se puede borrar si no tiene cursos ni proyectos y ninguna otra ruta la requiere.</p>
+      <button type="submit" class={buttonVariants({ variant: "destructive" })}>Borrar</button>
+    </form>
+  </AdminDialog>
+</AdminLayout>

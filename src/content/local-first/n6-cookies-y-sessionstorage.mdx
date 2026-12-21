@@ -7,18 +7,12 @@ position: "6.3"
 duration: "16 min"
 ---
 
-<Lead>
 Cookies y `sessionStorage` comparten un rasgo que las separa del resto del inventario: ninguna de las dos fue diseñada para guardar datos, sino para acotar un **ámbito**. La cookie acota un ámbito de red —un dominio, una ruta, un contexto de petición— y lo hace pagando un peaje en cada byte que sale del navegador. `sessionStorage` acota un ámbito de vida —una pestaña, mientras exista— y lo hace con reglas de clonación y herencia que casi nadie conoce hasta que le muerden. Entender ambos ámbitos con precisión es lo que evita los dos errores más caros de esta capa: usar cookies como base de datos y suponer que `sessionStorage` es simplemente `localStorage` con menos memoria.
-</Lead>
-
-<Goals>
 
 - Entender por qué la cookie viaja adjunta a cada petición de su ámbito y qué cuesta eso.
 - Enumerar los atributos que definen el ámbito de una cookie y el efecto de cada uno.
 - Describir con exactitud el ámbito de `sessionStorage`, incluida su clonación al duplicar pestaña.
 - Delimitar el único trabajo que cada una hace mejor que cualquier otra alternativa.
-
-</Goals>
 
 ## La cookie viaja: el impuesto por petición
 
@@ -30,14 +24,16 @@ Ese cálculo, además, se repite en cada visita: la cookie no se envía una vez 
 
 Ese coste tiene tres agravantes que lo hacen peor de lo que parece. Va en **subida**, la dirección donde el ancho de banda doméstico y móvil es más escaso. Va en las **cabeceras**, que se envían antes que el cuerpo y por tanto retrasan el inicio de todo lo demás. Y es **invisible** en las métricas habituales, que miden el peso de la respuesta y casi nunca el de la petición.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   N[Navegador] -->|documento mas cookie| S[Servidor]
   N -->|hoja de estilos mas cookie| S
   N -->|script mas cookie| S
   N -->|imagen mas cookie| S
   N -->|llamada a la API mas cookie| S
   S --> R[el coste se paga en cada flecha]
-  class R t-red`} />
+  class R t-red
+```
 
 Hay además un detalle que amplifica el peaje y que suele ignorarse: el ámbito de una cookie **no coincide con el origen**. Las cookies se rigen por dominio y ruta, no por la terna de esquema, host y puerto que define el origen de Web Storage. Una cookie fijada con `Domain` en el dominio raíz acompaña también a las peticiones de todos sus subdominios, incluidos los que sirven imágenes, fuentes o recursos estáticos y que no necesitan saber absolutamente nada de la sesión del usuario. De ahí la práctica, ya clásica, de servir los estáticos desde un dominio distinto: no es una optimización de caché, es una amputación deliberada del ámbito de las cookies.
 
@@ -54,9 +50,9 @@ const cookies = Object.fromEntries(
 cookies.tema; // "oscuro"
 ```
 
-<Callout type="warn" title="HttpOnly es la razón por la que la cookie sigue siendo insustituible">
+**HttpOnly es la razón por la que la cookie sigue siendo insustituible**
+
 Una cookie marcada `HttpOnly` no es accesible desde `document.cookie`, lo que significa que un script inyectado en tu página no puede leerla. Ningún mecanismo de Web Storage ofrece esa propiedad: `localStorage` y `sessionStorage` son legibles por cualquier script que se ejecute en el origen, sin excepción. Por eso el token de sesión pertenece a una cookie `HttpOnly` y `Secure`, y no a Web Storage, por incómodo que resulte.
-</Callout>
 
 ## Por qué la cookie no es un almacén de datos
 
@@ -76,20 +72,21 @@ document.cookie = "tema=; Max-Age=0; Path=/";
 document.cookie; // "sesion=abc; tema=oscuro" y nada mas
 ```
 
-<Cards>
-  <Card icon="🚚" title="Coste por petición">
-    Se envía en cada petición del ámbito, en subida y en las cabeceras. El precio se paga tantas veces como recursos cargue la página.
-  </Card>
-  <Card icon="🧵" title="Sin estructura">
-    Una sola cadena para todas las cookies, sin tipos, sin anidamiento y con reglas de codificación que hay que aplicar a mano.
-  </Card>
-  <Card icon="👁️" title="El servidor lo ve todo">
-    Cualquier dato guardado ahí viaja al servidor por diseño. Lo que en otros mecanismos es privado del cliente, aquí es público para el backend.
-  </Card>
-  <Card icon="🛡️" title="Su ventaja real es la seguridad">
-    `HttpOnly`, `Secure` y `SameSite` dan garantías que ningún otro almacén del navegador puede ofrecer a un token de sesión.
-  </Card>
-</Cards>
+**Coste por petición**
+
+Se envía en cada petición del ámbito, en subida y en las cabeceras. El precio se paga tantas veces como recursos cargue la página.
+
+**Sin estructura**
+
+Una sola cadena para todas las cookies, sin tipos, sin anidamiento y con reglas de codificación que hay que aplicar a mano.
+
+**El servidor lo ve todo**
+
+Cualquier dato guardado ahí viaja al servidor por diseño. Lo que en otros mecanismos es privado del cliente, aquí es público para el backend.
+
+**Su ventaja real es la seguridad**
+
+`HttpOnly`, `Secure` y `SameSite` dan garantías que ningún otro almacén del navegador puede ofrecer a un token de sesión.
 
 ## sessionStorage: una pestaña, un mundo
 
@@ -117,9 +114,9 @@ sessionStorage.setItem("pasoDelAsistente", "3");
 sessionStorage.setItem("idBorradorEnCurso", crypto.randomUUID());
 ```
 
-<Callout type="info" title="La clonación al duplicar es una fuente clásica de identificadores repetidos">
+**La clonación al duplicar es una fuente clásica de identificadores repetidos**
+
 Si guardas en `sessionStorage` un identificador que asumes único por pestaña, duplicar la pestaña te deja dos contextos con el mismo valor, y a partir de ese instante ambos creerán ser el mismo flujo. El síntoma llega tarde y es difícil de reproducir. La defensa habitual es no confiar en la unicidad del valor clonado y regenerarlo cuando el contexto detecta que no le pertenece.
-</Callout>
 
 ## Lo que cada una hace bien
 
@@ -134,17 +131,17 @@ Fuera de esos dos nichos, ambas son la respuesta equivocada, y el error se paga 
 | Paso de un asistente por pestaña | `sessionStorage` | Aislado entre pestañas y efímero por diseño |
 | Datos de aplicación | Ninguno de los tres | Sin transacciones, sin cuota suficiente |
 
-<Callout type="note" title="Un flujo que el usuario abre dos veces es el caso que solo sessionStorage resuelve">
+**Un flujo que el usuario abre dos veces es el caso que solo sessionStorage resuelve**
+
 Piensa en un usuario que abre dos pestañas para comparar dos reservas, dos configuraciones de producto o dos formularios largos. Con `localStorage`, ambas pestañas escriben sobre las mismas claves y la última en escribir corrompe el estado de la otra sin que nadie se entere; con IndexedDB tendrías que inventar tú un identificador de sesión por pestaña y arrastrarlo por toda la aplicación. `sessionStorage` te da ese aislamiento gratis y por construcción, y ese es exactamente el problema para el que fue diseñado.
-</Callout>
 
-<Callout type="dios" title="Ambas son ámbitos disfrazados de almacenes, y el ámbito es lo que estás eligiendo">
+**Ambas son ámbitos disfrazados de almacenes, y el ámbito es lo que estás eligiendo**
+
 La forma más productiva de pensar estos dos mecanismos es dejar de verlos como sitios donde caben bytes y verlos como **declaraciones sobre quién puede ver un dato y durante cuánto tiempo**; el almacenamiento es, en ambos casos, el efecto secundario de esa declaración, no su propósito. Cuando escribes una cookie no estás guardando: estás firmando un contrato con el navegador según el cual ese valor acompañará a cada petición que caiga dentro de un dominio, una ruta y una política de origen cruzado, hasta una fecha determinada, visible u oculto a los scripts según lo hayas marcado. Ese contrato es extraordinariamente expresivo —`HttpOnly` y `SameSite` codifican garantías de seguridad que ninguna otra API del navegador sabe expresar— y por eso la cookie sobrevive a treinta años de sustitutos que iban a jubilarla; pero es también un contrato caro, porque su unidad de cobro es la petición y las aplicaciones modernas hacen muchísimas. Cuando escribes en `sessionStorage`, análogamente, no estás eligiendo un almacén pequeño: estás declarando que ese dato **pertenece a una ventana concreta de la atención del usuario** y que no tiene sentido fuera de ella, lo cual es una afirmación semántica fuerte y sorprendentemente útil, porque resuelve de raíz el problema de las pestañas paralelas que a `localStorage` le resulta imposible ni siquiera plantear. De ahí se sigue el criterio que hay que interiorizar y que se generaliza a todo el resto del track: **antes de preguntarte cuánto ocupa un dato, pregúntate quién debe verlo y cuándo debe dejar de existir**, porque esas dos respuestas eliminan la mayoría de las opciones antes de que el tamaño llegue siquiera a ser relevante. Un token de sesión no está en una cookie porque sea pequeño, sino porque el servidor tiene que verlo y el script no; el paso de un asistente no está en `sessionStorage` porque quepa, sino porque su vida coincide con la de la pestaña. El tamaño decide entre los candidatos que sobreviven al filtro del ámbito, nunca al revés, y quien invierte ese orden termina explicando por qué su aplicación envía megabytes de cabeceras o por qué dos pestañas del mismo usuario se están pisando el estado.
-</Callout>
 
-<Challenge title="Mide el peaje y rompe el ámbito">
+**Mide el peaje y rompe el ámbito**
+
 1. Abre las herramientas de red en una aplicación que uses y suma el tamaño de la cabecera `Cookie` de todas las peticiones de una carga completa. Compáralo con el peso de un recurso mediano.
 2. Escribe una cookie con `Path` restringido y comprueba en qué peticiones aparece y en cuáles no. Repite con `Domain` ampliado a un subdominio.
 3. Guarda un identificador en `sessionStorage`, duplica la pestaña y verifica que ambas tienen el mismo valor. Diseña una estrategia para detectar la clonación y regenerarlo.
 4. Coloca un `iframe` del mismo origen en tu página y comprueba que comparte el área de `sessionStorage` con el documento contenedor. Razona qué implica eso para el aislamiento de un widget embebido.
-</Challenge>

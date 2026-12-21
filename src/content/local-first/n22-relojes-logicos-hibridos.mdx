@@ -7,18 +7,12 @@ position: "22.4"
 duration: "18 min"
 ---
 
-<Lead>
 Tienes dos relojes y cada uno te falla en lo que el otro resuelve. El reloj físico produce marcas que un humano entiende, que se ordenan entre sí, que caben en ocho bytes y que sirven para preguntar qué pasó el martes por la tarde; a cambio miente, porque los relojes de dos dispositivos no coinciden y una escritura posterior puede llevar una marca anterior. El reloj lógico nunca contradice la causalidad; a cambio su número no significa nada fuera del sistema y no hay forma de convertirlo en una fecha. El reloj lógico híbrido es la construcción que se niega a elegir: mantiene un valor que sigue de cerca a la hora física y le añade el mínimo contador necesario para que la condición del reloj no se rompa jamás. La pregunta interesante no es cómo funciona —es corto— sino qué garantiza exactamente y qué le está pidiendo al mundo a cambio.
-</Lead>
-
-<Goals>
 
 - Enunciar por separado lo que falla en el reloj físico y lo que falla en el lógico.
 - Implementar el algoritmo del reloj híbrido en sus tres casos: evento local, envío y recepción.
 - Distinguir la garantía que sí da de la que no da, y por qué no detecta concurrencia.
 - Identificar la hipótesis de deriva acotada y las defensas cuando esa hipótesis se incumple.
-
-</Goals>
 
 ## Las dos horas y sus dos fallos
 
@@ -71,9 +65,9 @@ Conviene notar la forma general antes de perderse en los casos: en todos ellos `
 
 El caso que conviene mirar dos veces es el último de la recepción. Cuando la hora física local supera tanto a tu valor como al del mensaje, el contador vuelve a cero, y esa es la razón por la que `c` no crece indefinidamente: cada vez que el tiempo real avanza de verdad, el desempate se resuelve solo. Bajo deriva acotada y retardos razonables, `c` permanece pequeño, y por eso el par entero cabe cómodamente en sesenta y cuatro bits repartidos entre milisegundos y contador.
 
-<Callout type="tip" title="Empaqueta, y añade la identidad al desempate">
+**Empaqueta, y añade la identidad al desempate**
+
 Cuarenta y ocho bits de milisegundos alcanzan hasta bien entrado el siglo que viene y dejan dieciséis para el contador. Con eso el sello es un entero de sesenta y cuatro bits que se ordena con una comparación numérica y se indexa como cualquier clave. Y conviene añadir un tercer criterio de desempate, la identidad de la réplica, porque dos réplicas pueden producir el mismo par y el orden total tiene que ser el mismo en todos los nodos.
-</Callout>
 
 ## Qué garantiza y qué no
 
@@ -85,7 +79,8 @@ Vale la pena traducirlo a una regla operativa que se pueda aplicar sin pensar. S
 
 La segunda propiedad interesante es de proximidad: bajo la hipótesis de que la deriva entre relojes físicos está acotada por una cantidad `e`, el valor `l` de cualquier réplica se mantiene dentro de esa misma cota respecto de la hora física real. La marca no es la hora, pero está cerca de ella y la diferencia está acotada, y eso es justo lo que hace falta para que consultas por rango de fechas y correlaciones con registros externos sean útiles.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   P[hora fisica del dispositivo] --> L[valor l que nunca retrocede]
   M[marca recibida en un mensaje] --> L
   L --> S[sello con l y contador c]
@@ -93,7 +88,8 @@ La segunda propiedad interesante es de proximidad: bajo la hipótesis de que la 
   S --> F[cercania acotada a la hora real]
   O --> N[no detecta concurrencia]
   class S t-blue
-  class N t-red`} />
+  class N t-red
+```
 
 ## Lo que asume sobre la deriva
 
@@ -120,30 +116,31 @@ function alRecibirConDefensa(r, m, avisar) {
 }
 ```
 
-<Cards>
-  <Card icon="🛡️" title="Rechaza el futuro lejano">
-    Descarta o marca como sospechoso todo sello cuyo valor supere tu hora local por más de la cota que hayas fijado. Es la defensa estándar y la que aplican las bases distribuidas serias.
-  </Card>
-  <Card icon="📈" title="Vigila el contador">
-    Un contador que crece de forma sostenida es el síntoma temprano de que la hipótesis de deriva se está incumpliendo. Publícalo como métrica antes de necesitarlo.
-  </Card>
-  <Card icon="⏱️" title="Reloj monótono para lo local">
-    El reloj de pared del navegador puede retroceder si el usuario cambia la hora. Usa una fuente monótona para medir avance local y el de pared solo como ancla del sello.
-  </Card>
-  <Card icon="🧭" title="Ancla al servidor cuando lo haya">
-    Si tu sistema tiene un relé, la diferencia observada entre su hora y la local es una estimación barata de tu propia deriva y sirve para decidir si te fías de tu reloj.
-  </Card>
-</Cards>
+**Rechaza el futuro lejano**
 
-<Callout type="dios" title="El híbrido compra cronología, no información">
+Descarta o marca como sospechoso todo sello cuyo valor supere tu hora local por más de la cota que hayas fijado. Es la defensa estándar y la que aplican las bases distribuidas serias.
+
+**Vigila el contador**
+
+Un contador que crece de forma sostenida es el síntoma temprano de que la hipótesis de deriva se está incumpliendo. Publícalo como métrica antes de necesitarlo.
+
+**Reloj monótono para lo local**
+
+El reloj de pared del navegador puede retroceder si el usuario cambia la hora. Usa una fuente monótona para medir avance local y el de pared solo como ancla del sello.
+
+**Ancla al servidor cuando lo haya**
+
+Si tu sistema tiene un relé, la diferencia observada entre su hora y la local es una estimación barata de tu propia deriva y sirve para decidir si te fías de tu reloj.
+
+**El híbrido compra cronología, no información**
+
 La forma correcta de colocar el reloj híbrido en tu cabeza es entender que no resuelve el problema de la lección uno, sino uno distinto que se le parece. El vector clock existe para responder a una pregunta sobre información: quién sabía qué. El híbrido existe para responder a una pregunta sobre presentación y almacenamiento: en qué orden pongo esto y cómo lo relaciono con el calendario del usuario. Son necesidades ortogonales, y confundirlas produce las dos arquitecturas fallidas que se ven una y otra vez. La primera es el sistema que sella con hora de pared, resuelve conflictos quedándose con la marca mayor y jura que eso es suficiente; funciona en la demo porque los dos portátiles del equipo están sincronizados por la misma red, y pierde datos en producción en cuanto un móvil se adelanta cuatro minutos. La segunda es el sistema que descubre los relojes híbridos, lee que garantizan causalidad y concluye que puede tirar el vector; ese sistema es correcto en el orden y ciego en el conflicto, y su ceguera es silenciosa, que es la peor propiedad que puede tener un error. Lo que hay que interiorizar es que la causalidad, en el sentido fuerte que sirve para detectar concurrencia, no es información que el tiempo contenga. Dos eventos son concurrentes por lo que no se dijeron, y un reloj de tamaño constante no puede codificar lo que no se dijeron entre `n` participantes, por muy bien sincronizado que esté. El híbrido te da todo lo que un escalar puede dar y ni un bit más, y su valor real es que ese techo lo alcanza con marcas que además significan algo para un humano. Es una pieza excelente y su excelencia consiste en saber exactamente qué no hace.
-</Callout>
 
-<Challenge title="Ponle a prueba el reloj">
+**Ponle a prueba el reloj**
+
 1. Implementa el híbrido completo con sus tres casos y una función de hora inyectable para poder mentirle en los tests.
 2. Escribe una simulación con deriva aleatoria acotada y comprueba que la condición del reloj se cumple en todos los pares causalmente relacionados.
 3. Adelanta el reloj de una réplica un año, propaga un mensaje y observa cómo el valor de todo el sistema queda anclado en el futuro.
 4. Implementa el rechazo de sellos demasiado adelantados y repite el experimento anterior midiendo el daño evitado.
 5. Empaqueta el sello en sesenta y cuatro bits con desempate por identidad y comprueba que el orden total resultante es idéntico en todas las réplicas.
 6. Demuestra con un contraejemplo de tres eventos que el híbrido no puede distinguir concurrencia de dependencia causal.
-</Challenge>

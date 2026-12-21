@@ -7,18 +7,12 @@ position: "5.5"
 duration: "20 min"
 ---
 
-<Lead>
 Las cuatro lecciones anteriores describieron el contrato: el sistema te dice cuánta atención tienes y puede reciclarte cuando quiera. Falta la parte que convierte ese conocimiento en código, y es la que más apps arruina en silencio. Una pantalla moderna no ejecuta acciones puntuales dentro de los callbacks; observa flujos que emiten sin parar, escucha sensores, mantiene conexiones abiertas, recibe posiciones del navegador satelital. Todo ese trabajo vive en corrutinas cuyo ciclo natural es el del ámbito que las lanzó, y ese ámbito no sabe nada de si la pantalla se ve. Atarlo al ciclo de vida no es una optimización elegante: es la diferencia entre una app que descansa cuando nadie la mira y una que sigue trabajando dentro del bolsillo del usuario durante horas.
-</Lead>
-
-<Goals>
 
 - Entender qué es un `LifecycleOwner` y por qué un observador que se pone al día elimina los errores de registro tardío.
 - Distinguir suspender la recolección de cancelarla, y ver por qué con productores calientes la diferencia es total.
 - Dominar `repeatOnLifecycle` y las consecuencias de que el bloque se cancele y se relance.
 - Escribir el equivalente idiomático en Compose y reconocer las fugas que siguen gastando en segundo plano.
-
-</Goals>
 
 ## El ciclo de vida se observa, no se hereda
 
@@ -46,7 +40,8 @@ Existió una solución intermedia que hoy está desaconsejada y conviene entende
 
 La forma correcta es cancelar de verdad la recolección cuando la pantalla deja de verse, y volver a suscribirse cuando vuelve. Cancelar propaga la baja hacia arriba: el flujo frío detiene su cuerpo, el `callbackFlow` ejecuta su cierre y desregistra el oyente nativo, y un `StateFlow` compartido con `WhileSubscribed` deja de tener suscriptores y detiene también su cadena de origen.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[La pantalla llega a STARTED] --> B[repeatOnLifecycle lanza el bloque]
   B --> C[Se colecciona el flujo y la interfaz se actualiza]
   C --> D[La pantalla baja a CREATED al dejar de verse]
@@ -55,7 +50,8 @@ La forma correcta es cancelar de verdad la recolección cuando la pantalla deja 
   F --> G[La pantalla vuelve a STARTED]
   G --> B
   class E t-yellow
-  class F t-green`} />
+  class F t-green
+```
 
 ## repeatOnLifecycle: el patrón y sus consecuencias
 
@@ -89,9 +85,9 @@ lifecycleScope.launch {
 
 Y hay una consecuencia que se pasa por alto con frecuencia: como el bloque se cancela y se relanza, todo lo que haya dentro se ejecuta muchas veces. Coleccionar flujos es idempotente y por eso encaja de forma natural, pero una llamada puntual colocada ahí se dispara en cada vuelta a primer plano. Los disparos de una sola vez pertenecen al `ViewModel`, donde la retención garantiza que ocurran una vez por pantalla y no una vez por visita.
 
-<Callout type="warn" title="El flujo caliente que nadie recolecta puede seguir costando dinero">
+**El flujo caliente que nadie recolecta puede seguir costando dinero**
+
 Cancelar la recolección solo detiene el origen si la cadena está preparada para enterarse. Un `StateFlow` creado con `stateIn` y la política de compartir mientras haya suscriptores se detiene solo; uno creado con la política de empezar con avidez sigue corriendo aunque no lo mire nadie, con la app en segundo plano y el usuario dormido. El plazo habitual de unos cinco segundos en esa política no es una cifra mágica: es la ventana que permite atravesar una rotación sin desmontar y volver a montar la cadena, y por tanto sin repetir la consulta a la base de datos o a la red.
-</Callout>
 
 ## En Compose, y las fugas que quedan
 
@@ -117,31 +113,32 @@ Los efectos con ciclo cierran el círculo para todo lo que no es un flujo. `Life
 
 Existe además un ciclo de vida que no pertenece a ninguna pantalla sino a la aplicación entera, expuesto por el propietario de ciclo del proceso. Su estado sube a iniciado cuando cualquier actividad de tu app se vuelve visible y baja cuando todas dejan de verlo, con un pequeño retardo que evita falsos avisos durante las recreaciones. Es la herramienta correcta para lo que de verdad es global: reanudar una conexión persistente, marcar una sesión de analítica, dejar de sondear un servidor. Y es una tentación peligrosa para todo lo demás, porque no conoce los cambios de configuración ni la navegación y no debe usarse para nada que dependa de una pantalla concreta.
 
-<Cards>
-  <Card icon="🖼️" title="Umbral STARTED">
-    Todo lo que alimenta píxeles: recolección de estado, sensores de lectura, animaciones continuas. Es el valor por defecto y casi siempre el correcto.
-  </Card>
-  <Card icon="🎯" title="Umbral RESUMED">
-    Lo que depende de la interacción directa o de un recurso que solo una ventana debería usar. Cortará al abrir cualquier diálogo del sistema.
-  </Card>
-  <Card icon="🌍" title="Ciclo del proceso">
-    Lo verdaderamente global. Ignora la navegación y las recreaciones, así que no sirve para estado de pantalla.
-  </Card>
-  <Card icon="♾️" title="Ámbito de aplicación">
-    Trabajo que debe terminar aunque el usuario se vaya. Legítimo, pero no sobrevive al proceso: si la promesa es seria, delégala al sistema.
-  </Card>
-</Cards>
+**Umbral STARTED**
+
+Todo lo que alimenta píxeles: recolección de estado, sensores de lectura, animaciones continuas. Es el valor por defecto y casi siempre el correcto.
+
+**Umbral RESUMED**
+
+Lo que depende de la interacción directa o de un recurso que solo una ventana debería usar. Cortará al abrir cualquier diálogo del sistema.
+
+**Ciclo del proceso**
+
+Lo verdaderamente global. Ignora la navegación y las recreaciones, así que no sirve para estado de pantalla.
+
+**Ámbito de aplicación**
+
+Trabajo que debe terminar aunque el usuario se vaya. Legítimo, pero no sobrevive al proceso: si la promesa es seria, delégala al sistema.
 
 Queda el catálogo de lo que sigue gastando aunque hagas todo lo anterior, porque no todo el trabajo pertenece a una pantalla. Una corrutina lanzada en el ámbito de la aplicación no se cancela nunca y es correcta solo si su promesa debe cumplirse aunque el usuario se vaya. Un receptor registrado en `onCreate` y no liberado sigue despertando el proceso. Y sobre todo: nada de esto sobrevive a la muerte del proceso, así que el trabajo que de verdad tiene que terminar no pertenece a ninguna corrutina atada a una pantalla, sino a los mecanismos que el sistema custodia por ti.
 
-<Callout type="dios" title="Atar el trabajo al ciclo de vida es aceptar que la atencion es el recurso escaso">
-Merece la pena preguntarse por qué la solución correcta acabó siendo cancelar y relanzar, y no algo más suave como pausar y reanudar, que a primera vista parece más eficiente y desde luego más intuitivo. La respuesta obliga a mirar dónde está de verdad el gasto, y es un desplazamiento que cuesta hacer: el gasto casi nunca está en el consumidor. Quien quema batería no es la línea que actualiza un texto en pantalla, sino el sensor que sigue muestreando, la conexión que sigue abierta, la consulta que se reobserva, el temporizador que sigue despertando el procesador. Pausar al consumidor detiene lo barato y deja corriendo lo caro, y encima lo hace de forma invisible, porque la pantalla ya no muestra nada que delate el consumo. Cancelar, en cambio, es una señal que viaja hacia arriba por toda la cadena hasta alcanzar al productor real y apagarlo, y esa propagación es exactamente el mecanismo que la concurrencia estructurada existía para proporcionar. La aparente ineficiencia de reconstruir la suscripción es el precio de tener una única señal que llegue hasta el fondo, y es un precio ridículo comparado con lo que se ahorra. Hay algo más general escondido aquí, y es lo que convierte esta lección en la conclusión natural del nivel. Todo el ciclo de vida de Android es un sistema para responder a una sola pregunta, cuánta atención humana tienes ahora mismo, y todo el diseño de una app consiste en hacer que el gasto de recursos sea proporcional a esa respuesta. Cuando el usuario mira, gasta lo que haga falta; cuando no mira, no gastes nada; cuando el sistema necesita tu memoria, entrégala sin resistirte y aprende a volver. Visto así, los cinco temas del nivel dejan de ser cinco asuntos separados y se revelan como uno solo mirado desde cinco distancias: los callbacks son la señal, la recreación es la prueba de que separaste el estado de su presentación, la muerte del proceso es el límite de lo que puedes prometer, el estado guardado es lo que decides no perder, y observar el ciclo de vida es la disciplina que hace que todo lo anterior tenga efecto sobre la batería de alguien. Una app que respeta ese contrato desaparece cuando no hace falta y regresa como si nunca se hubiera ido, y ese comportamiento, que ningún usuario sabrá nombrar, es lo único que separa una app que se tolera de una que se conserva instalada.
-</Callout>
+**Atar el trabajo al ciclo de vida es aceptar que la atencion es el recurso escaso**
 
-<Challenge title="Haz que tu app descanse">
+Merece la pena preguntarse por qué la solución correcta acabó siendo cancelar y relanzar, y no algo más suave como pausar y reanudar, que a primera vista parece más eficiente y desde luego más intuitivo. La respuesta obliga a mirar dónde está de verdad el gasto, y es un desplazamiento que cuesta hacer: el gasto casi nunca está en el consumidor. Quien quema batería no es la línea que actualiza un texto en pantalla, sino el sensor que sigue muestreando, la conexión que sigue abierta, la consulta que se reobserva, el temporizador que sigue despertando el procesador. Pausar al consumidor detiene lo barato y deja corriendo lo caro, y encima lo hace de forma invisible, porque la pantalla ya no muestra nada que delate el consumo. Cancelar, en cambio, es una señal que viaja hacia arriba por toda la cadena hasta alcanzar al productor real y apagarlo, y esa propagación es exactamente el mecanismo que la concurrencia estructurada existía para proporcionar. La aparente ineficiencia de reconstruir la suscripción es el precio de tener una única señal que llegue hasta el fondo, y es un precio ridículo comparado con lo que se ahorra. Hay algo más general escondido aquí, y es lo que convierte esta lección en la conclusión natural del nivel. Todo el ciclo de vida de Android es un sistema para responder a una sola pregunta, cuánta atención humana tienes ahora mismo, y todo el diseño de una app consiste en hacer que el gasto de recursos sea proporcional a esa respuesta. Cuando el usuario mira, gasta lo que haga falta; cuando no mira, no gastes nada; cuando el sistema necesita tu memoria, entrégala sin resistirte y aprende a volver. Visto así, los cinco temas del nivel dejan de ser cinco asuntos separados y se revelan como uno solo mirado desde cinco distancias: los callbacks son la señal, la recreación es la prueba de que separaste el estado de su presentación, la muerte del proceso es el límite de lo que puedes prometer, el estado guardado es lo que decides no perder, y observar el ciclo de vida es la disciplina que hace que todo lo anterior tenga efecto sobre la batería de alguien. Una app que respeta ese contrato desaparece cuando no hace falta y regresa como si nunca se hubiera ido, y ese comportamiento, que ningún usuario sabrá nombrar, es lo único que separa una app que se tolera de una que se conserva instalada.
+
+**Haz que tu app descanse**
+
 1. Busca en tu código toda recolección de flujos hecha desde `lifecycleScope` sin `repeatOnLifecycle` y registra las emisiones con la app en segundo plano. Anota cuántas ocurren mientras nadie mira.
 2. Convierte una de ellas al patrón correcto y comprueba con registros que la cancelación llega hasta el productor y no solo hasta el consumidor.
 3. Crea un `StateFlow` con la política ávida y otro con la de suscriptores activos sobre la misma consulta. Compara qué ocurre en segundo plano y qué ocurre al girar el dispositivo.
 4. Sustituye un efecto desechable con observador manual por `LifecycleStartEffect` y explica qué caso concreto dejas de poder equivocar.
 5. Coloca deliberadamente una llamada de una sola vez dentro del bloque de `repeatOnLifecycle`, cuenta cuántas veces se dispara en cinco idas y vueltas a primer plano, y llévala al sitio que le corresponde.
-</Challenge>

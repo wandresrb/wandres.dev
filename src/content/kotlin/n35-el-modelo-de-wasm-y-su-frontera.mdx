@@ -7,18 +7,12 @@ position: "35.2"
 duration: "22 min"
 ---
 
-<Lead>
 Todo lenguaje que compila a una plataforma ajena acaba definiendo, quiera o no, una frontera: el conjunto de valores que pueden atravesar el límite entre su mundo y el de al lado, y el precio que se paga por cada travesía. En la JVM esa frontera es casi invisible porque Kotlin y Java comparten representación de objetos. En Kotlin/Wasm no lo es en absoluto, y conviene entender por qué. Un módulo de WebAssembly con recolección de basura vive en el mismo montículo que JavaScript pero con un sistema de tipos propio, cerrado y verificado estáticamente por el motor antes de ejecutar la primera instrucción. Un objeto Kotlin es una estructura declarada en el módulo, y JavaScript no tiene forma de leer sus campos; un objeto JavaScript es un valor dinámico, y el módulo no tiene forma de razonar sobre su forma. Lo que existe entre ambos es un conjunto acotado de tipos que el compilador sabe traducir y unas cuantas cajas opacas para todo lo demás. Diseñar bien sobre este backend consiste, en buena medida, en decidir dónde poner esa frontera para cruzarla lo menos posible.
-</Lead>
-
-<Goals>
 
 - Distinguir la memoria lineal de los objetos gestionados y saber qué usa Kotlin para cada cosa.
 - Enumerar los tipos admitidos en la frontera con JavaScript y explicar por qué la lista es cerrada.
 - Elegir entre `JsAny`, `JsReference` y los tipos primitivos según lo que se quiera exponer.
 - Analizar de qué se compone el artefacto publicado y qué decisiones influyen en su tamaño.
-
-</Goals>
 
 ## Dos memorias que conviven
 
@@ -26,9 +20,9 @@ Un módulo de WebAssembly moderno dispone de dos espacios de almacenamiento con 
 
 Kotlin coloca sus objetos, sus vectores y sus cadenas en el segundo. Ninguna instancia de una clase Kotlin tiene dirección numérica, y por tanto no existe aritmética de punteros ni nada que se le parezca. La memoria lineal sigue estando disponible, pero su papel es de puente hacia módulos ajenos: cuando se quiere invocar una biblioteca compilada desde C, hay que serializar los datos a bytes, escribirlos en la memoria lineal de ese módulo y pasar un desplazamiento entero.
 
-<Callout type="warn" title="Consumir un módulo Wasm de terceros no es gratis">
+**Consumir un módulo Wasm de terceros no es gratis**
+
 La imagen mental de que dos módulos de WebAssembly se llaman entre sí de forma directa y barata es falsa cuando uno de ellos es de Kotlin y el otro viene de C. Un objeto Kotlin no es visible desde la memoria lineal ajena, así que cada llamada exige copiar los datos a bytes, escribirlos en el espacio del otro módulo mediante interoperabilidad con JavaScript y devolver el resultado por el mismo camino. La ejecución dentro del módulo ajeno será rapidísima; el cruce, no. La regla de diseño es la de siempre: pocas llamadas gordas antes que muchas finas.
-</Callout>
 
 ## La frontera con JavaScript
 
@@ -70,28 +64,30 @@ fun renovar(sesion: JsReference<Sesion>, token: String) {
 }
 ```
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Objeto Kotlin en el monticulo gestionado] -->|Primitivos y String| B[Valor JavaScript equivalente]
   A -->|Coleccion| C[Copia hacia JsArray]
   A -->|Objeto arbitrario| D[JsReference opaca]
   E[Valor JavaScript] -->|external o JsAny| A
-  D -->|Requiere funcion exportada con get| A`} />
+  D -->|Requiere funcion exportada con get| A
+```
 
 Conviene detenerse en las cadenas, porque son el tipo que más cruza y el que menos se sospecha. Una cadena de Kotlin vive en el montículo gestionado como una estructura del módulo; una cadena de JavaScript es un valor del motor con su propia representación interna y sus optimizaciones de concatenación diferida. No son el mismo objeto y no pueden serlo, así que cada travesía implica una conversión que recorre los caracteres. En una llamada aislada es irrelevante; en un bucle que construya marcado a base de fragmentos pequeños, es el coste dominante y no aparece en ninguna línea del código fuente.
 
 Las excepciones sí atraviesan la frontera en ambos sentidos. Un error lanzado desde JavaScript se captura en Kotlin como `JsException`, con acceso al valor lanzado y a la traza original; un fallo de Kotlin que escape hacia JavaScript se ve allí como un error corriente. Esta integración descansa en una propuesta adicional del motor, disponible en las versiones recientes de los tres navegadores principales.
 
-<Cards>
-  <Card icon="🕸️" title="`JsAny`">
-    La raíz de los valores JavaScript vistos desde Kotlin. Sustituye al tipo `dynamic`, que este backend no ofrece.
-  </Card>
-  <Card icon="📦" title="`JsReference`">
-    Caja opaca para objetos Kotlin que van a JavaScript. Se comporta como un objeto vacío y congelado hasta que se desenvuelve.
-  </Card>
-  <Card icon="🧾" title="`external`">
-    Describe en Kotlin la forma de algo que ya existe en JavaScript. Sin cuerpo, sin comprobación en ejecución.
-  </Card>
-</Cards>
+**`JsAny`**
+
+La raíz de los valores JavaScript vistos desde Kotlin. Sustituye al tipo `dynamic`, que este backend no ofrece.
+
+**`JsReference`**
+
+Caja opaca para objetos Kotlin que van a JavaScript. Se comporta como un objeto vacío y congelado hasta que se desenvuelve.
+
+**`external`**
+
+Describe en Kotlin la forma de algo que ya existe en JavaScript. Sin cuerpo, sin comprobación en ejecución.
 
 ## Diseñar para cruzar poco
 
@@ -125,9 +121,9 @@ fun alimentar(sesion: JsReference<Motor>, valor: Double) {
 fun resultado(sesion: JsReference<Motor>): Double = sesion.get().resultado()
 ```
 
-<Callout type="tip" title="Mide travesías, no milisegundos">
+**Mide travesías, no milisegundos**
+
 Al perfilar un módulo de Wasm, la métrica que predice el comportamiento no es el tiempo total sino el número de cruces de la frontera por unidad de trabajo. Es una magnitud que se puede contar leyendo el código, sin instrumentar nada, y que permite comparar dos diseños antes de escribir ninguno de los dos.
-</Callout>
 
 ## De qué está hecho el artefacto
 
@@ -139,18 +135,18 @@ Conviene además no confundir el peso del lenguaje con el del marco de trabajo. 
 
 Hay un matiz de despliegue que compensa parte del peso y que se olvida con frecuencia. Un binario de WebAssembly se transmite comprimido y el motor puede compilarlo mientras aún se está descargando, en lugar de esperar a tenerlo entero como ocurre con el análisis sintáctico de un fichero de JavaScript. Comparar tamaños en disco entre ambos objetivos, por tanto, no responde a la pregunta que de verdad importa, que es cuánto tarda la aplicación en estar lista para atender al usuario.
 
-<Callout type="warn" title="La reflexión y el tamaño son enemigos aquí">
+**La reflexión y el tamaño son enemigos aquí**
+
 La eliminación de código muerto en este objetivo es agresiva porque el compilador asume que conoce el programa entero. Toda construcción que rompa esa suposición, desde la reflexión hasta las tablas de despacho construidas a partir de cadenas, obliga a conservar código que de otro modo se habría descartado. Un patrón de registro dinámico que en la máquina virtual de Java resulta idiomático puede aquí duplicar el tamaño del artefacto sin que nada lo advierta.
-</Callout>
 
-<Callout type="dios" title="La frontera de tipos no es una carencia del backend: es la traducción, al sistema de tipos, de una diferencia ontológica entre dos modelos de objeto">
+**La frontera de tipos no es una carencia del backend: es la traducción, al sistema de tipos, de una diferencia ontológica entre dos modelos de objeto**
+
 Vale la pena preguntarse por qué Kotlin/Wasm impone una lista cerrada de tipos en el límite mientras Kotlin/JS admite prácticamente cualquier cosa en sus declaraciones externas, porque la respuesta no es que un backend esté menos terminado que el otro sino que ambos se apoyan en representaciones incompatibles. En Kotlin/JS un objeto Kotlin es un objeto JavaScript, sin más: comparte el mismo modelo de propiedades dinámicas, y por eso el compilador puede permitirse ser laxo, ya que la travesía de la frontera no es una conversión sino un cambio de punto de vista sobre el mismo valor. En Kotlin/Wasm un objeto Kotlin es una estructura declarada en el sistema de tipos del módulo, verificada por el motor antes de ejecutar nada y sin propiedades nombradas accesibles desde fuera; JavaScript literalmente no dispone de operación alguna para leer un campo de esa estructura. Ante esa asimetría solo caben tres salidas y el diseño de Kotlin las usa las tres a la vez: enumerar los valores para los que sí existe una traducción canónica, que son los primitivos y las cadenas; ofrecer una envoltura opaca para los objetos que solo necesitan viajar de ida y vuelta sin ser inspeccionados, que es `JsReference`; y proporcionar un tipo raíz que represente lo ajeno visto desde dentro, que es `JsAny`. La restricción, leída así, no empobrece el backend sino que hace explícito en el sistema de tipos un coste que en otros lenguajes queda oculto en la biblioteca de enlace y se descubre tarde, en forma de copias inesperadas o de fugas. El corolario práctico es de diseño de API y no de sintaxis: en un objetivo con frontera cara, la calidad de una arquitectura se mide por cuánto trabajo consigue mantener de un solo lado, y la peor decisión posible es una interfaz de grano fino que obligue a cruzar el límite en cada iteración de un bucle.
-</Callout>
 
-<Challenge title="Cartografía tu propia frontera">
+**Cartografía tu propia frontera**
+
 1. Toma un módulo de lógica que quieras exponer y clasifica cada tipo de su API pública en las tres categorías: cruza directo, exige copia, exige `JsReference`.
 2. Rediseña una función de grano fino que se llamaría en un bucle desde JavaScript para que cruce la frontera una sola vez. Mide ambas versiones.
 3. Provoca una excepción en un fragmento `js` y captúrala en Kotlin como `JsException`. Comprueba qué información conserva la traza.
 4. Compila con y sin declaraciones `external` innecesarias y observa cómo cambia el módulo cargador generado.
 5. Compara el tamaño de un artefacto con interfaz de Compose frente al de un módulo que solo exporta funciones, y explica a qué se debe la diferencia.
-</Challenge>

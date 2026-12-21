@@ -7,18 +7,12 @@ position: "35.2"
 duration: "19 min"
 ---
 
-<Lead>
 La lección anterior terminó con una distinción que ahora hay que convertir en estructura de datos: el hecho de que ocurrió una edición es permanente, y el aparato que hizo falta para integrarla es circunstancial. Eg-walker, presentado por Joseph Gentle y Martin Kleppmann en EuroSys 2025, toma esa distinción literalmente y la lleva hasta el final. Lo único que persiste es una lista inmutable y solo-añadir de las operaciones originales, es decir, exactamente lo que el usuario hizo, expresado con posiciones numéricas como lo expresaría un algoritmo de transformación operacional, más una referencia a lo que ese usuario veía en el momento de hacerlo. Nada de identificadores por carácter, nada de punteros a vecinos, nada de lápidas persistidas. El texto no está guardado en ningún sitio: se calcula. Esta lección construye ese modelo de datos pieza a pieza y examina qué se gana, qué se pierde y qué obliga a replantear.
-</Lead>
-
-<Goals>
 
 - Distinguir con precisión qué persiste cada una de las tres escuelas ante la misma sesión de edición.
 - Construir el grafo de eventos como registro causal de operaciones originales con posiciones numéricas.
 - Justificar por qué esa lista puede ser inmutable, solo-añadir y directamente serializable.
 - Entender el estado del documento como función derivada y las consecuencias de tratarlo así.
-
-</Goals>
 
 ## Lo que persiste cada escuela ante la misma sesión
 
@@ -46,9 +40,9 @@ Sesion: escribir hola, borrar la a, escribir la i
 
 La tercera fila es la propuesta entera, y su economía salta a la vista: se parece a la primera en tamaño y a la segunda en capacidad. El único añadido respecto a la representación de la transformación operacional es la referencia causal, y ese añadido es lo que sustituye a toda la maquinaria de identidades de la segunda.
 
-<Callout type="info" title="El nombre describe el mecanismo con precisión">
+**El nombre describe el mecanismo con precisión**
+
 Eg-walker abrevia event graph walker, caminante del grafo de eventos. No es una metáfora: el algoritmo literalmente recorre el grafo de operaciones para producir el estado, y ese recorrido es la única vez que existe algo parecido a la estructura interna de un CRDT. Recordar el nombre completo ahorra la mitad de las explicaciones, porque contiene el modelo de datos y el procedimiento en tres palabras.
-</Callout>
 
 ## El grafo de eventos: la operación y lo que su autor veía
 
@@ -76,7 +70,8 @@ El grafo resultante es un grafo dirigido acíclico exactamente igual al de un si
 
 Esa continuidad no es solo pedagógica, también es operativa. El protocolo de sincronización entre dos réplicas es el mismo que ya conoces: intercambiar cabezas, calcular qué le falta a cada una recorriendo el grafo hacia atrás desde las cabezas ajenas, y enviar únicamente esos eventos. No hace falta una sesión, ni un orden acordado, ni que las dos partes estén de acuerdo sobre nada previo. Y como los eventos son inmutables e idempotentes, reenviar de más no rompe nada, lo que permite protocolos de transporte deliberadamente simples.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   R[raiz del documento] --> A1[a7 emite ins 0 h]
   A1 --> A2[a7 emite ins 1 o]
   A2 --> B1[b1 emite ins 2 mundo]
@@ -85,7 +80,8 @@ Esa continuidad no es solo pedagógica, también es operativa. El protocolo de s
   C1 --> M
   class M t-mauve
   class B1 t-blue
-  class C1 t-blue`} />
+  class C1 t-blue
+```
 
 Una precisión sobre los padres que evita un malentendido habitual: no hace falta enumerar todo lo que el autor había visto, sino únicamente las cabezas de ese conjunto, es decir, los eventos que no eran ancestros de ningún otro evento visto. El resto se deduce recorriendo el grafo hacia atrás. En la enorme mayoría de los casos hay una sola cabeza y la lista de padres tiene un elemento; solo tras integrar una rama ajena aparece un evento con dos.
 
@@ -95,26 +91,27 @@ Las dos ramas azules del diagrama son el caso interesante y el que ocupa la lecc
 
 Que el registro sea de solo-añadir no es una elección estética sino una consecuencia de qué se está guardando, y sus efectos prácticos son mayores de lo que parece a primera vista. Un evento describe algo que ya sucedió en un contexto que ya está determinado; ninguna información futura puede alterarlo, porque su verdad no depende del estado global sino del estado local que su autor tenía delante. La transformación operacional clásica, en cambio, reescribe las operaciones al integrarlas, y por eso lo que guarda no es estable.
 
-<Cards>
-  <Card icon="💾" title="Serialización trivial">
-    El fichero en disco es la lista de eventos tal cual, sin conversión ni reconstrucción de índices al escribir.
-  </Card>
-  <Card icon="➕" title="Escritura incremental">
-    Guardar tras una edición es añadir bytes al final del archivo, sin reescribir lo anterior ni compactar nada.
-  </Card>
-  <Card icon="🔁" title="Idempotencia gratis">
-    Recibir dos veces el mismo evento es detectable por identidad, así que el transporte puede ser tosco sin consecuencias.
-  </Card>
-  <Card icon="🧾" title="Auditoría real">
-    La historia es lo que se persiste, no un subproducto, de modo que reconstruir cualquier versión anterior es recorrer menos grafo.
-  </Card>
-</Cards>
+**Serialización trivial**
+
+El fichero en disco es la lista de eventos tal cual, sin conversión ni reconstrucción de índices al escribir.
+
+**Escritura incremental**
+
+Guardar tras una edición es añadir bytes al final del archivo, sin reescribir lo anterior ni compactar nada.
+
+**Idempotencia gratis**
+
+Recibir dos veces el mismo evento es detectable por identidad, así que el transporte puede ser tosco sin consecuencias.
+
+**Auditoría real**
+
+La historia es lo que se persiste, no un subproducto, de modo que reconstruir cualquier versión anterior es recorrer menos grafo.
 
 La escritura incremental merece un comentario aparte porque es la ventaja que más cambia la experiencia de uso y la que menos se menciona. En un CRDT convencional, persistir el documento implica volcar o actualizar una estructura grande, y las bibliotecas resuelven eso con formatos comprimidos que hay que regenerar cada cierto tiempo. Aquí el guardado es un anexado al final de un archivo, la operación más barata que ofrece cualquier sistema de ficheros, y su coste es proporcional a lo que el usuario acaba de escribir y no a lo que el documento ya contenía.
 
-<Callout type="tip" title="La codificación por tramos también se aplica aquí, y mejor">
+**La codificación por tramos también se aplica aquí, y mejor**
+
 Igual que en un CRDT los caracteres consecutivos de un mismo autor se agrupan, aquí se agrupan las operaciones: una ráfaga de tecleo del mismo agente, con contadores consecutivos e índices que avanzan de uno en uno, se representa como un solo tramo con longitud. La diferencia es que este registro no se fragmenta con el uso, porque nadie edita el pasado del grafo, mientras que la estructura de un CRDT sí se fragmenta cada vez que alguien vuelve sobre lo escrito. Es la razón de que la compresión se comporte mejor sobre eventos que sobre elementos.
-</Callout>
 
 ## El estado del documento como función derivada
 
@@ -135,15 +132,15 @@ Esto no es gratis, y conviene decir con claridad qué se paga. Derivar el estado
 
 Hay una segunda contrapartida que conviene anticipar porque cambia el diseño del producto y no solo el del algoritmo: el registro crece de forma monótona y nada lo reduce por sí solo. En un CRDT esa acumulación estaba escondida dentro de la estructura y se percibía como memoria; aquí está explícita en un archivo cuyo tamaño se puede mirar. Es más honesta y también más incómoda, porque obliga a decidir de forma consciente cuánta historia se conserva, dónde se corta si se corta y qué se pierde al hacerlo. Esa decisión existía antes igual, solo que nadie la tomaba.
 
-<Callout type="dios" title="Es la separación entre el libro de asientos y el balance, aplicada a la edición de texto">
-Hay un patrón que la ingeniería de datos lleva medio siglo redescubriendo bajo nombres distintos, y reconocerlo aquí convierte a Eg-walker de truco ingenioso en instancia de algo mucho más general. En contabilidad se distingue entre el **libro de asientos**, que es inmutable, solo-añadir y donde vive la verdad, y el **balance**, que es una agregación derivada, cara de recomputar desde cero y que se mantiene al día de forma incremental. En bases de datos esa misma distinción aparece como registro de transacciones frente a tablas materializadas; en arquitectura de aplicaciones, como abastecimiento por eventos frente a proyecciones. En todos los casos la moraleja es idéntica y contraintuitiva: **guardar la historia y derivar el estado sale más barato que guardar el estado, siempre que la historia se pueda escribir sin reescribirla**. Lo que distingue este resultado es que el texto colaborativo parecía el peor candidato imaginable para ese patrón. Un CRDT de secuencia es, mirado con esta lente, un balance que se ha vuelto más grande que el libro de asientos que lo generó, porque cada línea del libro deja en el balance un residuo permanente que ya no se puede agregar con nada. El error no estaba en materializar, estaba en que la materialización no era una agregación: era una acumulación. Y la razón profunda de que Eg-walker funcione es que **el andamio de la fusión resulta ser agregable en un sentido en que las lápidas no lo eran**, porque el orden relativo entre dos caracteres, una vez que todas las réplicas han visto ambos, deja de ser una hipótesis que haya que poder revisar y pasa a ser un hecho consolidado que el texto visible ya expresa por sí mismo. Ahí está la palanca completa. La consecuencia de diseño que conviene llevarse más allá de este algoritmo es una pregunta que se puede hacer a cualquier estructura replicada que resulte cara: qué parte de lo que estoy guardando es un hecho, qué parte es andamio de una integración que ya terminó, y si el andamio es reconstruible a partir de los hechos. Cuando la respuesta a lo tercero es que sí, guardarlo es una decisión, no una necesidad, y es exactamente la decisión que hay que revisar.
-</Callout>
+**Es la separación entre el libro de asientos y el balance, aplicada a la edición de texto**
 
-<Challenge title="Modela tu documento como grafo de eventos">
+Hay un patrón que la ingeniería de datos lleva medio siglo redescubriendo bajo nombres distintos, y reconocerlo aquí convierte a Eg-walker de truco ingenioso en instancia de algo mucho más general. En contabilidad se distingue entre el **libro de asientos**, que es inmutable, solo-añadir y donde vive la verdad, y el **balance**, que es una agregación derivada, cara de recomputar desde cero y que se mantiene al día de forma incremental. En bases de datos esa misma distinción aparece como registro de transacciones frente a tablas materializadas; en arquitectura de aplicaciones, como abastecimiento por eventos frente a proyecciones. En todos los casos la moraleja es idéntica y contraintuitiva: **guardar la historia y derivar el estado sale más barato que guardar el estado, siempre que la historia se pueda escribir sin reescribirla**. Lo que distingue este resultado es que el texto colaborativo parecía el peor candidato imaginable para ese patrón. Un CRDT de secuencia es, mirado con esta lente, un balance que se ha vuelto más grande que el libro de asientos que lo generó, porque cada línea del libro deja en el balance un residuo permanente que ya no se puede agregar con nada. El error no estaba en materializar, estaba en que la materialización no era una agregación: era una acumulación. Y la razón profunda de que Eg-walker funcione es que **el andamio de la fusión resulta ser agregable en un sentido en que las lápidas no lo eran**, porque el orden relativo entre dos caracteres, una vez que todas las réplicas han visto ambos, deja de ser una hipótesis que haya que poder revisar y pasa a ser un hecho consolidado que el texto visible ya expresa por sí mismo. Ahí está la palanca completa. La consecuencia de diseño que conviene llevarse más allá de este algoritmo es una pregunta que se puede hacer a cualquier estructura replicada que resulte cara: qué parte de lo que estoy guardando es un hecho, qué parte es andamio de una integración que ya terminó, y si el andamio es reconstruible a partir de los hechos. Cuando la respuesta a lo tercero es que sí, guardarlo es una decisión, no una necesidad, y es exactamente la decisión que hay que revisar.
+
+**Modela tu documento como grafo de eventos**
+
 1. Toma una sesión de edición corta y escríbela a mano como lista de eventos con identidad, padres y operación con índice.
 2. Introduce a propósito una rama concurrente y comprueba que los índices de las dos ramas son mutuamente incorrectos.
 3. Serializa tu lista a un archivo y verifica que añadir una edición nueva solo requiere anexar bytes al final.
 4. Compara el tamaño de esa serialización con el volcado de la misma sesión en la biblioteca de CRDT que uses.
 5. Escribe la función que recibe dos eventos y responde si uno precede al otro, si son iguales o si son concurrentes.
 6. Anota qué pregunta de tu producto necesita el grafo entero y cuál se responde solo con el texto derivado.
-</Challenge>

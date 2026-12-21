@@ -7,18 +7,12 @@ position: "15.2"
 duration: "18 min"
 ---
 
-<Lead>
 Entre no saber nada y saberlo todo hay exactamente cuatro paradas útiles, y conviene recorrerlas en orden porque cada una se entiende como la respuesta al defecto de la anterior. La primera no necesita saber nada de tus consultas y por eso las ejecuta todas. La segunda pregunta a la escritura qué tablas tocó y a la consulta qué tablas lee. La tercera se atreve a mirar dentro del predicado. La cuarta deja de reconsultar por completo y se dedica a mantener el resultado al día como quien lleva una contabilidad. No hay una ganadora: hay un eje donde a cada paso pagas más memoria y más metadatos por menos trabajo en cada escritura, y elegir posición en ese eje es la decisión de arquitectura de la que depende cómo se comporta tu aplicación cuando la base crece.
-</Lead>
-
-<Goals>
 
 - Implementar y medir el barrido total, y entender por qué su verdadero coste no está donde parece.
 - Aplicar la invalidación por tabla, calibrar sus falsos positivos y blindarse contra sus falsos negativos.
 - Registrar el conjunto de lectura de una consulta o evaluar su predicado contra la fila escrita, y saber qué garantiza cada opción.
 - Situar cualquier motor real sobre el eje de precisión frente a coste, en lugar de comparar por características.
-
-</Goals>
 
 ## Reconsultar todo: el barrido
 
@@ -61,9 +55,9 @@ Su comportamiento es el de un filtro conservador: produce falsos positivos con t
 
 Antes de saltar al peldaño siguiente conviene agotar un peldaño intermedio que cuesta muy poco y rinde mucho: invalidar por tabla más clave de partición. Casi todas las aplicaciones tienen un eje natural por el que sus datos se reparten —el proyecto, el documento, el espacio de trabajo, el día— y casi todas sus consultas están acotadas por ese eje. Si la escritura informa de la partición que tocó y la suscripción declara la suya, la intersección se afina de golpe sin analizar ningún predicado, sin representar ninguna consulta de forma estructurada y sin dejar de tomar el informe del motor. Es la mejor relación entre precisión ganada y complejidad añadida de toda la escalera, y es también la que se salta más gente porque no aparece en la literatura con un nombre propio.
 
-<Callout type="warn" title="Los falsos negativos entran por las tablas que no ves">
+**Los falsos negativos entran por las tablas que no ves**
+
 La invalidación por tabla solo es segura si el informe de escritura es completo, y hay cuatro vías clásicas por las que deja de serlo. Los disparadores que escriben en tablas que tu sentencia no nombra. Las claves foráneas con borrado o actualización en cascada, que modifican filas de otra tabla sin que aparezca en tu SQL. Las vistas, que leen de tablas que la declaración de la consulta no menciona si la extraes de la sentencia en lugar del plan. Y las tablas virtuales de búsqueda de texto completo, que se mantienen por su lado. La regla de supervivencia es tomar el informe del motor y nunca de tu propio análisis: los ganchos de fila del motor ven las cascadas y los disparadores, tu lectura del SQL no.
-</Callout>
 
 ## Invalidar por dependencia: mirar dentro del predicado
 
@@ -84,7 +78,8 @@ function afecta(suscripcion, cambio) {
 
 Aquí aparece el límite duro de todo el peldaño, y conviene enunciarlo porque es el que empuja hacia la cuarta estrategia. El razonamiento por fila funciona impecablemente para filtros sobre una sola tabla y se vuelve resbaladizo en cuanto hay uniones o agregaciones. En una unión, una fila escrita en el lado derecho afecta al resultado solo si existe alguna fila del lado izquierdo que case con ella, y averiguarlo exige consultar. En una agregación, la fila que cambia el recuento puede no aparecer en el resultado en absoluto. Y con orden y límite, una fila que cae fuera de la ventana visible puede desplazar a otra que sí estaba dentro. Se pueden tratar todos esos casos, pero tratarlos consiste, literalmente, en implementar la cuarta estrategia.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   E[Una transaccion confirmada] --> A[Reconsultar todo]
   E --> B[Invalidar por tabla]
   E --> C[Invalidar por dependencia]
@@ -95,24 +90,26 @@ Aquí aparece el límite duro de todo el peldaño, y conviene enunciarlo porque 
   D --> D1[Coste minimo por escritura y estado que sostener]
   class A1 t-red
   class B1 t-yellow
-  class D1 t-green`} />
+  class D1 t-green
+```
 
 ## El eje: qué compras en cada peldaño
 
-<Cards>
-  <Card icon="🧹" title="Barrido total">
-    Sin metadatos y sin falsos negativos. El coste crece con el número de consultas vivas y con la frecuencia de escritura. Es la línea base correcta y la referencia contra la que se mide todo lo demás.
-  </Card>
-  <Card icon="🗂️" title="Por tabla">
-    Un conjunto de nombres por consulta y otro por transacción. Recorta la mayor parte del trabajo con diez líneas y sobrevive a casi cualquier aplicación real si el esquema separa lo volátil de lo estable.
-  </Card>
-  <Card icon="🔎" title="Por dependencia">
-    Predicados inspeccionables y evaluación contra la fila cambiada. Alta precisión sobre filtros simples, y una frontera clara en cuanto entran uniones, agregados o ventanas ordenadas.
-  </Card>
-  <Card icon="♻️" title="Mantenimiento incremental">
-    No reconsulta: propaga el cambio a través de los operadores. El coste por escritura deja de depender del tamaño de los datos, y a cambio hay que sostener estado intermedio en memoria.
-  </Card>
-</Cards>
+**Barrido total**
+
+Sin metadatos y sin falsos negativos. El coste crece con el número de consultas vivas y con la frecuencia de escritura. Es la línea base correcta y la referencia contra la que se mide todo lo demás.
+
+**Por tabla**
+
+Un conjunto de nombres por consulta y otro por transacción. Recorta la mayor parte del trabajo con diez líneas y sobrevive a casi cualquier aplicación real si el esquema separa lo volátil de lo estable.
+
+**Por dependencia**
+
+Predicados inspeccionables y evaluación contra la fila cambiada. Alta precisión sobre filtros simples, y una frontera clara en cuanto entran uniones, agregados o ventanas ordenadas.
+
+**Mantenimiento incremental**
+
+No reconsulta: propaga el cambio a través de los operadores. El coste por escritura deja de depender del tamaño de los datos, y a cambio hay que sostener estado intermedio en memoria.
 
 Merece la pena tener presente que este eje no lo inventó nadie del mundo del navegador. Es el mismo que recorrió la literatura de bases de datos al buscar aislamiento serializable, donde bloquear la tabla entera equivale al segundo peldaño, bloquear las filas leídas equivale al conjunto de lectura, y el bloqueo por predicado apareció exactamente para tapar el agujero de las lecturas fantasma que aquí acabamos de encontrar. Que un problema de refresco de interfaces reproduzca peldaño por peldaño la escalera del control de concurrencia no es una analogía forzada: en ambos casos la pregunta subyacente es si una escritura interfiere con una lectura ya realizada, y las respuestas posibles a esa pregunta son las que son.
 
@@ -133,19 +130,19 @@ function afectadas(aviso) {
 
 El orden de esa cascada no es decorativo: cada etapa tiene que ser más barata que la siguiente y descartar más que ella, porque de lo contrario estás pagando el filtro caro sobre candidatos que el filtro barato habría eliminado. Es el mismo principio con el que un motor coloca los predicados más selectivos primero, aplicado a un problema que ni siquiera parece de bases de datos.
 
-<Callout type="tip" title="Deja siempre una escotilla al barrido total">
+**Deja siempre una escotilla al barrido total**
+
 Cualquier estrategia precisa acabará teniendo un caso que no contempla: una migración que reescribe media base, una restauración desde copia de seguridad, un lote de sincronización que llega por un camino distinto al de tus escrituras normales. Expón una operación explícita que declare invalidado todo y fuerce el barrido, y llámala desde esos caminos excepcionales. Cuesta cinco líneas y convierte una clase entera de fallos silenciosos en un refresco de más que nadie va a notar.
-</Callout>
 
-<Callout type="dios" title="Al subir de peldaño estás escribiendo un optimizador cuyos errores no se ven">
+**Al subir de peldaño estás escribiendo un optimizador cuyos errores no se ven**
+
 Merece la pena detenerse en la naturaleza exacta de lo que compras y de lo que vendes al moverte por esta escalera, porque el intercambio no es el que aparenta. Aparenta ser un intercambio entre rendimiento y complejidad, que es la clase de decisión con la que los ingenieros estamos cómodos. Es en realidad un intercambio entre rendimiento y una garantía, y las garantías se pierden de una manera mucho más traicionera que el rendimiento. El barrido total es correcto por una razón que no depende de tu criterio: no razona, y por tanto no puede razonar mal. En el momento en que declaras tablas leídas, registras conjuntos de lectura o evalúas predicados, has empezado a construir un componente que emite juicios sobre la relación entre escrituras y consultas, y ese componente es exactamente un optimizador de consultas en miniatura, con la diferencia crucial de que un optimizador de verdad es incorrecto de forma ruidosa —devuelve filas equivocadas, el conjunto de pruebas se pone rojo— mientras que el tuyo es incorrecto en silencio. Un falso negativo no produce ninguna excepción, ninguna traza y ningún fallo reproducible: produce una pantalla que se quedó quieta, y el usuario que la ve no tiene ningún vocabulario para reportarla más allá de decir que a veces hay que recargar. Esa asimetría debería gobernar todas tus decisiones en este terreno, y se concreta en un principio que conviene grabar: **sesga siempre el error hacia el exceso**. Cuando dudes de si una consulta está afectada, declárala afectada; cuando un camino de escritura sea nuevo o excepcional, haz que invalide de más; cuando tengas que elegir entre un metadato preciso y difícil de mantener y otro conservador y trivial, quédate con el conservador. Un refresco de más cuesta microsegundos y lo absorbe la comparación de resultados sin repintar nada; un refresco de menos cuesta la confianza del usuario en que lo que ve es lo que hay, que es precisamente la única cosa que local-first prometía y que ninguna optimización posterior puede devolverte.
-</Callout>
 
-<Challenge title="Recorre la escalera con números">
+**Recorre la escalera con números**
+
 1. Implementa el barrido total con agrupación por ráfaga y mide su coste con veinte suscripciones vivas y una importación de mil filas.
 2. Añade la comparación estructural del resultado antes de entregar y vuelve a medir, contando ahora repintados en lugar de milisegundos.
 3. Implementa la invalidación por tabla tomando el informe de escritura del gancho de fila del motor, no de tu lectura del SQL. Verifica que detecta un borrado en cascada.
 4. Instrumenta la tasa de falsos positivos: cuenta cuántas reejecuciones producen un resultado idéntico al anterior. Si pasa del ochenta por ciento, revisa qué tabla los provoca.
 5. Convierte una de tus consultas más vivas a predicado estructurado y evalúalo contra las filas escritas. Compara reejecuciones contra la versión por tabla.
 6. Escribe a mano el caso que tu implementación precisa no detecta, demuéstralo con una prueba y decide si lo arreglas o lo cubres con la escotilla al barrido.
-</Challenge>

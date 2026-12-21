@@ -7,18 +7,12 @@ position: "25.3"
 duration: "21 min"
 ---
 
-<Lead>
 Hay una asimetría curiosa en la evolución del almacenamiento en Android. El acceso a los medios se volvió más estrecho pero siguió siendo una API de consulta, con colecciones, columnas y proyecciones. El acceso a documentos arbitrarios tomó el camino contrario: se convirtió en una delegación pura, donde la aplicación no busca nada, no enumera nada y no sabe nada hasta que un ser humano señala con el dedo un objeto concreto en una interfaz que el sistema controla y la aplicación no puede ni ver ni manipular. Esa inversión es deliberada y tiene un nombre técnico incómodo, porque no se trata de un marco de acceso al almacenamiento sino de un protocolo de consentimiento con forma de selector de ficheros. Entenderlo así explica de golpe casi todas sus rarezas: por qué no hay rutas, por qué las referencias hay que guardarlas, por qué el número de concesiones tiene un tope, y por qué recorrer un directorio elegido por el usuario es órdenes de magnitud más lento que recorrer uno propio.
-</Lead>
-
-<Goals>
 
 - Distinguir la apertura de un documento existente, la creación de uno nuevo y la obtención de una copia efímera.
 - Lanzar los contratos correspondientes desde Compose y filtrar candidatos por tipo MIME.
 - Obtener y conservar concesiones persistentes sobre documentos y sobre árboles, respetando sus límites.
 - Medir el coste real del modelo y elegir la API adecuada cuando hay que recorrer muchos elementos.
-
-</Goals>
 
 ## Tres acciones que parecen la misma y no lo son
 
@@ -75,7 +69,8 @@ Tomar la concesión de forma persistente es obligatorio y hay que hacerlo en el 
 
 La conclusión de diseño es que las concesiones persistentes son recursos escasos y deben tratarse como tales: se guarda el árbol, no sus hijos; se enumeran las concesiones vigentes al arrancar; y se liberan explícitamente las que ya no se usan, porque nadie lo hará por ti y alcanzar el tope produce un fallo tardío y difícil de reproducir.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[La app necesita ficheros ajenos] --> B{Que necesita exactamente}
   B -->|leer una vez| C[Obtener contenido]
   B -->|referencia estable| D[Abrir documento]
@@ -87,7 +82,8 @@ La conclusión de diseño es que las concesiones persistentes son recursos escas
   F --> H
   H --> I[Guardar la referencia en almacenamiento propio]
   I --> J[Reinicio del dispositivo]
-  J --> K[La concesion sigue viva hasta desinstalar o revocar]`} />
+  J --> K[La concesion sigue viva hasta desinstalar o revocar]
+```
 
 ## El coste que no aparece en la documentación
 
@@ -123,29 +119,30 @@ contentResolver.openOutputStream(uri, "wt")?.use { salida ->
 
 Queda un límite que conviene conocer antes de prometer funcionalidad: hay directorios que el selector no permite elegir. La raíz del almacenamiento interno y los directorios de datos de otras aplicaciones están vetados desde la API 30, y ninguna insistencia los abre. Si un requisito de producto depende de acceder ahí, el requisito está mal planteado.
 
-<Cards>
-  <Card icon="🔗" title="Delegación, no permiso">
-    No se pide acceso al almacenamiento: se pide un objeto concreto que el usuario señala.
-  </Card>
-  <Card icon="🌳" title="Guarda el árbol">
-    Una concesión por directorio de trabajo; una por fichero agota el tope y rompe la aplicación.
-  </Card>
-  <Card icon="⏱️" title="Toma el permiso ya">
-    La persistencia se solicita en el instante del resultado; después la ventana está cerrada.
-  </Card>
-  <Card icon="🐌" title="Cada método, una llamada">
-    Listar con la abstracción cómoda multiplica las llamadas entre procesos; consulta con proyección.
-  </Card>
-</Cards>
+**Delegación, no permiso**
 
-<Callout type="dios" title="No hay ficheros al otro lado, y esa es exactamente la idea">
+No se pide acceso al almacenamiento: se pide un objeto concreto que el usuario señala.
+
+**Guarda el árbol**
+
+Una concesión por directorio de trabajo; una por fichero agota el tope y rompe la aplicación.
+
+**Toma el permiso ya**
+
+La persistencia se solicita en el instante del resultado; después la ventana está cerrada.
+
+**Cada método, una llamada**
+
+Listar con la abstracción cómoda multiplica las llamadas entre procesos; consulta con proyección.
+
+**No hay ficheros al otro lado, y esa es exactamente la idea**
+
 La resistencia que casi todo el mundo siente ante este marco viene de una expectativa que la plataforma abandonó hace años: la de que detrás de una referencia hay un fichero en un disco. No lo hay necesariamente. El proveedor que atiende la referencia puede ser un servicio de almacenamiento en la nube que descarga bajo demanda, un gestor de documentos cifrados que descifra al abrir, una aplicación que genera el contenido en el momento, o un perfil de trabajo separado del personal por una frontera que tu proceso no puede cruzar. Todas las peculiaridades que resultan molestas se derivan de esa generalidad. No hay ruta porque no hay sistema de ficheros común. No hay tamaño fiable porque el objeto puede no existir aún materialmente. No se puede escribir en mitad de un fichero con garantías porque el proveedor puede estar sincronizando. No se puede listar rápido porque cada respuesta puede requerir una consulta remota. Y no se puede recorrer libremente porque el consentimiento se otorgó sobre un nodo del árbol y no sobre un volumen. Cuando se acepta esa descripción, el diseño correcto aparece solo: la aplicación no trabaja sobre los documentos ajenos sino sobre copias propias, importa de forma explícita, exporta de forma explícita, y trata cada lectura y cada escritura como una operación de red que puede tardar, fallar o encontrarse con que el objeto ya no existe. El error caro no es técnico sino conceptual, y consiste en construir la lógica de la aplicación asumiendo un directorio local con el que se puede contar, para descubrir meses después que la mitad de los usuarios lo tenían apuntando a un servicio remoto, que las operaciones en lote tardaban minutos, y que la referencia guardada en la base de datos había dejado de resolver porque alguien renombró una carpeta desde otro dispositivo. Delegar la elección al usuario es liberador precisamente porque también delega el control, y una aplicación seria diseña para no tenerlo.
-</Callout>
 
-<Challenge title="Pon el marco bajo presión">
+**Pon el marco bajo presión**
+
 1. Pide un documento con la acción de obtener contenido, guarda la referencia y vuelve a abrirla tras reiniciar la aplicación; explica el fallo.
 2. Repite con la acción de abrir documento y concesión persistente, y comprueba que sobrevive incluso a un reinicio del dispositivo.
 3. Elige un árbol con doscientos ficheros y cronometra el listado con la abstracción de conveniencia frente a una consulta con proyección.
 4. Toma concesiones persistentes en bucle hasta alcanzar el tope de la aplicación y anota el error exacto que produce.
 5. Intenta seleccionar la raíz del almacenamiento interno y el directorio de datos de otra aplicación, y documenta qué ofrece el selector en su lugar.
-</Challenge>

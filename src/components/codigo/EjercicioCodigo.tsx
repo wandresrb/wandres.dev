@@ -34,12 +34,12 @@ function Bloque(props: {
     if (padre) props.montar(padre);
   });
   return (
-    <div class="wandres-code-block my-0">
-      <div class="wandres-code-caption">
-        <span class="wandres-code-name">{props.titulo}</span>
-        <span class="wandres-code-language">{nombres[props.lenguaje]}</span>
+    <div class="code-figure my-0">
+      <div class="code-caption">
+        <span class="code-name">{props.titulo}</span>
+        <span class="code-language">{nombres[props.lenguaje]}</span>
         <Show when={props.pista}>
-          <span class="wandres-code-language ml-auto hidden sm:inline">
+          <span class="code-language ml-auto hidden sm:inline">
             {props.pista}
           </span>
         </Show>
@@ -47,7 +47,7 @@ function Bloque(props: {
           {(accion) => (
             <button
               type="button"
-              class={["wandres-code-action", { "ml-auto": !props.pista }]}
+              class={["code-action", { "ml-auto": !props.pista }]}
               onClick={() => accion().hacer()}
             >
               {accion().texto}

@@ -7,18 +7,12 @@ position: "14.3"
 duration: "22 min"
 ---
 
-<Lead>
 La palabra `reified` tiene fama de magia, y esa fama es exactamente el problema. Quien la usa sin entenderla la percibe como un permiso caprichoso que el compilador concede a algunas funciones y niega a otras, y acaba escribiendo la marca de inserción por superstición, para que le deje hacer una comprobación de tipo. La realidad es que no hay nada mágico aquí, y que la palabra clave no añade ninguna capacidad nueva a la máquina: se limita a aprovechar que, gracias a la inserción, el código de la función acaba viviendo en un punto donde el tipo concreto todavía se conoce. Entender eso convierte tres cosas aparentemente sin relación en una sola: por qué la plataforma borra los tipos, por qué medio ecosistema Java pasa objetos de clase como argumentos extra, y por qué Kotlin puede escribir una conversión segura genérica en una línea mientras Java necesita una fábrica.
-</Lead>
-
-<Goals>
 
 - Explicar qué es el borrado de tipos, por qué se adoptó y qué información sobrevive realmente en el código compilado.
 - Reconocer los errores del compilador que delatan un parámetro de tipo borrado y traducirlos a su causa.
 - Describir la sustitución que hace la inserción para que un parámetro de tipo pase a ser un tipo concreto.
 - Delimitar qué preguntas sigue sin poder responder un parámetro conservado y qué herramienta cubre el resto.
-
-</Goals>
 
 ## El borrado y sus consecuencias
 
@@ -41,9 +35,9 @@ fun <T> filtrarIngenuo(entrada: List<Any>): List<T> {
 }
 ```
 
-<Callout type="warn" title="La conversión no comprobada es una promesa que nadie verifica">
+**La conversión no comprobada es una promesa que nadie verifica**
+
 El rodeo habitual consiste en silenciar el problema con una conversión y una supresión de advertencias. Funciona en el sentido de que compila, pero traslada el fallo desde el punto donde estaba el error hasta un punto arbitrario y posterior, cuando alguien lea de la colección y reciba un tipo que no esperaba. La advertencia de conversión no comprobada no es ruido: señala exactamente el lugar donde el compilador dejó de poder garantizar el sistema de tipos y donde el programa pasó a depender de que el programador tuviera razón.
-</Callout>
 
 El ecosistema Java resolvió esto durante dos décadas con una convención explícita: si la función necesita conocer el tipo, se le pasa un objeto de clase como argumento adicional. Es el motivo por el que tantas interfaces de serialización, de inyección o de acceso a datos tienen firmas que reciben una clase junto con los datos. La convención funciona, pero contamina todas las llamadas y no sirve para tipos con argumentos propios, porque el objeto de clase también está borrado.
 
@@ -68,12 +62,14 @@ inline fun <reified T> List<Any>.soloDe(): List<T> = filter { it is T }.map { it
 val usuarios: List<Usuario> = mezcla.soloDe()
 ```
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Punto de llamada: el tipo concreto se conoce] --> B[Se copia el cuerpo de la funcion]
   B --> C[Cada aparicion de T se sustituye por el tipo real]
   C --> D[La comprobacion is y la referencia de clase ya son validas]
   E[Funcion generica sin insercion] --> F[Un solo cuerpo compilado para todos los tipos]
-  F --> G[T se borra a la cota superior]`} />
+  F --> G[T se borra a la cota superior]
+```
 
 El efecto sobre las firmas es inmediato y explica la diferencia estética entre las interfaces de Kotlin y las de Java. El objeto de clase deja de ser necesario como argumento, porque el tipo viaja en el argumento de tipo y se materializa dentro. La llamada pierde la redundancia y el compilador recupera la capacidad de inferir.
 
@@ -97,17 +93,17 @@ fun <U> intermediaria(): List<U> = crearLista()          // error: U no esta con
 inline fun <reified U> intermediaria2(): List<U> = crearLista()   // valido
 ```
 
-<Cards>
-  <Card icon="⚙️" title="Lo que sí se puede">
-    Comprobar con `is`, convertir con `as` y `as?`, obtener la referencia de clase, crear un arreglo del tipo y llamar a otras funciones con parámetros conservados.
-  </Card>
-  <Card icon="🚫" title="Lo que no se puede">
-    Instanciar el tipo con un constructor, usarlo como receptor de miembros estáticos o pasarlo a una función que espere un parámetro conservado desde un contexto que no lo conserve.
-  </Card>
-  <Card icon="🧬" title="Lo que solo se recupera a medias">
-    Los argumentos internos de un tipo genérico. Un `List<String>` conservado permite comprobar que algo es una lista, pero no que sus elementos sean textos.
-  </Card>
-</Cards>
+**Lo que sí se puede**
+
+Comprobar con `is`, convertir con `as` y `as?`, obtener la referencia de clase, crear un arreglo del tipo y llamar a otras funciones con parámetros conservados.
+
+**Lo que no se puede**
+
+Instanciar el tipo con un constructor, usarlo como receptor de miembros estáticos o pasarlo a una función que espere un parámetro conservado desde un contexto que no lo conserve.
+
+**Lo que solo se recupera a medias**
+
+Los argumentos internos de un tipo genérico. Un `List<String>` conservado permite comprobar que algo es una lista, pero no que sus elementos sean textos.
 
 Esa tercera tarjeta es la trampa que hay que ver venir. Cuando el tipo conservado es a su vez genérico, la comprobación que el compilador puede generar solo alcanza a la clase externa, porque lo que hay dentro sigue borrado en tiempo de ejecución. El resultado es una comprobación que compila, no advierte de nada y devuelve verdadero para cualquier lista, sea cual sea su contenido.
 
@@ -145,14 +141,14 @@ inline fun <reified T : Activity> Context.abrir() =
 
 Ese último ejemplo condensa el nivel entero en dos líneas. La marca de inserción está por el parámetro conservado y no por el rendimiento; el cuerpo es mínimo, así que la duplicación es despreciable; el tipo se materializa como referencia de clase en cada punto de llamada; y la firma resultante comunica la intención mejor que cualquier comentario. Es la forma canónica que conviene reconocer al leer código ajeno y reproducir al escribir el propio.
 
-<Callout type="dios" title="Conservar un tipo no derrota al borrado: lo esquiva moviendo la pregunta al único sitio donde tiene respuesta">
-Conviene enunciar con precisión lo que este mecanismo es y lo que no es, porque la formulación popular lo describe mal y esa descripción produce expectativas que el lenguaje no puede cumplir. Kotlin no ha añadido genéricos conservados a la máquina virtual, no genera una clase por cada argumento de tipo y no ha derogado el borrado; sobre esa plataforma sigue habiendo una sola clase de lista y sigue sin haber ninguna forma de preguntarle a un objeto cuáles eran sus argumentos de tipo. Lo que hace es infinitamente más modesto y bastante más elegante: observa que la información que falta dentro del cuerpo de la función sí está disponible en el punto de llamada, y usa la inserción para llevar el cuerpo hasta donde la información está, en vez de intentar llevar la información hasta el cuerpo. Es una inversión de la dirección del problema, y de ella se derivan todas sus propiedades, incluidas las incómodas. Explica por qué la marca de inserción es obligatoria, porque sin copia no hay punto de llamada donde especializar. Explica por qué la propiedad se contagia hacia arriba en la cadena de llamadas, porque cada eslabón necesita a su vez conocer el tipo estáticamente. Explica por qué no se puede invocar un constructor, porque saber qué tipo es no equivale a tener acceso a cómo se construye. Y explica por qué lo interno de un tipo genérico sigue perdido, porque la sustitución produce código que la máquina tiene que poder ejecutar, y la máquina sigue sin saber nada de argumentos de tipo. Quien interioriza que aquí no hay más que una sustitución textual dirigida por el compilador deja de sorprenderse con las limitaciones y empieza a predecirlas, que es la diferencia entre usar la palabra clave y entender por qué existe.
-</Callout>
+**Conservar un tipo no derrota al borrado: lo esquiva moviendo la pregunta al único sitio donde tiene respuesta**
 
-<Challenge title="Recupera el tipo y encuentra sus límites">
+Conviene enunciar con precisión lo que este mecanismo es y lo que no es, porque la formulación popular lo describe mal y esa descripción produce expectativas que el lenguaje no puede cumplir. Kotlin no ha añadido genéricos conservados a la máquina virtual, no genera una clase por cada argumento de tipo y no ha derogado el borrado; sobre esa plataforma sigue habiendo una sola clase de lista y sigue sin haber ninguna forma de preguntarle a un objeto cuáles eran sus argumentos de tipo. Lo que hace es infinitamente más modesto y bastante más elegante: observa que la información que falta dentro del cuerpo de la función sí está disponible en el punto de llamada, y usa la inserción para llevar el cuerpo hasta donde la información está, en vez de intentar llevar la información hasta el cuerpo. Es una inversión de la dirección del problema, y de ella se derivan todas sus propiedades, incluidas las incómodas. Explica por qué la marca de inserción es obligatoria, porque sin copia no hay punto de llamada donde especializar. Explica por qué la propiedad se contagia hacia arriba en la cadena de llamadas, porque cada eslabón necesita a su vez conocer el tipo estáticamente. Explica por qué no se puede invocar un constructor, porque saber qué tipo es no equivale a tener acceso a cómo se construye. Y explica por qué lo interno de un tipo genérico sigue perdido, porque la sustitución produce código que la máquina tiene que poder ejecutar, y la máquina sigue sin saber nada de argumentos de tipo. Quien interioriza que aquí no hay más que una sustitución textual dirigida por el compilador deja de sorprenderse con las limitaciones y empieza a predecirlas, que es la diferencia entre usar la palabra clave y entender por qué existe.
+
+**Recupera el tipo y encuentra sus límites**
+
 1. Escribe una función genérica corriente que intente comprobar el tipo de su parámetro, lee el error y explícalo en términos de cuántos cuerpos se compilan.
 2. Convierte esa función en insertable con el parámetro conservado y describe qué queda escrito en cada punto de llamada.
 3. Sustituye una firma que reciba un objeto de clase por otra con parámetro conservado, y razona qué gana y qué pierde quien la consume.
 4. Comprueba con un parámetro conservado genérico si un valor es una lista de textos, observa el resultado y explica por qué no es el esperado.
 5. Intenta llamar a una función con parámetro conservado desde otra función genérica sin conservar. Traduce el error y encuentra las dos formas de arreglarlo.
-</Challenge>

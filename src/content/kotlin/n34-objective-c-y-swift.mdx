@@ -7,18 +7,12 @@ position: "34.4"
 duration: "24 min"
 ---
 
-<Lead>
 Hay una asimetría en el corazón de la interoperabilidad con Apple que conviene nombrar antes de estudiar nada más. Ir de Kotlin hacia Objective-C funciona extraordinariamente bien: las clases del sistema aparecen como clases de Kotlin, los protocolos como interfaces, los bloques como lambdas, y escribir contra Foundation desde Kotlin es más cómodo que hacerlo desde Objective-C. Ir en la otra dirección, exponer código Kotlin para que lo consuma una aplicación en Swift, ha significado durante casi una década atravesar Objective-C como intermediario, y ese intermediario no conoce los tipos por valor, ni las enumeraciones con carga, ni los genéricos serios. El resultado eran API que en Kotlin eran elegantes y en Swift llegaban planas. Esa es exactamente la brecha que el export directo lleva años cerrando.
-</Lead>
-
-<Goals>
 
 - Leer la proyección de clases, protocolos, categorías y bloques de Objective-C en el sistema de tipos de Kotlin.
 - Predecir cómo se traduce un selector en un nombre de función de Kotlin y por qué a veces aparece un sufijo.
 - Enumerar lo que pierde una API de Kotlin al exportarse como framework de Objective-C y controlarlo con anotaciones.
 - Situar el export directo a Swift y el consumo de paquetes Swift como dependencias.
-
-</Goals>
 
 ## Cómo se proyectan las clases y los protocolos
 
@@ -51,9 +45,9 @@ fun descargar(url: NSURL, alTerminar: (NSData?, NSError?) -> Unit) {
 }
 ```
 
-<Callout type="info" title="La herencia no es libre en ambos sentidos">
+**La herencia no es libre en ambos sentidos**
+
 Puedes heredar de una clase de Objective-C y puedes implementar sus protocolos, que es lo que permite escribir vistas y delegados enteros en Kotlin. Lo que no puedes es hacer que una clase de Objective-C herede de una de Kotlin: la jerarquía solo crece en una dirección, y por eso una arquitectura que quiera compartir lógica suele exponer objetos Kotlin como colaboradores y no como bases.
-</Callout>
 
 ## La aritmética de los nombres
 
@@ -91,14 +85,16 @@ class Sesion(private val token: String) {
 }
 ```
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Codigo Kotlin comun] --> B[Compilador nativo]
   B --> C[Framework con cabeceras Objective C]
   C --> D[Swift lo ve a traves del puente]
   D --> E[Se pierden valores enums con carga y genericos]
   B --> F[Export directo a Swift]
   F --> G[Swift ve tipos nativos sin NSObject]
-  H[Paquetes Swift como dependencia] --> B`} />
+  H[Paquetes Swift como dependencia] --> B
+```
 
 ## Lo que se pierde al pasar por Objective-C
 
@@ -110,9 +106,9 @@ Dos comportamientos merecen atención por sus consecuencias en tiempo de ejecuci
 
 Sobre esto último conviene ser preciso porque produce fugas de trabajo silenciosas. Cuando Swift cancela una tarea que estaba esperando a una función suspendida exportada, la corrutina del lado Kotlin no se entera automáticamente por el mismo mecanismo estructurado que usaría si el llamante fuese Kotlin. La consecuencia es que un trabajo caro puede seguir ejecutándose después de que la pantalla que lo pidió haya desaparecido. La solución habitual es no exponer funciones suspendidas desnudas sino un objeto con un ámbito propio y una operación de cancelación explícita, de modo que la frontera tenga un mando que Swift pueda accionar.
 
-<Callout type="warn" title="Un fallo silencioso muy caro">
+**Un fallo silencioso muy caro**
+
 Olvidar `@Throws` en una función que puede lanzar no produce ningún aviso de compilación y funciona perfectamente en las pruebas donde nada falla. El día que falle, la aplicación no lanzará una excepción capturable en Swift: se detendrá. Anotar la frontera es parte de definirla, no un adorno.
-</Callout>
 
 ## El export directo y los paquetes Swift
 
@@ -122,29 +118,30 @@ Kotlin 2.4 añadió además la pieza simétrica que faltaba: la posibilidad de d
 
 La consecuencia estratégica es que la pregunta de arquitectura cambia. Durante años, la decisión sobre qué poner en el módulo compartido estaba fuertemente condicionada por lo que sobrevivía al puente, y eso empujaba a compartir solo lógica pura y a dejar fuera cualquier cosa que dependiera del ecosistema Apple. A medida que ambas direcciones maduran, esa restricción técnica se afloja y la frontera vuelve a poder trazarse donde tiene sentido de diseño, que es donde debió estar siempre.
 
-<Cards>
-  <Card icon="🍎" title="Entrar en Objective-C">
-    Maduro y prácticamente transparente. Clases, protocolos, categorías y bloques se proyectan con reglas sistemáticas y predecibles.
-  </Card>
-  <Card icon="📦" title="Salir como framework">
-    Funciona en todas partes y es la opción por defecto, a cambio de aplanar lo sellado, lo genérico y lo que tiene valores por defecto.
-  </Card>
-  <Card icon="🔀" title="Export directo">
-    Evita el puente y conserva mucho más del diseño original. En evolución activa: conviene fijar versión y revisar la superficie generada.
-  </Card>
-  <Card icon="🧩" title="Paquetes Swift">
-    Desde 2.4 se pueden consumir como dependencias, lo que abre el ecosistema Swift moderno a los módulos de Kotlin.
-  </Card>
-</Cards>
+**Entrar en Objective-C**
 
-<Callout type="dios" title="La API que exportas hacia Swift no es tu API de Kotlin con otra sintaxis, es un producto distinto con otro público, y tratarla como una consecuencia automática de la primera es lo que hace que los equipos de iOS odien el código compartido">
+Maduro y prácticamente transparente. Clases, protocolos, categorías y bloques se proyectan con reglas sistemáticas y predecibles.
+
+**Salir como framework**
+
+Funciona en todas partes y es la opción por defecto, a cambio de aplanar lo sellado, lo genérico y lo que tiene valores por defecto.
+
+**Export directo**
+
+Evita el puente y conserva mucho más del diseño original. En evolución activa: conviene fijar versión y revisar la superficie generada.
+
+**Paquetes Swift**
+
+Desde 2.4 se pueden consumir como dependencias, lo que abre el ecosistema Swift moderno a los módulos de Kotlin.
+
+**La API que exportas hacia Swift no es tu API de Kotlin con otra sintaxis, es un producto distinto con otro público, y tratarla como una consecuencia automática de la primera es lo que hace que los equipos de iOS odien el código compartido**
+
 El modo de fallo más común en los proyectos multiplataforma no es técnico y no se arregla con ninguna anotación: consiste en diseñar la API pensando exclusivamente en cómo se lee desde Kotlin, generar el framework, y entregarlo al equipo de iOS con la expectativa implícita de que lo que era idiomático en un lado lo será en el otro. No lo será, y el motivo es estructural. Lo que en Kotlin es una jerarquía sellada que el compilador obliga a cubrir por completo llega a Swift como una jerarquía abierta con una rama por defecto que silenciará para siempre el caso que añadas el mes que viene; lo que en Kotlin es un constructor con seis parámetros de los cuales cinco tienen valor razonable llega como un inicializador que exige los seis, cada vez, en todos los puntos de uso; lo que en Kotlin es una función suspendida cancelable dentro de un ámbito estructurado llega como una función asíncrona cuya cancelación no viaja con la misma fidelidad. Ninguna de esas pérdidas es un fallo de la herramienta: son la consecuencia inevitable de proyectar un lenguaje sobre otro que no tiene esas categorías, y seguirán existiendo en alguna medida incluso cuando el export directo esté completo, porque dos lenguajes distintos nunca tienen exactamente las mismas categorías. La conclusión práctica es que la frontera merece diseño propio y no derivación automática. Un módulo compartido bien construido tiene dos superficies: la interna, donde el código se escribe con todo el vocabulario de Kotlin porque solo lo consume Kotlin, y la exportada, que es deliberadamente más pequeña, más plana, con nombres elegidos para leerse bien en Swift, con las excepciones anotadas, con lo que no debe salir marcado para que no salga, y revisada por alguien que escribe Swift a diario. Esa segunda superficie no es una traducción de la primera sino un producto con su propio criterio de calidad, y la señal inequívoca de que un proyecto lo ha entendido es que la capa envolvente escrita en Swift existe, es fina y está mantenida; la señal de que no lo ha entendido es que el equipo de iOS importa el framework directamente y se queja.
-</Callout>
 
-<Challenge title="Auditar la frontera hacia Swift">
+**Auditar la frontera hacia Swift**
+
 1. Genera el framework de un módulo tuyo y lee las cabeceras producidas. Localiza tres declaraciones cuya firma no se parezca a la de Kotlin y explica la regla que produjo cada una.
 2. Exporta una clase sellada con cuatro subclases y escribe en Swift el equivalente del `when`. Añade una quinta subclase y comprueba que Swift no te obliga a nada.
 3. Publica una función que pueda lanzar sin anotarla, provoca el fallo desde Swift y observa el resultado. Anótala con `@Throws` y repite.
 4. Aplica `@ObjCName`, `@HiddenFromObjC` y `@ShouldRefineInSwift` a tres declaraciones y compara la cabecera resultante con la anterior.
 5. Escribe una capa envolvente en Swift sobre esa superficie exportada y mide cuántas líneas hacen falta para que la API resulte idiomática. Ese número es el coste real de tu frontera.
-</Challenge>

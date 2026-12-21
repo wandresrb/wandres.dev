@@ -7,18 +7,12 @@ position: "32.4"
 duration: "22 min"
 ---
 
-<Lead>
 Hay una frontera muy concreta que un procesador de símbolos no puede cruzar por diseño: puede escribir ficheros nuevos, pero no puede tocar ni una coma de los que ya existen. Si tu objetivo es añadir un método a una clase declarada por el usuario, cambiar el cuerpo de una función, hacer que una clase final deje de serlo o insertar código antes y después de cada llamada, KSP no te sirve, y no por una limitación accidental que alguna versión futura vaya a levantar, sino porque su modelo de ejecución se apoya justamente en no modificar nada. Para eso existe otra categoría de herramienta que opera un nivel más abajo, dentro del propio compilador, sobre la representación intermedia que este construye después de analizar el código y antes de emitir el binario. La mayoría de programadores de Kotlin usan cuatro o cinco de estos plugins a diario sin haberse detenido nunca a pensar que lo son, y reconocerlos cambia bastante la percepción de qué es exactamente el lenguaje y qué es maquinaria añadida.
-</Lead>
-
-<Goals>
 
 - Distinguir con precisión qué puede hacer un procesador de símbolos y qué exige un plugin de compilador.
 - Situar el punto de intervención de un plugin dentro de las fases del compilador.
 - Reconocer los plugins de uso cotidiano y explicar qué transformación aplica cada uno.
 - Valorar el coste de estabilidad y de depuración que implica operar sobre la representación intermedia.
-
-</Goals>
 
 ## Añadir frente a reescribir
 
@@ -30,13 +24,15 @@ Un plugin de compilador entra mucho más adentro. Tiene puntos de extensión en 
 
 Los dos puntos son complementarios y casi siempre se usan juntos. En el primero, el plugin le dice al compilador que cierta clase tiene un miembro que nadie escribió, de modo que el código que lo invoque compile y el editor lo autocomplete; en el segundo, el plugin proporciona el cuerpo real de ese miembro, porque hasta ahí solo existía la promesa de su firma. Declarar sin generar produce un error al emitir el binario, y generar sin declarar produce código que el analizador rechaza antes de llegar allí.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Fuentes] --> B[Analisis y resolucion]
   B --> C[Representacion intermedia]
   C --> D[Backend JVM Native Wasm JS]
   E[KSP] -. genera fuentes nuevas .-> A
   F[Plugin de compilador] -. declara miembros .-> B
-  F -. reescribe nodos .-> C`} />
+  F -. reescribe nodos .-> C
+```
 
 La consecuencia práctica de esa diferencia es que un plugin puede producir cosas que no son expresables en Kotlin fuente. Puede fabricar un miembro sintético que ninguna sintaxis permitiría declarar, puede eliminar una comprobación, puede inyectar un parámetro adicional en cada llamada a cierta familia de funciones. Esa potencia es exactamente lo que hace posible que características que parecen del lenguaje estén en realidad implementadas fuera de él.
 
@@ -77,20 +73,21 @@ plugins {
 
 El plugin de Compose es el más ambicioso de todos y conviene entender qué hace porque explica muchas de sus reglas. Una función marcada como componible no es una función normal: el plugin le añade parámetros ocultos, entre ellos el objeto que gestiona el árbol de composición y un entero con información de cambios, envuelve su cuerpo en llamadas de apertura y cierre de grupo, e inserta la lógica que permite saltarse la recomposición cuando ningún argumento ha cambiado. Además deduce la estabilidad de los tipos que atraviesan la interfaz para decidir cuándo ese salto es seguro. Todo eso ocurre sobre la representación intermedia, y por eso la anotación no puede aplicarse en cualquier sitio ni las funciones componibles pueden llamarse desde contextos normales.
 
-<Cards>
-  <Card icon="🧬" title="serialization">
-    Sintetiza el serializador dentro de la clase, con descriptor y funciones de codificación, resolviendo genéricos anidados con el sistema de tipos completo.
-  </Card>
-  <Card icon="🔓" title="all-open">
-    Retira el cierre por defecto de las clases marcadas, para que los marcos que generan proxies puedan heredar de ellas.
-  </Card>
-  <Card icon="🏗️" title="no-arg">
-    Añade un constructor sin parámetros que no aparece en ninguna fuente y que solo usa la maquinaria de persistencia.
-  </Card>
-  <Card icon="🎨" title="compose">
-    Reescribe cada función componible con parámetros ocultos, grupos de composición y la lógica que permite omitir recomposiciones.
-  </Card>
-</Cards>
+**serialization**
+
+Sintetiza el serializador dentro de la clase, con descriptor y funciones de codificación, resolviendo genéricos anidados con el sistema de tipos completo.
+
+**all-open**
+
+Retira el cierre por defecto de las clases marcadas, para que los marcos que generan proxies puedan heredar de ellas.
+
+**no-arg**
+
+Añade un constructor sin parámetros que no aparece en ninguna fuente y que solo usa la maquinaria de persistencia.
+
+**compose**
+
+Reescribe cada función componible con parámetros ocultos, grupos de composición y la lógica que permite omitir recomposiciones.
 
 Hay más, y merece la pena conocerlos porque son útiles: el que convierte una clase en transportable entre componentes de Android, el que reescribe las aserciones para que el mensaje de fallo muestre el valor de cada subexpresión, y el que genera los puentes de interoperabilidad en proyectos multiplataforma.
 
@@ -118,22 +115,22 @@ El tercer coste es el diagnóstico. Un plugin que aplica una regla puede rechaza
 
 El cuarto coste es la interacción entre plugins. Dos transformaciones que por separado funcionan pueden estorbarse cuando se aplican sobre el mismo código, y el orden en que se ejecutan no siempre está bajo tu control. Los casos son raros, pero cuando ocurren producen fallos que ninguna de las dos herramientas reconoce como suyos, y la investigación acaba inevitablemente en el volcado de la representación intermedia.
 
-<Callout type="info" title="Cómo mirar dentro">
+**Cómo mirar dentro**
+
 Se puede ver el resultado de la transformación pidiendo al compilador que vuelque la representación intermedia, o inspeccionando el bytecode generado desde el entorno de desarrollo. Es un ejercicio muy recomendable al menos una vez con una función componible sencilla, porque el resto de reglas de la herramienta dejan de parecer arbitrarias.
-</Callout>
 
-<Callout type="warn" title="Escribir uno propio rara vez es la respuesta">
+**Escribir uno propio rara vez es la respuesta**
+
 La API interna cambia, la documentación es escasa y el mantenimiento es perpetuo. Antes de escribir un plugin propio, comprueba si el problema se resuelve con un procesador, con una función de extensión o con un cambio de diseño. Los casos legítimos existen, pero son muchos menos de los que uno cree al descubrir la técnica.
-</Callout>
 
-<Callout type="dios" title="Buena parte de lo que crees que es el lenguaje no está en el lenguaje">
+**Buena parte de lo que crees que es el lenguaje no está en el lenguaje**
+
 Cuando uno hace el inventario de los plugins que intervienen en un proyecto típico llega a una conclusión incómoda y muy productiva: el Kotlin que efectivamente se escribe a diario no es el Kotlin que define la especificación, sino esa especificación más una capa de transformaciones que se han vuelto tan invisibles que se confunden con el lenguaje. Nadie piensa que la llamada al serializador de una clase sea magia, y sin embargo lo es en el sentido preciso de que no hay ninguna regla del lenguaje que la justifique: hay un plugin que fabricó ese miembro. Nadie piensa que una función componible sea una función distinta, y sin embargo lo es, con parámetros que no aparecen en su firma y un cuerpo que no es el que se lee. Esta observación importa por dos motivos prácticos. El primero es que explica de golpe una categoría entera de errores desconcertantes, esos en los que el compilador se queja de algo que no está escrito o el depurador muestra un marco que nadie declaró; en cuanto se sabe que hay una transformación de por medio, la pregunta correcta deja de ser qué hice mal y pasa a ser qué reescribió esto y bajo qué reglas. El segundo motivo es más estratégico y tiene que ver con cómo se elige tecnología. Cada plugin que se adopta es una parte del lenguaje que el proyecto ya no controla, atada a un calendario de versiones ajeno, y esa deuda se paga toda junta el día que hay que actualizar el compilador y resulta que un plugin no está listo. La disciplina razonable no es evitarlos, porque serían imposibles de evitar y además funcionan muy bien, sino saber exactamente cuáles hay, quién los mantiene y qué haría el proyecto si uno de ellos se quedara atrás. Un plugin bien mantenido es una extensión del lenguaje; uno abandonado es una versión de Kotlin en la que estás congelado.
-</Callout>
 
-<Challenge title="Inventario y disección">
+**Inventario y disección**
+
 1. Enumera todos los plugins de compilador activos en tu proyecto y anota quién mantiene cada uno.
 2. Elige una clase con `@Serializable` y localiza en el bytecode el miembro sintético que ningún fuente declara.
 3. Vuelca la representación intermedia de una función componible mínima y cuenta los parámetros que no escribiste.
 4. Toma una entidad de persistencia y comprueba qué ocurre exactamente si desactivas el plugin `no-arg`.
 5. Escribe para tu equipo el plan de contingencia si el plugin más crítico no estuviera listo en la próxima versión de Kotlin.
-</Challenge>

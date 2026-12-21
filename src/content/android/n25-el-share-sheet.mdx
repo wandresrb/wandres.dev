@@ -7,18 +7,12 @@ position: "25.1"
 duration: "19 min"
 ---
 
-<Lead>
 Casi todo lo que una aplicación hace con el exterior está negociado de antemano: un permiso que se pide, una API que se documenta, un esquema de enlace que alguien tuvo que declarar. Compartir es la excepción. Cuando el usuario pulsa el botón de compartir, dos aplicaciones que jamás se han visto, escritas por equipos que no se conocen y que no comparten ni una línea de código ni una clave de firma, intercambian un fragmento de contenido con permisos concretos y una duración limitada. No hay acuerdo previo, no hay registro, no hay contrato firmado: hay un tipo MIME, un puñado de extras y una decisión humana tomada en el instante. Ese mecanismo, que parece trivial desde el lado del emisor porque cabe en cinco líneas, es en realidad el protocolo de interoperabilidad más usado del sistema, y las cinco líneas se convierten en veinte en cuanto se quiere que funcione con adjuntos, con varios ficheros, con previsualización decente y sin filtrar nada por el camino.
-</Lead>
-
-<Goals>
 
 - Construir envíos de texto, de un fichero y de varios ficheros usando el tipo MIME como contrato real.
 - Entender por qué una ruta de fichero está prohibida y qué bandera acompaña obligatoriamente a un adjunto.
 - Controlar la previsualización, las acciones propias del selector y los objetivos directos.
 - Reconocer los fallos de producción: tipos mixtos, concesiones incompletas, visibilidad de paquetes y transacciones demasiado grandes.
-
-</Goals>
 
 ## La anatomía de un envío
 
@@ -101,7 +95,8 @@ ShortcutManagerCompat.pushDynamicShortcut(context, destino)
 
 El orden final de esa fila no lo decides tú: lo calcula el sistema con su propio modelo de uso y frecuencia, y cualquier intento de forzarlo está condenado. Lo único que está en tu mano es mantener los accesos al día, con etiquetas que signifiquen algo, e informar de cada uso efectivo para que el modelo aprenda.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[La app construye ACTION SEND] --> B[Tipo MIME y extras]
   B --> C{Lleva adjunto}
   C -->|no| D[Solo texto en el extra]
@@ -112,7 +107,8 @@ El orden final de esa fila no lo decides tú: lo calcula el sistema con su propi
   G --> H[El sistema filtra por tipo MIME]
   H --> I[Ordena candidatos y objetivos directos]
   I --> J[El usuario elige destino]
-  J --> K[La app receptora abre la referencia]`} />
+  J --> K[La app receptora abre la referencia]
+```
 
 ## Lo que solo se rompe en producción
 
@@ -122,29 +118,30 @@ El segundo fallo es asumir que existe alguien al otro lado. Desde la API 30 la v
 
 El tercero es el tamaño. Un intent viaja por una transacción de `Binder` con un búfer compartido de aproximadamente un megabyte para todo el proceso. Meter una imagen codificada en un extra funciona en el emulador y produce `TransactionTooLargeException` en cuanto el usuario comparte algo real. Por grande que parezca la tentación, el contenido pesado siempre se comparte por referencia.
 
-<Cards>
-  <Card icon="🔗" title="El tipo es el filtro">
-    El tipo MIME decide quién aparece en la lista: si mientes, el receptor falla; si generalizas, la lista es inútil.
-  </Card>
-  <Card icon="📎" title="Nunca una ruta">
-    Un adjunto viaja como referencia de contenido con concesión temporal, jamás como ruta del sistema de ficheros.
-  </Card>
-  <Card icon="👤" title="Personas, no aplicaciones">
-    Los destinos de compartición convierten la fila superior del selector en conversaciones concretas.
-  </Card>
-  <Card icon="📦" title="Un megabyte para todos">
-    El búfer de transacción es compartido por el proceso entero: el contenido pesado nunca cabe en un extra.
-  </Card>
-</Cards>
+**El tipo es el filtro**
 
-<Callout type="dios" title="Compartir es delegar autoridad en alguien a quien no puedes auditar">
+El tipo MIME decide quién aparece en la lista: si mientes, el receptor falla; si generalizas, la lista es inútil.
+
+**Nunca una ruta**
+
+Un adjunto viaja como referencia de contenido con concesión temporal, jamás como ruta del sistema de ficheros.
+
+**Personas, no aplicaciones**
+
+Los destinos de compartición convierten la fila superior del selector en conversaciones concretas.
+
+**Un megabyte para todos**
+
+El búfer de transacción es compartido por el proceso entero: el contenido pesado nunca cabe en un extra.
+
+**Compartir es delegar autoridad en alguien a quien no puedes auditar**
+
 Merece la pena detenerse en lo que ocurre exactamente en el instante en que el usuario toca un icono del selector. Tu aplicación entrega una referencia a un contenido propio, junto con un permiso de lectura, a un proceso del que no sabe absolutamente nada: ni quién lo escribió, ni qué hará con el contenido, ni si lo copiará, lo subirá a un servidor o lo dejará en un directorio legible por terceros. No hay forma técnica de averiguarlo y, lo que es más importante, no debe haberla, porque el modelo entero está construido sobre la premisa de que quien decide es el usuario y no el desarrollador. Esto tiene tres consecuencias que casi nunca se explicitan. La primera es que el permiso concedido es un límite superior y no una política: reducirlo a lo mínimo imprescindible, solo lectura y solo sobre el elemento concreto, no es una precaución sino la única parte del acuerdo sobre la que conservas control. La segunda es que compartir es irreversible en la práctica; revocar la concesión más tarde impide futuras lecturas pero no deshace ninguna copia ya hecha, de modo que la decisión de qué se puede compartir pertenece al diseño del producto y no al código de la pantalla. Y la tercera, la más incómoda, es que el contenido compartido deja de estar sujeto a tus garantías: si tu aplicación cifra en reposo, borra al cerrar sesión o respeta un plazo de retención, nada de eso viaja con el fichero. Un documento confidencial que sale por el selector sale desnudo. Por eso las aplicaciones serias no tratan compartir como un botón que se pone en la barra por costumbre, sino como una salida controlada del perímetro: deciden explícitamente qué contenidos son compartibles, degradan lo que se entrega cuando tiene sentido hacerlo, marcan de forma visible al usuario que está cruzando una frontera, y aceptan que a partir de ese punto la responsabilidad ya no es técnica sino humana. El share sheet es, en ese sentido, el lugar donde la arquitectura de seguridad de una aplicación se encuentra con su límite real, que es la voluntad de la persona que la usa.
-</Callout>
 
-<Challenge title="Rompe tu propio envío antes de que lo haga un usuario">
+**Rompe tu propio envío antes de que lo haga un usuario**
+
 1. Comparte texto sin envolver el intent en el selector, elige una aplicación por defecto y observa cómo el segundo envío ya no pregunta.
 2. Adjunta un fichero pasando una ruta del sistema de ficheros y provoca la excepción de exposición; anota el mensaje exacto.
 3. Comparte tres elementos de tipos distintos declarando el tipo del primero y comprueba qué receptores desaparecen de la lista.
 4. Retira la bandera de concesión de lectura y localiza el fallo desde el lado receptor con `adb logcat`, no desde el tuyo.
 5. Mete una imagen codificada en un extra, comparte una foto real de la cámara y reproduce el fallo de transacción demasiado grande.
-</Challenge>

@@ -7,18 +7,12 @@ position: "15.1"
 duration: "16 min"
 ---
 
-<Lead>
 Toda la disciplina de caché que traes del mundo cliente-servidor está construida sobre una carencia: el dato no está aquí, y por eso hay que pedirlo, guardarlo, fecharlo y decidir cuándo dejar de creérselo. Cuando la base de datos vive en el disco del usuario esa carencia desaparece de golpe, y con ella desaparece también la razón de ser de casi todo el aparato. Lo que queda al retirarlo no es un problema resuelto, sino un problema distinto y bastante más incómodo: acabas de escribir una fila, la fila está en disco, la consulta que la mostraría se resolvería en microsegundos, y sin embargo la pantalla sigue enseñando el resultado de hace un minuto porque nadie ha avisado a nadie.
-</Lead>
-
-<Goals>
 
 - Entender por qué la invalidación local no es un caso particular de la invalidación de caché, sino su inversión económica.
 - Reconocer qué información perdiste al dejar de tener una clave de caché que coincidía con una URL.
 - Situar el problema real donde está: en la coherencia entre la base y la proyección materializada que la interfaz lee.
 - Definir el contrato mínimo de una consulta viva, incluida la parte que casi nadie escribe el primer día.
-
-</Goals>
 
 ## La inversión: sobra el dato, falta la noticia
 
@@ -43,7 +37,8 @@ await db.ejecutar(
 
 La inversión económica es total y conviene enunciarla sin adornos: **reconsultar pasó a ser barato y averiguar qué reconsultar pasó a ser el gasto**. Una consulta indexada dentro del motor cuesta decenas de microsegundos; decidir si esa consulta se ha visto afectada por una escritura puede costar más que ejecutarla entera. Cualquier intuición sobre caché que traigas de la red apunta en la dirección contraria a esta y te llevará a optimizar lo que ya es gratis.
 
-<Mermaid code={`flowchart LR
+```mermaid
+flowchart LR
   A[Mutacion contra un servidor] --> B[Invalidar una clave de cache]
   B --> C[Nueva peticion de red]
   C --> D[Respuesta y repintado]
@@ -51,7 +46,8 @@ La inversión económica es total y conviene enunciarla sin adornos: **reconsult
   F --> G[Que consultas han quedado obsoletas]
   G --> H[Nadie lo sabe salvo que lo construyas]
   class D t-green
-  class H t-red`} />
+  class H t-red
+```
 
 Hay una segunda diferencia que se pasa por alto y que cambia la escala del problema. Contra un servidor, las escrituras son caras, deliberadas y escasas: el usuario rellena un formulario y pulsa un botón, y esa fricción impone de forma natural un ritmo de una mutación cada muchos segundos. Con la base en el disco propio esa fricción desaparece y el diseño de producto se aprovecha de inmediato: se guarda al escribir, se reordena al arrastrar, se registra la posición del cursor, se persiste el borrador en cada pausa. Una aplicación local-first madura confirma decenas de transacciones por minuto sin que nadie pulse nada, y cada una de ellas es una ocasión para decidir a quién avisar. El camino de la invalidación deja de ser un evento ocasional y se instala en la ruta caliente.
 
@@ -73,9 +69,9 @@ Una base local no impone ninguna jerarquía. Una consulta es una expresión arbi
 
 Conviene además separar dos cosas que la palabra clave mezclaba y que aquí se divorcian. Una consulta viva necesita una **identidad**, para reconocerla, compartirla entre componentes y no ejecutarla dos veces; y necesita una **descripción de sus dependencias**, para saber cuándo ha caducado. En el mundo de las URL ambas coincidían y por eso nadie distinguía entre ellas. En el mundo local, la identidad es fácil —la sentencia más sus parámetros, convertidas en una cadena estable— y la descripción de dependencias es justamente lo que no viene con la consulta y hay que derivar, declarar o inferir. Confundir las dos lleva al error más común de todo el nivel: creer que como ya tienes una clave de consulta, ya tienes invalidación.
 
-<Callout type="warn" title="El fallo silencioso es la patología característica de este nivel">
+**El fallo silencioso es la patología característica de este nivel**
+
 Todo lo que construyas a partir de aquí falla de una manera concreta que conviene tener presente desde el primer minuto: no lanza excepciones, no aparece en los registros y no rompe ninguna prueba unitaria. Una consulta que debía refrescarse y no se refrescó produce una pantalla perfectamente coherente consigo misma que simplemente no corresponde al estado del disco. El usuario lo detecta antes que tú, y lo describe como que la aplicación va rara. Diseñar para que el fallo por defecto sea el exceso de refresco y no la omisión es la decisión de arquitectura más rentable del nivel entero.
-</Callout>
 
 ## La segunda copia y su coherencia
 
@@ -85,20 +81,21 @@ Que la copia exista no es un accidente que se pueda eliminar con mejor ingenier�
 
 Y hay que asumir desde ya que ninguna política la mantendrá alineada en todo momento, porque el desfase es físico y no lógico: entre que la transacción se confirma en el Worker y que el aviso se procesa en el hilo principal transcurre un intervalo durante el cual la pantalla muestra, necesariamente, un estado que ya no es el vigente. Lo que se puede diseñar no es la ausencia de desfase, sino su cota —cuánto puede durar como máximo— y su forma —que el usuario no pueda observar jamás dos partes de la pantalla que se contradigan entre sí—. Esa segunda propiedad es la que de verdad importa y la que más fácil se rompe: dos consultas que se refrescan por caminos distintos y llegan desacompasadas producen una interfaz donde el contador dice tres y la lista tiene cuatro elementos, y ese es el tipo de incoherencia que destruye la confianza mucho más rápido que un segundo de retraso uniforme.
 
-<Cards>
-  <Card icon="🗄️" title="La base: autoridad, asíncrona">
-    Contiene la verdad, resuelve consultas en microsegundos y vive detrás de un canal de mensajes. Nunca está desactualizada, pero tampoco está disponible en el instante del pintado.
-  </Card>
-  <Card icon="🖼️" title="La proyección: derivada, síncrona">
-    Es el resultado ya calculado, sentado en la memoria del hilo principal, listo para leerse sin esperar. Su único defecto es que describe un pasado que puede haber quedado atrás.
-  </Card>
-  <Card icon="📨" title="El canal: la única costura">
-    Todo lo que reconcilie ambas copias tiene que caber en mensajes. No hay memoria compartida, no hay lectura de cortesía, no hay atajo.
-  </Card>
-  <Card icon="🧾" title="La versión: el árbitro barato">
-    Un contador monótono que acompaña a cada resultado permite responder la pregunta que importa —si esta proyección corresponde al estado actual— sin volver a consultar nada.
-  </Card>
-</Cards>
+**La base: autoridad, asíncrona**
+
+Contiene la verdad, resuelve consultas en microsegundos y vive detrás de un canal de mensajes. Nunca está desactualizada, pero tampoco está disponible en el instante del pintado.
+
+**La proyección: derivada, síncrona**
+
+Es el resultado ya calculado, sentado en la memoria del hilo principal, listo para leerse sin esperar. Su único defecto es que describe un pasado que puede haber quedado atrás.
+
+**El canal: la única costura**
+
+Todo lo que reconcilie ambas copias tiene que caber en mensajes. No hay memoria compartida, no hay lectura de cortesía, no hay atajo.
+
+**La versión: el árbitro barato**
+
+Un contador monótono que acompaña a cada resultado permite responder la pregunta que importa —si esta proyección corresponde al estado actual— sin volver a consultar nada.
 
 ## El contrato de una consulta viva
 
@@ -130,18 +127,18 @@ Antes de las garantías conviene fijar una obviedad que se olvida: la primera en
 
 Tres propiedades de ese contrato no son negociables y conviene fijarlas antes de implementar nada. La primera es que **la notificación llega después de confirmar la transacción, nunca durante**: un suscriptor que observa filas de una transacción que después se deshace pinta un hecho que no ocurrió, y ese error es indistinguible de una corrupción para quien lo padece. La segunda es que **el resultado viene versionado**, porque un número monótono convierte preguntas difíciles —si un mensaje se perdió, si dos respuestas llegaron desordenadas, si esta proyección es la de ahora— en comparaciones de enteros. Y la tercera es que **la suscripción es cancelable y alguien tiene que cancelarla**, porque su coste no lo paga quien la creó sino todas las escrituras futuras de la aplicación.
 
-<Callout type="tip" title="Empieza por lo tosco y mide antes de refinar">
+**Empieza por lo tosco y mide antes de refinar**
+
 La primera implementación honesta de una consulta viva reconsulta absolutamente todo después de cada transacción confirmada. Es correcta por construcción, se escribe en una tarde y con veinte consultas activas sobre una base pequeña resulta indistinguible de la solución sofisticada. Su valor real no es servir de solución, sino de línea base medible: cuando el barrido total deje de bastar sabrás exactamente cuánto cuesta, qué consultas lo dominan y cuánto margen tiene que ganar la alternativa para justificar su complejidad. Empezar por la precisión sin ese número es optimizar a ciegas.
-</Callout>
 
-<Callout type="dios" title="El problema difícil de la informática cambió de forma, no de dificultad">
+**El problema difícil de la informática cambió de forma, no de dificultad**
+
 La frase de Phil Karlton sobre que solo hay dos problemas difíciles en informática, invalidar cachés y nombrar cosas, se cita normalmente como un chiste sobre lo mucho que cuesta acertar con los tiempos de expiración. Al llevar la base de datos al cliente descubres que el chiste apuntaba a algo bastante más profundo, y que el mundo cliente-servidor lo había ocultado bajo una capa de conveniencia que resulta ser accidental. Invalidar una caché es difícil porque exige responder a una pregunta sobre dependencias entre datos —qué resultados derivados dejan de ser correctos cuando cambia una entrada—, y esa pregunta es difícil en el sentido fuerte del término, no en el sentido de tediosa. Lo que la red hacía era permitirte no responderla: como pedir el dato de nuevo era caro pero siempre posible, podías sustituir la respuesta exacta por una aproximación temporal —caduca a los treinta segundos, revalida al enfocar la ventana, vuelve a pedirlo si el usuario insiste— y el sistema quedaba correcto por reintento, no por razonamiento. La expiración por tiempo no era una política de caché: era una forma de comprar corrección con latencia. Cuando el dato está en el disco del propio usuario esa moneda deja de existir, porque ya no hay latencia que gastar ni oráculo remoto al que preguntar, y la pregunta original reaparece desnuda: dada esta escritura, exactamente qué resultados derivados han dejado de ser válidos. Es literalmente la pregunta que la comunidad de bases de datos lleva desde los años ochenta llamando mantenimiento de vistas materializadas, y no es casualidad que las tres lecciones siguientes reproduzcan, con nombres modernos y en el navegador, la misma escalera de soluciones que aquella literatura recorrió: reconsultar, bloquear por predicado, propagar deltas. Local-first no ha inventado un problema nuevo aquí. Ha retirado la capa de red que llevaba treinta años dejándonos ignorar uno viejo, y al retirarla ha devuelto al desarrollador de interfaces un problema de teoría de bases de datos que creía que no era suyo.
-</Callout>
 
-<Challenge title="Mide tu propia mentira">
+**Mide tu propia mentira**
+
 1. Coge una pantalla real de tu aplicación con base local y cuenta cuántas consultas distintas alimenta. Ese número es el que va a gobernar todo el nivel.
 2. Escribe una fila desde una segunda pestaña, o desde la consola, sin tocar la interfaz. Cronometra cuánto tarda la pantalla en enterarse y anota qué la despertó, si es que algo lo hizo.
 3. Busca en tu código una consulta agregada, del tipo contar o sumar. Comprueba que ningún razonamiento basado en los identificadores del resultado podría detectar que hay que refrescarla.
 4. Implementa la versión tosca: un contador de transacciones confirmadas y un barrido que reconsulta todo cuando cambia. Mide el coste total por escritura y guárdalo como línea base.
 5. Añade a cada resultado un número de versión y comprueba que puedes decidir si una proyección está al día sin volver a consultar la base.
-</Challenge>

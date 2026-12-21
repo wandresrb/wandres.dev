@@ -7,18 +7,12 @@ position: "24.4"
 duration: "20 min"
 ---
 
-<Lead>
 La lección anterior terminó con un enlace HTTP que abre la pantalla correcta, y con un detalle molesto que muchos equipos aceptan como inevitable: el sistema pregunta. Aparece un diálogo con el navegador y tu aplicación, el usuario elige, y cada punto de fricción de ese diálogo se paga en abandono medible. La causa de la pregunta es exactamente la que estudiamos al principio del nivel: cuando varios componentes declaran ser capaces de atender una dirección, el arbitraje corresponde al usuario, y la plataforma no tiene ninguna razón para creerse que esa dirección es tuya solo porque tú lo hayas escrito en tu manifiesto. Los App Links resuelven el problema por la única vía intelectualmente honesta que existe: dejan de creerte y lo comprueban, exigiendo una declaración firmada publicada en el propio dominio que solo su legítimo propietario puede colocar allí.
-</Lead>
-
-<Goals>
 
 - Entender por qué la verificación de dominio elimina el diálogo de elección y qué garantía aporta exactamente.
 - Publicar un `assetlinks.json` correcto con la huella de firma que realmente distribuye el artefacto.
 - Diagnosticar el estado de verificación desde la línea de órdenes y leer sus códigos de fallo.
 - Diseñar la estrategia de dominios, subdominios y entornos sin romper la verificación en producción.
-
-</Goals>
 
 ## Qué añade la verificación
 
@@ -76,11 +70,12 @@ El fichero es una lista de declaraciones y no una sola, lo que permite que un mi
 
 La huella es donde fracasa la mayoría de las integraciones, y siempre por la misma razón. En el flujo moderno de publicación, la clave con la que firmas localmente no es la clave con la que se firma lo que llega al dispositivo: la tienda vuelve a firmar el artefacto con la clave de firma de aplicación que custodia. Publicar la huella de la clave de subida produce un fichero perfectamente formado que verifica en tu compilación de depuración y falla en todas las instalaciones reales, que es el peor modo de fallo imaginable porque el equipo lo da por resuelto.
 
-<Callout type="tip" title="Publica varias huellas a la vez y ahórrate el ciclo entero">
-El campo admite una lista, y no hay ninguna razón para no aprovecharlo. Incluye la huella de la clave de firma de aplicación que muestra la consola de publicación, la de la clave de subida y la de tu clave de depuración compartida si el equipo la usa. Con eso el mismo fichero verifica en el dispositivo del desarrollador, en la distribución interna de pruebas y en producción, y desaparece la clase entera de incidencias en las que algo funciona en un canal y no en otro sin que nadie sepa por qué.
-</Callout>
+**Publica varias huellas a la vez y ahórrate el ciclo entero**
 
-<Mermaid code={`flowchart TD
+El campo admite una lista, y no hay ninguna razón para no aprovecharlo. Incluye la huella de la clave de firma de aplicación que muestra la consola de publicación, la de la clave de subida y la de tu clave de depuración compartida si el equipo la usa. Con eso el mismo fichero verifica en el dispositivo del desarrollador, en la distribución interna de pruebas y en producción, y desaparece la clase entera de incidencias en las que algo funciona en un canal y no en otro sin que nadie sepa por qué.
+
+```mermaid
+flowchart TD
   A[Instalacion o actualizacion de la app] --> B[El sistema lee los filtros con autoVerify]
   B --> C[Descarga el fichero bajo la ruta bien conocida del dominio]
   C --> D{HTTPS valido sin redirecciones}
@@ -91,7 +86,8 @@ El campo admite una lista, y no hay ninguna razón para no aprovecharlo. Incluye
   G -->|no| E
   G -->|si| H[Dominio verificado]
   H --> I[El enlace abre la app sin dialogo]
-  E --> J[La app queda como candidato entre otros]`} />
+  E --> J[La app queda como candidato entre otros]
+```
 
 ## Cuándo verifica el sistema y cómo diagnosticarlo
 
@@ -103,26 +99,27 @@ El diagnóstico se hace desde la línea de órdenes y es la única fuente fiable
 
 Hay dos fuentes complementarias de información que conviene tener a mano. La consola de publicación muestra el estado de los enlaces tal como lo ve la distribución real, con la huella de firma que efectivamente se aplica, y es el sitio donde antes se detecta el error de huella. El asistente integrado en el entorno de desarrollo genera el fichero y comprueba los filtros declarados, lo que resulta útil para arrancar aunque no sustituye a la comprobación en un dispositivo real, porque no sabe nada de tu servidor ni de tu red de distribución de contenido.
 
-<Callout type="warn" title="La red de distribución de contenido delante del dominio es la causa oculta favorita">
+**La red de distribución de contenido delante del dominio es la causa oculta favorita**
+
 Cuando el fichero se sirve correctamente desde el origen y aun así falla, el sospechoso habitual está en medio. Una capa de caché puede estar devolviendo una versión antigua durante horas, una regla de seguridad puede estar filtrando peticiones sin cabecera de navegador habitual, una configuración de dominio único puede estar redirigiendo el anfitrión sin prefijo, y una página de error personalizada puede estar devolviendo un código de éxito con contenido HTML que el verificador rechaza por no ser JSON. Antes de tocar el manifiesto, descarga el fichero desde una red externa sin credenciales y comprueba que lo que llega es exactamente lo que crees haber publicado.
-</Callout>
 
 Las causas de fallo se repiten con una uniformidad casi cómica en todos los equipos. Servir el fichero por HTTP o con un certificado incompleto en la cadena. Interponer una redirección desde el anfitrión sin prefijo al que lo lleva, cuando el proceso no sigue redirecciones. Devolver el JSON con un tipo de contenido de texto plano. Declarar el anfitrión sin prefijo en el manifiesto y publicar el fichero solo en el que sí lo tiene, o al revés. Y la ya citada huella equivocada. Ninguna de ellas produce un mensaje visible en la aplicación: el único síntoma es que vuelve a aparecer el diálogo.
 
-<Cards>
-  <Card icon="🔐" title="Propiedad común">
-    La verificación demuestra que dominio y clave de firma pertenecen a la misma parte, nada más y nada menos.
-  </Card>
-  <Card icon="🧾" title="Ruta reservada">
-    HTTPS, sin redirecciones, tipo de contenido de JSON y certificado con la cadena completa.
-  </Card>
-  <Card icon="🖐️" title="Huella real">
-    La que firma lo que llega al dispositivo, no la que usas al subir. Publica varias y termina con el problema.
-  </Card>
-  <Card icon="🩺" title="Diagnóstico">
-    `pm get-app-links` y `pm verify-app-links` son la única verdad; la interfaz nunca te dirá qué pasó.
-  </Card>
-</Cards>
+**Propiedad común**
+
+La verificación demuestra que dominio y clave de firma pertenecen a la misma parte, nada más y nada menos.
+
+**Ruta reservada**
+
+HTTPS, sin redirecciones, tipo de contenido de JSON y certificado con la cadena completa.
+
+**Huella real**
+
+La que firma lo que llega al dispositivo, no la que usas al subir. Publica varias y termina con el problema.
+
+**Diagnóstico**
+
+`pm get-app-links` y `pm verify-app-links` son la única verdad; la interfaz nunca te dirá qué pasó.
 
 ## Dominios, subdominios y entornos
 
@@ -136,14 +133,14 @@ Los entornos de preproducción merecen una decisión explícita. Si el paquete d
 
 Hay además una consecuencia sobre el diseño de las direcciones que conviene decidir pronto. Como la verificación otorga a tu aplicación todas las direcciones del anfitrión que casen con los filtros declarados, un filtro demasiado ancho captura páginas que no tienen equivalente en la aplicación —el blog, la ayuda, los términos legales— y el usuario acaba en una pantalla de error o de vuelta al navegador tras un parpadeo desagradable. Acotar con prefijos de ruta o con patrones explícitos, y reservar un camino de escape que abra el navegador cuando la dirección no tenga destino interno, es lo que separa una integración pulida de una que técnicamente funciona.
 
-<Callout type="dios" title="La verificación traslada la confianza del código al control del dominio">
-Merece la pena detenerse en lo que este mecanismo dice sobre cómo evoluciona la seguridad en las plataformas, porque el patrón se repite mucho más allá de Android. Durante los primeros años, cualquier aplicación podía declarar que atendía cualquier dirección, y la plataforma resolvía el conflicto con la única herramienta que tenía: preguntar. Preguntar es una respuesta honesta pero pésima, porque traslada al usuario una decisión que no está en condiciones de tomar —no puede saber cuál de dos aplicaciones es la legítima destinataria de un dominio— y porque el coste de preguntar mil veces al día es lo bastante alto como para que la gente conteste al azar con tal de que el diálogo desaparezca. La respuesta a ese problema no fue mejorar el diálogo sino eliminarlo, y para eliminarlo hubo que encontrar una autoridad externa a la aplicación en la que apoyarse. Esa autoridad es el control del dominio, verificado sobre la infraestructura criptográfica que ya sostiene la web entera. El movimiento es profundo: la plataforma dejó de tratar la declaración del manifiesto como una afirmación de hecho y pasó a tratarla como una pretensión que hay que probar contra una fuente independiente. Ahí hay una lección de arquitectura que trasciende con mucho a los enlaces. Cuando dos partes reclaman el mismo recurso y el sistema no puede decidir, hay exactamente tres salidas: inventarse una regla arbitraria, que siempre resulta injusta y explotable; preguntar al usuario, que traslada el problema a quien menos información tiene; o encontrar una prueba externa que dirima el conflicto sin intervención. Solo la tercera escala, y solo la tercera resiste a un adversario. Conviene además reconocer lo que el mecanismo deliberadamente no hace, porque las críticas mal dirigidas nacen de ahí. La verificación no juzga intenciones ni calidad, y no protege contra un dominio que efectivamente pertenece a alguien malicioso: protege contra la suplantación, que es un problema distinto y mucho más frecuente. Un sistema de confianza bien diseñado no promete confianza, promete un vínculo comprobable entre dos identidades, y deja el juicio sobre esas identidades a otras capas. Confundir ambas cosas lleva a exigirle al mecanismo garantías que nunca prometió y a descuidar las que sí hacen falta en otro sitio.
-</Callout>
+**La verificación traslada la confianza del código al control del dominio**
 
-<Challenge title="Verifica un dominio de principio a fin y luego rómpelo">
+Merece la pena detenerse en lo que este mecanismo dice sobre cómo evoluciona la seguridad en las plataformas, porque el patrón se repite mucho más allá de Android. Durante los primeros años, cualquier aplicación podía declarar que atendía cualquier dirección, y la plataforma resolvía el conflicto con la única herramienta que tenía: preguntar. Preguntar es una respuesta honesta pero pésima, porque traslada al usuario una decisión que no está en condiciones de tomar —no puede saber cuál de dos aplicaciones es la legítima destinataria de un dominio— y porque el coste de preguntar mil veces al día es lo bastante alto como para que la gente conteste al azar con tal de que el diálogo desaparezca. La respuesta a ese problema no fue mejorar el diálogo sino eliminarlo, y para eliminarlo hubo que encontrar una autoridad externa a la aplicación en la que apoyarse. Esa autoridad es el control del dominio, verificado sobre la infraestructura criptográfica que ya sostiene la web entera. El movimiento es profundo: la plataforma dejó de tratar la declaración del manifiesto como una afirmación de hecho y pasó a tratarla como una pretensión que hay que probar contra una fuente independiente. Ahí hay una lección de arquitectura que trasciende con mucho a los enlaces. Cuando dos partes reclaman el mismo recurso y el sistema no puede decidir, hay exactamente tres salidas: inventarse una regla arbitraria, que siempre resulta injusta y explotable; preguntar al usuario, que traslada el problema a quien menos información tiene; o encontrar una prueba externa que dirima el conflicto sin intervención. Solo la tercera escala, y solo la tercera resiste a un adversario. Conviene además reconocer lo que el mecanismo deliberadamente no hace, porque las críticas mal dirigidas nacen de ahí. La verificación no juzga intenciones ni calidad, y no protege contra un dominio que efectivamente pertenece a alguien malicioso: protege contra la suplantación, que es un problema distinto y mucho más frecuente. Un sistema de confianza bien diseñado no promete confianza, promete un vínculo comprobable entre dos identidades, y deja el juicio sobre esas identidades a otras capas. Confundir ambas cosas lleva a exigirle al mecanismo garantías que nunca prometió y a descuidar las que sí hacen falta en otro sitio.
+
+**Verifica un dominio de principio a fin y luego rómpelo**
+
 1. Publica el fichero en un dominio propio, activa la autoverificación y confirma el estado con `pm get-app-links` antes y después de reinstalar.
 2. Sustituye la huella por la de la clave de subida cuando la distribución usa firma gestionada por la tienda, y observa que verifica en depuración y falla en producción.
 3. Introduce una redirección desde el anfitrión sin prefijo, comprueba el fallo y arréglalo sirviendo el fichero directamente en ambos.
 4. Cambia el tipo de contenido a texto plano y localiza el código de fallo exacto que devuelve la herramienta.
 5. Diseña la estrategia de tu propio proyecto para tres entornos, decide qué se verifica y qué no, y escribe la justificación en el repositorio junto al fichero.
-</Challenge>

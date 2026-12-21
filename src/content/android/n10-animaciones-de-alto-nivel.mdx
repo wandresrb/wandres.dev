@@ -7,18 +7,12 @@ position: "10.1"
 duration: "16 min"
 ---
 
-<Lead>
 En un sistema imperativo animar es describir un procedimiento: coge esta vista, mueve su opacidad durante trescientos milisegundos y avísame al terminar. En Compose ese procedimiento no existe, porque tampoco existe el objeto que lo recibiría: solo hay una función que describe cómo debe verse la pantalla para un estado dado y un runtime que la vuelve a ejecutar cuando ese estado cambia. Animar deja entonces de ser una orden y pasa a ser una declaración de continuidad: este valor no salta a su destino, viaja hacia él. Quién guarda el valor intermedio, quién pide el siguiente fotograma y quién redirige el viaje cuando el destino cambia a mitad de camino son problemas del framework. Las cuatro APIs de esta lección son cuatro formas distintas de hacer esa misma declaración, y elegir bien entre ellas es casi siempre elegir bien qué es exactamente lo que cambia.
-</Lead>
-
-<Goals>
 
 - Entender por qué animar en Compose es declarar un destino y no ejecutar una secuencia.
 - Usar la familia `animate*AsState` y medir su coste real en recomposiciones por fotograma.
 - Distinguir `AnimatedVisibility` de `AnimatedContent` por lo que cada uno le hace a la composición.
 - Elegir entre `AnimatedContent` y `Crossfade` con un criterio explícito y defendible.
-
-</Goals>
 
 ## Un valor que viaja en vez de saltar
 
@@ -46,9 +40,9 @@ Por dentro no hay magia: la función recuerda un `Animatable` y lanza una corrut
 
 Hay una consecuencia de rendimiento que conviene interiorizar pronto. El valor devuelto es un `State`, y leerlo dentro del cuerpo de un componible provoca una recomposición por fotograma de todo el ámbito que lo lee. A sesenta o ciento veinte hercios eso es mucho trabajo si el ámbito es grande. La disciplina consiste en bajar la lectura hasta donde de verdad se necesita, o mejor aún, mover la lectura a una fase posterior usando los modificadores que reciben una lambda: la variante de `Modifier.offset` con lambda lee en la fase de layout y `Modifier.graphicsLayer` con lambda lee en la de dibujo, saltándose por completo la recomposición.
 
-<Callout type="tip" title="Anima en la fase más tardía que puedas">
+**Anima en la fase más tardía que puedas**
+
 Compose tiene tres fases por fotograma: composición, layout y dibujo. Una animación de opacidad, escala, rotación o traslación no cambia el árbol ni las medidas, así que no tiene por qué tocar las dos primeras. Escribir `Modifier.graphicsLayer` con una lambda que lee el valor animado, en vez de pasar el valor directamente como parámetro, mueve la lectura a la fase de dibujo y convierte una animación de sesenta recomposiciones por segundo en cero. Es la optimización de animación más rentable de Compose y no cambia una línea de la lógica.
-</Callout>
 
 ## Entrar y salir sin dejar de existir a destiempo
 
@@ -108,7 +102,8 @@ El bloque `transitionSpec` recibe como contexto el estado inicial y el objetivo,
 
 `Crossfade` es el caso degenerado de todo lo anterior: un `AnimatedContent` con fundido cruzado y sin transformación de tamaño. Sigue siendo la elección correcta cuando lo que cambia no tiene dirección ni continuidad espacial —el contenido de un panel que alterna entre cargando, vacío y lista— y su brevedad comunica esa ausencia de dirección a quien lee el código.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[Que cambia exactamente cuando cambia el estado] --> B[Un valor continuo: color, tamano, posicion]
   A --> C[Un elemento aparece o desaparece del arbol]
   A --> D[Un contenido se sustituye por otro distinto]
@@ -119,33 +114,35 @@ El bloque `transitionSpec` recibe como contexto el estado inicial y el objetivo,
   D1 -->|no| D3[Crossfade]
   class B1 t-green
   class C1 t-blue
-  class D2 t-yellow`} />
+  class D2 t-yellow
+```
 
 ## El criterio, en cuatro tarjetas
 
-<Cards>
-  <Card icon="✨" title="Valor continuo">
-    Si el elemento existe antes y después y solo cambia una propiedad suya, la respuesta es `animate*AsState`. Es la más barata de escribir y la que más se beneficia de leerse en la fase de dibujo.
-  </Card>
-  <Card icon="🚪" title="Presencia">
-    Si el elemento está o no está, la respuesta es `AnimatedVisibility`. Nadie más puede animar una salida, porque nadie más mantiene vivo en la composición a algo que la lógica ya dio por muerto.
-  </Card>
-  <Card icon="🔄" title="Sustitución">
-    Si un contenido cede el sitio a otro y ese relevo tiene dirección o cambio de tamaño, la respuesta es `AnimatedContent` con su `transitionSpec` y su `SizeTransform`.
-  </Card>
-  <Card icon="🌫️" title="Relevo neutro">
-    Si el relevo no tiene dirección ni geometría —cargando, vacío, contenido— `Crossfade` dice justo eso y nada más. Usar la API más simple que expresa la intención también es documentación.
-  </Card>
-</Cards>
+**Valor continuo**
 
-<Callout type="dios" title="La animación no es adorno: es la prueba de que el estado tiene historia">
+Si el elemento existe antes y después y solo cambia una propiedad suya, la respuesta es `animate*AsState`. Es la más barata de escribir y la que más se beneficia de leerse en la fase de dibujo.
+
+**Presencia**
+
+Si el elemento está o no está, la respuesta es `AnimatedVisibility`. Nadie más puede animar una salida, porque nadie más mantiene vivo en la composición a algo que la lógica ya dio por muerto.
+
+**Sustitución**
+
+Si un contenido cede el sitio a otro y ese relevo tiene dirección o cambio de tamaño, la respuesta es `AnimatedContent` con su `transitionSpec` y su `SizeTransform`.
+
+**Relevo neutro**
+
+Si el relevo no tiene dirección ni geometría —cargando, vacío, contenido— `Crossfade` dice justo eso y nada más. Usar la API más simple que expresa la intención también es documentación.
+
+**La animación no es adorno: es la prueba de que el estado tiene historia**
+
 Conviene entender por qué un framework declarativo necesita APIs de animación tan cuidadosamente separadas, porque la respuesta explica media plataforma. Un sistema declarativo puro describe la pantalla como una función del estado, y esa función es atemporal: dado un estado, hay una imagen y solo una. El problema es que la percepción humana no funciona así. Cuando dos imágenes se suceden sin transición, el sistema visual no interpreta que un objeto se movió, sino que un objeto desapareció y otro apareció; la continuidad de identidad —esto de aquí es lo mismo que estaba allí— la construye el cerebro a partir del movimiento, no de la semejanza. Por eso una interfaz sin animación obliga a reconstruir mentalmente qué cambió en cada salto, y por eso una interfaz bien animada se entiende sin esfuerzo aunque nadie repare conscientemente en las animaciones. Compose resuelve la tensión de una forma elegante: la función sigue siendo atemporal, y el tiempo se introduce como un estado más que el runtime posee y actualiza por ti. `animate*AsState` no ejecuta una animación, declara que ese valor tiene inercia; `AnimatedVisibility` no anima una desaparición, declara que la muerte de un subárbol es un proceso y no un instante; `AnimatedContent` no cruza dos vistas, declara que un relevo de contenido es un evento con dirección. Las tres son la misma idea aplicada a tres capas distintas del modelo: al valor, a la presencia y a la identidad. Quien elige la API por el efecto visual que produce acaba peleando contra el framework en cuanto la interfaz se complica, porque escogió por el síntoma. Quien elige por lo que cambia en el modelo descubre que la animación correcta casi siempre se escribe sola, y que las que cuesta escribir suelen estar señalando que el estado estaba mal modelado.
-</Callout>
 
-<Challenge title="Clasifica antes de animar">
+**Clasifica antes de animar**
+
 1. Coge una pantalla tuya y haz una lista de todo lo que cambia visualmente. Clasifica cada entrada en valor continuo, presencia o sustitución, sin escribir todavía una línea de código.
 2. Implementa la primera categoría con `animate*AsState` y comprueba con el inspector de animaciones de Android Studio que aparece con el `label` que le pusiste.
 3. Toma una animación de traslación u opacidad que hayas escrito leyendo el valor en la composición y reescríbela con `Modifier.graphicsLayer` recibiendo una lambda. Mide la diferencia de recomposiciones.
 4. Sustituye un `Crossfade` que tenga cambio de tamaño por un `AnimatedContent` con `SizeTransform` y describe qué salto desaparece.
 5. Provoca a propósito el error de animar la aparición inicial de una pantalla con el parámetro booleano de `AnimatedVisibility`, comprueba que no ocurre nada y arréglalo con `MutableTransitionState`.
-</Challenge>

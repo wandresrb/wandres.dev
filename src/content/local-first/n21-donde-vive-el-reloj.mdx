@@ -7,18 +7,12 @@ position: "21.5"
 duration: "19 min"
 ---
 
-<Lead>
 Las cuatro lecciones anteriores han construido una herramienta pequeña y precisa: una relación de precedencia, un contador que la respeta y un desempate que la completa. Falta ver dónde encaja todo eso, y la respuesta es más ubicua de lo que parece. Cuando abras las estructuras de los niveles siguientes, contadores, conjuntos, registros, mapas y secuencias, descubrirás que casi todas llevan un reloj dentro, a veces a la vista y a veces disuelto en la forma de sus identificadores. No es una coincidencia ni una moda de diseño: es la consecuencia directa de haber renunciado a un servidor. La autoridad que antes imponía un orden a las operaciones ha desaparecido, y el orden que aportaba hay que reconstruirlo dentro de los propios datos. Esta lección hace el mapa de esa reconstrucción y deja planteada la carencia que el nivel siguiente viene a cubrir.
-</Lead>
-
-<Goals>
 
 - Distinguir las tres preguntas sobre el orden que una estructura replicada puede necesitar responder.
 - Identificar, para cada familia de CRDT, cuál de esas preguntas usa y qué maquinaria le hace falta.
 - Reconocer por qué un reloj de Lamport basta para unas estructuras y es insuficiente para otras.
 - Valorar el coste en metadatos que arrastra la causalidad y por qué condiciona el diseño entero.
-
-</Goals>
 
 ## Las tres preguntas que un CRDT le hace al orden
 
@@ -34,7 +28,8 @@ La tercera es **si hubo concurrencia**, y es de otra naturaleza. Aquí no se qui
 
 Identificar cuál de las tres necesita una entidad concreta es una decisión de modelado que conviene tomar antes de escribir código, y hay un criterio sencillo para acertar: mira qué querrías que ocurriera si dos personas la modifican a la vez sin verse. Si la respuesta es que ambas modificaciones deben conservarse, estás en el primer caso y buscas una operación que conmute. Si la respuesta es que solo tiene sentido una y da igual cuál mientras todos vean la misma, estás en el segundo. Y si la respuesta es que hay que avisar, mostrar las dos versiones o dejar que alguien decida, estás en el tercero y vas a necesitar más que un contador. Ese pequeño ejercicio, hecho campo por campo, ahorra reescrituras enteras.
 
-<Mermaid code={`flowchart TB
+```mermaid
+flowchart TB
   Q[Que le pide la estructura al orden] --> N[Nada porque las operaciones conmutan]
   Q --> W[Cual gana entre dos valores]
   Q --> C[Hubo concurrencia entre dos operaciones]
@@ -43,7 +38,8 @@ Identificar cuál de las tres necesita una entidad concreta es una decisión de 
   C --> C1[Hace falta una entrada por replica]
   class N1 t-green
   class W1 t-blue
-  class C1 t-yellow`} />
+  class C1 t-yellow
+```
 
 ## Un recorrido por las estructuras
 
@@ -79,20 +75,21 @@ Los **mapas y documentos anidados** heredan la maquinaria de sus componentes y a
 
 Si abres el estado interno de cualquiera de las bibliotecas de uso extendido encontrarás siempre la misma pareja, con nombres distintos: un identificador de cliente o actor y un contador que crece con cada operación que ese cliente produce. Ese par identifica de manera única cada operación del sistema entero sin necesidad de coordinación, sirve de referencia estable para que otras operaciones apunten a ella y, cuando hace falta desempatar, se compara exactamente como se describió en la lección anterior. Reconocer esa pareja al leer código ajeno es la manera más rápida de orientarse en una implementación desconocida, porque a partir de ella se deduce casi todo lo demás.
 
-<Cards>
-  <Card icon="🔢" title="Contadores">
-    Ninguna pregunta sobre el orden. Un mapa de réplica a cantidad y fusión por máximo. El caso donde el reloj no hace falta.
-  </Card>
-  <Card icon="🗂️" title="Conjuntos con borrado">
-    Marcas únicas por adición y registro de lo observado al eliminar. Es causalidad, aunque no se llame reloj.
-  </Card>
-  <Card icon="📝" title="Registros">
-    Última escritura necesita orden total y basta Lamport. Multivalor necesita detectar concurrencia y Lamport no sirve.
-  </Card>
-  <Card icon="🔤" title="Secuencias">
-    El reloj vive dentro del identificador de cada elemento, y el desempate entre inserciones concurrentes es el de siempre.
-  </Card>
-</Cards>
+**Contadores**
+
+Ninguna pregunta sobre el orden. Un mapa de réplica a cantidad y fusión por máximo. El caso donde el reloj no hace falta.
+
+**Conjuntos con borrado**
+
+Marcas únicas por adición y registro de lo observado al eliminar. Es causalidad, aunque no se llame reloj.
+
+**Registros**
+
+Última escritura necesita orden total y basta Lamport. Multivalor necesita detectar concurrencia y Lamport no sirve.
+
+**Secuencias**
+
+El reloj vive dentro del identificador de cada elemento, y el desempate entre inserciones concurrentes es el de siempre.
 
 El patrón, visto en conjunto, es nítido: cuanto más rica es la estructura y más operaciones admite, más causalidad necesita guardar. Un contador no guarda ninguna, un registro guarda un sello, un conjunto guarda una marca por elemento y una secuencia guarda una por posición.
 
@@ -120,9 +117,9 @@ function yaVisto(ctx, p) {
 
 De ese coste se sigue una recomendación de diseño que atraviesa todo el track y que conviene adelantar aquí: **no conviertas todo tu modelo de datos en un CRDT**. La causalidad se paga por cada elemento que la lleva, y en una aplicación real solo una parte de los datos se edita de forma concurrente y sin conexión. El texto de un documento compartido lo necesita; el catálogo de países, las preferencias que solo toca su dueño en un dispositivo o los registros de auditoría que únicamente se añaden, no. Reservar la maquinaria para donde hay concurrencia verdadera y usar estructuras corrientes en el resto es lo que separa una aplicación que arranca en un segundo de una que tarda medio minuto en cargar sus metadatos.
 
-<Callout type="info" title="Dónde se coloca el reloj también es una decisión">
+**Dónde se coloca el reloj también es una decisión**
+
 Existe una alternativa a llevar la causalidad dentro del dato: llevarla en el transporte. Los tipos basados en operaciones pueden asumir que la capa de comunicación entrega los mensajes respetando la causalidad, y bajo esa hipótesis las operaciones se simplifican mucho. Pero la información no ha desaparecido, se ha mudado: ahora es el canal el que mantiene los contadores y retiene los mensajes hasta que llegan sus predecesores. Elegir entre poner el reloj en el estado o en el canal es una decisión de arquitectura con consecuencias en la reconexión, en la sincronización con terceros y en qué ocurre cuando alguien vuelve tras meses desconectado.
-</Callout>
 
 Y conviene recordar que ese peso no se reparte por igual: recae entero sobre el dispositivo del usuario, que es quien guarda la réplica. Un coste que en un servidor sería anecdótico puede aquí agotar la cuota del navegador o alargar el arranque hasta hacerlo inaceptable.
 
@@ -136,14 +133,14 @@ Conviene subrayar que ninguna de esas tres frases depende de qué biblioteca eli
 
 Lo que queda pendiente está localizado con precisión: no se puede distinguir un par causalmente ordenado de un par concurrente, y por tanto no se puede saber si hay conflicto. Esa carencia bloquea el registro multivalor, la recogida de lápidas, la sincronización eficiente por diferencias y cualquier interfaz que quiera mostrar al usuario que dos personas editaron a la vez. La solución conocida consiste en dejar de comprimir y guardar una entrada por réplica, con su coste en espacio y su necesidad de podar, y en combinar además esa información con el tiempo físico para recuperar algo parecido a una fecha legible sin renunciar a la corrección. Vectores de versiones y relojes lógicos híbridos son el contenido del nivel siguiente.
 
-<Callout type="dios" title="El reloj es el árbitro que expulsaste">
-Vale la pena cerrar el nivel con la idea que lo unifica, porque es la que convierte cinco lecciones sobre contadores en una comprensión de por qué el software local-first tiene la forma que tiene. En una arquitectura con servidor, el orden de los hechos no es un problema de nadie: existe un único proceso que recibe las peticiones, las coloca en una secuencia y esa secuencia es la verdad por definición. Nadie diseña un reloj porque el orden viene incluido en la topología. En el momento en que se decide que el dato vive en el dispositivo del usuario y que se puede trabajar sin conexión, esa topología se disuelve y con ella desaparece la fuente del orden; pero la necesidad de orden no desaparece en absoluto, porque los datos siguen teniendo estructura y las estructuras siguen exigiendo saber qué va antes que qué. Toda la maquinaria de este nivel y de los siguientes es la reconstrucción explícita, dentro de los propios datos, de un servicio que antes prestaba gratis una máquina en un centro de datos. Por eso los CRDT llevan relojes dentro, por eso los identificadores de una secuencia son pares de contador y réplica, por eso las lápidas no se pueden borrar y por eso los metadatos pesan. No es complejidad accidental de unos algoritmos rebuscados: es el precio explícito y contabilizado de una propiedad que se decidió tener, la de que el usuario pueda escribir en su dispositivo sin pedir permiso a nadie. Quien entiende esta equivalencia deja de ver los relojes lógicos como un tecnicismo incómodo y empieza a verlos como lo que son, la factura de la autonomía; y a partir de ahí puede decidir con criterio en cada parte de su aplicación si esa factura merece la pena, que es una decisión de diseño y no de doctrina.
-</Callout>
+**El reloj es el árbitro que expulsaste**
 
-<Challenge title="Sitúa el reloj en tu propio modelo de datos">
+Vale la pena cerrar el nivel con la idea que lo unifica, porque es la que convierte cinco lecciones sobre contadores en una comprensión de por qué el software local-first tiene la forma que tiene. En una arquitectura con servidor, el orden de los hechos no es un problema de nadie: existe un único proceso que recibe las peticiones, las coloca en una secuencia y esa secuencia es la verdad por definición. Nadie diseña un reloj porque el orden viene incluido en la topología. En el momento en que se decide que el dato vive en el dispositivo del usuario y que se puede trabajar sin conexión, esa topología se disuelve y con ella desaparece la fuente del orden; pero la necesidad de orden no desaparece en absoluto, porque los datos siguen teniendo estructura y las estructuras siguen exigiendo saber qué va antes que qué. Toda la maquinaria de este nivel y de los siguientes es la reconstrucción explícita, dentro de los propios datos, de un servicio que antes prestaba gratis una máquina en un centro de datos. Por eso los CRDT llevan relojes dentro, por eso los identificadores de una secuencia son pares de contador y réplica, por eso las lápidas no se pueden borrar y por eso los metadatos pesan. No es complejidad accidental de unos algoritmos rebuscados: es el precio explícito y contabilizado de una propiedad que se decidió tener, la de que el usuario pueda escribir en su dispositivo sin pedir permiso a nadie. Quien entiende esta equivalencia deja de ver los relojes lógicos como un tecnicismo incómodo y empieza a verlos como lo que son, la factura de la autonomía; y a partir de ahí puede decidir con criterio en cada parte de su aplicación si esa factura merece la pena, que es una decisión de diseño y no de doctrina.
+
+**Sitúa el reloj en tu propio modelo de datos**
+
 1. Enumera las entidades de tu aplicación y clasifica cada una según cuál de las tres preguntas sobre el orden necesita responder.
 2. Para las que solo necesitan la segunda, escribe el sello de Lamport con identificador de réplica y comprueba que decide siempre.
 3. Localiza al menos una entidad que necesite la tercera pregunta y explica con un ejemplo concreto por qué un contador no basta.
 4. Estima el coste en metadatos de tu peor caso: número de réplicas históricas por número de elementos con marca propia.
 5. Escribe qué información necesitarías para poder borrar una lápida con seguridad y comprueba que hoy no la tienes.
-</Challenge>

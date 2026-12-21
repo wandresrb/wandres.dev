@@ -7,18 +7,12 @@ position: "23.2"
 duration: "20 min"
 ---
 
-<Lead>
 Todo lo que construyes en Compose vive dentro de tu proceso, se dibuja con tu código y desaparece cuando el sistema decide reciclarte. Una notificación es la excepción radical a esa regla: la construyes tú, pero la dibuja, la almacena y la sirve otro proceso, el de la interfaz del sistema, que seguirá mostrándola cuando tu aplicación lleve horas muerta. Esa frontera de procesos explica prácticamente todas las decisiones extrañas de la API. Explica por qué existe una clase intermedia para describir la acción de tocar la notificación en lugar de pasar simplemente una función. Explica por qué los estilos son un catálogo cerrado y no un árbol de composición libre. Y explica por qué los errores más frecuentes de este tema no son fallos de compilación sino comportamientos silenciosamente equivocados: una notificación que abre la pantalla del usuario anterior, una barra de progreso que reaparece desde cero, un botón que no hace nada. Construir bien una notificación es, en el fondo, un ejercicio de comunicación entre procesos disfrazado de maquetación.
-</Lead>
-
-<Goals>
 
 - Componer la anatomía mínima de una notificación correcta y entender qué exige el sistema y por qué.
 - Elegir con criterio entre los estilos de texto largo, imagen grande, conversación y progreso.
 - Diseñar acciones que resuelvan la tarea sin obligar al usuario a abrir la aplicación.
 - Dominar el `PendingIntent`, sus indicadores de mutabilidad y su sistema de coincidencia entre peticiones.
-
-</Goals>
 
 ## La anatomía mínima y por qué es obligatoria
 
@@ -42,28 +36,29 @@ NotificationManagerCompat.from(contexto).notify(ID_PEDIDO, notificacion)
 
 Hay tres detalles que se pasan por alto con frecuencia. El primero es que la prioridad heredada sigue siendo necesaria: en versiones anteriores a los canales es la única señal disponible, y la biblioteca de compatibilidad la usa para decidir el comportamiento allí. El segundo es la categoría, que no afecta a la apariencia pero sí a cómo tratan tu notificación el modo de no molestar, los modos de conducción y los dispositivos vinculados. El tercero es que el identificador numérico que pasas al emitir es la clave de identidad: emitir dos veces con el mismo identificador reemplaza en lugar de acumular, y ese comportamiento es la herramienta principal para no inundar el cajón.
 
-<Callout type="warn" title="Actualizar no es lo mismo que volver a emitir">
+**Actualizar no es lo mismo que volver a emitir**
+
 Emitir con el mismo identificador sustituye la notificación existente, pero por defecto vuelve a activar sonido, vibración e irrupción, lo que convierte una actualización de progreso en una tortura. El método para actualizaciones frecuentes consiste en marcar la notificación como silenciosa para que reemplace el contenido sin repetir la alerta. La regla práctica: la primera emisión alerta, todas las siguientes actualizan en silencio, y solo un cambio de significado real vuelve a merecer sonido.
-</Callout>
 
 ## Estilos: cuándo cada uno y por qué el catálogo es cerrado
 
 Los estilos son plantillas que el sistema rellena con tus datos, no vistas que tú dibujas. La razón es de seguridad y de coherencia: si cada aplicación pudiera pintar libremente en el cajón, el resultado sería inconsistente y explotable. El precio es que solo tienes cuatro herramientas útiles, y elegir mal entre ellas es más caro que no usar ninguna.
 
-<Cards>
-  <Card icon="📄" title="Texto largo">
-    Para un cuerpo que no cabe en una línea. Al expandir muestra el texto completo. Es el estilo por defecto de cualquier contenido textual sustancial.
-  </Card>
-  <Card icon="🖼️" title="Imagen grande">
-    Para cuando la imagen es el contenido y no un adorno: una foto recibida, un gráfico, una captura. Nunca para logotipos.
-  </Card>
-  <Card icon="💬" title="Conversación">
-    Para mensajes entre personas. Muestra el historial reciente con autor y hora, y desbloquea burbujas y respuesta en línea.
-  </Card>
-  <Card icon="📊" title="Progreso">
-    No es un estilo sino una barra sobre la notificación base. Determinada cuando conoces el total, indeterminada cuando no.
-  </Card>
-</Cards>
+**Texto largo**
+
+Para un cuerpo que no cabe en una línea. Al expandir muestra el texto completo. Es el estilo por defecto de cualquier contenido textual sustancial.
+
+**Imagen grande**
+
+Para cuando la imagen es el contenido y no un adorno: una foto recibida, un gráfico, una captura. Nunca para logotipos.
+
+**Conversación**
+
+Para mensajes entre personas. Muestra el historial reciente con autor y hora, y desbloquea burbujas y respuesta en línea.
+
+**Progreso**
+
+No es un estilo sino una barra sobre la notificación base. Determinada cuando conoces el total, indeterminada cuando no.
 
 El estilo de conversación merece un tratamiento aparte porque es el único que el sistema privilegia activamente. Al declarar autor, hora y contenido de cada mensaje, permites que la plataforma agrupe la conversación, la muestre en la sección de conversaciones del cajón, la convierta en burbuja flotante y la exponga en dispositivos vinculados con formato correcto. Sustituirlo por un texto largo con los nombres concatenados a mano funciona visualmente y renuncia a todo lo demás.
 
@@ -130,7 +125,8 @@ val intencionDeApertura = PendingIntent.getActivity(
 
 El segundo mecanismo que hay que entender es la coincidencia. El sistema considera equivalentes dos `PendingIntent` si comparten contexto de origen, código de petición, acción, datos, categorías, componente y tipo. Los extras no cuentan. Esa exclusión es la causa del error más costoso de todo el tema: cinco notificaciones de cinco pedidos distintos, creadas con el mismo código de petición y diferenciadas solo por un extra, colapsan en una sola, y las cinco abren el mismo pedido. El síntoma llega como un fallo de navegación aparentemente aleatorio y el diagnóstico está a tres capas de distancia.
 
-<Mermaid code={`flowchart TD
+```mermaid
+flowchart TD
   A[La app crea un PendingIntent] --> B{Existe uno equivalente}
   B -->|no| C[Se registra uno nuevo en el sistema]
   B -->|si| D{Indicador declarado}
@@ -142,7 +138,8 @@ El segundo mecanismo que hay que entender es la coincidencia. El sistema conside
   F --> H
   G --> I[Bug silencioso de destino equivocado]
   class I t-red
-  class H t-green`} />
+  class H t-green
+```
 
 La regla operativa que elimina la familia entera de errores es dar a cada notificación un código de petición derivado de su identidad de dominio y usar el indicador de actualización. El identificador del pedido, el de la conversación o el del mensaje sirven; un contador global incremental no, porque no es estable entre ejecuciones del proceso.
 
@@ -157,14 +154,14 @@ val intencionConPila = TaskStackBuilder.create(contexto)
     )
 ```
 
-<Callout type="dios" title="Una capacidad transferible es una decisión de seguridad, no de comodidad">
-Conviene detenerse en lo que realmente representa un `PendingIntent`, porque es uno de los pocos lugares de Android donde un desarrollador toca de forma cotidiana un concepto de sistemas operativos que la mayoría de plataformas mantiene oculto: la capacidad transferible. En un modelo de seguridad basado en listas de control, cada intento de acceso se comprueba contra la identidad de quien lo intenta; en un modelo basado en capacidades, se posee un objeto que ya lleva incorporado el derecho, y poseerlo equivale a poder ejercerlo. Un `PendingIntent` es exactamente eso: un testigo que encapsula tu autoridad y que funciona en manos de cualquiera que lo tenga, sin que se vuelva a preguntar quién lo está usando. Esa propiedad es precisamente lo que resuelve el problema imposible de origen —cómo consigue el proceso de la interfaz del sistema, que no tiene tus permisos ni tu identidad, ejecutar una acción tuya horas después de que hayas muerto— y es también, sin ninguna contradicción, lo que lo convierte en una superficie de ataque. Durante años la combinación de una intención implícita con un permiso mutable fue una de las escaladas de privilegios más productivas del ecosistema, no por un fallo de implementación sino por la lógica misma del modelo: entregar una capacidad que el receptor puede reescribir es entregar una autoridad en blanco. Que Android 12 hiciera obligatorio declarar la mutabilidad no fue endurecimiento cosmético, fue forzar a que una decisión de seguridad que siempre estuvo ahí dejara de tomarse por omisión. Y de ahí sale el hábito que conviene llevarse más allá de las notificaciones: cada vez que un objeto tuyo cruza la frontera del proceso, no estás pasando datos, estás delegando poder. La pregunta correcta no es qué necesita ver el otro lado, sino qué es lo mínimo que podría hacer con lo que le doy si resultara ser hostil. Aplicada con constancia, esa pregunta convierte la seguridad de una revisión posterior en una propiedad del diseño.
-</Callout>
+**Una capacidad transferible es una decisión de seguridad, no de comodidad**
 
-<Challenge title="Construye la notificación completa de una conversación">
+Conviene detenerse en lo que realmente representa un `PendingIntent`, porque es uno de los pocos lugares de Android donde un desarrollador toca de forma cotidiana un concepto de sistemas operativos que la mayoría de plataformas mantiene oculto: la capacidad transferible. En un modelo de seguridad basado en listas de control, cada intento de acceso se comprueba contra la identidad de quien lo intenta; en un modelo basado en capacidades, se posee un objeto que ya lleva incorporado el derecho, y poseerlo equivale a poder ejercerlo. Un `PendingIntent` es exactamente eso: un testigo que encapsula tu autoridad y que funciona en manos de cualquiera que lo tenga, sin que se vuelva a preguntar quién lo está usando. Esa propiedad es precisamente lo que resuelve el problema imposible de origen —cómo consigue el proceso de la interfaz del sistema, que no tiene tus permisos ni tu identidad, ejecutar una acción tuya horas después de que hayas muerto— y es también, sin ninguna contradicción, lo que lo convierte en una superficie de ataque. Durante años la combinación de una intención implícita con un permiso mutable fue una de las escaladas de privilegios más productivas del ecosistema, no por un fallo de implementación sino por la lógica misma del modelo: entregar una capacidad que el receptor puede reescribir es entregar una autoridad en blanco. Que Android 12 hiciera obligatorio declarar la mutabilidad no fue endurecimiento cosmético, fue forzar a que una decisión de seguridad que siempre estuvo ahí dejara de tomarse por omisión. Y de ahí sale el hábito que conviene llevarse más allá de las notificaciones: cada vez que un objeto tuyo cruza la frontera del proceso, no estás pasando datos, estás delegando poder. La pregunta correcta no es qué necesita ver el otro lado, sino qué es lo mínimo que podría hacer con lo que le doy si resultara ser hostil. Aplicada con constancia, esa pregunta convierte la seguridad de una revisión posterior en una propiedad del diseño.
+
+**Construye la notificación completa de una conversación**
+
 1. Implementa una notificación con estilo de conversación que acumule mensajes reales, con autores distintos y marcas de tiempo correctas, y comprueba cómo la agrupa el sistema.
 2. Añade respuesta en línea con entrada remota y verifica que el texto llega a tu receptor. Explica por qué ese `PendingIntent` no puede ser inmutable.
 3. Provoca deliberadamente el error de coincidencia: emite tres notificaciones con el mismo código de petición y extras distintos, y documenta a dónde navega cada una.
 4. Corrígelo derivando el código de petición de la identidad de dominio y demuestra que las tres abren su destino correcto.
 5. Implementa un progreso determinado que se actualice en silencio, se sustituya por un resultado al terminar y se retire correctamente si la operación falla.
-</Challenge>

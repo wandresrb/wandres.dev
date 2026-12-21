@@ -1,18 +1,4 @@
 export const STUDY_HOME = "/study";
-export const REVIEW = "/review";
-export const PROGRESS = "/progress";
-export const PRACTICE = "/practice";
-
-const ACCOUNT_PAGES = [REVIEW, PROGRESS, PRACTICE];
-
-export function isAccountPage(pathname: string): boolean {
-  const path =
-    pathname.length > 1 && pathname.endsWith("/")
-      ? pathname.slice(0, -1)
-      : pathname;
-  return ACCOUNT_PAGES.includes(path);
-}
-
 export function signInHref(returnTo: string): string {
   return `/sign-in?${new URLSearchParams({ returnTo })}`;
 }
