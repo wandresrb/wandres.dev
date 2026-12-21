@@ -1,0 +1,1 @@
+anfitrion.sizingOptions = [.intrinsicContentSize]

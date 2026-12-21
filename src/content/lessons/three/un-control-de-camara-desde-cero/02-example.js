@@ -1,0 +1,1 @@
+elemento.style.touchAction = 'none';

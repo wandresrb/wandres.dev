@@ -1,0 +1,6 @@
+# buses y dispositivos que el kernel ha enumerado
+ls /sys/bus/i2c/devices/     # i2c-0  i2c-1  1-0048 ...
+ls /sys/bus/spi/devices/     # spi0.0  spi0.1 ...
+
+# mapa de direcciones ocupadas del bus I2C numero 1
+i2cdetect -y 1

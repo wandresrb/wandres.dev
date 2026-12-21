@@ -1,0 +1,5 @@
+Text(cantidad.formatted(.number.precision(.fractionLength(2))))
+Text(ratio.formatted(.percent))
+Text(precio.formatted(.currency(code: pedido.divisa)))
+Text(bytes.formatted(.byteCount(style: .file)))
+Text(nombres.formatted(.list(type: .and)))

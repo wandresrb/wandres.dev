@@ -1,0 +1,1 @@
+std::list<Sesion> sesiones;

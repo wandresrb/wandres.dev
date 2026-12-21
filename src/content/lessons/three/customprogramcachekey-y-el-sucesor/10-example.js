@@ -1,0 +1,1 @@
+material.customProgramCacheKey = () => `tinte-${ modo }`;

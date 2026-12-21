@@ -1,0 +1,107 @@
+<canvas id="c" style="width:480px;height:300px;display:block"></canvas>
+<script type="module">
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const dpr = window.devicePixelRatio || 1;
+
+function dimensionar() {
+  const caja = canvas.getBoundingClientRect();
+  canvas.width = Math.round(caja.width * dpr);
+  canvas.height = Math.round(caja.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sucia = true;
+}
+
+const estrella = new Path2D();
+for (let i = 0; i < 10; i++) {
+  const r = i % 2 ? 16 : 36;
+  const a = -Math.PI / 2 + (i * Math.PI) / 5;
+  const x = r * Math.cos(a), y = r * Math.sin(a);
+  i === 0 ? estrella.moveTo(x, y) : estrella.lineTo(x, y);
+}
+estrella.closePath();
+
+const cuadrado = new Path2D();
+cuadrado.roundRect(-34, -34, 68, 68, 10);
+
+const anillo = new Path2D();
+anillo.arc(0, 0, 38, 0, Math.PI * 2);
+anillo.moveTo(20, 0);
+anillo.arc(0, 0, 20, 0, Math.PI * 2);
+
+const objetos = [
+  { x: 90,  y: 150, ruta: cuadrado, regla: 'nonzero', radio: 50, color: '#89b4fa' },
+  { x: 240, y: 150, ruta: estrella, regla: 'nonzero', radio: 40, color: '#a6e3a1' },
+  { x: 390, y: 150, ruta: anillo,   regla: 'evenodd', radio: 42, color: '#f9e2af' },
+];
+
+let resaltado = null, seleccionado = null, pendiente = null, sucia = true;
+
+function buscar(xBufer, yBufer) {
+  for (let i = objetos.length - 1; i >= 0; i--) {
+    const o = objetos[i];
+    if (Math.hypot(xBufer / dpr - o.x, yBufer / dpr - o.y) > o.radio) continue;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(o.x, o.y);
+    if (ctx.isPointInPath(o.ruta, xBufer, yBufer, o.regla)) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return o;
+    }
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return null;
+}
+
+function puntoDelEvento(e) {
+  const caja = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - caja.left) * (canvas.width / caja.width),
+    y: (e.clientY - caja.top) * (canvas.height / caja.height),
+  };
+}
+
+canvas.addEventListener('pointermove', e => { pendiente = puntoDelEvento(e); });
+canvas.addEventListener('pointerleave', () => { pendiente = { x: -1, y: -1 }; });
+canvas.addEventListener('pointerdown', e => {
+  const p = puntoDelEvento(e);
+  seleccionado = buscar(p.x, p.y);
+  sucia = true;
+});
+
+function dibujar() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+  for (const o of objetos) {
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.fillStyle = o.color;
+    ctx.globalAlpha = o === resaltado ? 1 : 0.75;
+    ctx.fill(o.ruta, o.regla);
+    if (o === seleccionado) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#cdd6f4';
+      ctx.lineWidth = 3;
+      ctx.stroke(o.ruta);
+    }
+    ctx.restore();
+  }
+}
+
+function marco() {
+  if (pendiente) {
+    const encontrado = buscar(pendiente.x, pendiente.y);
+    if (encontrado !== resaltado) {
+      resaltado = encontrado;
+      canvas.style.cursor = encontrado ? 'pointer' : 'default';
+      sucia = true;
+    }
+    pendiente = null;
+  }
+  if (sucia) { dibujar(); sucia = false; }
+  requestAnimationFrame(marco);
+}
+
+new ResizeObserver(dimensionar).observe(canvas);
+dimensionar();
+requestAnimationFrame(marco);
+</script>

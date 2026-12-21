@@ -1,0 +1,2 @@
+npx wrangler versions upload
+npx wrangler versions deploy

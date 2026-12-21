@@ -1,0 +1,81 @@
+---
+import { Code } from "astro:components";
+import type { CollectionEntry } from "astro:content";
+import AppLayout from "../../../../layouts/AppLayout.astro";
+import { structureSearchIndex } from "../../../../lib/structure/search";
+import { structureTree } from "../../../../lib/structure/tree";
+import { codeLanguage, codeTheme } from "@ui/code/shiki";
+
+export const prerender = true;
+
+export async function getStaticPaths() {
+  const tree = await structureTree();
+  return tree.flatMap((route) =>
+    route.offerings.flatMap((offering) =>
+      offering.modules.flatMap((module) =>
+        module.lessons.map((lesson) => ({
+          params: {
+            route: route.entry.id,
+            offering: offering.entry.data.slug,
+            module: module.entry.data.slug,
+            lesson: lesson.entry.data.slug,
+          },
+          props: { lesson: lesson.entry, routeTitle: route.entry.data.title },
+        })),
+      ),
+    ),
+  );
+}
+
+type Block = CollectionEntry<"lessons">["data"]["blocks"][number];
+
+interface Props {
+  lesson: CollectionEntry<"lessons">;
+  routeTitle: string;
+}
+
+const { lesson, routeTitle } = Astro.props;
+const { url: searchIndexUrl } = await structureSearchIndex();
+
+const groups = lesson.data.blocks.reduce<
+  { reveal: string | null; blocks: Block[] }[]
+>((acc, block) => {
+  const last = acc.at(-1);
+  if (last && block.reveal !== null && last.reveal === block.reveal)
+    last.blocks.push(block);
+  else acc.push({ reveal: block.reveal, blocks: [block] });
+  return acc;
+}, []);
+---
+
+<AppLayout
+  searchIndexUrl={searchIndexUrl}
+  title={`${lesson.data.title} · ${routeTitle}`}
+>
+  <article>
+    <h1>{lesson.data.title}</h1>
+    {
+      groups.map((group) => {
+        const blocks = group.blocks.map((block) =>
+          block.kind === "prose" ? (
+            <Fragment set:html={block.html} />
+          ) : (
+            <Code
+              code={block.code}
+              {...codeLanguage(block.lang)}
+              theme={codeTheme}
+            />
+          ),
+        );
+        return group.reveal === null ? (
+          blocks
+        ) : (
+          <details>
+            <summary>{group.reveal}</summary>
+            {blocks}
+          </details>
+        );
+      })
+    }
+  </article>
+</AppLayout>

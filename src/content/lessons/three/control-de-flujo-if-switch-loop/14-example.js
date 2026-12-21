@@ -1,0 +1,3 @@
+Loop( { start: 2, end: 10, type: 'int', condition: '<' }, ( { i } ) => {
+  // ...
+} );

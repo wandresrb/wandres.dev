@@ -1,0 +1,3 @@
+const int fijo = 5;
+int *tramposo = (int *)&fijo;   // el cast compila...
+// *tramposo = 7;               // ...pero escribir aqui es UB puro

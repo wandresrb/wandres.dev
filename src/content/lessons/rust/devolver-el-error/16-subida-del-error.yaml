@@ -1,0 +1,168 @@
+funciones:
+  - nombre: main
+    devuelve: no devuelve nada
+    lineas:
+      - match arrancar("8080", "cuatro") {
+      - '    Ok(mensaje) => println!("{mensaje}"),'
+      - '    Err(error) => println!("no arrancó: {error}"),'
+      - "}"
+  - nombre: arrancar
+    devuelve: → Result<String, ParseIntError>
+    lineas:
+      - let config = leer_config(puerto, hilos)?;
+      - Ok(format!("escuchando en {} con {} hilos", config.puerto, config.hilos))
+  - nombre: leer_config
+    devuelve: → Result<Config, ParseIntError>
+    lineas:
+      - let puerto = puerto.parse::<u16>()?;
+      - let hilos = hilos.parse::<u32>()?;
+      - Ok(Config { puerto, hilos })
+escenarios:
+  - nombre: hilos = "cuatro"
+    momentos:
+      - lineas:
+          main: 0
+        en: main
+        texto: '`main` llama a `arrancar` con `"8080"` y `"cuatro"`, y se queda esperando lo que devuelva.'
+      - lineas:
+          main: 0
+          arrancar: 0
+        en: arrancar
+        texto: "`arrancar` llama a `leer_config` y también espera. Ahora hay tres funciones a medio hacer, cada una esperando a la de abajo."
+      - lineas:
+          main: 0
+          arrancar: 0
+          leer_config: 0
+        en: leer_config
+        valor:
+          texto: Ok(8080)
+          ok: true
+        texto: "`parse` devuelve `Ok(8080)`. El `?` lo abre: como es un `Ok`, saca el 8080, lo guarda en `puerto` y la función sigue en la línea de abajo."
+      - lineas:
+          main: 0
+          arrancar: 0
+          leer_config: 1
+        en: leer_config
+        valor:
+          texto: "Err(ParseIntError { kind: InvalidDigit })"
+          ok: false
+        texto: '`parse` devuelve un `Err`: `"cuatro"` no es un número. El `?` lo ve y hace `return Err(...)` en ese mismo instante.'
+      - lineas:
+          main: 0
+          arrancar: 0
+        en: arrancar
+        terminadas:
+          - leer_config
+        saltadas:
+          - - leer_config
+            - 2
+        valor:
+          texto: "Err(ParseIntError { kind: InvalidDigit })"
+          ok: false
+        texto: "`leer_config` terminó sin llegar a su última línea: nunca hubo un `Config`. El `Err` sube a `arrancar`, justo al `?` que lo esperaba."
+      - lineas:
+          main: 0
+        en: main
+        terminadas:
+          - leer_config
+          - arrancar
+        saltadas:
+          - - leer_config
+            - 2
+          - - arrancar
+            - 1
+        valor:
+          texto: "Err(ParseIntError { kind: InvalidDigit })"
+          ok: false
+        texto: "El `?` de `arrancar` hace lo mismo: es un `Err`, así que `arrancar` también termina y lo devuelve. Su `format!` nunca se ejecuta. El error sube otra vez."
+      - lineas:
+          main: 2
+        en: main
+        terminadas:
+          - leer_config
+          - arrancar
+        saltadas:
+          - - leer_config
+            - 2
+          - - arrancar
+            - 1
+        valor:
+          texto: "Err(ParseIntError { kind: InvalidDigit })"
+          ok: false
+        salida: "no arrancó: invalid digit found in string"
+        texto: "En `main` no hay un `?`: hay un `match`. Aquí el error deja de subir, porque `main` decide qué hacer con él. Lo imprime."
+  - nombre: hilos = "4"
+    cambios:
+      main:
+        - match arrancar("8080", "4") {
+        - '    Ok(mensaje) => println!("{mensaje}"),'
+        - '    Err(error) => println!("no arrancó: {error}"),'
+        - "}"
+    momentos:
+      - lineas:
+          main: 0
+        en: main
+        texto: '`main` llama a `arrancar`, esta vez con `"8080"` y `"4"`.'
+      - lineas:
+          main: 0
+          arrancar: 0
+        en: arrancar
+        texto: "`arrancar` llama a `leer_config` y espera."
+      - lineas:
+          main: 0
+          arrancar: 0
+          leer_config: 0
+        en: leer_config
+        valor:
+          texto: Ok(8080)
+          ok: true
+        texto: "`parse` devuelve `Ok(8080)`, y el `?` saca el 8080."
+      - lineas:
+          main: 0
+          arrancar: 0
+          leer_config: 1
+        en: leer_config
+        valor:
+          texto: Ok(4)
+          ok: true
+        texto: '`"4"` sí es un número: `Ok(4)`. El `?` saca el 4 y la función sigue.'
+      - lineas:
+          main: 0
+          arrancar: 0
+          leer_config: 2
+        en: leer_config
+        valor:
+          texto: "Ok(Config { puerto: 8080, hilos: 4 })"
+          ok: true
+        texto: "`leer_config` llega a su última línea y devuelve el `Config` dentro de un `Ok`."
+      - lineas:
+          main: 0
+          arrancar: 0
+        en: arrancar
+        terminadas:
+          - leer_config
+        valor:
+          texto: "Ok(Config { puerto: 8080, hilos: 4 })"
+          ok: true
+        texto: El `Ok` sube a `arrancar` por el mismo camino que subía el error. Su `?` lo abre, y `config` queda con el `Config`.
+      - lineas:
+          main: 0
+          arrancar: 1
+        en: arrancar
+        terminadas:
+          - leer_config
+        valor:
+          texto: Ok("escuchando en 8080 con 4 hilos")
+          ok: true
+        texto: "`arrancar` sigue: arma el mensaje con `format!` y lo devuelve."
+      - lineas:
+          main: 1
+        en: main
+        terminadas:
+          - leer_config
+          - arrancar
+        valor:
+          texto: Ok("escuchando en 8080 con 4 hilos")
+          ok: true
+        salida: escuchando en 8080 con 4 hilos
+        texto: "`main` recibe el `Ok`, y su `match` imprime el mensaje."

@@ -1,0 +1,3 @@
+// en vez de tocar la ventana desde la tarea…
+app.emit(eventos::INDEXADO_FIN, &resumen)?;
+// …y el frontend cambia el título, muestra un aviso, o lo que corresponda

@@ -1,0 +1,737 @@
+Project wandres {
+  database_type: 'PostgreSQL'
+}
+
+Enum platform_role {
+  admin
+  author
+  teacher
+}
+
+Enum author_role {
+  owner
+  editor
+}
+
+Enum publish_status {
+  draft
+  published
+  archived
+}
+
+Enum offering_kind {
+  course
+  project
+}
+
+Enum lesson_kind {
+  theory
+  exercise
+  quiz
+  evaluation
+  project_milestone
+  app_practice
+}
+
+Enum block_kind {
+  prose
+  code
+  figure
+  activity
+}
+
+Enum concept_role {
+  introduce
+  deepen
+  review
+}
+
+Enum release_action {
+  publish
+  rollback
+}
+
+Enum visibility {
+  public
+  private
+}
+
+Enum activity_kind {
+  exercise
+  quiz
+  evaluation
+  project
+}
+
+Enum grade {
+  apply
+  choose
+  define
+  propose
+}
+
+Enum enrollment_role {
+  student
+  teacher
+  assistant
+}
+
+Enum submission_status {
+  queued
+  running
+  passed
+  failed
+  error
+}
+
+Enum outcome_status {
+  passed
+  failed
+}
+
+Enum draft_kind {
+  outline
+  lesson
+  activity
+  hidden
+}
+
+Enum revision_origin {
+  human
+  ai
+  import
+}
+
+Enum suggestion_status {
+  proposed
+  accepted
+  rejected
+}
+
+Enum git_provider {
+  github
+  gitlab
+}
+
+Enum subscription_status {
+  active
+  past_due
+  canceled
+}
+
+Table user {
+  id text [pk]
+  name text [not null]
+  email text [not null, unique]
+  email_verified boolean [not null]
+  image text
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+}
+
+Table session {
+  id text [pk]
+  user_id text [not null]
+  token text [not null, unique]
+  expires_at timestamp [not null]
+  ip_address text
+  user_agent text
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+
+  indexes {
+    user_id
+  }
+}
+
+Table account {
+  id text [pk]
+  user_id text [not null]
+  provider_id text [not null]
+  account_id text [not null]
+  access_token text
+  refresh_token text
+  id_token text
+  access_token_expires_at timestamp
+  refresh_token_expires_at timestamp
+  scope text
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+
+  indexes {
+    user_id
+  }
+}
+
+Ref: session.user_id > user.id [delete: cascade]
+Ref: account.user_id > user.id [delete: cascade]
+
+Table verification {
+  id text [pk]
+  identifier text [not null]
+  value text [not null]
+  expires_at timestamp [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+
+  indexes {
+    identifier
+  }
+}
+
+Table user_role {
+  user_id text [not null, ref: > user.id]
+  role platform_role [not null]
+  granted_by text
+  granted_at timestamp [not null]
+
+  indexes {
+    (user_id, role) [pk]
+  }
+}
+
+Table subscription {
+  id text [pk]
+  user_id text [not null, ref: > user.id]
+  plan text [not null]
+  status subscription_status [not null]
+  provider text [not null]
+  provider_ref text [not null, unique]
+  current_period_end timestamp [not null]
+  updated_at timestamp [not null]
+}
+
+Table git_connection {
+  user_id text [not null, ref: > user.id]
+  provider git_provider [not null]
+  external_user_id text [not null]
+  login text [not null]
+  refresh_token_encrypted text [not null]
+  refresh_expires_at timestamp [not null]
+  updated_at timestamp [not null]
+
+  indexes {
+    (user_id, provider) [pk]
+  }
+}
+
+Table feature_flag {
+  name text [pk]
+  enabled boolean [not null, default: false]
+  updated_at timestamp [not null]
+}
+
+Table content_object {
+  hash text [pk]
+  visibility visibility [not null]
+  media_type text [not null]
+  size_bytes integer [not null]
+  created_at timestamp [not null]
+}
+
+Table manifest {
+  hash text [pk, ref: - content_object.hash]
+  parent_hash text [ref: > manifest.hash]
+  visibility visibility [not null]
+  entry_count integer [not null]
+  created_by text [not null]
+  created_at timestamp [not null]
+}
+
+Table concept {
+  id text [pk]
+  name text [not null]
+  created_by text [not null]
+  created_at timestamp [not null]
+}
+
+Table concept_level {
+  concept_id text [not null, ref: > concept.id]
+  level integer [not null]
+  description text [not null]
+
+  indexes {
+    (concept_id, level) [pk]
+  }
+}
+
+Table concept_form {
+  concept_id text [not null]
+  level integer [not null]
+  form_id text [not null]
+  description text [not null]
+
+  indexes {
+    (concept_id, level, form_id) [pk]
+  }
+}
+
+Ref: concept_form.(concept_id, level) > concept_level.(concept_id, level)
+
+Table concept_prerequisite {
+  concept_id text [not null]
+  level integer [not null]
+  requires_concept_id text [not null]
+  requires_level integer [not null]
+
+  indexes {
+    (concept_id, level, requires_concept_id, requires_level) [pk]
+  }
+}
+
+Ref: concept_prerequisite.(concept_id, level) > concept_level.(concept_id, level)
+Ref: concept_prerequisite.(requires_concept_id, requires_level) > concept_level.(concept_id, level)
+
+Table misconception {
+  id text [pk]
+  concept_id text [not null]
+  level integer [not null]
+  description text [not null]
+}
+
+Ref: misconception.(concept_id, level) > concept_level.(concept_id, level)
+
+Table task {
+  id text [pk]
+  name text [not null]
+  grade grade [not null]
+}
+
+Table route {
+  id text [pk]
+  slug text [not null, unique]
+  title text [not null]
+  status publish_status [not null]
+  position integer [not null]
+}
+
+Table offering {
+  id text [pk]
+  route_id text [not null, ref: > route.id]
+  kind offering_kind [not null]
+  slug text [not null]
+  title text [not null]
+  status publish_status [not null]
+  position integer [not null]
+  current_version_id text
+  created_by text [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    (route_id, slug) [unique]
+    (route_id, position) [unique]
+  }
+}
+
+Table module {
+  id text [pk]
+  offering_id text [not null, ref: > offering.id]
+  slug text [not null]
+  title text [not null]
+  position integer [not null]
+
+  indexes {
+    (offering_id, slug) [unique]
+    (offering_id, position) [unique]
+  }
+}
+
+Table lesson {
+  id text [pk]
+  module_id text [not null, ref: > module.id]
+  kind lesson_kind [not null]
+  slug text [not null]
+  title text [not null]
+  position integer [not null]
+
+  indexes {
+    (module_id, slug) [unique]
+    (module_id, position) [unique]
+  }
+}
+
+Table lesson_concept {
+  lesson_id text [not null, ref: > lesson.id]
+  concept_id text [not null]
+  level integer [not null]
+  role concept_role [not null]
+
+  indexes {
+    (lesson_id, concept_id, level) [pk]
+    (concept_id, level)
+  }
+}
+
+Ref: lesson_concept.(concept_id, level) > concept_level.(concept_id, level)
+
+Table lesson_block {
+  lesson_id text [not null, ref: > lesson.id]
+  position integer [not null]
+  kind block_kind [not null]
+  content_path text
+  title text
+  component text
+  reveal text
+  activity_id text [ref: > activity.id]
+
+  indexes {
+    (lesson_id, position) [pk]
+    activity_id
+  }
+}
+
+Table offering_author {
+  offering_id text [not null, ref: > offering.id]
+  user_id text [not null]
+  role author_role [not null]
+  added_at timestamp [not null]
+
+  indexes {
+    (offering_id, user_id) [pk]
+  }
+}
+
+Table offering_version {
+  id text [pk]
+  offering_id text [not null, ref: > offering.id]
+  parent_version_id text [ref: > offering_version.id]
+  manifest_hash text [not null, ref: > manifest.hash]
+  private_manifest_hash text [ref: > manifest.hash]
+  curriculum_release_id text [not null, ref: > curriculum_release.id]
+  published_by text [not null]
+  published_at timestamp [not null]
+}
+
+Ref: offering.current_version_id > offering_version.id
+
+Table offering_release {
+  id text [pk]
+  offering_id text [not null, ref: > offering.id]
+  version_id text [not null, ref: > offering_version.id]
+  action release_action [not null]
+  released_by text [not null]
+  released_at timestamp [not null]
+}
+
+Table offering_version_activity {
+  offering_version_id text [not null, ref: > offering_version.id]
+  activity_version_id text [not null, ref: > activity_version.id]
+  lesson_id text [ref: > lesson.id]
+  position integer [not null]
+
+  indexes {
+    (offering_version_id, activity_version_id) [pk]
+  }
+}
+
+Table offering_version_revision {
+  offering_version_id text [not null, ref: > offering_version.id]
+  revision_id text [not null, ref: > draft_revision.id]
+
+  indexes {
+    (offering_version_id, revision_id) [pk]
+  }
+}
+
+Table curriculum_release {
+  id text [pk]
+  manifest_hash text [not null, ref: > manifest.hash]
+  parent_id text [ref: > curriculum_release.id]
+  released_by text [not null]
+  released_at timestamp [not null]
+}
+
+Table activity {
+  id text [pk]
+  slug text [not null, unique]
+  kind activity_kind [not null]
+  language text
+  runner_profile text
+  created_by text [not null]
+  created_at timestamp [not null]
+}
+
+Table activity_version {
+  id text [pk]
+  activity_id text [not null, ref: > activity.id]
+  parent_version_id text [ref: > activity_version.id]
+  manifest_hash text [not null, ref: > manifest.hash]
+  private_manifest_hash text [ref: > manifest.hash]
+  published_at timestamp [not null]
+  invalidated_at timestamp
+  invalidation_reason text
+}
+
+Table activity_concept {
+  activity_id text [not null, ref: > activity.id]
+  concept_id text [not null]
+  level integer [not null]
+  form_id text [not null]
+
+  indexes {
+    (activity_id, concept_id, level, form_id) [pk]
+  }
+}
+
+Ref: activity_concept.(concept_id, level, form_id) > concept_form.(concept_id, level, form_id)
+
+Table evaluation_item {
+  evaluation_version_id text [not null, ref: > activity_version.id]
+  activity_version_id text [not null, ref: > activity_version.id]
+  position integer [not null]
+  weight integer [not null, default: 1]
+
+  indexes {
+    (evaluation_version_id, activity_version_id) [pk]
+  }
+}
+
+Table cohort {
+  id text [pk]
+  offering_id text [not null, ref: > offering.id]
+  name text [not null]
+  starts_at timestamp
+  ends_at timestamp
+  created_at timestamp [not null]
+}
+
+Table enrollment {
+  id text [pk]
+  user_id text [not null]
+  offering_id text [not null, ref: > offering.id]
+  cohort_id text [ref: > cohort.id]
+  role enrollment_role [not null]
+  enrolled_at timestamp [not null]
+
+  indexes {
+    (user_id, offering_id, cohort_id) [unique]
+  }
+}
+
+Table draft_document {
+  id text [pk]
+  offering_id text [not null, ref: > offering.id]
+  kind draft_kind [not null]
+  path text [not null]
+  title text [not null]
+  room_id text [not null]
+  head_revision_id text
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+
+  indexes {
+    (offering_id, path) [unique]
+  }
+}
+
+Table draft_revision {
+  id text [pk]
+  document_id text [not null, ref: > draft_document.id]
+  parent_revision_id text [ref: > draft_revision.id]
+  object_hash text [not null, ref: > content_object.hash]
+  origin revision_origin [not null]
+  author_id text [not null]
+  message text
+  created_at timestamp [not null]
+}
+
+Table asset {
+  id text [pk]
+  offering_id text [not null, ref: > offering.id]
+  object_hash text [not null, ref: > content_object.hash]
+  uploaded_by text [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    (offering_id, object_hash) [unique]
+  }
+}
+
+Table ai_session {
+  id text [pk]
+  offering_id text [not null, ref: > offering.id]
+  user_id text [not null]
+  created_at timestamp [not null]
+}
+
+Table ai_suggestion {
+  id text [pk]
+  session_id text [not null, ref: > ai_session.id]
+  document_id text [not null, ref: > draft_document.id]
+  base_revision_id text [ref: > draft_revision.id]
+  patch_hash text [not null, ref: > content_object.hash]
+  status suggestion_status [not null]
+  model text [not null]
+  input_tokens integer [not null]
+  output_tokens integer [not null]
+  created_at timestamp [not null]
+  decided_by text
+  decided_at timestamp
+}
+
+Table submission {
+  id text [pk]
+  user_id text [not null]
+  activity_version_id text [not null, ref: > activity_version.id]
+  enrollment_id text [ref: > enrollment.id]
+  snapshot_hash text
+  answer_hash text
+  status submission_status [not null]
+  tests_passed integer
+  tests_total integer
+  details_key text
+  created_at timestamp [not null]
+  finished_at timestamp
+  details_expire_at timestamp [not null]
+
+  indexes {
+    (user_id, activity_version_id, created_at)
+    details_expire_at
+  }
+}
+
+Table activity_outcome {
+  user_id text [not null]
+  activity_id text [not null, ref: > activity.id]
+  status outcome_status [not null]
+  passing_submission_id text [ref: > submission.id]
+  passing_snapshot_hash text
+  attempts integer [not null]
+  first_passed_at timestamp
+  updated_at timestamp [not null]
+
+  indexes {
+    (user_id, activity_id) [pk]
+  }
+}
+
+Table mentor_comment {
+  id text [pk]
+  author_id text [not null]
+  submission_id text [ref: > submission.id]
+  snapshot_hash text
+  path text
+  line integer
+  body text [not null]
+  created_at timestamp [not null]
+}
+
+Table activity_difficulty {
+  activity_version_id text [pk, ref: > activity_version.id]
+  attempts integer [not null]
+  pass_rate real [not null]
+  median_attempts_to_pass real
+  updated_at timestamp [not null]
+}
+
+Table hub_event {
+  seq integer [pk, increment]
+  event_id text [not null, unique]
+  device_id text [not null]
+  kind text [not null]
+  payload json [not null]
+  occurred_at timestamp [not null]
+  received_at timestamp [not null]
+}
+
+Table hub_setting {
+  key text [pk]
+  value json [not null]
+  updated_at timestamp [not null]
+}
+
+Table hub_note {
+  id text [pk]
+  ref text
+  body text [not null]
+  updated_at timestamp [not null]
+}
+
+Table hub_workspace {
+  id text [pk]
+  name text [not null]
+  activity_id text
+  head_snapshot_hash text
+  updated_at timestamp [not null]
+}
+
+Table hub_snapshot {
+  hash text [pk]
+  workspace_id text [not null, ref: > hub_workspace.id]
+  parent_hash text
+  tree json [not null]
+  message text
+  created_at timestamp [not null]
+}
+
+TableGroup d1_control_plane [color: #F6821F] {
+  user
+  session
+  account
+  verification
+  user_role
+  subscription
+  git_connection
+  feature_flag
+}
+
+TableGroup neon_content_store [color: #0EA5E9] {
+  content_object
+  manifest
+}
+
+TableGroup neon_curriculum [color: #00E699] {
+  concept
+  concept_level
+  concept_form
+  concept_prerequisite
+  misconception
+  task
+  curriculum_release
+}
+
+TableGroup neon_structure [color: #22C55E] {
+  route
+  offering
+  module
+  lesson
+  lesson_concept
+  lesson_block
+}
+
+TableGroup neon_publishing [color: #14B8A6] {
+  offering_author
+  offering_version
+  offering_release
+  activity
+  activity_version
+  activity_concept
+  offering_version_activity
+  evaluation_item
+  cohort
+  enrollment
+}
+
+TableGroup neon_authoring [color: #EAB308] {
+  draft_document
+  draft_revision
+  offering_version_revision
+  asset
+  ai_session
+  ai_suggestion
+}
+
+TableGroup neon_learning [color: #EF4444] {
+  submission
+  activity_outcome
+  mentor_comment
+  activity_difficulty
+}
+
+TableGroup user_hub_durable_object [color: #8B5CF6] {
+  hub_event
+  hub_setting
+  hub_note
+  hub_workspace
+  hub_snapshot
+}

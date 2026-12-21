@@ -1,0 +1,2 @@
+:set runtimepath?
+:echo $VIMRUNTIME

@@ -1,0 +1,23 @@
+// Reduccion por pasos: cada iteracion divide entre dos como mucho
+function reducir(origen, anchoFinal, altoFinal) {
+  let w = origen.width, h = origen.height;
+  let actual = origen;
+  while (w * 0.5 > anchoFinal) {
+    w = Math.max(anchoFinal, Math.round(w * 0.5));
+    h = Math.max(altoFinal, Math.round(h * 0.5));
+    const paso = document.createElement('canvas');
+    paso.width = w; paso.height = h;
+    const c = paso.getContext('2d');
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(actual, 0, 0, w, h);
+    actual = paso;
+  }
+  const fin = document.createElement('canvas');
+  fin.width = anchoFinal; fin.height = altoFinal;
+  const c = fin.getContext('2d');
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(actual, 0, 0, anchoFinal, altoFinal);
+  return fin;
+}

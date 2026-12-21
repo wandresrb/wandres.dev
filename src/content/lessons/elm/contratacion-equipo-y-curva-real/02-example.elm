@@ -1,0 +1,12 @@
+-- El lenguaje entero, en la practica, cabe en este inventario
+-- definicion de funcion y firma
+-- if then else y case of
+-- registros y su actualizacion
+-- type alias y type con variantes
+-- let in
+-- listas, tuplas y un punado de operadores
+-- modulos con lista de exportacion
+
+-- Y esto es lo que no hay que aprender porque no existe:
+-- clases, herencia, interfaces, sobrecarga, macros, decoradores,
+-- bucles, excepciones, valores nulos, conversiones forzadas

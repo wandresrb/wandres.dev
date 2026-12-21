@@ -1,0 +1,3 @@
+local mt = { __name = "Conexion" }
+local c = setmetatable({}, mt)
+print(c)          -- Conexion: 0x5583a1c2e380   en vez de table: 0x...

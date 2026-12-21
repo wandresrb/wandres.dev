@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: #1e1e2e; color: #cdd6f4;
+               font: 14px system-ui; }
+  .panel { display: flex; height: 100vh; }
+  .barra { width: 240px; background: #181825; padding: 1rem; transition: width .3s; }
+  .barra.plegada { width: 60px; }
+  .lienzo { position: relative; flex: 1; min-width: 0; }
+  .lienzo > canvas { position: absolute; inset: 0; width: 100%; height: 100%;
+                     display: block; }
+  button { font: inherit; }
+</style>
+<div class="panel">
+  <aside class="barra" id="barra"><button id="b">Plegar</button></aside>
+  <div class="lienzo"><canvas id="c">Rejilla de referencia.</canvas></div>
+</div>
+<script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let anchoLogico = 0, altoLogico = 0, exacto = false;
+
+  function alRedimensionar(wFisico, hFisico, esExacto) {
+    exacto = esExacto;
+    if (canvas.width !== wFisico || canvas.height !== hFisico) {
+      canvas.width = Math.max(1, wFisico);
+      canvas.height = Math.max(1, hFisico);
+    }
+    const rect = canvas.getBoundingClientRect();
+    anchoLogico = rect.width;
+    altoLogico = rect.height;
+    // Escala derivada del cociente real, no de devicePixelRatio
+    ctx.setTransform(canvas.width / anchoLogico, 0, 0,
+                     canvas.height / altoLogico, 0, 0);
+    pintar();
+  }
+
+  function pintar() {
+    ctx.clearRect(0, 0, anchoLogico, altoLogico);
+    ctx.strokeStyle = '#45475a';
+    ctx.lineWidth = 1;
+    for (let x = 0.5; x < anchoLogico; x += 20) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, altoLogico); ctx.stroke();
+    }
+    for (let y = 0.5; y < altoLogico; y += 20) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(anchoLogico, y); ctx.stroke();
+    }
+    ctx.fillStyle = '#a6e3a1';
+    ctx.font = '16px system-ui';
+    ctx.fillText(
+      `${canvas.width}×${canvas.height} px reales · ` +
+      `${anchoLogico.toFixed(1)}×${altoLogico.toFixed(1)} CSS · ` +
+      (exacto ? 'devicePixelContentBox' : 'respaldo con dpr'), 16, 30);
+  }
+
+  const ro = new ResizeObserver(entradas => {
+    for (const e of entradas) {
+      const caja = e.devicePixelContentBoxSize?.[0];
+      if (caja) alRedimensionar(caja.inlineSize, caja.blockSize, true);
+      else {
+        const c = e.contentBoxSize?.[0];
+        const dpr = window.devicePixelRatio || 1;
+        alRedimensionar(Math.round((c?.inlineSize ?? e.contentRect.width) * dpr),
+                        Math.round((c?.blockSize ?? e.contentRect.height) * dpr), false);
+      }
+    }
+  });
+  try { ro.observe(canvas, { box: 'device-pixel-content-box' }); }
+  catch { ro.observe(canvas, { box: 'content-box' }); }
+
+  document.getElementById('b').onclick = () =>
+    document.getElementById('barra').classList.toggle('plegada');
+</script>

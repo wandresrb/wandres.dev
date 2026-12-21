@@ -1,0 +1,168 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import AdminDialog from "../../components/admin/AdminDialog.astro";
+import { Badge } from "@ui/solid/badge";
+import { buttonVariants } from "@ui/solid/button";
+import { Card } from "@ui/solid/card";
+import { Field, FieldLabel } from "@ui/solid/field";
+import { SearchIcon } from "@ui/solid/icons";
+import { Input } from "@ui/solid/input";
+import { NativeSelect } from "@ui/solid/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@ui/solid/table";
+import { handlePost } from "@lib/admin/form";
+import { listUsers, updateUser, userRoles } from "@lib/admin/users";
+
+export const prerender = false;
+
+const self = Astro.locals.user!;
+const headers = Astro.request.headers;
+
+if (Astro.request.method === "POST")
+  return handlePost(Astro.request, Astro.url, (fields, intent) => updateUser(headers, self.id, fields, intent));
+
+const search = Astro.url.searchParams.get("q")?.trim() || null;
+const page = Math.max(1, Number(Astro.url.searchParams.get("page")) || 1);
+const { users, total, pages } = await listUsers(headers, search, page);
+const date = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium" });
+const providerNames: Record<string, string> = { github: "GitHub", gitlab: "GitLab" };
+const pageHref = (n: number) => {
+  const url = new URL(Astro.url);
+  url.searchParams.set("page", String(n));
+  url.searchParams.delete("error");
+  return `${url.pathname}${url.search}`;
+};
+const outline = buttonVariants({ variant: "outline" });
+---
+
+<AdminLayout title="Usuarios" description={total === 1 ? "1 cuenta" : `${total} cuentas`}>
+  <form method="get" class="flex max-w-sm items-center gap-2" role="search">
+    <div class="relative flex-1">
+      <SearchIcon class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Input name="q" type="search" value={search ?? ""} placeholder="Buscar por correo" aria-label="Buscar por correo" class="pl-8" />
+    </div>
+    <button type="submit" class={outline}>Buscar</button>
+  </form>
+
+  <Card class="py-0">
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Usuario</TableHead>
+          <TableHead>Rol</TableHead>
+          <TableHead>Estado</TableHead>
+          <TableHead>Cuentas vinculadas</TableHead>
+          <TableHead>Alta</TableHead>
+          <TableHead class="w-px" />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {
+          users.length === 0 ? (
+            <TableRow>
+              <TableCell colspan={6} class="py-10 text-center text-muted-foreground">Ninguna cuenta coincide.</TableCell>
+            </TableRow>
+          ) : (
+            users.map((u) => (
+              <TableRow>
+                <TableCell>
+                  <div class="flex items-center gap-3">
+                    <span aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted type-label">
+                      {(u.name || u.email).charAt(0).toUpperCase()}
+                    </span>
+                    <div class="flex min-w-0 flex-col">
+                      <span class="font-medium">{u.name || "Sin nombre"}{u.id === self.id && <span class="ml-1.5 font-normal text-muted-foreground">(tú)</span>}</span>
+                      <span class="type-caption text-muted-foreground">{u.email}</span>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={u.role === "admin" ? "default" : "secondary"}>{u.role === "admin" ? userRoles.admin : userRoles.user}</Badge>
+                </TableCell>
+                <TableCell>
+                  {u.banned ? <Badge variant="destructive">Suspendido</Badge> : <span class="text-muted-foreground">Activo</span>}
+                </TableCell>
+                <TableCell class="text-muted-foreground">
+                  {u.providers.filter((p) => p in providerNames).map((p) => providerNames[p]).join(", ") || "—"}
+                </TableCell>
+                <TableCell class="text-muted-foreground tabular-nums">{date.format(new Date(u.createdAt))}</TableCell>
+                <TableCell>
+                  {u.id !== self.id && (
+                    <button type="button" commandfor={`usuario-${u.id}`} command="show-modal" class={buttonVariants({ variant: "ghost", size: "sm" })}>
+                      Gestionar
+                    </button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))
+          )
+        }
+      </TableBody>
+    </Table>
+  </Card>
+
+  {
+    pages > 1 && (
+      <nav aria-label="Páginas" class="flex items-center justify-between type-caption text-muted-foreground">
+        <span>Página {page} de {pages}</span>
+        <div class="flex gap-2">
+          {page > 1 && <a href={pageHref(page - 1)} class={buttonVariants({ variant: "outline", size: "sm" })}>Anterior</a>}
+          {page < pages && <a href={pageHref(page + 1)} class={buttonVariants({ variant: "outline", size: "sm" })}>Siguiente</a>}
+        </div>
+      </nav>
+    )
+  }
+
+  {
+    users
+      .filter((u) => u.id !== self.id)
+      .map((u) => (
+        <AdminDialog id={`usuario-${u.id}`} title={u.name || u.email} description={u.email}>
+          <form method="post" class="flex items-end gap-2">
+            <input type="hidden" name="intent" value="role" />
+            <input type="hidden" name="id" value={u.id} />
+            <Field class="flex-1">
+              <FieldLabel for={`rol-${u.id}`}>Rol</FieldLabel>
+              <NativeSelect id={`rol-${u.id}`} name="role">
+                {Object.entries(userRoles).map(([value, label]) => (
+                  <option value={value} selected={value === (u.role === "admin" ? "admin" : "user")}>{label}</option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <button type="submit" class={outline}>Guardar</button>
+          </form>
+
+          <div class="flex flex-col gap-2 border-t border-border pt-4">
+            <p class="type-label">Sesiones</p>
+            <form method="post" class="flex items-center justify-between gap-4">
+              <input type="hidden" name="intent" value="revoke" />
+              <input type="hidden" name="id" value={u.id} />
+              <p class="type-caption text-muted-foreground">Cierra la sesión en todos sus dispositivos.</p>
+              <button type="submit" class={outline}>Cerrar sesiones</button>
+            </form>
+          </div>
+
+          <div class="flex flex-col gap-2 border-t border-border pt-4">
+            <p class="type-label">Suspensión</p>
+            {u.banned ? (
+              <form method="post" class="flex items-center justify-between gap-4">
+                <input type="hidden" name="intent" value="unban" />
+                <input type="hidden" name="id" value={u.id} />
+                <p class="type-caption text-muted-foreground">{u.banReason ? `Motivo: ${u.banReason}` : "Suspendida sin motivo registrado."}</p>
+                <button type="submit" class={outline}>Reactivar</button>
+              </form>
+            ) : (
+              <form method="post" class="flex items-end gap-2">
+                <input type="hidden" name="intent" value="ban" />
+                <input type="hidden" name="id" value={u.id} />
+                <Field class="flex-1">
+                  <FieldLabel for={`motivo-${u.id}`}>Motivo</FieldLabel>
+                  <Input id={`motivo-${u.id}`} name="reason" placeholder="Opcional" />
+                </Field>
+                <button type="submit" class={buttonVariants({ variant: "destructive" })}>Suspender</button>
+              </form>
+            )}
+          </div>
+        </AdminDialog>
+      ))
+  }
+</AdminLayout>

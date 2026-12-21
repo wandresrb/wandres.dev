@@ -1,0 +1,42 @@
+defmodule Torniquete do
+  @behaviour :gen_statem
+  require Logger
+
+  def start_link, do: :gen_statem.start_link({:local, __MODULE__}, __MODULE__, :ok, [])
+  def moneda, do: :gen_statem.call(__MODULE__, :moneda)
+  def empujar, do: :gen_statem.cast(__MODULE__, :empujar)
+
+  @impl true
+  def callback_mode, do: [:state_functions, :state_enter]
+
+  @impl true
+  def init(:ok), do: {:ok, :bloqueado, %{monedas: 0, giros: 0}}
+
+  def bloqueado(:enter, _anterior, _datos) do
+    Logger.info("torniquete bloqueado")
+    :keep_state_and_data
+  end
+
+  def bloqueado({:call, quien}, :moneda, datos) do
+    {:next_state, :abierto, %{datos | monedas: datos.monedas + 1},
+     [{:reply, quien, :ok}, {:state_timeout, 5_000, :caduco}]}
+  end
+
+  def bloqueado(:cast, :empujar, _datos) do
+    {:keep_state_and_data, [:postpone]}
+  end
+
+  def abierto(:enter, _anterior, _datos), do: :keep_state_and_data
+
+  def abierto(:cast, :empujar, datos) do
+    {:next_state, :bloqueado, %{datos | giros: datos.giros + 1}}
+  end
+
+  def abierto(:state_timeout, :caduco, datos) do
+    {:next_state, :bloqueado, datos}
+  end
+
+  def abierto({:call, quien}, :moneda, _datos) do
+    {:keep_state_and_data, [{:reply, quien, {:error, :ya_abierto}}]}
+  end
+end

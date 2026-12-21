@@ -1,0 +1,5 @@
+#expect(carrito.total == 42)
+#expect(carrito.articulos.count > 3)
+#expect(usuario.apodo == nil)
+#expect(!pedido.estaCerrado)
+#expect(inventario.contains { $0.sku == "A-91" })

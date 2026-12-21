@@ -1,0 +1,3 @@
+let futuro = leer_usuario(7); // NO se ejecuta nada; futuro esta inerte
+// ... el cuerpo de leer_usuario aun no ha corrido ...
+let nombre = futuro.await;    // AHORA empieza a avanzar hasta terminar

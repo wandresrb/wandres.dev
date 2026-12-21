@@ -1,0 +1,1 @@
+lote.setGeometryIdAt( id, idBajoDetalle );

@@ -1,0 +1,308 @@
+---
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import NewRouteDialog from "../../../components/admin/NewRouteDialog";
+import StatusBadge from "../../../components/admin/StatusBadge.astro";
+import { buttonVariants } from "@ui/solid/button";
+import { Card } from "@ui/solid/card";
+import { PlusIcon, RouteIcon } from "@ui/solid/icons";
+import { withAdminDb } from "@lib/admin/db";
+import { handlePost } from "@lib/admin/form";
+import { curriculumGrid, nextSteps } from "@lib/admin/prerequisites";
+import { frameworkOverview, layers, origins, routeTypes, tiers, updateRoutes } from "@lib/admin/structure";
+
+export const prerender = false;
+
+if (Astro.request.method === "POST")
+  return handlePost(Astro.request, Astro.url, (fields, intent) =>
+    withAdminDb((db) => updateRoutes(db, fields, intent)),
+  );
+
+const [{ routes, columns }, frameworks] = await withAdminDb((db) =>
+  Promise.all([curriculumGrid(db), frameworkOverview(db)]),
+);
+const next = nextSteps(routes);
+const frameworkLabel = (id: string) => id.toUpperCase().replace("-V", " v");
+// Áreas que ninguna ruta cubre, por framework.
+const gaps = frameworks.map((f) => ({
+  id: f.id,
+  label: frameworkLabel(f.id),
+  total: f.areas.length,
+  uncovered: f.areas.filter((a) => a.routes.length === 0),
+}));
+const layerOrder = Object.keys(layers);
+
+// El color del tipo va en el borde izquierdo de la tarjeta y en la leyenda.
+const typeColor = {
+  core: { border: "border-l-chart-1", dot: "bg-chart-1" },
+  specialty: { border: "border-l-chart-2", dot: "bg-chart-2" },
+  tool: { border: "border-l-chart-3", dot: "bg-chart-3" },
+} as const;
+const meanings: Record<keyof typeof routeTypes, string> = {
+  core: "todo ingeniero completo lo necesita",
+  specialty: "profundidad de carrera; se elige",
+  tool: "un instrumento real donde el núcleo vuelve a aplicarse",
+};
+const tierShort: Record<keyof typeof tiers, string> = {
+  junior: "J",
+  mid: "M",
+  senior: "S",
+  staff: "St",
+  principal: "P",
+  distinguished: "D",
+};
+const legend = (Object.keys(routeTypes) as (keyof typeof routeTypes)[]).map((type) => ({
+  type,
+  label: routeTypes[type],
+  meaning: meanings[type],
+  count: routes.filter((r) => r.type === type).length,
+}));
+const sorted = columns.map((c) => ({
+  ...c,
+  routes: [...c.routes].sort(
+    (a, b) => layerOrder.indexOf(a.layer) - layerOrder.indexOf(b.layer) || a.position - b.position,
+  ),
+}));
+---
+
+<AdminLayout title="Currículum" description="El pensum como malla: cada columna es un nivel de prerrequisitos, y cada ruta va después de todo lo que requiere.">
+  <Fragment slot="actions">
+    <div role="group" aria-label="Vista" class="inline-flex h-9 items-center rounded-lg border border-border p-0.5">
+      <a href="/admin/curriculum" aria-current="page" class="flex h-full items-center rounded-md bg-muted px-3 type-nav font-medium text-foreground">Malla</a>
+      <span aria-disabled="true" title="Próximamente" class="flex h-full cursor-not-allowed items-center px-3 type-nav text-muted-foreground opacity-60">Por carrera</span>
+    </div>
+    <button type="button" commandfor="nueva-ruta" command="show-modal" class={buttonVariants()}>
+      <PlusIcon aria-hidden="true" />
+      Nueva ruta
+    </button>
+  </Fragment>
+
+  <section aria-labelledby="que-sigue" class="grid gap-4 rounded-xl border border-border bg-card p-5 lg:grid-cols-3">
+    <div class="flex flex-col gap-3">
+      <div>
+        <h2 id="que-sigue" class="type-label">Qué sigue</h2>
+        <p class="type-caption text-muted-foreground">
+          {routes.length === 0
+            ? "Sin rutas todavía: empieza por las que no requieren nada."
+            : `${next.withContent} de ${next.total} rutas ya no están planeadas. Estas ya tienen su base lista; primero las que desbloquean más.`}
+        </p>
+      </div>
+      {next.ready.length === 0 ? (
+        <p class="rounded-lg border border-dashed border-border px-3 py-4 type-caption text-muted-foreground">
+          {routes.length === 0 ? "Crea una ruta de nivel 1 para empezar." : "Nada listo: lo que falta espera requisitos."}
+        </p>
+      ) : (
+        <ol class="flex flex-col gap-1">
+          {next.ready.slice(0, 6).map((r) => (
+            <li>
+              <a href={`/admin/curriculum/${r.slug}`} class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted">
+                <span class={`size-2 shrink-0 rounded-full ${typeColor[r.type].dot}`} aria-hidden="true" />
+                <span class="truncate font-medium">{r.title}</span>
+                <span class="ml-auto shrink-0 type-caption text-muted-foreground">
+                  {r.unlocks > 0 ? `desbloquea ${r.unlocks}` : `nivel ${r.level}`}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+
+    <div class="flex flex-col gap-3 lg:border-l lg:border-border lg:pl-4">
+      <div>
+        <h3 class="type-label">Esperando requisitos</h3>
+        <p class="type-caption text-muted-foreground">Rutas planeadas cuya base también está planeada todavía.</p>
+      </div>
+      {next.waiting.length === 0 ? (
+        <p class="rounded-lg border border-dashed border-border px-3 py-4 type-caption text-muted-foreground">Ninguna.</p>
+      ) : (
+        <ul class="flex flex-col gap-1">
+          {next.waiting.slice(0, 6).map((r) => (
+            <li>
+              <a href={`/admin/curriculum/${r.slug}`} class="flex flex-col rounded-md px-2 py-1.5 hover:bg-muted">
+                <span class="truncate font-medium">{r.title}</span>
+                <span class="truncate type-caption text-muted-foreground">falta {r.missing.map((m) => m.title).join(", ")}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+
+    <div class="flex flex-col gap-3 lg:border-l lg:border-border lg:pl-4">
+      <div>
+        <h3 class="type-label">Áreas sin cubrir</h3>
+        <p class="type-caption text-muted-foreground">Ninguna ruta las cubre todavía.</p>
+      </div>
+      <div role="tablist" aria-label="Framework" class="flex gap-1" data-gap-tabs>
+        {gaps.map((g, i) => (
+          <button
+            type="button"
+            role="tab"
+            data-tab={g.id}
+            aria-selected={i === 0 ? "true" : "false"}
+            class="flex h-8 items-center gap-2 rounded-md px-3 type-nav font-medium text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground hover:text-foreground"
+          >
+            {g.label}
+            <span class="type-data">{g.uncovered.length}/{g.total}</span>
+          </button>
+        ))}
+      </div>
+      {gaps.map((g, i) => (
+        <div role="tabpanel" data-panel={g.id} hidden={i !== 0}>
+          {g.uncovered.length === 0 ? (
+            <p class="type-caption text-muted-foreground">Todas cubiertas.</p>
+          ) : (
+            <ul class="flex flex-wrap gap-1.5">
+              {g.uncovered.map((a) => (
+                <li title={a.name} class="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 type-caption">
+                  <span class="type-data text-muted-foreground">{a.code}</span>
+                  <span>{a.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  </section>
+
+  {
+    routes.length === 0 ? (
+      <Card class="items-center gap-3 py-16 text-center">
+        <RouteIcon class="size-6 text-muted-foreground" aria-hidden="true" />
+        <p class="type-label">Todavía no hay rutas</p>
+        <p class="type-body-sm text-muted-foreground">Crea la primera; las que no requieren nada van en el nivel 1.</p>
+      </Card>
+    ) : (
+      <>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {legend.map((l) => (
+            <p class="flex items-center gap-2 type-caption text-muted-foreground">
+              <span class={`size-2.5 rounded-full ${typeColor[l.type].dot}`} aria-hidden="true" />
+              <span class="font-medium text-foreground">{l.label}</span>
+              <span class="type-data">{l.count}</span>
+              <span class="hidden xl:inline">· {l.meaning}</span>
+            </p>
+          ))}
+          <p class="type-caption text-muted-foreground lg:ml-auto">Pasa el cursor por una ruta para ver lo que requiere y lo que depende de ella.</p>
+        </div>
+
+        <div class="-mx-4 overflow-x-auto px-4 pb-2 lg:-mx-8 lg:px-8">
+          <ol id="malla" class="flex min-w-max items-start gap-4">
+            {sorted.map((c) => (
+              <li class="flex w-60 shrink-0 flex-col gap-2" aria-labelledby={`nivel-${c.level}`}>
+                <div class="flex items-baseline gap-2 border-b border-border pb-2">
+                  <h2 id={`nivel-${c.level}`} class="type-label">Nivel {c.level}</h2>
+                  <span class="type-data text-muted-foreground">{c.routes.length}</span>
+                  {c.level === 1 && <span class="type-caption text-muted-foreground">sin requisitos</span>}
+                </div>
+                {c.routes.length === 0 ? (
+                  <p class="rounded-lg border border-dashed border-border px-3 py-4 type-caption text-muted-foreground">Vacío</p>
+                ) : (
+                  <ul class="flex flex-col gap-2">
+                    {c.routes.map((r) => (
+                      <li>
+                        <a
+                          href={`/admin/curriculum/${r.slug}`}
+                          data-card
+                          data-id={r.id}
+                          data-requires={r.requires.join(" ")}
+                          class={`group/card flex flex-col gap-1.5 rounded-lg border border-l-4 border-border px-3 py-2.5 ${r.planned ? "border-dashed bg-transparent" : "bg-card"} transition-opacity outline-row hover:bg-muted/40 data-[rel=dim]:opacity-30 data-[rel=self]:ring-2 data-[rel=self]:ring-ring data-[rel=requisito]:ring-1 data-[rel=requisito]:ring-foreground/40 data-[rel=depende]:ring-1 data-[rel=depende]:ring-foreground/40 ${typeColor[r.type].border}`}
+                        >
+                          <span class="flex items-start justify-between gap-2">
+                            <span class="font-medium leading-snug">{r.title}</span>
+                            <span class="hidden shrink-0 type-caption text-muted-foreground group-data-[rel=requisito]/card:inline">requisito</span>
+                            <span class="hidden shrink-0 type-caption text-muted-foreground group-data-[rel=depende]/card:inline">depende</span>
+                          </span>
+                          <span class="type-caption text-muted-foreground">
+                            {layers[r.layer]}
+                            {r.requiredBy.length > 0 && <> · la requieren {r.requiredBy.length}</>}
+                          </span>
+                          {(r.tiers.length > 0 || r.project || r.status !== "published") && (
+                            <span class="flex flex-wrap items-center gap-1">
+                              {r.tiers.map((t) => (
+                                <abbr title={tiers[t]} class="rounded bg-muted px-1.5 py-0.5 type-data text-muted-foreground no-underline">{tierShort[t]}</abbr>
+                              ))}
+                              {r.project && <span class="rounded bg-muted px-1.5 py-0.5 type-data text-muted-foreground">Proyecto</span>}
+                              {r.status !== "published" && <span class="ml-auto"><StatusBadge status={r.status} /></span>}
+                            </span>
+                          )}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </>
+    )
+  }
+
+  <NewRouteDialog
+    client:load
+    id="nueva-ruta"
+    layers={Object.entries(layers).map(([value, label]) => ({ value, label }))}
+    types={legend.map((l) => ({ value: l.type, label: l.label, hint: l.meaning, dot: typeColor[l.type].dot }))}
+    origins={Object.entries(origins).map(([value, label]) => ({ value, label }))}
+    routes={sorted.flatMap((c) => c.routes.map((r) => ({ id: r.id, title: r.title, type: r.type, level: c.level, planned: r.planned })))}
+    frameworks={frameworks.map((f) => ({
+      id: f.id,
+      label: frameworkLabel(f.id),
+      areas: f.areas.map((a) => ({ code: a.code, name: a.name, routes: a.routes.length })),
+    }))}
+    typeDots={{ core: typeColor.core.dot, specialty: typeColor.specialty.dot, tool: typeColor.tool.dot }}
+  />
+</AdminLayout>
+
+<script>
+  // Pestañas de "Áreas sin cubrir": un framework a la vez.
+  const tabs = document.querySelector("[data-gap-tabs]");
+  tabs?.addEventListener("click", (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]");
+    if (!tab) return;
+    for (const t of tabs.querySelectorAll<HTMLElement>("[data-tab]"))
+      t.setAttribute("aria-selected", t === tab ? "true" : "false");
+    for (const p of document.querySelectorAll<HTMLElement>("[data-panel]"))
+      p.hidden = p.dataset.panel !== tab.dataset.tab;
+  });
+
+  // Al pasar por una ruta: se resaltan sus requisitos (hacia atrás) y lo que
+  // depende de ella (hacia adelante); el resto se atenúa.
+  const malla = document.getElementById("malla");
+  if (malla) {
+    const cards = [...malla.querySelectorAll<HTMLElement>("[data-card]")];
+    const requires = new Map(cards.map((c) => [c.dataset.id!, (c.dataset.requires ?? "").split(" ").filter(Boolean)]));
+    const requiredBy = new Map<string, string[]>();
+    for (const [id, reqs] of requires) for (const r of reqs) requiredBy.set(r, [...(requiredBy.get(r) ?? []), id]);
+    const reach = (start: string, next: Map<string, string[]>) => {
+      const seen = new Set<string>();
+      const stack = [...(next.get(start) ?? [])];
+      while (stack.length) {
+        const id = stack.pop()!;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        stack.push(...(next.get(id) ?? []));
+      }
+      return seen;
+    };
+    const show = (id: string) => {
+      const before = reach(id, requires);
+      const after = reach(id, requiredBy);
+      for (const c of cards) {
+        const cid = c.dataset.id!;
+        c.dataset.rel = cid === id ? "self" : before.has(cid) ? "requisito" : after.has(cid) ? "depende" : "dim";
+      }
+    };
+    const clear = () => cards.forEach((c) => delete c.dataset.rel);
+    for (const c of cards) {
+      c.addEventListener("pointerenter", () => show(c.dataset.id!));
+      c.addEventListener("focus", () => show(c.dataset.id!));
+    }
+    malla.addEventListener("pointerleave", clear);
+    malla.addEventListener("focusout", (e) => {
+      if (!malla.contains(e.relatedTarget as Node | null)) clear();
+    });
+  }
+</script>

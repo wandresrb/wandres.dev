@@ -1,0 +1,16 @@
+-- Un plan de doce semanas, con una sola dificultad nueva por proyecto.
+--
+--   1 a 2   Una pantalla, estado no trivial, sin red.
+--           Dificultad nueva: modelar sin banderas booleanas.
+--
+--   3 a 5   Consumo de un API real con errores de verdad.
+--           Dificultad nueva: decoders y estados de fallo del dominio.
+--
+--   6 a 9   Varias rutas, sesion persistida, formularios.
+--           Dificultad nueva: composicion de paginas y navegacion.
+--
+--   10 a 12 Integracion con una biblioteca de JavaScript.
+--           Dificultad nueva: disenar una frontera bajo presion.
+--
+-- En paralelo, cada mes: leer una aplicacion ajena entera
+-- y publicar o revisar un paquete propio muy pequeno.

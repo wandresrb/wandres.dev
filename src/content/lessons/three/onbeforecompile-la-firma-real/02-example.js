@@ -1,0 +1,1 @@
+onBeforeCompile( /* shaderobject, renderer */ ) {}

@@ -1,0 +1,1 @@
+make            # produce mimodulo.ko

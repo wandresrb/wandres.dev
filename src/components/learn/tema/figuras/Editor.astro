@@ -1,0 +1,688 @@
+---
+import "./Editor.css";
+import { Code } from "astro:components";
+import CheckIcon from "@lucide/solid/icons/check";
+import ChevronDownIcon from "@lucide/solid/icons/chevron-down";
+import CopyIcon from "@lucide/solid/icons/copy";
+import ChevronRightIcon from "@lucide/solid/icons/chevron-right";
+import FolderOpenIcon from "@lucide/solid/icons/folder-open";
+import FileCodeIcon from "@lucide/solid/icons/file-code";
+import FileCogIcon from "@lucide/solid/icons/file-cog";
+import FileTextIcon from "@lucide/solid/icons/file-text";
+import InfoIcon from "@lucide/solid/icons/info";
+import PlayIcon from "@lucide/solid/icons/play";
+import SquareTerminalIcon from "@lucide/solid/icons/square-terminal";
+import { codeLanguage, codeTheme, removeLineBreaks } from "@ui/code/shiki";
+
+interface TerminalEntry {
+  command: string;
+  output?: string;
+  language?: string;
+}
+
+interface Props {
+  project?: string;
+  tree?: readonly string[];
+  files?: Readonly<Record<string, string>>;
+  terminal?: readonly TerminalEntry[];
+  open?: string;
+  replay?: boolean;
+  creates?: Readonly<Record<string, readonly string[]>>;
+  notes?: Readonly<Record<string, string>>;
+}
+
+const {
+  project,
+  tree = [],
+  files = {},
+  terminal = [],
+  replay = false,
+  creates = {},
+  notes = {},
+} = Astro.props;
+
+const fail = (message: string): never => {
+  throw new Error(`Editor ${project ?? ""}: ${message}`);
+};
+
+const filePaths = Object.keys(files);
+for (const path of filePaths)
+  if (!tree.includes(path)) fail(`${path} is not in tree`);
+if (tree.length && !project) fail("a file tree needs a project");
+
+const outputs = terminal.filter((entry) => entry.output !== undefined);
+const commands = [...new Set(outputs.map((entry) => entry.command))];
+const withoutSlash = (path: string) => path.replace(/\/$/, "");
+for (const [command, paths] of Object.entries(creates)) {
+  if (!commands.includes(command)) fail(`${command} has no output`);
+  for (const path of paths)
+    if (!tree.some((t) => withoutSlash(t).startsWith(withoutSlash(path))))
+      fail(`${path} is not in tree`);
+}
+for (const key of Object.keys(notes))
+  if (!filePaths.includes(key) && !commands.includes(key))
+    fail(`note ${key} has no file or output`);
+
+const createdBy = (path: string) =>
+  Object.entries(creates)
+    .filter(([, paths]) =>
+      paths.some(
+        (p) => withoutSlash(p) === path || withoutSlash(p).startsWith(`${path}/`),
+      ),
+    )
+    .map(([command]) => command);
+
+const languages: Record<string, string> = {
+  rs: "rust",
+  toml: "toml",
+  lock: "toml",
+  json: "json",
+  ts: "ts",
+  js: "js",
+  c: "c",
+  h: "c",
+  cpp: "cpp",
+  hpp: "cpp",
+  py: "python",
+};
+const languageOf = (path: string) =>
+  codeLanguage(languages[path.split(".").at(-1) ?? ""] ?? "text");
+
+const openPath = Astro.props.open ?? filePaths[0];
+
+interface Node {
+  name: string;
+  path: string;
+  children: Node[];
+  isFolder: boolean;
+}
+const root: Node = { name: project ?? "", path: "", children: [], isFolder: true };
+for (const entry of tree) {
+  const parts = entry.replace(/\/$/, "").split("/");
+  let current = root;
+  parts.forEach((part, i) => {
+    const last = i === parts.length - 1;
+    let child = current.children.find((c) => c.name === part);
+    if (!child) {
+      child = {
+        name: part,
+        path: parts.slice(0, i + 1).join("/"),
+        children: [],
+        isFolder: !last || entry.endsWith("/"),
+      };
+      current.children.push(child);
+    }
+    current = child;
+  });
+}
+const sort = (node: Node) => {
+  node.children.sort((a, b) =>
+    a.isFolder === b.isFolder
+      ? a.name.localeCompare(b.name)
+      : a.isFolder
+        ? -1
+        : 1,
+  );
+  node.children.forEach(sort);
+};
+sort(root);
+const rows: { node: Node; level: number }[] = [];
+const flatten = (node: Node, level: number) => {
+  for (const child of node.children) {
+    rows.push({ node: child, level });
+    if (child.isFolder) flatten(child, level + 1);
+  }
+};
+flatten(root, 1);
+const iconOf = (path: string) =>
+  /\.(rs|c|cc|cpp|h|hpp|py|ts|js)$/.test(path)
+    ? FileCodeIcon
+    : /\.(toml|json|ya?ml|lock)$/.test(path)
+      ? FileCogIcon
+      : FileTextIcon;
+const nameOf = (path: string) => path.split("/").at(-1)!;
+const crumbs = (path?: string) => [project, ...(path?.split("/") ?? [])];
+---
+
+<div
+  class="editor not-prose"
+  data-editor
+  data-abierto={openPath}
+  data-solo-terminal={tree.length ? undefined : ""}
+  data-con-comandos={replay ? "" : undefined}
+>
+  <div class="editor-barra">
+    <span class="editor-luces" aria-hidden="true">
+      <i></i>
+      <i></i>
+      <i></i>
+    </span>
+    <span class="editor-proyecto">{project ?? "Terminal"}</span>
+  </div>
+  <div class="editor-cuerpo">
+    {tree.length > 0 && (
+      <nav class="editor-arbol" aria-label={`Archivos de ${project}`}>
+        <p class="editor-seccion">Explorador</p>
+        <p class="editor-fila editor-raiz">
+          <ChevronDownIcon aria-hidden="true" class="editor-flecha" />
+          <span>{project}</span>
+        </p>
+        <ul>
+          {rows.map(({ node, level }) => {
+            const Icon = node.isFolder ? FolderOpenIcon : iconOf(node.path);
+            const openable = filePaths.includes(node.path);
+            const appearsWith = createdBy(node.path);
+            const content = (
+              <>
+                {node.isFolder ? (
+                  <ChevronDownIcon aria-hidden="true" class="editor-flecha" />
+                ) : (
+                  <span class="editor-flecha" aria-hidden="true" />
+                )}
+                <Icon aria-hidden="true" class="editor-icono" />
+                <span>{node.name}</span>
+              </>
+            );
+            return (
+              <li
+                data-aparece={
+                  appearsWith.length ? appearsWith.join("|") : undefined
+                }
+              >
+                {openable ? (
+                  <button
+                    type="button"
+                    class="editor-fila editor-archivo focus-ring"
+                    data-ruta={node.path}
+                    data-nivel={level}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <span
+                    class="editor-fila"
+                    data-carpeta={node.isFolder ? "" : undefined}
+                    data-nivel={level}
+                  >
+                    {content}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    )}
+    <div class="editor-panel">
+      {filePaths.length > 0 && (
+        <>
+          <div
+            class="editor-pestanas"
+            role="tablist"
+            aria-label="Archivos abiertos"
+          >
+            {filePaths.map((path) => {
+              const Icon = iconOf(path);
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  class="editor-pestana focus-ring"
+                  data-ruta={path}
+                  title={path}
+                >
+                  <Icon aria-hidden="true" class="editor-icono" />
+                  <span>{nameOf(path)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p class="editor-migas" data-migas aria-hidden="true">
+            {crumbs(openPath).map((crumb, i) => (
+              <>
+                {i > 0 && <ChevronRightIcon class="editor-separador" />}
+                <span>{crumb}</span>
+              </>
+            ))}
+          </p>
+          <div class="editor-archivos">
+            <p class="editor-vacio" data-vacio hidden>
+              Todavía no hay archivos.
+            </p>
+            {filePaths.map((path) => (
+              <figure
+                class="code-figure has-line-numbers editor-codigo"
+                data-code-block
+                data-ruta={path}
+              >
+                <figcaption class="code-caption">
+                  <span class="code-name">{path}</span>
+                  <button
+                    type="button"
+                    class="code-action editor-copiar-boton"
+                    data-code-action="copy"
+                    aria-label="Copiar código"
+                  >
+                    <CopyIcon aria-hidden="true" class="editor-copiar" />
+                    <CheckIcon aria-hidden="true" class="editor-copiado" />
+                  </button>
+                </figcaption>
+                <Code
+                  code={files[path]!}
+                  {...languageOf(path)}
+                  theme={codeTheme}
+                  transformers={[removeLineBreaks]}
+                />
+              </figure>
+            ))}
+          </div>
+        </>
+      )}
+      {Object.keys(notes).length > 0 && (
+        <div class="editor-notas" aria-live="polite">
+          {Object.entries(notes).map(([key, text]) => (
+            <div class="editor-nota" data-nota={key}>
+              <InfoIcon aria-hidden="true" class="editor-icono" />
+              <div>
+                <p class="editor-nota-clave">{key}</p>
+                <p class="editor-nota-texto" set:html={text} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {terminal.length > 0 && (
+        <section class="editor-terminal" aria-label="Terminal">
+          <div class="editor-terminal-pestanas">
+            <span class="editor-terminal-pestana">
+              <SquareTerminalIcon aria-hidden="true" class="editor-icono" />
+              Terminal
+            </span>
+            {replay && (
+              <span class="editor-correr-grupo" data-botones hidden>
+                {commands.map((command) => (
+                  <button
+                    type="button"
+                    class="editor-correr focus-ring"
+                    data-correr={command}
+                  >
+                    <PlayIcon aria-hidden="true" class="editor-icono" />
+                    <span>{command}</span>
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
+          <div class="editor-terminal-cuerpo">
+            {replay && (
+              <p class="editor-prompt editor-espera" data-espera hidden>
+                <span class="editor-signo" aria-hidden="true">
+                  $
+                </span>
+                <span class="editor-cursor" aria-hidden="true" />
+              </p>
+            )}
+            {terminal.map((entry) =>
+              entry.output === undefined ? (
+                <figure class="code-figure editor-comandos" data-code-block>
+                  <figcaption class="code-caption">
+                    <button
+                      type="button"
+                      class="code-action editor-copiar-boton"
+                      data-code-action="copy"
+                      aria-label="Copiar código"
+                    >
+                      <CopyIcon aria-hidden="true" class="editor-copiar" />
+                      <CheckIcon aria-hidden="true" class="editor-copiado" />
+                    </button>
+                  </figcaption>
+                  <Code
+                    code={entry.command}
+                    {...codeLanguage("bash")}
+                    theme={codeTheme}
+                    transformers={[removeLineBreaks]}
+                  />
+                </figure>
+              ) : (
+                <div class="editor-salida" data-comando={entry.command}>
+                  <p class="editor-prompt">
+                    <span class="editor-signo" aria-hidden="true">
+                      $
+                    </span>
+                    <span data-orden>{entry.command}</span>
+                  </p>
+                  <figure class="code-figure">
+                    <Code
+                      code={entry.output}
+                      {...codeLanguage(entry.language ?? "text")}
+                      theme={codeTheme}
+                      transformers={[removeLineBreaks]}
+                    />
+                  </figure>
+                </div>
+              ),
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  </div>
+</div>
+
+<script>
+  import { gsap } from "gsap";
+
+  const reducido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function mostrarNota(editor: HTMLElement, clave: string) {
+    const notas = [...editor.querySelectorAll<HTMLElement>("[data-nota]")];
+    const nueva = notas.find((n) => n.dataset.nota === clave);
+    if (!nueva || nueva.hasAttribute("data-visible")) return;
+    const habia = notas.some((n) => n.hasAttribute("data-visible"));
+    notas.forEach((n) => n.toggleAttribute("data-visible", n === nueva));
+    if (habia && !reducido)
+      gsap.fromTo(
+        nueva,
+        { opacity: 0, y: 6 },
+        { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      );
+  }
+
+  interface Estado {
+    archivo?: string;
+    codigo?: [number, string?][];
+    salida?: [number, string?][];
+    corre?: string;
+    antes?: string[];
+  }
+
+  const estadoDe = (editor: HTMLElement): Estado | undefined =>
+    editor.dataset.estado ? JSON.parse(editor.dataset.estado) : undefined;
+
+  function quitarMarca(bloque: HTMLElement) {
+    for (const marca of bloque.querySelectorAll("mark.editor-marca")) {
+      const padre = marca.parentNode!;
+      padre.replaceChild(
+        document.createTextNode(marca.textContent ?? ""),
+        marca,
+      );
+      padre.normalize();
+    }
+  }
+
+  type Marca = [number, string?];
+
+  function ponerMarca(linea: HTMLElement, texto: string) {
+    const nodos: Text[] = [];
+    const caminante = document.createTreeWalker(linea, NodeFilter.SHOW_TEXT);
+    for (let n = caminante.nextNode(); n; n = caminante.nextNode())
+      nodos.push(n as Text);
+    const desde = nodos
+      .map((n) => n.data)
+      .join("")
+      .indexOf(texto);
+    if (desde < 0) return;
+    const hasta = desde + texto.length;
+    let visto = 0;
+    for (const nodo of nodos) {
+      const inicio = visto;
+      const fin = visto + nodo.data.length;
+      visto = fin;
+      const a = Math.max(desde, inicio);
+      const b = Math.min(hasta, fin);
+      if (a >= b) continue;
+      let medio = nodo;
+      if (a > inicio) medio = medio.splitText(a - inicio);
+      if (b < fin) medio.splitText(b - a);
+      const marca = document.createElement("mark");
+      marca.className = "editor-marca";
+      medio.parentNode!.replaceChild(marca, medio);
+      marca.append(medio);
+    }
+  }
+
+  function marcarLineas(contenedor: HTMLElement, marcas: Marca[]) {
+    const filas = [...contenedor.querySelectorAll<HTMLElement>(".line")];
+    for (const [n, texto] of marcas) {
+      const fila = filas[n - 1];
+      if (!fila) continue;
+      fila.setAttribute("data-marcada", "");
+      if (texto) ponerMarca(fila, texto);
+    }
+  }
+
+  function mostrarMarca(caja: HTMLElement | null, contenido?: HTMLElement) {
+    const primera = contenido?.querySelector<HTMLElement>(
+      ".line[data-marcada]",
+    );
+    if (!caja || !primera) return;
+    const r = primera.getBoundingClientRect();
+    const c = caja.getBoundingClientRect();
+    if (r.top < c.top || r.bottom > c.bottom)
+      caja.scrollTop += r.top - c.top - c.height / 3;
+  }
+
+  function limpiarMarcas(contenedores: HTMLElement[]) {
+    for (const c of contenedores) {
+      quitarMarca(c);
+      c.querySelectorAll<HTMLElement>(".line").forEach((l) =>
+        l.removeAttribute("data-marcada"),
+      );
+    }
+  }
+
+  function montarArchivos(editor: HTMLElement) {
+    const bloques = [
+      ...editor.querySelectorAll<HTMLElement>(
+        ".editor-archivos .editor-codigo",
+      ),
+    ];
+    const pestanas = [
+      ...editor.querySelectorAll<HTMLButtonElement>(".editor-pestana"),
+    ];
+    const archivos = [
+      ...editor.querySelectorAll<HTMLButtonElement>(".editor-archivo"),
+    ];
+    const vacio = editor.querySelector<HTMLElement>("[data-vacio]")!;
+    const migas = editor.querySelector<HTMLElement>("[data-migas]")!;
+    const plantillaMigas = migas.cloneNode(true) as HTMLElement;
+    const separador = plantillaMigas.querySelector("svg");
+    const proyecto = plantillaMigas.querySelector("span")!.textContent!;
+    let deseado = editor.dataset.abierto!;
+    let visible: HTMLElement | undefined;
+    let marcas: Marca[] = [];
+
+    const disponible = (ruta: string) => {
+      const fila = archivos.find((a) => a.dataset.ruta === ruta)?.closest("li");
+      return (
+        !fila?.hasAttribute("data-aparece") || fila.hasAttribute("data-creado")
+      );
+    };
+
+    const marcar = () => {
+      limpiarMarcas(bloques);
+      if (!visible) return;
+      marcarLineas(visible, marcas);
+      mostrarMarca(editor.querySelector(".editor-archivos"), visible);
+    };
+
+    const abrir = (ruta: string) => {
+      deseado = ruta;
+      pestanas.forEach((p) => (p.hidden = !disponible(p.dataset.ruta!)));
+      const ruta1 = disponible(ruta)
+        ? ruta
+        : pestanas.find((p) => !p.hidden)?.dataset.ruta;
+      const nuevo = bloques.find((b) => b.dataset.ruta === ruta1);
+      const antes = visible;
+      visible = nuevo;
+      vacio.hidden = Boolean(nuevo);
+      editor.toggleAttribute("data-vacio", !nuevo);
+      bloques.forEach((b) => b.toggleAttribute("data-visible", b === nuevo));
+      pestanas.forEach((p) => {
+        const activa = p.dataset.ruta === ruta1;
+        p.setAttribute("aria-selected", String(activa));
+        p.tabIndex = activa ? 0 : -1;
+      });
+      archivos.forEach((a) =>
+        a.setAttribute("aria-current", String(a.dataset.ruta === ruta1)),
+      );
+      migas.replaceChildren();
+      if (ruta1)
+        [proyecto, ...ruta1.split("/")].forEach((m, i) => {
+          if (i > 0 && separador) migas.append(separador.cloneNode(true));
+          const s = document.createElement("span");
+          s.textContent = m;
+          migas.append(s);
+        });
+      if (ruta1) mostrarNota(editor, ruta1);
+      marcar();
+      if (antes && nuevo && antes !== nuevo && !reducido)
+        gsap.fromTo(
+          nuevo,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" },
+        );
+    };
+
+    const aplicar = () => {
+      const estado = estadoDe(editor);
+      if (!estado) return;
+      marcas = estado.codigo ?? [];
+      abrir(estado.archivo ?? deseado);
+    };
+
+    [...pestanas, ...archivos].forEach((b) =>
+      b.addEventListener("click", () => {
+        marcas = [];
+        abrir(b.dataset.ruta!);
+      }),
+    );
+    editor.addEventListener("keydown", (e) => {
+      if (!(e.target instanceof HTMLElement) || e.target.role !== "tab") return;
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const visibles = pestanas.filter((p) => !p.hidden);
+      const i = visibles.indexOf(e.target as HTMLButtonElement);
+      const j =
+        (i + (e.key === "ArrowRight" ? 1 : -1) + visibles.length) %
+        visibles.length;
+      abrir(visibles[j]!.dataset.ruta!);
+      visibles[j]!.focus();
+    });
+    editor.addEventListener("editor:estado", aplicar);
+    editor.addEventListener("editor:creado", () => abrir(deseado));
+    abrir(deseado);
+    aplicar();
+  }
+
+  function montarReproduccion(editor: HTMLElement) {
+    const salidas = [
+      ...editor.querySelectorAll<HTMLElement>(".editor-salida[data-comando]"),
+    ];
+    const botones = [
+      ...editor.querySelectorAll<HTMLButtonElement>("[data-correr]"),
+    ];
+    const espera = editor.querySelector<HTMLElement>("[data-espera]")!;
+    const nuevas = [...editor.querySelectorAll<HTMLElement>("[data-aparece]")];
+    let corrida: gsap.core.Timeline | undefined;
+    let mostrada: HTMLElement | undefined;
+    const vistas = new Set<string>();
+
+    const crear = (comando: string) => {
+      const creadas = nuevas.filter(
+        (f) =>
+          !f.hasAttribute("data-creado") &&
+          f.dataset.aparece!.split("|").includes(comando),
+      );
+      creadas.forEach((f) => {
+        f.setAttribute("data-creado", "");
+        f.setAttribute("data-nuevo", "");
+        setTimeout(() => f.removeAttribute("data-nuevo"), 1400);
+        if (!reducido)
+          gsap.fromTo(
+            f,
+            { opacity: 0, x: -8 },
+            { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" },
+          );
+      });
+      if (creadas.length)
+        editor.dispatchEvent(new CustomEvent("editor:creado"));
+    };
+
+    const salidaDe = (comando: string) =>
+      salidas.find((s) => s.dataset.comando === comando);
+
+    const correr = (comando: string, animar = true) => {
+      corrida?.kill();
+      espera.hidden = true;
+      botones.forEach((b) =>
+        b.toggleAttribute("data-activo", b.dataset.correr === comando),
+      );
+      const salida = salidaDe(comando);
+      mostrada = salida;
+      vistas.add(comando);
+      salidas.forEach((s) => s.toggleAttribute("data-visible", s === salida));
+      mostrarNota(editor, comando);
+      if (!salida) return;
+      const orden = salida.querySelector<HTMLElement>("[data-orden]")!;
+      const lineas = [...salida.querySelectorAll<HTMLElement>(".line")];
+      if (reducido || !animar) {
+        corrida = undefined;
+        orden.textContent = comando;
+        gsap.set(lineas, { opacity: 1 });
+        crear(comando);
+        return;
+      }
+      const letras = { n: 0 };
+      corrida = gsap.timeline();
+      corrida.set(lineas, { opacity: 0 });
+      corrida.set(orden, { textContent: "" });
+      corrida.to(letras, {
+        n: comando.length,
+        duration: comando.length * 0.045,
+        ease: "none",
+        onUpdate: () => {
+          orden.textContent = comando.slice(0, Math.round(letras.n));
+        },
+      });
+      let pausa = 0.35;
+      for (const linea of lineas) {
+        const texto = (linea.textContent ?? "").trim();
+        corrida.to(linea, { opacity: 1, duration: 0.12 }, `+=${pausa}`);
+        if (texto.startsWith("Finished")) corrida.call(() => crear(comando));
+        pausa = /^(Compiling|Checking)\b/.test(texto) ? 0.9 : 0.22;
+      }
+      corrida.call(() => crear(comando));
+    };
+
+    const aplicar = () => {
+      const estado = estadoDe(editor);
+      for (const comando of estado?.antes ?? [])
+        if (!vistas.has(comando)) {
+          vistas.add(comando);
+          crear(comando);
+        }
+      if (estado?.corre && !(mostrada && mostrada === salidaDe(estado.corre)))
+        correr(estado.corre, !vistas.has(estado.corre));
+      limpiarMarcas(salidas);
+      if (!mostrada) return;
+      marcarLineas(mostrada, estado?.salida ?? []);
+      mostrarMarca(editor.querySelector(".editor-terminal"), mostrada);
+    };
+
+    botones.forEach((b) =>
+      b.addEventListener("click", () => correr(b.dataset.correr!)),
+    );
+    editor.addEventListener("editor:estado", aplicar);
+    editor.querySelector<HTMLElement>("[data-botones]")!.hidden = false;
+    espera.hidden = false;
+    aplicar();
+  }
+
+  for (const editor of document.querySelectorAll<HTMLElement>(
+    "[data-editor]",
+  )) {
+    if (editor.hasAttribute("data-con-comandos")) montarReproduccion(editor);
+    if (editor.dataset.abierto) montarArchivos(editor);
+    editor.setAttribute("data-listo", "");
+  }
+</script>

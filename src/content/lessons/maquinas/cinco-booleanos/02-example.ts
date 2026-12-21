@@ -1,0 +1,5 @@
+const [cargando, setCargando] = useState(false)
+const [error, setError] = useState(false)
+const [exito, setExito] = useState(false)
+const [vacio, setVacio] = useState(false)
+const [reintentando, setReintentando] = useState(false)

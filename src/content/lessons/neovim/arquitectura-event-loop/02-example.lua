@@ -1,0 +1,3 @@
+local t0 = vim.uv.hrtime()
+-- ... trabajo que quieres auditar ...
+print(("tardó %.2f ms"):format((vim.uv.hrtime() - t0) / 1e6))

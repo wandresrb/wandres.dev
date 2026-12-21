@@ -1,0 +1,2 @@
+geometria.computeBoundingSphere();
+geometria.computeBoundingBox();

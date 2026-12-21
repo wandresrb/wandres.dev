@@ -1,0 +1,111 @@
+---
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { Badge } from "@ui/solid/badge";
+import { Card } from "@ui/solid/card";
+import { TableOfContentsIcon } from "@ui/solid/icons";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@ui/solid/table";
+import { withAdminDb } from "@lib/admin/db";
+import { frameworkOverview } from "@lib/admin/structure";
+import { frameworkPensum } from "@lib/admin/frameworks";
+import FrameworkPensum from "../../components/admin/FrameworkPensum.astro";
+
+export const prerender = false;
+
+const frameworks = await withAdminDb((db) => frameworkOverview(db));
+// Un marco a la vez: la pestaña va en la URL para que volver desde un área
+// deje el mismo marco abierto.
+const selected = frameworks.find((f) => f.id === Astro.url.searchParams.get("marco")) ?? frameworks[0];
+const frameworkLabel = (id: string) => id.toUpperCase().replace("-V", " v");
+// Vista: la lista de áreas o el marco como malla (pensum).
+const malla = Astro.url.searchParams.get("vista") === "malla";
+const pensum = malla && selected ? await withAdminDb((db) => frameworkPensum(db, selected.id)) : null;
+const link = (marco: string | undefined, vista: boolean) =>
+  `?${new URLSearchParams({ ...(marco ? { marco } : {}), ...(vista ? { vista: "malla" } : {}) })}`;
+const tab =
+  "flex h-8 items-center gap-2 rounded-md px-3 type-nav font-medium text-muted-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground hover:text-foreground";
+---
+
+<AdminLayout title="Frameworks" description="Marcos de referencia externos con los que se mapea el pensum, y qué rutas cubren cada área.">
+  {
+    frameworks.length === 0 ? (
+      <Card class="items-center gap-3 py-16 text-center">
+        <TableOfContentsIcon class="size-6 text-muted-foreground" aria-hidden="true" />
+        <p class="type-label">No hay marcos cargados</p>
+        <p class="type-body-sm text-muted-foreground">Se cargan con la migración de áreas de conocimiento.</p>
+      </Card>
+    ) : (
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label="Marco" class="flex gap-1">
+          {frameworks.map((f) => (
+            <a href={link(f.id, malla)} aria-current={f.id === selected?.id ? "page" : undefined} class={tab}>
+              {frameworkLabel(f.id)}
+              <span class="type-data">{f.areas.length}</span>
+            </a>
+          ))}
+        </nav>
+        <nav aria-label="Vista" class="flex gap-1">
+          <a href={link(selected?.id, false)} aria-current={!malla ? "page" : undefined} class={tab}>Lista</a>
+          <a href={link(selected?.id, true)} aria-current={malla ? "page" : undefined} class={tab}>Malla</a>
+        </nav>
+      </div>
+    )
+  }
+  {
+    selected && (
+      [selected].map((f) => (
+        <section aria-labelledby={`marco-${f.id}`} class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id={`marco-${f.id}`} class="type-label">{f.name}</h2>
+            {f.version && <Badge variant="outline">v{f.version}</Badge>}
+            <span class="type-data text-muted-foreground">{f.id}</span>
+            <p class="type-caption text-muted-foreground">
+              {[f.publisher, `${f.areas.length} áreas`, `${f.routes} ${f.routes === 1 ? "ruta mapeada" : "rutas mapeadas"}`].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          {pensum ? (
+            <FrameworkPensum frameworkId={f.id} areas={pensum.areas} totals={pensum.totals} />
+          ) : (
+          <Card class="py-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead class="w-24">Código</TableHead>
+                  <TableHead class="w-80">Área</TableHead>
+                  <TableHead>Rutas</TableHead>
+                  <TableHead class="w-20 text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {f.areas.map((a) => (
+                  <TableRow>
+                    <TableCell class="type-data">
+                      <a href={`/admin/frameworks/${f.id}/${a.code}`} class="hover:underline hover:underline-offset-4">{a.code}</a>
+                    </TableCell>
+                    <TableCell class="font-medium">
+                      <a href={`/admin/frameworks/${f.id}/${a.code}`} class="hover:underline hover:underline-offset-4">{a.name}</a>
+                    </TableCell>
+                    <TableCell>
+                      {a.routes.length === 0 ? (
+                        <span class="text-muted-foreground">—</span>
+                      ) : (
+                        <div class="flex flex-wrap gap-1.5">
+                          {a.routes.map((r) => (
+                            <a href={`/admin/curriculum/${r.slug}`} class="hover:underline hover:underline-offset-4">
+                              <Badge variant="outline">{r.title}</Badge>
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell class="text-right tabular-nums">{a.routes.length}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+          )}
+        </section>
+      ))
+    )
+  }
+</AdminLayout>

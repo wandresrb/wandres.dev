@@ -1,0 +1,5 @@
+WorkManager.getInstance(context)
+    .beginWith(listOf(comprimirFoto1, comprimirFoto2, comprimirFoto3))
+    .then(subirLote)
+    .then(limpiarTemporales)
+    .enqueue()

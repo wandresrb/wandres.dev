@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<canvas id="c" width="620" height="320" style="background:#181825"></canvas>
+<script>
+  const ctx = document.getElementById('c').getContext('2d');
+
+  function ajustarTexto(ctx, texto, maxAncho, idioma = 'es') {
+    const segP = new Intl.Segmenter(idioma, { granularity: 'word' });
+    const segG = new Intl.Segmenter(idioma, { granularity: 'grapheme' });
+    const cache = new Map();
+    const medir = s => {
+      let w = cache.get(s);
+      if (w === undefined) { w = ctx.measureText(s).width; cache.set(s, w); }
+      return w;
+    };
+    const lineas = [];
+    for (const parrafo of texto.split('\n')) {
+      if (parrafo === '') { lineas.push(''); continue; }
+      let linea = '', ancho = 0;
+      for (const { segment } of segP.segment(parrafo)) {
+        const w = medir(segment);
+        if (w > maxAncho) {
+          if (linea) { lineas.push(linea); linea = ''; ancho = 0; }
+          let t = '', at = 0;
+          for (const g of segG.segment(segment)) {
+            const wg = medir(g.segment);
+            if (at + wg > maxAncho && t) { lineas.push(t); t = ''; at = 0; }
+            t += g.segment; at += wg;
+          }
+          linea = t; ancho = at;
+          continue;
+        }
+        if (ancho + w > maxAncho && linea) {
+          lineas.push(linea); linea = ''; ancho = 0;
+          if (/^\s+$/.test(segment)) continue;
+        }
+        linea += segment; ancho += w;
+      }
+      if (linea) lineas.push(linea.trimEnd());
+    }
+    return lineas;
+  }
+
+  function pintarParrafo(ctx, texto, x, y, maxAncho, interlineado = 1.4) {
+    const lineas = ajustarTexto(ctx, texto, maxAncho);
+    const m = ctx.measureText('Hxg');
+    const paso = (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) * interlineado;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    let cy = y + m.fontBoundingBoxAscent;
+    for (const l of lineas) { ctx.fillText(l, x, cy); cy += paso; }
+    return lineas.length * paso;
+  }
+
+  const texto =
+    'El canvas no envuelve texto por si mismo, asi que el ajuste de linea ' +
+    'hay que implementarlo.\n\nUna palabra larguisima como ' +
+    'supercalifragilisticoespialidosoyademasconcola se parte por grafemas ' +
+    'si no cabe entera en la linea disponible.';
+
+  (async () => {
+    if (document.fonts) await document.fonts.ready;
+    ctx.font = '17px system-ui';
+    ctx.fillStyle = '#cdd6f4';
+    ctx.strokeStyle = '#45475a';
+    ctx.strokeRect(30.5, 30.5, 320, 250);
+    pintarParrafo(ctx, texto, 30, 30, 320, 1.45);
+
+    ctx.font = '13px system-ui';
+    ctx.fillStyle = '#7f849c';
+    ctx.strokeRect(380.5, 30.5, 210, 250);
+    pintarParrafo(ctx, texto, 380, 30, 210, 1.35);
+  })();
+</script>

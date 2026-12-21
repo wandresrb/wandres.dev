@@ -1,0 +1,1 @@
+ScrollToPlugin.config({ autoKill: true });

@@ -1,0 +1,1 @@
+accion.setDuration( 3 );

@@ -1,0 +1,9 @@
+-- El versionado no lo decide el autor, lo calcula la herramienta.
+--
+--   parche  cambia solo la implementacion interna
+--   menor   anade algo nuevo sin tocar lo existente
+--   mayor   cambia o elimina una firma expuesta
+--
+-- Anadir un constructor a un tipo expuesto es cambio MAYOR,
+-- porque rompe el case of exhaustivo de todos los consumidores.
+-- Esa consecuencia sorprende la primera vez y es exactamente correcta.

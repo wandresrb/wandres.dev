@@ -1,0 +1,34 @@
+name: tests
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10                    # sin esto, un proceso colgado consume la cuota
+    strategy:
+      fail-fast: false
+      matrix:
+        neovim: [v0.9.5, stable, nightly]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rhysd/action-setup-vim@v1
+        with: { neovim: true, version: "${{ matrix.neovim }}" }
+
+      - uses: actions/cache@v4
+        with:
+          path: .tests/site
+          key: deps-${{ runner.os }}-${{ hashFiles('tests/minimal_init.lua') }}
+
+      - name: Instalar plenary
+        run: |
+          mkdir -p .tests/site/pack/deps/start
+          test -d .tests/site/pack/deps/start/plenary.nvim || git clone --depth 1 \
+            https://github.com/nvim-lua/plenary.nvim .tests/site/pack/deps/start/plenary.nvim
+
+      - name: Ejecutar la suite
+        env:
+          XDG_DATA_HOME: ${{ github.workspace }}/.tests/data
+          XDG_STATE_HOME: ${{ github.workspace }}/.tests/state
+        run: |
+          nvim --headless -u tests/minimal_init.lua \
+            -c "PlenaryBustedDirectory tests/ { minimal_init = 'tests/minimal_init.lua' }"

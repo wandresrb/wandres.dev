@@ -1,0 +1,5 @@
+// slice::windows     -> core   (solo recorre memoria que ya posees)
+// str::trim          -> core   (no asigna: devuelve un sub-slice)
+// Instant::now       -> std    (le pregunta la hora al sistema)
+// Vec::with_capacity -> alloc  (reserva en el monticulo)
+// TcpStream::connect -> std    (abre un socket: puro syscall)

@@ -1,0 +1,154 @@
+etiqueta: El mismo ejecutor, con una tarea que bloquea el hilo
+tareas:
+  - id: a
+    nombre: a · 300 ms
+  - id: b
+    nombre: b · 500 ms
+  - id: c
+    nombre: c · 200 ms
+paradas:
+  - titulo: "poll de a: su reloj arranca"
+    texto: "Igual que antes: `a` arranca su reloj de 300 ms y devuelve `Pending`."
+    lineas:
+      - 9
+      - 12
+    hilo: "`poll` de `a`"
+    reloj: 0 ms
+    cola:
+      - b
+      - c
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+        guarda: su reloj, que suena a los 300 ms
+      b:
+        estado: nueva
+      c:
+        estado: nueva
+  - titulo: "poll de b: thread::sleep no devuelve"
+    texto: "La máquina de `b` llega a la línea 2. `thread::sleep` no es un futuro y no tiene `.await`: duerme el hilo entero 500 ms, dentro del `poll` de `b`. El ejecutor no puede sacar a nadie más de la cola."
+    lineas:
+      - 2
+      - 10
+    hilo: dentro de `thread::sleep`, en el `poll` de `b`
+    reloj: 0 ms
+    cola:
+      - c
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+      b:
+        estado: bloquea
+        en: "`thread::sleep` de la línea 2"
+      c:
+        estado: nueva
+  - titulo: "300 ms: a ya podría seguir"
+    texto: Suena el reloj de `a`, que la manda a la cola. `a` está lista para avanzar, pero el único hilo sigue dentro de `b`. Y `c` ni siquiera ha empezado su espera.
+    lineas:
+      - 2
+    hilo: dentro de `thread::sleep`, en el `poll` de `b`
+    reloj: 300 ms
+    cola:
+      - c
+      - a
+    tareas:
+      a:
+        estado: cola
+        en: "`dormir(300).await`"
+        guarda: su reloj ya sonó
+      b:
+        estado: bloquea
+        en: "`thread::sleep` de la línea 2"
+      c:
+        estado: nueva
+  - titulo: "500 ms: b suelta el hilo"
+    texto: "`thread::sleep` vuelve, `b` imprime y su `poll` devuelve `Ready`. Recién ahora el ejecutor puede sacar a la siguiente de la cola."
+    lineas:
+      - 3
+    hilo: "`poll` de `b` devuelve `Ready`"
+    reloj: 500 ms
+    cola:
+      - c
+      - a
+    tareas:
+      a:
+        estado: cola
+        en: "`dormir(300).await`"
+      b:
+        estado: lista
+      c:
+        estado: nueva
+    imprime:
+      - " 500 ms  b termina"
+  - titulo: "poll de c: su espera empieza ahora"
+    texto: "`c` llega a su `dormir(200)` a los 500 ms. Su reloj arranca tarde: va a sonar a los 700."
+    lineas:
+      - 11
+    hilo: "`poll` de `c`"
+    reloj: 500 ms
+    cola:
+      - a
+    tareas:
+      a:
+        estado: cola
+        en: "`dormir(300).await`"
+      b:
+        estado: lista
+      c:
+        estado: espera
+        en: "`dormir(200).await`"
+        guarda: su reloj, que suena a los 700 ms
+  - titulo: "poll de a: 200 ms tarde"
+    texto: "`a` estaba lista desde los 300 ms y termina a los 500. Nadie la atendió en ese tiempo."
+    lineas:
+      - 9
+    hilo: "`poll` de `a`"
+    reloj: 500 ms
+    cola: []
+    tareas:
+      a:
+        estado: lista
+      b:
+        estado: lista
+      c:
+        estado: espera
+        en: "`dormir(200).await`"
+    imprime:
+      - " 500 ms  a termina"
+  - titulo: "700 ms: c, y el total"
+    texto: "Termina `c`. El total pasó de 300 a 700 ms, y no por `b`: `b` tardó lo mismo que antes. Se retrasaron las otras dos, que no tenían nada que ver."
+    lineas:
+      - 12
+      - 13
+    hilo: "`main`, después de `correr`"
+    reloj: 700 ms
+    cola: []
+    tareas:
+      a:
+        estado: lista
+      b:
+        estado: lista
+      c:
+        estado: lista
+    imprime:
+      - " 700 ms  c termina"
+      - "total: 700 ms"
+body: |-
+  ```rust title="src/main.rs"
+  async fn descargar_mal(nombre: &str, ms: u64, t0: Instant) {
+      thread::sleep(Duration::from_millis(ms));
+      println!("{:>4} ms  {nombre} termina", ms_desde(t0));
+  }
+
+  fn main() {
+      let t0 = Instant::now();
+      let ejecutor = Ejecutor::new();
+      ejecutor.lanzar(descargar("a", 300, t0));
+      ejecutor.lanzar(descargar_mal("b", 500, t0));
+      ejecutor.lanzar(descargar("c", 200, t0));
+      ejecutor.correr();
+      println!("total: {} ms", ms_desde(t0));
+  }
+  ```

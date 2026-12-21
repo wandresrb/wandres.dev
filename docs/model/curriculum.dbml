@@ -1,0 +1,386 @@
+Project wandres_curriculum {
+  database_type: 'PostgreSQL'
+  Note: 'concepts = el grafo de conceptos. curriculum = el pensum: ruta > tramo > tema > leccion.'
+}
+
+// =====================================================================
+// concepts: el grafo de conceptos (hoy se llama "curriculum")
+// =====================================================================
+
+Enum concepts.misconception_evidence {
+  proposed
+  documented
+}
+
+Table concepts.concept {
+  id text [pk]
+  name text [not null]
+  created_at timestamptz [not null]
+}
+
+Table concepts.concept_level {
+  concept_id text [not null, ref: > concepts.concept.id]
+  level smallint [not null]
+  description text [not null]
+
+  indexes {
+    (concept_id, level) [pk]
+  }
+}
+
+Table concepts.concept_form {
+  concept_id text [not null]
+  level smallint [not null]
+  form_id text [not null]
+  description text [not null]
+
+  indexes {
+    (concept_id, level, form_id) [pk]
+  }
+}
+
+Ref: concepts.concept_form.(concept_id, level) > concepts.concept_level.(concept_id, level) [delete: cascade]
+
+Table concepts.concept_prerequisite {
+  concept_id text [not null]
+  level smallint [not null]
+  requires_concept_id text [not null]
+  requires_level smallint [not null]
+
+  indexes {
+    (concept_id, level, requires_concept_id, requires_level) [pk]
+  }
+}
+
+Ref: concepts.concept_prerequisite.(concept_id, level) > concepts.concept_level.(concept_id, level) [delete: cascade]
+Ref: concepts.concept_prerequisite.(requires_concept_id, requires_level) > concepts.concept_level.(concept_id, level)
+
+Table concepts.concept_confusion {
+  concept_id text [not null, ref: > concepts.concept.id]
+  confused_with_id text [not null, ref: > concepts.concept.id]
+
+  indexes {
+    (concept_id, confused_with_id) [pk]
+  }
+}
+
+Table concepts.misconception {
+  id text [pk]
+  concept_id text [not null, ref: > concepts.concept.id]
+  level smallint
+  description text [not null]
+  evidence concepts.misconception_evidence [not null, default: 'proposed']
+  source text
+}
+
+Table concepts.task {
+  id text [pk]
+  name text [not null]
+}
+
+// =====================================================================
+// curriculum: el pensum (hoy se llama "structure")
+// ruta > tramo (offering) > tema (module) > leccion
+// =====================================================================
+
+Enum curriculum.publish_status {
+  draft
+  published
+  archived
+}
+
+Enum curriculum.layer {
+  foundations
+  theory
+  machine
+  languages
+  systems
+  engineering
+  security
+  intelligence
+  product
+  craft
+}
+
+Enum curriculum.route_type {
+  core
+  specialty
+  tool
+}
+
+Enum curriculum.origin {
+  academic
+  industry
+}
+
+Enum curriculum.grade {
+  apply
+  choose
+  define
+  propose
+}
+
+Enum curriculum.offering_kind {
+  course
+  project
+}
+
+Enum curriculum.tier {
+  junior
+  mid
+  senior
+  staff
+  principal
+  distinguished
+}
+
+Enum curriculum.revisit_kind {
+  returns_to
+  picks_up
+}
+
+Enum curriculum.concept_role {
+  introduce
+  deepen
+  review
+}
+
+Enum curriculum.block_kind {
+  prose
+  code
+  figure
+  activity
+}
+
+Table curriculum.route {
+  id text [pk]
+  slug text [not null, unique]
+  title text [not null]
+  layer curriculum.layer [not null]
+  type curriculum.route_type [not null]
+  status curriculum.publish_status [not null]
+  origin curriculum.origin [not null, note: 'academico o industria']
+  outcome text [not null, note: 'resultado']
+  exam_asks text [note: 'examen.pide']
+  exam_verifies text [note: 'examen.verifica']
+  used_in "text[]" [note: 'usado_en']
+  parent_id text [ref: > curriculum.route.id, note: 'subruta: la ruta de la que sale']
+  branches_from text [ref: > curriculum.module.id, note: 'sale_de: el tema donde se abre la subruta']
+  family_id text [ref: > curriculum.route_family.id]
+  position int [not null]
+  content_path text
+}
+
+Table curriculum.route_prerequisite {
+  route_id text [not null, ref: > curriculum.route.id]
+  requires_route_id text [not null, ref: > curriculum.route.id]
+  Note: 'requiere'
+
+  indexes {
+    (route_id, requires_route_id) [pk]
+  }
+}
+
+Table curriculum.route_family {
+  id text [pk]
+  route_id text [not null, ref: > curriculum.route.id]
+  slug text [not null]
+  title text [not null]
+  trunk_id text [ref: > curriculum.route.id, note: 'tronco']
+  transversal boolean [not null, default: false]
+  position int [not null]
+  Note: 'familias de subrutas'
+}
+
+Table curriculum.route_tool {
+  route_id text [not null, ref: > curriculum.route.id]
+  tool_route_id text [not null, ref: > curriculum.route.id]
+  family_id text [ref: > curriculum.route_family.id]
+  Note: 'herramientas: otra ruta donde esta vuelve a aplicarse'
+
+  indexes {
+    (route_id, tool_route_id) [pk]
+  }
+}
+
+Table curriculum.route_grade {
+  route_id text [not null, ref: > curriculum.route.id]
+  grade curriculum.grade [not null]
+  description text [not null]
+  Note: 'grados'
+
+  indexes {
+    (route_id, grade) [pk]
+  }
+}
+
+Table curriculum.route_interleave {
+  route_id text [not null, ref: > curriculum.route.id]
+  position int [not null]
+  pair text [not null]
+  Note: 'intercalar'
+
+  indexes {
+    (route_id, position) [pk]
+  }
+}
+
+Table curriculum.route_reference {
+  route_id text [not null, ref: > curriculum.route.id]
+  position int [not null]
+  citation text [not null]
+
+  indexes {
+    (route_id, position) [pk]
+  }
+}
+
+Table curriculum.framework {
+  id text [pk, note: 'cs2023, swebok-v4']
+  name text [not null]
+  publisher text
+  version text
+  Note: 'marco de referencia externo, con su version'
+}
+
+Table curriculum.knowledge_area {
+  framework_id text [not null, ref: > curriculum.framework.id]
+  code text [not null]
+  name text [not null]
+
+  indexes {
+    (framework_id, code) [pk]
+  }
+}
+
+Table curriculum.route_knowledge_area {
+  route_id text [not null, ref: > curriculum.route.id]
+  framework_id text [not null]
+  code text [not null]
+
+  indexes {
+    (route_id, framework_id, code) [pk]
+  }
+}
+
+Ref: curriculum.route_knowledge_area.(framework_id, code) > curriculum.knowledge_area.(framework_id, code)
+
+Table curriculum.route_task {
+  route_id text [not null, ref: > curriculum.route.id]
+  task_id text [not null, ref: > concepts.task.id]
+  Note: 'tareas'
+
+  indexes {
+    (route_id, task_id) [pk]
+  }
+}
+
+Table curriculum.offering {
+  id text [pk]
+  route_id text [not null, ref: > curriculum.route.id]
+  kind curriculum.offering_kind [not null]
+  tier curriculum.tier [note: 'obligatorio si kind = course']
+  slug text [not null]
+  title text [not null]
+  description text [note: 'enunciado del proyecto']
+  status curriculum.publish_status [not null]
+  position int [not null]
+  content_path text
+  current_version_id text [note: 'FK a publishing.offering_version']
+  Note: 'un tramo (curso de un tier) o el proyecto de la ruta'
+
+  indexes {
+    (route_id, slug) [unique]
+    (route_id, position) [unique]
+    (route_id, tier) [unique]
+  }
+}
+
+Table curriculum.module {
+  id text [pk]
+  offering_id text [not null, ref: > curriculum.offering.id]
+  slug text [not null]
+  title text [not null]
+  idea text
+  error text
+  question text [note: 'pregunta']
+  practice text [note: 'practica']
+  exam text [note: 'examen']
+  level smallint
+  position int [not null]
+  Note: 'un tema del tramo'
+
+  indexes {
+    (offering_id, slug) [unique]
+    (offering_id, position) [unique]
+  }
+}
+
+Table curriculum.module_revisit {
+  module_id text [not null, ref: > curriculum.module.id]
+  route_id text [not null, ref: > curriculum.route.id]
+  kind curriculum.revisit_kind [not null]
+  Note: 'vuelve, retoma'
+
+  indexes {
+    (module_id, route_id, kind) [pk]
+  }
+}
+
+Table curriculum.module_concept {
+  module_id text [not null, ref: > curriculum.module.id]
+  concept_id text [not null]
+  level smallint [not null]
+  planned boolean [not null, default: false]
+  Note: 'pasadas: que concepto trabaja el tema y en que nivel'
+
+  indexes {
+    (module_id, concept_id, level) [pk]
+  }
+}
+
+Ref: curriculum.module_concept.(concept_id, level) > concepts.concept_level.(concept_id, level)
+
+Table curriculum.lesson {
+  id text [pk]
+  module_id text [not null, ref: > curriculum.module.id]
+  slug text [not null]
+  title text [not null]
+  position int [not null]
+
+  indexes {
+    (module_id, slug) [unique]
+    (module_id, position) [unique]
+  }
+}
+
+Table curriculum.lesson_concept {
+  lesson_id text [not null, ref: > curriculum.lesson.id]
+  concept_id text [not null]
+  level smallint [not null]
+  role curriculum.concept_role [not null]
+
+  indexes {
+    (lesson_id, concept_id, level) [pk]
+  }
+}
+
+Ref: curriculum.lesson_concept.(concept_id, level) > concepts.concept_level.(concept_id, level)
+
+Table curriculum.lesson_block {
+  lesson_id text [not null, ref: > curriculum.lesson.id]
+  position int [not null]
+  kind curriculum.block_kind [not null]
+  content_path text
+  component text
+  reveal text
+  concept_id text
+  level smallint
+  activity_id text [note: 'FK a publishing.activity']
+
+  indexes {
+    (lesson_id, position) [pk]
+  }
+}
+
+Ref: curriculum.lesson_block.(concept_id, level) > concepts.concept_level.(concept_id, level)

@@ -1,0 +1,10 @@
+val condiciones = Constraints.Builder()
+    .setRequiredNetworkType(NetworkType.UNMETERED)
+    .setRequiresBatteryNotLow(true)
+    .setRequiresStorageNotLow(true)
+    .setRequiresCharging(false)
+    .build()
+
+val sincronizacion = OneTimeWorkRequestBuilder<SincronizarWorker>()
+    .setConstraints(condiciones)
+    .build()

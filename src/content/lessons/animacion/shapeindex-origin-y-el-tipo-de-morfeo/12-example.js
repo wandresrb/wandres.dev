@@ -1,0 +1,1 @@
+MorphSVGPlugin.defaultType = "rotational";

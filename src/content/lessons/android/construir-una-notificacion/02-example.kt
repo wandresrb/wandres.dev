@@ -1,0 +1,11 @@
+val notificacion = NotificationCompat.Builder(contexto, "estado_pedido")
+    .setSmallIcon(R.drawable.ic_paquete)
+    .setContentTitle("Tu pedido va en camino")
+    .setContentText("Llega hoy entre las 17 y las 19 horas")
+    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+    .setCategory(NotificationCompat.CATEGORY_STATUS)
+    .setAutoCancel(true)
+    .setContentIntent(intencionDeApertura)
+    .build()
+
+NotificationManagerCompat.from(contexto).notify(ID_PEDIDO, notificacion)
