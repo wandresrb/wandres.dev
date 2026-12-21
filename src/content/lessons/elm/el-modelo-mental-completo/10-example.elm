@@ -1,0 +1,15 @@
+-- Protocolo de diagnostico en cuatro preguntas, en este orden.
+--
+-- 1. Llego el mensaje?
+--    Un Debug.log en la primera linea de update lo responde.
+--    Si no llego, el fallo esta en el decoder del evento o en la vista.
+--
+-- 2. Cambio el modelo como esperabas?
+--    Es una funcion pura: llámala desde una prueba con el mismo Msg.
+--    Si el resultado es el esperado, el fallo no esta en update.
+--
+-- 3. Devolviste el Cmd que creias devolver?
+--    Revisa cada rama. Cmd.none silencioso es el sospechoso habitual.
+--
+-- 4. Que dice subscriptions con este modelo?
+--    Si algo ocurre de mas o de menos, casi siempre esta aqui.

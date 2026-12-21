@@ -1,0 +1,6 @@
+-- El archivo de dependencias es declarativo y no configura al compilador
+-- elm.json, en su forma minima para una aplicacion
+-- type          : application
+-- source-directories: src
+-- elm-version   : 0.19.1
+-- dependencies  : directas e indirectas, con version exacta

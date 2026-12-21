@@ -1,0 +1,10 @@
+-- El invariante que hay que preservar al traducir, sea cual sea la sintaxis:
+--
+--   1. La etiqueta es obligatoria y no puede faltar.
+--   2. Los datos de un caso no existen fuera de ese caso.
+--   3. Nadie puede fabricar un caso saltandose la validacion.
+--   4. Anadir un caso rompe la compilacion en todos los consumidores.
+--
+-- Si los cuatro se cumplen, tienes una union etiquetada de verdad.
+-- Si falta el cuarto, tienes una convencion. Si falta el tercero,
+-- tienes una convencion peligrosa, porque induce confianza sin darla.

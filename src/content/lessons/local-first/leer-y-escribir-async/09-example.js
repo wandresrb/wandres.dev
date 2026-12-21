@@ -1,0 +1,3 @@
+const viejo = await h.getFile();
+// ... otro escritor cierra un manejador de escritura sobre h ...
+await viejo.text();   // puede lanzar NotReadableError

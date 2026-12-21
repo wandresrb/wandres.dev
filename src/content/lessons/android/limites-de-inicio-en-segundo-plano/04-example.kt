@@ -1,0 +1,8 @@
+val aviso = NotificationCompat.Builder(contexto, CANAL_LLAMADAS)
+    .setSmallIcon(R.drawable.ic_llamada)
+    .setContentTitle("Llamada entrante")
+    .setPriority(NotificationCompat.PRIORITY_HIGH)
+    .setCategory(NotificationCompat.CATEGORY_CALL)
+    .setFullScreenIntent(intencionDeLlamada, true)
+    .setContentIntent(intencionDeLlamada)
+    .build()
