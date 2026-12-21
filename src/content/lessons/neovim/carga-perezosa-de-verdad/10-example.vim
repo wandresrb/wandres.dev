@@ -1,0 +1,2 @@
+:Lazy profile
+:Lazy debug

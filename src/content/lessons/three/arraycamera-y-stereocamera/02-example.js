@@ -1,0 +1,1 @@
+new THREE.ArrayCamera( array = [] )

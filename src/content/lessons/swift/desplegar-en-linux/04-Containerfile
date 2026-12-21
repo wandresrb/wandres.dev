@@ -1,0 +1,18 @@
+FROM swift:6.2-noble AS build
+WORKDIR /src
+COPY Package.swift Package.resolved ./
+RUN swift package resolve
+COPY . .
+RUN swift build -c release --static-swift-stdlib \
+    -Xlinker -s
+RUN mkdir -p /out && cp "$(swift build -c release --show-bin-path)/Servidor" /out/
+
+FROM ubuntu:noble
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates tzdata libcurl4 && rm -rf /var/lib/apt/lists/*
+RUN useradd --create-home --shell /usr/sbin/nologin app
+COPY --from=build /out/Servidor /usr/local/bin/Servidor
+USER app
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/Servidor"]
+CMD ["--hostname", "0.0.0.0", "--port", "8080"]

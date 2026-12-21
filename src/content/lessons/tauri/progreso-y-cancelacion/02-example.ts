@@ -1,0 +1,3 @@
+// El usuario pulsa cancelar…
+cancelado = true;
+progreso.onmessage = () => {};   // …y el frontend deja de escuchar

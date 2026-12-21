@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triangulo WebGPU</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #11111b; color: #cdd6f4;
+               font: 15px/1.5 system-ui, sans-serif; }
+  #lienzo { display: block; width: 100%; height: 100%; }
+  #aviso { position: absolute; inset: 0; display: grid; place-items: center;
+           padding: 2rem; text-align: center; }
+  #aviso[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<div id="aviso" hidden></div>
+
+<script type="module">
+const canvas = document.querySelector('#lienzo');
+const aviso  = document.querySelector('#aviso');
+
+function fallar(mensaje) {
+  aviso.textContent = mensaje;
+  aviso.hidden = false;
+  canvas.style.display = 'none';
+}
+
+// ---------------------------------------------------------------- WGSL
+const WGSL = `
+struct Uniformes {
+  angulo: f32,
+  aspecto: f32,
+  relleno: vec2f,
+}
+
+@group(0) @binding(0) var<uniform> u: Uniformes;
+
+struct EntradaVertice {
+  @location(0) pos: vec2f,
+  @location(1) color: vec3f,
+}
+
+struct SalidaVertice {
+  @builtin(position) clip: vec4f,
+  @location(0) color: vec3f,
+}
+
+@vertex
+fn vs(entrada: EntradaVertice) -> SalidaVertice {
+  let c = cos(u.angulo);
+  let s = sin(u.angulo);
+  let girado = vec2f(
+    entrada.pos.x * c - entrada.pos.y * s,
+    entrada.pos.x * s + entrada.pos.y * c
+  );
+  var salida: SalidaVertice;
+  salida.clip  = vec4f(girado.x / u.aspecto, girado.y, 0.0, 1.0);
+  salida.color = entrada.color;
+  return salida;
+}
+
+@fragment
+fn fs(entrada: SalidaVertice) -> @location(0) vec4f {
+  return vec4f(entrada.color, 1.0);
+}
+`;
+
+// ------------------------------------------------------------ arranque
+async function main() {
+  if (!navigator.gpu) {
+    return fallar('Este navegador no expone WebGPU. Recuerda que hace falta ' +
+                  'un contexto seguro: HTTPS o localhost.');
+  }
+
+  const adapter = await navigator.gpu.requestAdapter({
+    powerPreference: 'high-performance',
+  });
+  if (!adapter) {
+    return fallar('No hay ningun adaptador de GPU disponible.');
+  }
+
+  const device = await adapter.requestDevice({ label: 'principal' });
+  device.addEventListener('uncapturederror', (e) => {
+    console.error('[webgpu]', e.error.message);
+  });
+  device.lost.then((info) => {
+    if (info.reason !== 'destroyed') {
+      fallar('Se ha perdido el dispositivo: ' + info.message);
+    }
+  });
+
+  const context = canvas.getContext('webgpu');
+  const FORMATO = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format: FORMATO, alphaMode: 'opaque' });
+
+  // ------------------------------------------------------------- shader
+  const modulo = device.createShaderModule({ label: 'triangulo', code: WGSL });
+  const info = await modulo.getCompilationInfo();
+  for (const m of info.messages) {
+    console[m.type === 'error' ? 'error' : 'warn'](
+      `WGSL ${m.type} en ${m.lineNum}:${m.linePos} - ${m.message}`
+    );
+  }
+  if (info.messages.some((m) => m.type === 'error')) {
+    return fallar('El shader no compila. Mira la consola.');
+  }
+
+  // ------------------------------------------------------------ vertices
+  // 3 vertices, 5 floats cada uno: x, y, r, g, b. Stride de 20 bytes.
+  const vertices = new Float32Array([
+     0.00,  0.60,   1.00, 0.35, 0.55,
+    -0.55, -0.40,   0.35, 0.75, 1.00,
+     0.55, -0.40,   0.60, 1.00, 0.55,
+  ]);
+
+  const bufVertices = device.createBuffer({
+    label: 'vertices',
+    size: vertices.byteLength,          // 60 bytes, multiplo de 4
+    usage: GPUBufferUsage.VERTEX,
+    mappedAtCreation: true,
+  });
+  new Float32Array(bufVertices.getMappedRange()).set(vertices);
+  bufVertices.unmap();
+
+  // ------------------------------------------------------------ uniformes
+  // El struct de WGSL ocupa 16 bytes: f32 + f32 + vec2f de relleno.
+  const datosUniformes = new Float32Array(4);
+  const bufUniformes = device.createBuffer({
+    label: 'uniformes',
+    size: datosUniformes.byteLength,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+
+  // ------------------------------------------------------------- pipeline
+  const pipeline = await device.createRenderPipelineAsync({
+    label: 'triangulo',
+    layout: 'auto',
+    vertex: {
+      module: modulo,
+      entryPoint: 'vs',
+      buffers: [{
+        arrayStride: 20,
+        attributes: [
+          { shaderLocation: 0, offset: 0, format: 'float32x2' },
+          { shaderLocation: 1, offset: 8, format: 'float32x3' },
+        ],
+      }],
+    },
+    fragment: {
+      module: modulo,
+      entryPoint: 'fs',
+      targets: [{ format: FORMATO }],
+    },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+  });
+
+  const grupo = device.createBindGroup({
+    label: 'uniformes',
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: { buffer: bufUniformes } }],
+  });
+
+  // ------------------------------------------------------------- tamano
+  const MAX_DPR = 2;
+  function ajustarTamano() {
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const maxDim = device.limits.maxTextureDimension2D;
+    const r = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.min(Math.round(r.width  * dpr), maxDim));
+    const h = Math.max(1, Math.min(Math.round(r.height * dpr), maxDim));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+  new ResizeObserver(ajustarTamano).observe(canvas);
+  ajustarTamano();
+
+  // -------------------------------------------------------------- bucle
+  function frame(tMs) {
+    ajustarTamano();
+
+    datosUniformes[0] = tMs * 0.001;                    // angulo
+    datosUniformes[1] = canvas.width / canvas.height;   // aspecto
+    device.queue.writeBuffer(bufUniformes, 0, datosUniformes);
+
+    const encoder = device.createCommandEncoder({ label: 'frame' });
+    const pase = encoder.beginRenderPass({
+      label: 'principal',
+      colorAttachments: [{
+        view: context.getCurrentTexture().createView(),
+        clearValue: { r: 0.067, g: 0.067, b: 0.106, a: 1 },
+        loadOp: 'clear',
+        storeOp: 'store',
+      }],
+    });
+
+    pase.setPipeline(pipeline);
+    pase.setBindGroup(0, grupo);
+    pase.setVertexBuffer(0, bufVertices);
+    pase.draw(3);
+    pase.end();
+
+    device.queue.submit([encoder.finish()]);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+main().catch((e) => {
+  console.error(e);
+  fallar('Error al iniciar WebGPU: ' + e.message);
+});
+</script>
+</body>
+</html>

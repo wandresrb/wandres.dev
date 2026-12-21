@@ -1,0 +1,9 @@
+-- Insercion 1: no hay dispersion, rehash. nums[0] = 1 clave en (0,1].
+--              1 > 1/2, luego vector de tamano 1. Dispersion vacia.
+-- Insercion 2: la clave 2 no cabe en el vector, va a la dispersion,
+--              que esta llena. Rehash: 2 claves, vector de tamano 2.
+-- Insercion 3: mismo mecanismo. Rehash: 3 claves, vector de tamano 4.
+-- Insercion 4: cabe en el vector. Sin rehash.
+-- Insercion 5: rehash. 5 claves, vector de tamano 8.
+-- Inserciones 6, 7, 8: caben. Sin rehash.
+-- Insercion 9: rehash. Vector de tamano 16. Y asi sucesivamente.

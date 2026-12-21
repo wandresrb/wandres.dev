@@ -1,0 +1,2 @@
+override TAM_TESELA : u32 = 16u;
+override INVOCACIONES : u32 = TAM_TESELA * TAM_TESELA;

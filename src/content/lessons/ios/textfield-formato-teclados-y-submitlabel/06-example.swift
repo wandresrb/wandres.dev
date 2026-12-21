@@ -1,0 +1,5 @@
+TextField("Correo", text: $correo)
+    .keyboardType(.emailAddress)
+    .textContentType(.emailAddress)
+    .textInputAutocapitalization(.never)
+    .autocorrectionDisabled()

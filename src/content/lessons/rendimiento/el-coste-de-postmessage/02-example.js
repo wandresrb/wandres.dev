@@ -1,0 +1,1 @@
+const copia = structuredClone(original);

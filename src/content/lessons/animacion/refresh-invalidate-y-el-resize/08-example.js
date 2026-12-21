@@ -1,0 +1,1 @@
+ScrollTrigger.saveStyles(".panel, .titular");

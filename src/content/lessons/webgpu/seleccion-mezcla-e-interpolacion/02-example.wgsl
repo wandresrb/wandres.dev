@@ -1,0 +1,1 @@
+select(valorSiFalso, valorSiCierto, condicion)

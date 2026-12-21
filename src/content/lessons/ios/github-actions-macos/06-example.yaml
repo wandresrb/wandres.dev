@@ -1,0 +1,37 @@
+  compilar:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar para pruebas
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -scheme MiApp \
+            -destination "$DESTINO" \
+            -derivedDataPath .derived \
+            -skipPackagePluginValidation \
+            -skipMacroValidation | xcbeautify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: productos
+          path: |
+            .derived/Build/Products
+            .derived/Build/Products/*.xctestrun
+
+  probar:
+    needs: compilar
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        particion: [1, 2, 3]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: productos, path: .derived/Build/Products }
+      - name: Ejecutar particion
+        run: |
+          xcodebuild test-without-building \
+            -xctestrun .derived/Build/Products/MiApp_iphonesimulator26.0.xctestrun \
+            -destination "$DESTINO" \
+            -parallel-testing-enabled YES \
+            -resultBundlePath resultado-${{ matrix.particion }}.xcresult

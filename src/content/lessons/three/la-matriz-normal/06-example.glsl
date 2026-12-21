@@ -1,0 +1,1 @@
+vNormal = normalize(normalMatrix * normal);

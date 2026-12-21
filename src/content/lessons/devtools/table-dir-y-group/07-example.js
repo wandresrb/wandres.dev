@@ -1,0 +1,3 @@
+const input = document.querySelector('input');
+console.log(input);   // marcado HTML: <input type="text" ...>
+console.dir(input);   // objeto: value, checked, validity, dataset, ...

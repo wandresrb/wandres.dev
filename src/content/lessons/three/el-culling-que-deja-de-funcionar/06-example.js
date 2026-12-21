@@ -1,0 +1,1 @@
+malla.frustumCulled = false;

@@ -1,0 +1,5 @@
+local rep = require("nvim-treesitter-textobjects.repeatable_move")
+vim.keymap.set({ "n", "x", "o" }, ";", rep.repeat_last_move_next)
+vim.keymap.set({ "n", "x", "o" }, ",", rep.repeat_last_move_previous)
+vim.keymap.set({ "n", "x", "o" }, "f", rep.builtin_f_expr, { expr = true })
+vim.keymap.set({ "n", "x", "o" }, "F", rep.builtin_F_expr, { expr = true })

@@ -1,0 +1,5 @@
+Text("Etiqueta")
+    .font(.headline)
+    .padding()
+    .background(.yellow)
+    .clipShape(.rect(cornerRadius: 12))

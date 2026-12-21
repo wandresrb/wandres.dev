@@ -1,0 +1,2 @@
+rotulo.removeFromParent();
+rotulo.dispose();

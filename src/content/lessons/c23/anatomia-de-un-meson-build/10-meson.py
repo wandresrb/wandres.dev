@@ -1,0 +1,5 @@
+conf = configuration_data()
+conf.set('MATES_VERSION', meson.project_version())
+conf.set10('CON_TELEMETRIA', get_option('telemetria'))
+conf.set('MAX_CONEXIONES', get_option('max_conexiones'))
+configure_file(output: 'config.h', configuration: conf)

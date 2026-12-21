@@ -1,0 +1,177 @@
+etiqueta: Un ejecutor con tres tareas
+tareas:
+  - id: a
+    nombre: a · 300 ms
+  - id: b
+    nombre: b · 100 ms
+  - id: c
+    nombre: c · 200 ms
+paradas:
+  - titulo: Tres tareas en la cola
+    texto: "`lanzar` mete cada futuro en una caja y la caja en la cola. Ninguna empezó: nadie ha llamado a su `poll`."
+    lineas:
+      - 9
+      - 10
+      - 11
+    hilo: "`main` lanza tres tareas"
+    reloj: 0 ms
+    cola:
+      - a
+      - b
+      - c
+    tareas:
+      a:
+        estado: nueva
+      b:
+        estado: nueva
+      c:
+        estado: nueva
+  - titulo: "poll de a: su reloj arranca"
+    texto: "`correr` saca `a` y llama a su `poll`. La función corre hasta `dormir(300).await`: el reloj de 300 ms arranca, guarda el `Waker` de `a` y devuelve `Pending`. El ejecutor deja a `a` de lado."
+    lineas:
+      - 12
+      - 2
+    hilo: "`poll` de `a`"
+    reloj: 0 ms
+    cola:
+      - b
+      - c
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+        guarda: su reloj, que suena a los 300 ms
+      b:
+        estado: nueva
+      c:
+        estado: nueva
+  - titulo: poll de b y de c
+    texto: Lo mismo con las otras dos. En el mismo instante quedan tres relojes en marcha, y ninguna tarea ocupa el hilo.
+    lineas:
+      - 12
+      - 2
+    hilo: "`poll` de `b` y después de `c`"
+    reloj: 0 ms
+    cola: []
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+        guarda: su reloj, que suena a los 300 ms
+      b:
+        estado: espera
+        en: "`dormir(100).await`"
+        guarda: su reloj, que suena a los 100 ms
+      c:
+        estado: espera
+        en: "`dormir(200).await`"
+        guarda: su reloj, que suena a los 200 ms
+  - titulo: "La cola está vacía: el hilo duerme"
+    texto: "`recv()` no tiene nada que entregar, así que el hilo se duerme ahí, como en la unidad 9. No gasta nada: nadie pregunta a nadie."
+    lineas:
+      - 12
+    hilo: "nadie: `recv()` espera la cola"
+    reloj: 0 ms
+    cola: []
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+      b:
+        estado: espera
+        en: "`dormir(100).await`"
+      c:
+        estado: espera
+        en: "`dormir(200).await`"
+  - titulo: "100 ms: el reloj de b llama a wake"
+    texto: Suena el reloj de `b` y llama al `wake` que guardó. `wake` manda a `b` a la cola, y `recv()` despierta al hilo.
+    lineas:
+      - 12
+    hilo: "despierta: llegó `b` a la cola"
+    reloj: 100 ms
+    cola:
+      - b
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+      b:
+        estado: cola
+        en: "`dormir(100).await`"
+        guarda: su reloj ya sonó
+      c:
+        estado: espera
+        en: "`dormir(200).await`"
+  - titulo: "poll de b: termina"
+    texto: La máquina de `b` sigue en su `.await`. Esta vez `dormir` devuelve `Ready`, la línea 3 imprime y la tarea devuelve `Ready`. El ejecutor la suelta.
+    lineas:
+      - 2
+      - 3
+    hilo: "`poll` de `b`"
+    reloj: 100 ms
+    cola: []
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+      b:
+        estado: lista
+      c:
+        estado: espera
+        en: "`dormir(200).await`"
+    imprime:
+      - " 100 ms  b termina"
+  - titulo: "200 ms: lo mismo con c"
+    texto: El reloj de `c` la manda a la cola, el ejecutor la saca, la llama y termina.
+    lineas:
+      - 2
+      - 3
+    hilo: "`poll` de `c`"
+    reloj: 200 ms
+    cola: []
+    tareas:
+      a:
+        estado: espera
+        en: "`dormir(300).await`"
+      b:
+        estado: lista
+      c:
+        estado: lista
+    imprime:
+      - " 200 ms  c termina"
+  - titulo: "300 ms: a, y el canal se cierra"
+    texto: "Termina `a`. Ya no queda ninguna tarea, así que tampoco queda ningún `Sender`: el canal se cierra, `recv()` devuelve `Err` y `correr` termina. Las tres esperas se solaparon: el total es lo que tarda la más larga."
+    lineas:
+      - 2
+      - 3
+      - 13
+    hilo: "`main`, después de `correr`"
+    reloj: 300 ms
+    cola: []
+    tareas:
+      a:
+        estado: lista
+      b:
+        estado: lista
+      c:
+        estado: lista
+    imprime:
+      - " 300 ms  a termina"
+      - "total: 300 ms"
+body: |-
+  ```rust title="src/main.rs"
+  async fn descargar(nombre: &str, ms: u64, t0: Instant) {
+      dormir(ms).await;
+      println!("{:>4} ms  {nombre} termina", ms_desde(t0));
+  }
+
+  fn main() {
+      let t0 = Instant::now();
+      let ejecutor = Ejecutor::new();
+      ejecutor.lanzar(descargar("a", 300, t0));
+      ejecutor.lanzar(descargar("b", 100, t0));
+      ejecutor.lanzar(descargar("c", 200, t0));
+      ejecutor.correr();
+      println!("total: {} ms", ms_desde(t0));
+  }
+  ```

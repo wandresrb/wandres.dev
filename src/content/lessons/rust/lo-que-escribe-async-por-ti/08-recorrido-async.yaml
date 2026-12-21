@@ -1,0 +1,119 @@
+etiqueta: El futuro de saludo entre una llamada a poll y la siguiente
+estados:
+  - al empezar
+  - en el 1.er await
+  - en el 2.º await
+  - terminado
+tareas:
+  - id: saludo
+    nombre: saludo()
+  - id: nombre
+    nombre: pedir("/nombre")
+  - id: idioma
+    nombre: pedir("/idioma")
+paradas:
+  - titulo: Llamar a saludo() no ejecuta nada
+    texto: "`saludo()` no corre la función: crea el futuro y lo devuelve. El futuro está en su primer estado, antes de la línea 2. `block_on` lo recibe y empieza a llamar a su `poll`."
+    lineas:
+      - 12
+    hilo: "`main` llama a `saludo()`"
+    paso: 0
+    tareas:
+      saludo:
+        estado: nueva
+        en: el principio
+        guarda: nada todavía
+  - titulo: "poll 1: hasta el primer await"
+    texto: "La función corre desde el principio hasta el `.await` de la línea 2. Ahí crea la respuesta de `/nombre` y llama a su `poll`: `faltan` baja de 2 a 1 y devuelve `Pending`. El `.await` pasa ese `Pending` hacia arriba, y la respuesta queda guardada dentro del futuro de `saludo`."
+    lineas:
+      - 2
+    hilo: "`block_on` llama a `poll` de `saludo`"
+    paso: 1
+    devuelve: Pending
+    tareas:
+      saludo:
+        estado: espera
+        en: el `.await` de la línea 2
+        guarda: la respuesta de `/nombre`
+      nombre:
+        estado: espera
+        guarda: "`faltan: 1`"
+    imprime:
+      - "poll 1: Pending"
+  - titulo: "poll 2: sigue en el mismo await"
+    texto: "Esta vez la función no empieza desde arriba. Sigue en el `.await` de la línea 2, porque eso es lo que guardó. Vuelve a preguntar a la respuesta: `faltan` pasa a 0, y otra vez `Pending`."
+    lineas:
+      - 2
+    hilo: "`block_on` llama a `poll` de `saludo`"
+    paso: 1
+    devuelve: Pending
+    tareas:
+      saludo:
+        estado: espera
+        en: el `.await` de la línea 2
+        guarda: la respuesta de `/nombre`
+      nombre:
+        estado: espera
+        guarda: "`faltan: 0`"
+    imprime:
+      - "poll 2: Pending"
+  - titulo: "poll 3: llega el nombre"
+    texto: 'La respuesta de `/nombre` devuelve `Ready("Ada")`, así que el `.await` vale `"Ada"`. En la misma llamada, la función sigue a la línea 3, crea la respuesta de `/idioma` y le pregunta: `Pending`. Ahora el futuro guarda también `nombre`, porque la línea 5 lo va a usar.'
+    lineas:
+      - 2
+      - 3
+    hilo: "`block_on` llama a `poll` de `saludo`"
+    paso: 2
+    devuelve: Pending
+    tareas:
+      saludo:
+        estado: espera
+        en: el `.await` de la línea 3
+        guarda: '`nombre = "Ada"` y la respuesta de `/idioma`'
+      nombre:
+        estado: lista
+        guarda: entregó `"Ada"` y se soltó
+      idioma:
+        estado: espera
+        guarda: "`faltan: 0`"
+    imprime:
+      - "poll 3: Pending"
+  - titulo: "poll 4: Ready"
+    texto: Llega `"es"`. La función sigue hasta el final y `saludo` devuelve `Ready` con el texto. `block_on` deja de preguntar y se lo entrega a `main`, que lo imprime. Cuatro llamadas a `poll` y tres `Pending`.
+    lineas:
+      - 3
+      - 4
+      - 5
+      - 13
+    hilo: "`block_on` llama a `poll` de `saludo`"
+    paso: 3
+    devuelve: Ready("Hola, Ada")
+    tareas:
+      saludo:
+        estado: lista
+        en: el final
+      nombre:
+        estado: lista
+        guarda: entregó `"Ada"` y se soltó
+      idioma:
+        estado: lista
+        guarda: entregó `"es"` y se soltó
+    imprime:
+      - Hola, Ada
+body: |-
+  ```rust title="src/main.rs"
+  async fn saludo() -> String {
+      let nombre = pedir("/nombre").await;
+      let idioma = pedir("/idioma").await;
+      if idioma == "es" {
+          format!("Hola, {nombre}")
+      } else {
+          format!("Hello, {nombre}")
+      }
+  }
+
+  fn main() {
+      let texto = block_on(saludo());
+      println!("{texto}");
+  }
+  ```

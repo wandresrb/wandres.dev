@@ -1,0 +1,3 @@
+spin_lock(&dev->lock);
+...
+spin_lock(&dev->lock);   /* DEADLOCK: giras esperando un lock que ya tienes */

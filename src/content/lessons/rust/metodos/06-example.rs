@@ -1,0 +1,1 @@
+println!("{}", Cuenta::describir(&a));
