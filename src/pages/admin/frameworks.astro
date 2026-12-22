@@ -6,8 +6,8 @@ import { TableOfContentsIcon } from "@ui/solid/icons";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@ui/solid/table";
 import { withAdminDb } from "@lib/admin/db";
 import { frameworkOverview } from "@lib/admin/structure";
-import { frameworkPensum } from "@lib/admin/frameworks";
-import FrameworkPensum from "../../components/admin/FrameworkPensum.astro";
+import { frameworkArea, frameworkPensum, tierLabels, topicsOfTier, type Tier, type Unit } from "@lib/admin/frameworks";
+import FrameworkPensum, { type PensumState } from "../../components/admin/FrameworkPensum.astro";
 
 export const prerender = false;
 
@@ -17,8 +17,43 @@ const frameworks = await withAdminDb((db) => frameworkOverview(db));
 const selected = frameworks.find((f) => f.id === Astro.url.searchParams.get("marco")) ?? frameworks[0];
 const frameworkLabel = (id: string) => id.toUpperCase().replace("-V", " v");
 // Vista: la lista de áreas o el marco como malla (pensum).
-const malla = Astro.url.searchParams.get("vista") === "malla";
-const pensum = malla && selected ? await withAdminDb((db) => frameworkPensum(db, selected.id)) : null;
+const params = Astro.url.searchParams;
+const malla = params.get("vista") === "malla";
+// Malla: qué área está abierta, qué materia en el panel, el nivel y la búsqueda.
+const query = params.get("q")?.trim() ?? "";
+const tier = (Object.keys(tierLabels) as Tier[]).find((t) => t === params.get("nivel")) ?? null;
+const pensum = malla && selected ? await withAdminDb((db) => frameworkPensum(db, selected.id, query)) : null;
+const open = pensum?.areas.find((a) => a.code === params.get("area"))?.code ?? null;
+const nodeCode = open ? params.get("nodo") : null;
+let detail: Unit | null = null;
+if (selected && open && nodeCode) {
+  const area = await withAdminDb((db) => frameworkArea(db, selected.id, open));
+  const topic = area?.topics.find((t) => t.code === nodeCode);
+  detail =
+    area?.units.find((u) => u.code === nodeCode) ??
+    (topic
+      ? { code: topic.code, title: topic.title, titleEn: topic.titleEn, hours: [], seeAlso: topic.seeAlso, topics: topic.children, outcomes: [] }
+      : null);
+  if (detail && tier)
+    detail = { ...detail, topics: topicsOfTier(detail.topics, tier), outcomes: detail.outcomes.filter((o) => o.tier === tier) };
+}
+const state: PensumState = {
+  ...(open ? { area: open } : {}),
+  ...(detail ? { nodo: detail.code } : {}),
+  ...(tier ? { nivel: tier } : {}),
+  ...(query ? { q: query } : {}),
+};
+const pensumHref = (change: PensumState, hash?: string) => {
+  const next = { marco: selected?.id, vista: "malla", ...state, ...change };
+  const search = new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => !!e[1]));
+  return `?${search}${hash ? `#${hash}` : ""}`;
+};
+// La búsqueda conserva el marco, la vista y el nivel; vuelve a la vista de áreas.
+const searchHidden: Record<string, string> = {
+  ...(selected ? { marco: selected.id } : {}),
+  vista: "malla",
+  ...(tier ? { nivel: tier } : {}),
+};
 const link = (marco: string | undefined, vista: boolean) =>
   `?${new URLSearchParams({ ...(marco ? { marco } : {}), ...(vista ? { vista: "malla" } : {}) })}`;
 const tab =
@@ -63,7 +98,17 @@ const tab =
             </p>
           </div>
           {pensum ? (
-            <FrameworkPensum frameworkId={f.id} areas={pensum.areas} totals={pensum.totals} />
+            <FrameworkPensum
+              frameworkId={f.id}
+              pensum={pensum}
+              open={open}
+              node={detail?.code ?? null}
+              tier={tier}
+              query={query}
+              detail={detail}
+              href={pensumHref}
+              hidden={searchHidden}
+            />
           ) : (
           <Card class="py-0">
             <Table>

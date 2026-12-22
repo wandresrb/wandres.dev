@@ -1,52 +1,88 @@
 ---
 // Árbol de temas de un marco: cada tema con su numeración, su nivel
 // (CS Core, KA Core, Non-core), la habilidad que pide y sus "ver también";
-// los subtemas van con sangría debajo.
+// los subtemas van con sangría debajo. Plegable: los temas con subtemas se
+// abren a pedido (abiertos solo si contienen algo resaltado).
 import { Badge } from "@ui/solid/badge";
+import { ChevronRightIcon } from "@ui/solid/icons";
 import { skillLabels, tierLabels, type TopicNode } from "@lib/admin/frameworks";
 
 interface Props {
   frameworkId: string;
   topics: TopicNode[];
+  collapsible?: boolean;
+  // Temas que coinciden con la búsqueda.
+  highlight?: Set<string> | undefined;
 }
 
-const { frameworkId, topics } = Astro.props;
+const { frameworkId, topics, collapsible = false, highlight } = Astro.props;
 const areaOf = (code: string) => code.split(/[-:]/)[0];
+const contains = (t: TopicNode): boolean =>
+  !!highlight && (highlight.has(t.code) || t.children.some(contains));
 ---
 
 <ol class="flex flex-col gap-1">
   {
-    topics.map((t) => (
-      <li id={t.code} data-tier={t.tier ?? undefined} class="flex flex-col gap-1">
-        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    topics.map((t) => {
+      const row = (
+        <>
           <span class="w-12 shrink-0 type-data text-muted-foreground">{t.label}</span>
-          <span class="min-w-0 flex-1 type-body-sm" title={t.titleEn !== t.title ? t.titleEn : undefined}>{t.title}</span>
+          <span
+            class:list={["min-w-0 flex-1 type-body-sm", highlight?.has(t.code) && "rounded-sm bg-warning/25 px-1"]}
+            title={t.titleEn !== t.title ? t.titleEn : undefined}
+          >
+            {t.title}
+          </span>
           <span class="flex shrink-0 flex-wrap gap-1">
             {t.tier && <Badge variant="outline">{tierLabels[t.tier]}</Badge>}
             {t.skills.map((s) => (
               <Badge variant="secondary">{skillLabels[s]}</Badge>
             ))}
           </span>
+        </>
+      );
+      const seeAlso = t.seeAlso.length > 0 && (
+        <p class="pl-14 type-caption text-muted-foreground">
+          Ver también:{" "}
+          {t.seeAlso.map((c, i) => (
+            <>
+              {i > 0 && ", "}
+              <a href={`/admin/frameworks/${frameworkId}/${areaOf(c)}#${c}`} class="type-data hover:text-foreground hover:underline">
+                {c}
+              </a>
+            </>
+          ))}
+        </p>
+      );
+      const children = t.children.length > 0 && (
+        <div class="pl-6">
+          <Astro.self frameworkId={frameworkId} topics={t.children} collapsible={collapsible} highlight={highlight} />
         </div>
-        {t.seeAlso.length > 0 && (
-          <p class="pl-14 type-caption text-muted-foreground">
-            Ver también:{" "}
-            {t.seeAlso.map((c, i) => (
-              <>
-                {i > 0 && ", "}
-                <a href={`/admin/frameworks/${frameworkId}/${areaOf(c)}#${c}`} class="type-data hover:text-foreground hover:underline">
-                  {c}
-                </a>
-              </>
-            ))}
-          </p>
-        )}
-        {t.children.length > 0 && (
-          <div class="pl-6">
-            <Astro.self frameworkId={frameworkId} topics={t.children} />
-          </div>
-        )}
-      </li>
-    ))
+      );
+      return collapsible && t.children.length > 0 ? (
+        <li id={t.code} data-tier={t.tier ?? undefined}>
+          <details open={contains(t)} data-topic class="group/t flex flex-col gap-1">
+            <summary class="-ml-[1.375rem] flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon
+                class="size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-open/t:rotate-90"
+                aria-hidden="true"
+              />
+              {row}
+              <span class="type-caption text-muted-foreground" title={`${t.children.length} subtemas`}>
+                {t.children.length}
+              </span>
+            </summary>
+            {seeAlso}
+            {children}
+          </details>
+        </li>
+      ) : (
+        <li id={t.code} data-tier={t.tier ?? undefined} class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">{row}</div>
+          {seeAlso}
+          {children}
+        </li>
+      );
+    })
   }
 </ol>
