@@ -1,26 +1,37 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
-export default defineConfig(({ mode }) => ({
+// La rama dev se publica como el Preview "dev" de este Worker, con sus propios
+// recursos: D1 wandres-preview y Hyperdrive a la rama dev de Neon.
+const PREVIEW_URL = "https://dev-wandres-dev.wandresrb.workers.dev";
+
+export default defineConfig(({ mode, isPreview }) => ({
   worker: {
     name: "wandres-dev",
     compatibilityDate: "2026-09-09",
     compatibilityFlags: ["nodejs_compat"],
     entrypoint: "./src/worker.ts",
-    previewUrls: false,
+    previewUrls: true,
     observability: {
       enabled: true,
       headSamplingRate: 1,
     },
     domains: ["wandres.dev"],
-    triggers: [triggers.scheduled({ schedule: "*/10 * * * *" })],
+    // Los Previews no aceptan triggers: el cron corre solo en producción.
+    ...(isPreview
+      ? {}
+      : { triggers: [triggers.scheduled({ schedule: "*/10 * * * *" })] }),
     env: {
       BETTER_AUTH_URL: bindings.text(
         mode === "development"
           ? "http://localhost:4321"
-          : "https://wandres.dev",
+          : isPreview
+            ? PREVIEW_URL
+            : "https://wandres.dev",
       ),
       NATIVE_CLIENT_ID: bindings.text(
-        mode === "development" ? "wandres-desktop-dev" : "wandres-desktop",
+        mode === "development" || isPreview
+          ? "wandres-desktop-dev"
+          : "wandres-desktop",
       ),
       BETTER_AUTH_SECRET: bindings.secret(),
       GITHUB_CLIENT_ID: bindings.secret(),
@@ -34,35 +45,48 @@ export default defineConfig(({ mode }) => ({
       EMAIL_FROM: bindings.text("no-responder@wandres.dev"),
       GITHUB_APP_SLUG: bindings.text("wandres-dev"),
       METRICS: bindings.analyticsEngineDataset({
-        name: "wandres_learning_prod",
+        name: isPreview ? "wandres_learning_preview" : "wandres_learning_prod",
       }),
-      DB: bindings.d1({
-        name: "wandres-prod",
-        id: "ef9dbf7d-0599-44bb-b9a3-61fba531c89f",
-      }),
+      DB: isPreview
+        ? bindings.d1({
+            name: "wandres-preview",
+            id: "98b81f8d-94d7-43c9-a074-0d30c74dbb6c",
+          })
+        : bindings.d1({
+            name: "wandres-prod",
+            id: "ef9dbf7d-0599-44bb-b9a3-61fba531c89f",
+          }),
       HYPERDRIVE: bindings.hyperdrive({
-        id: "10c9d90cd24548ca9ec721d17e96d092",
+        id: isPreview
+          ? "fd355a6ba8bf4fee98a47075f00f58fe"
+          : "10c9d90cd24548ca9ec721d17e96d092",
         dev: {
           connectionString: "postgres://wandres:wandres@127.0.0.1:5432/wandres",
         },
       }),
-      FILES: bindings.r2({ name: "wandres-files" }),
       EMAIL: bindings.sendEmail({
         allowedSenderAddresses: ["no-responder@wandres.dev"],
       }),
-      JOBS: bindings.queue({ name: "wandres-jobs" }),
-      USER_HUB: bindings.durableObject({
-        worker: "wandres-dev",
-        exportName: "LiveHub",
-      }),
       AUTH_LIMIT: bindings.rateLimit({
-        namespace: "1001",
+        namespace: isPreview ? "1003" : "1001",
         simple: { limit: 20, period: 60 },
       }),
       API_LIMIT: bindings.rateLimit({
-        namespace: "1002",
+        namespace: isPreview ? "1004" : "1002",
         simple: { limit: 120, period: 60 },
       }),
+      // Producción solamente: R2 y la cola no las usa el código todavía, y
+      // este binding apunta al Durable Object de producción, no al del Preview.
+      ...(isPreview
+        ? {}
+        : {
+            FILES: bindings.r2({ name: "wandres-files" }),
+            JOBS: bindings.queue({ name: "wandres-jobs" }),
+            USER_HUB: bindings.durableObject({
+              worker: "wandres-dev",
+              exportName: "LiveHub",
+            }),
+          }),
     },
     exports: {
       UserHub: exports.durableObject({
