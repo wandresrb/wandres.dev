@@ -6,6 +6,7 @@ export interface AccountHint {
   id: string;
   name: string;
   email: string;
+  admin: boolean;
 }
 
 export function readAccountHint(cookie: string): AccountHint | undefined {
@@ -16,11 +17,12 @@ export function readAccountHint(cookie: string): AccountHint | undefined {
       i?: unknown;
       n?: unknown;
       e?: unknown;
+      a?: unknown;
     };
     if (typeof value.i !== "string" || !value.i) return undefined;
     const email = typeof value.e === "string" ? value.e : "";
     const name = typeof value.n === "string" && value.n ? value.n : email;
-    return { id: value.i, name, email };
+    return { id: value.i, name, email, admin: value.a === 1 };
   } catch {
     return undefined;
   }
