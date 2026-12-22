@@ -1,10 +1,12 @@
 import { handle } from "@astrojs/cloudflare/handler";
 import type { RuntimeEnv } from "@api/env";
+import { withRequestUrl } from "@api/request-url";
 
 export { UserHub as LiveHub } from "@api/user-hub";
 
 export default {
-  fetch: (...args: Parameters<typeof handle>) => handle(...args),
+  fetch: (...args: Parameters<typeof handle>) =>
+    withRequestUrl(args[0].url, () => handle(...args)),
   async scheduled(
     _controller: unknown,
     env: RuntimeEnv,

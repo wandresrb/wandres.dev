@@ -2,7 +2,8 @@ import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 // La rama dev se publica como el Preview "dev" de este Worker, con sus propios
 // recursos: D1 wandres-preview y Hyperdrive a la rama dev de Neon.
-const PREVIEW_URL = "https://dev-wandres-dev.wandresrb.workers.dev";
+const PREVIEW_HOST_SUFFIX = "-wandres-dev.wandresrb.workers.dev";
+const PREVIEW_URL = `https://dev${PREVIEW_HOST_SUFFIX}`;
 
 export default defineConfig(({ mode, isPreview }) => ({
   worker: {
@@ -44,6 +45,10 @@ export default defineConfig(({ mode, isPreview }) => ({
       GITHUB_TOKEN_KEY: bindings.secret(),
       EMAIL_FROM: bindings.text("no-responder@wandres.dev"),
       ADMIN_EMAIL: bindings.text("wandresrb@proton.me"),
+      // Cada Preview (dev, feat/*) inicia sesión en su propia URL.
+      ...(isPreview
+        ? { PREVIEW_HOST_SUFFIX: bindings.text(PREVIEW_HOST_SUFFIX) }
+        : {}),
       GITHUB_APP_SLUG: bindings.text("wandres-dev"),
       METRICS: bindings.analyticsEngineDataset({
         name: isPreview ? "wandres_learning_preview" : "wandres_learning_prod",
