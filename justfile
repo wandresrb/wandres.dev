@@ -23,8 +23,8 @@ desplegar-produccion: build
     pnpm exec cf d1 migrations apply ef9dbf7d-0599-44bb-b9a3-61fba531c89f --dir migrations
     pnpm exec cf deploy
 
-# Preview (rama dev): lo mismo que el workflow preview. Necesita DATABASE_URL
-# (Neon, rama dev) y ASTRO_KEY.
+# Preview (rama dev): lo mismo que hace Workers Builds en cada push a dev.
+# Necesita DATABASE_URL (Neon, rama dev) y ASTRO_KEY.
 desplegar-preview:
     @for v in DATABASE_URL ASTRO_KEY; do [ -n "${!v:-}" ] || { echo "falta $v"; exit 1; }; done
     pnpm exec drizzle-kit migrate --config drizzle.neon.config.ts
