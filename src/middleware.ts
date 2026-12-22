@@ -54,13 +54,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 function hintFix(
   auth: AuthModule,
-  user: { id: string; name?: string | null; email: string } | null,
+  user: import("@api/auth").HintUser | null,
   request: Request,
   origin: string,
   written: string[],
 ): string[] {
   if (written.some((c) => c.startsWith(`${auth.ACCOUNT_HINT}=`))) return [];
   const hint = readAccountHint(request.headers.get("cookie") ?? "");
-  if (user ? hint?.id === user.id : !hint) return [];
+  if (
+    user ? hint?.id === user.id && hint.admin === auth.hintAdmin(user) : !hint
+  )
+    return [];
   return [auth.accountHintCookie(user, origin.startsWith("https:"))];
 }

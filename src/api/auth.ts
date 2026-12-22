@@ -75,11 +75,22 @@ export interface HintUser {
   id: string;
   name?: string | null;
   email: string;
+  role?: string | null | undefined;
+  banned?: boolean | null | undefined;
 }
+
+/** Solo para la interfaz (el menú); /admin lo protege el middleware. */
+export const hintAdmin = (user: HintUser) =>
+  user.role === "admin" && !user.banned;
 
 export const accountHint = (user: HintUser) =>
   encodeURIComponent(
-    JSON.stringify({ i: user.id, n: user.name || user.email, e: user.email }),
+    JSON.stringify({
+      i: user.id,
+      n: user.name || user.email,
+      e: user.email,
+      ...(hintAdmin(user) ? { a: 1 } : {}),
+    }),
   );
 
 export function accountHintCookie(user: HintUser | null, secure: boolean) {
@@ -160,6 +171,15 @@ export function authOptions(
     },
     disabledPaths: ["/token", "/oauth2/register", "/oauth2/create-client"],
     databaseHooks: {
+      user: {
+        create: {
+          // Cuenta nueva con ADMIN_EMAIL: nace admin.
+          before: async (user) =>
+            isAdminEmail(e.ADMIN_EMAIL, user.email, user.emailVerified)
+              ? { data: { ...user, role: "admin" } }
+              : undefined,
+        },
+      },
       session: {
         create: {
           // ADMIN_EMAIL es el primer admin de cada entorno: al iniciar sesión
