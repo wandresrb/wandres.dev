@@ -1,155 +1,395 @@
 ---
-// Un marco visto como pensum. CS2023: filas = áreas (agrupadas por área de
-// competencia), columnas = nivel (obligatorias, profundización, electivas) y
-// cada unidad es una "materia" con sus horas. SWEBOK no trae horas ni niveles:
-// sus áreas van como materias agrupadas como las agrupa la guía.
-import type { PensumArea, Tier } from "@lib/admin/frameworks";
+// Un marco visto como malla, un nivel a la vez:
+// 1. las áreas, agrupadas por las áreas de competencia del marco (si tiene);
+// 2. el área abierta, en su sitio, con sus unidades como materias en columnas
+//    por nivel (CS2023) o con sus temas de primer nivel (SWEBOK);
+// 3. la unidad o el tema abierto, en un panel lateral con su árbol plegado.
+// Todo el estado va en la URL: atrás funciona y cada vista se puede enlazar.
+import FrameworkTopics from "./FrameworkTopics.astro";
+import { Badge } from "@ui/solid/badge";
+import { buttonVariants } from "@ui/solid/button";
+import { Input } from "@ui/solid/input";
+import { ExternalLinkIcon, SearchIcon, XIcon } from "@ui/solid/icons";
+import { tierLabels, type frameworkPensum, type Tier, type Unit } from "@lib/admin/frameworks";
+
+export type PensumState = {
+  area?: string | undefined;
+  nodo?: string | undefined;
+  nivel?: string | undefined;
+  q?: string | undefined;
+};
 
 interface Props {
   frameworkId: string;
-  areas: PensumArea[];
-  totals: Record<Tier, number>;
+  pensum: Awaited<ReturnType<typeof frameworkPensum>>;
+  open: string | null;
+  node: string | null;
+  tier: Tier | null;
+  query: string;
+  detail: Unit | null;
+  href: (change: PensumState, hash?: string) => string;
+  hidden: Record<string, string>;
 }
 
-const { frameworkId, areas, totals } = Astro.props;
+const { frameworkId, pensum, open, node, tier, query, detail, href, hidden } = Astro.props;
+const { areas, totals, groups, matched, searched } = pensum;
 const hasUnits = areas.some((a) => a.units.length > 0);
 const h = (n: number) => `${n.toLocaleString("es")} h`;
-const href = (area: string, anchor?: string) =>
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("es")} ${n === 1 ? one : many}`;
+const sum = (r: Record<Tier, number>) => r.cs_core + r.ka_core + r.non_core;
+// Temas por nivel: las electivas (Non-core) no tienen horas en el marco.
+const topicsOf = (units: (typeof areas)[number]["units"], t: Tier) =>
+  units.reduce((n, u) => n + (u.tiers[t]?.topics ?? 0), 0);
+const weight = (hours: number, topics: number) =>
+  hours > 0 ? h(hours) : plural(topics, "tema", "temas");
+const areaPage = (area: string, anchor?: string) =>
   `/admin/frameworks/${frameworkId}/${area}${anchor ? `#${anchor}` : ""}`;
 
-const columns: { tier: Tier; label: string; hint: string }[] = [
-  { tier: "cs_core", label: "Obligatorias", hint: "CS Core" },
-  { tier: "ka_core", label: "Profundización", hint: "KA Core" },
-  { tier: "non_core", label: "Electivas", hint: "Non-core" },
+const tiers: { tier: Tier; label: string; color: string }[] = [
+  { tier: "cs_core", label: "Obligatorias", color: "var(--chart-1)" },
+  { tier: "ka_core", label: "Profundización", color: "var(--chart-2)" },
+  { tier: "non_core", label: "Electivas", color: "var(--chart-3)" },
 ];
+const columns = tier ? tiers.filter((c) => c.tier === tier) : tiers;
+
+// Grupos: las áreas de competencia del marco, en el orden de su primera área.
 const competencyLabels: Record<string, string> = {
   software: "Software",
   systems: "Sistemas",
   applications: "Aplicaciones",
 };
-const groups = [...Object.keys(competencyLabels), null].map((c) => ({
-  label: c ? competencyLabels[c] : "Transversales",
-  areas: areas.filter((a) => (c ? a.competency === c : !a.competency || !(a.competency in competencyLabels))),
-})).filter((g) => g.areas.length > 0);
+const firstArea = (id: string) => areas.findIndex((a) => a.competency === id);
+const sections = groups.length
+  ? [
+      ...[...groups]
+        .sort((a, b) => firstArea(a.id) - firstArea(b.id))
+        .map((g) => ({ label: competencyLabels[g.id] ?? g.name, areas: areas.filter((a) => a.competency === g.id) })),
+      { label: "Transversales", areas: areas.filter((a) => !a.competency) },
+    ].filter((g) => g.areas.length > 0)
+  : [{ label: null, areas }];
 
-// SWEBOK: práctica de la ingeniería, la profesión y los fundamentos.
-const swebokGroup = (code: string) =>
-  ["FC", "FM", "FE"].includes(code) ? "Fundamentos" : ["PRO", "ECO"].includes(code) ? "Profesión" : "Práctica";
-const swebokGroups = ["Práctica", "Profesión", "Fundamentos"].map((label) => ({
-  label,
-  areas: areas.filter((a) => swebokGroup(a.code) === label),
-}));
+const unitsShown = (a: (typeof areas)[number]) => (tier ? a.units.filter((u) => u.tiers[tier]) : a.units);
+const areaMeta = (a: (typeof areas)[number]) =>
+  hasUnits
+    ? [
+        plural(unitsShown(a).length, "unidad", "unidades"),
+        tier ? weight(a.hours[tier], topicsOf(a.units, tier)) : sum(a.hours) > 0 ? h(sum(a.hours)) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : `${plural(a.topics.length, "tema", "temas")} · ${plural(a.below - a.topics.length, "subtema", "subtemas")}`;
+const dimArea = (a: (typeof areas)[number]) => (searched && a.matches === 0) || (hasUnits && unitsShown(a).length === 0);
+const matchCount = matched.size;
+const matchAreas = areas.filter((a) => a.matches > 0).length;
+
+const closeDetail = href({ nodo: undefined }, open ? `area-${open}` : undefined);
+const tab =
+  "flex h-8 items-center rounded-md px-3 type-nav font-medium text-muted-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground hover:text-foreground";
 ---
 
-{
-  hasUnits ? (
-    <div class="flex flex-col gap-3">
-      <p class="type-caption text-muted-foreground">
-        Cada tarjeta es una unidad, con las horas que le da el marco en ese nivel. Pasa el cursor para ver con qué
-        unidades se cruza.
-      </p>
-      <div class="-mx-4 overflow-x-auto px-4 pb-2 lg:-mx-8 lg:px-8">
-        <div id="pensum" class="grid min-w-[72rem] grid-cols-[12rem_repeat(3,minmax(0,1fr))] gap-x-4">
-          <div />
-          {columns.map((c) => (
-            <div class="sticky top-16 z-10 flex items-baseline gap-2 border-b border-border bg-background pt-1 pb-2">
-              <h2 class="type-label">{c.label}</h2>
-              <span class="type-caption text-muted-foreground">{c.hint}</span>
-              {totals[c.tier] > 0 && <span class="ml-auto type-data text-muted-foreground">{h(totals[c.tier])}</span>}
-            </div>
-          ))}
-          {groups.map((g) => (
-            <>
-              <p class="col-span-4 mt-5 mb-1 type-caption font-medium tracking-wide text-muted-foreground uppercase">
-                {g.label}
-              </p>
-              {g.areas.map((a) => (
-                <>
-                  <a href={href(a.code)} class="flex flex-col border-t border-border py-2.5 pr-2 hover:text-foreground">
-                    <span class="type-data text-muted-foreground">{a.code}</span>
-                    <span class="font-medium leading-snug hover:underline">{a.name}</span>
-                  </a>
-                  {columns.map((c) => {
-                    const cell = a.units.filter((u) => u.tiers[c.tier]);
-                    return (
-                      <div class="flex flex-wrap content-start gap-1.5 border-t border-border py-2.5">
-                        {cell.map((u) => {
-                          const slot = u.tiers[c.tier]!;
-                          return (
-                            <a
-                              href={href(a.code, u.code)}
-                              data-unit={u.code}
-                              data-related={u.related.join(" ")}
-                              title={u.titleEn}
-                              style={`flex: ${Math.max(1, slot.hours)} 1 9rem`}
-                              class="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card px-2.5 py-2 transition-opacity outline-row hover:bg-muted/40 data-[rel=dim]:opacity-25 data-[rel=self]:ring-2 data-[rel=self]:ring-ring data-[rel=cruce]:ring-1 data-[rel=cruce]:ring-foreground/40"
-                            >
-                              <span class="type-body-sm leading-snug font-medium">{u.title}</span>
-                              <span class="flex items-baseline justify-between gap-2 type-caption text-muted-foreground">
-                                <span class="type-data">{u.code.slice(a.code.length + 1)}</span>
-                                <span>{slot.hours > 0 ? h(slot.hours) : `${slot.topics} temas`}</span>
-                              </span>
-                            </a>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </>
-              ))}
-            </>
-          ))}
-        </div>
+<div class:list={["flex flex-col gap-4", detail && "xl:pr-[34rem]"]}>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <form method="get" role="search" class="flex items-center gap-2">
+      {Object.entries(hidden).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
+      <div class="relative">
+        <SearchIcon class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input type="search" name="q" value={query} placeholder="Buscar en el marco" aria-label="Buscar en el marco" class="h-9 w-72 pl-8" />
       </div>
-    </div>
-  ) : (
-    <div class="flex flex-col gap-6">
-      {swebokGroups.map((g) => (
-        <section class="flex flex-col gap-2">
-          <div class="flex items-baseline gap-2 border-b border-border pb-2">
-            <h2 class="type-label">{g.label}</h2>
-            <span class="type-data text-muted-foreground">{g.areas.length}</span>
-          </div>
-          <ul class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
-            {g.areas.map((a) => (
-              <li>
-                <a
-                  href={href(a.code)}
-                  class="flex h-full flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 outline-row hover:bg-muted/40"
-                >
-                  <span class="flex items-baseline justify-between gap-2">
-                    <span class="font-medium leading-snug">{a.name}</span>
-                    <span class="type-data text-muted-foreground">{a.code}</span>
-                  </span>
-                  <ol class="flex flex-col gap-0.5">
-                    {a.topics.map((t) => (
-                      <li class="flex gap-2 type-caption text-muted-foreground">
-                        <span class="w-4 shrink-0 type-data">{t.label}</span>
-                        <span>{t.title}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </a>
+      <button type="submit" class={buttonVariants({ variant: "outline", size: "sm" })}>Buscar</button>
+      {query && <a href={href({ q: undefined })} class={buttonVariants({ variant: "ghost", size: "sm" })}>Limpiar</a>}
+    </form>
+    {
+      hasUnits && (
+        <nav aria-label="Nivel" class="flex gap-1">
+          <a href={href({ nivel: undefined })} aria-current={!tier ? "page" : undefined} class={tab}>Todos</a>
+          {tiers.map((c) => (
+            <a href={href({ nivel: c.tier })} aria-current={tier === c.tier ? "page" : undefined} class={tab}>
+              {c.label}
+            </a>
+          ))}
+        </nav>
+      )
+    }
+  </div>
+
+  <div class="flex flex-wrap items-center gap-x-5 gap-y-1 type-caption text-muted-foreground">
+    {
+      searched && (
+        <p class="text-foreground">
+          {matchCount === 0
+            ? `Nada coincide con “${query}”.`
+            : `${plural(matchCount, "coincidencia", "coincidencias")} con “${query}” en ${plural(matchAreas, "área", "áreas")}.`}
+        </p>
+      )
+    }
+    {
+      hasUnits &&
+        columns.map((c) => (
+          <span class="flex items-center gap-1.5">
+            <span class="size-2 rounded-full" style={`background: ${c.color}`} aria-hidden="true" />
+            {c.label} ({tierLabels[c.tier]}) · {weight(totals[c.tier], areas.reduce((n, a) => n + topicsOf(a.units, c.tier), 0))}
+          </span>
+        ))
+    }
+    <span>{open ? "Elige una materia para ver sus temas." : "Elige un área para abrirla."}</span>
+  </div>
+
+  {
+    sections.map((s) => (
+      <section class="flex flex-col gap-2">
+        {s.label && (
+          <h2 class="type-caption font-medium tracking-wide text-muted-foreground uppercase">
+            {s.label} <span class="type-data">{s.areas.length}</span>
+          </h2>
+        )}
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+          {s.areas.map((a) => {
+            const isOpen = a.code === open;
+            return (
+              <li id={`area-${a.code}`} class:list={["scroll-mt-20", isOpen && "col-span-full"]}>
+                {isOpen ? (
+                  <div class="flex flex-col gap-4 rounded-xl border border-foreground/20 bg-card p-4 shadow-sm">
+                    <div class="flex flex-wrap items-start gap-x-3 gap-y-2">
+                      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class="type-data text-muted-foreground">{a.code}</span>
+                        <h3 class="type-label" title={a.nameEn !== a.name ? a.nameEn : undefined}>{a.name}</h3>
+                        <span class="type-caption text-muted-foreground">{areaMeta(a)}</span>
+                      </div>
+                      <div class="flex items-center gap-1">
+                        <a href={areaPage(a.code)} class={buttonVariants({ variant: "ghost", size: "sm" })}>
+                          <ExternalLinkIcon aria-hidden="true" />
+                          Página del área
+                        </a>
+                        <a
+                          href={href({ area: undefined, nodo: undefined }, `area-${a.code}`)}
+                          aria-label={`Cerrar ${a.name}`}
+                          class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                        >
+                          <XIcon aria-hidden="true" />
+                        </a>
+                      </div>
+                    </div>
+                    {hasUnits && unitsShown(a).length === 0 ? (
+                      <p class="type-body-sm text-muted-foreground">Esta área no tiene unidades de este nivel.</p>
+                    ) : hasUnits ? (
+                      <div class="-mx-4 overflow-x-auto px-4">
+                        <div
+                          id="pensum"
+                          class="grid min-w-[36rem] gap-x-4"
+                          style={`grid-template-columns: repeat(${columns.length}, minmax(0, 1fr))`}
+                        >
+                          {columns.map((c) => (
+                            <div class="flex items-center gap-2 border-b border-border pb-2">
+                              <span class="size-2 rounded-full" style={`background: ${c.color}`} aria-hidden="true" />
+                              <h4 class="type-label">{c.label}</h4>
+                              <span class="type-caption text-muted-foreground">{tierLabels[c.tier]}</span>
+                              <span class="ml-auto type-data text-muted-foreground">
+                                {weight(a.hours[c.tier], topicsOf(a.units, c.tier))}
+                              </span>
+                            </div>
+                          ))}
+                          {columns.map((c) => (
+                            <div class="flex flex-wrap content-start gap-2 pt-3">
+                              {a.units
+                                .filter((u) => u.tiers[c.tier])
+                                .map((u) => {
+                                  const slot = u.tiers[c.tier]!;
+                                  return (
+                                    <a
+                                      href={href({ nodo: u.code }, `area-${a.code}`)}
+                                      aria-current={u.code === node ? "true" : undefined}
+                                      data-unit={u.code}
+                                      data-related={u.related.join(" ")}
+                                      data-dim={searched && u.matches === 0 ? "" : undefined}
+                                      title={u.titleEn !== u.title ? u.titleEn : undefined}
+                                      style={`flex: ${Math.max(1, slot.hours)} 1 10rem; border-top-color: ${c.color}`}
+                                      class="flex min-w-0 flex-col gap-1 rounded-lg border border-t-2 border-border bg-background px-2.5 py-2 transition-opacity outline-row hover:bg-muted/40 aria-[current=true]:ring-2 aria-[current=true]:ring-foreground data-dim:opacity-35 data-[rel=dim]:opacity-25 data-[rel=hi]:ring-2 data-[rel=hi]:ring-ring/60"
+                                    >
+                                      <span class="type-body-sm leading-snug font-medium">{u.title}</span>
+                                      <span class="flex items-baseline justify-between gap-2 type-caption text-muted-foreground">
+                                        <span class="type-data">{u.code.slice(a.code.length + 1)}</span>
+                                        <span>
+                                          {slot.hours > 0 ? h(slot.hours) : plural(slot.topics, "tema", "temas")}
+                                        </span>
+                                      </span>
+                                      {u.matches > 0 && (
+                                        <Badge variant="secondary" class="self-start">
+                                          {plural(u.matches, "coincidencia", "coincidencias")}
+                                        </Badge>
+                                      )}
+                                    </a>
+                                  );
+                                })}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
+                        {a.topics.map((t) => (
+                          <li>
+                            <a
+                              href={href({ nodo: t.code }, `area-${a.code}`)}
+                              aria-current={t.code === node ? "true" : undefined}
+                              data-dim={searched && t.matches === 0 ? "" : undefined}
+                              title={t.titleEn !== t.title ? t.titleEn : undefined}
+                              class="flex h-full flex-col gap-1 rounded-lg border border-border bg-background px-2.5 py-2 outline-row hover:bg-muted/40 aria-[current=true]:ring-2 aria-[current=true]:ring-foreground data-dim:opacity-35"
+                            >
+                              <span class="type-body-sm leading-snug font-medium">{t.title}</span>
+                              <span class="flex items-baseline justify-between gap-2 type-caption text-muted-foreground">
+                                <span class="type-data">{t.label}</span>
+                                <span>{t.below > 0 ? plural(t.below, "subtema", "subtemas") : "sin subtemas"}</span>
+                              </span>
+                              {t.matches > 0 && (
+                                <Badge variant="secondary" class="self-start">
+                                  {plural(t.matches, "coincidencia", "coincidencias")}
+                                </Badge>
+                              )}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : (
+                  <a
+                    href={href({ area: a.code, nodo: undefined }, `area-${a.code}`)}
+                    data-dim={dimArea(a) ? "" : undefined}
+                    title={a.nameEn !== a.name ? a.nameEn : undefined}
+                    class="flex h-full flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 transition-opacity outline-row hover:bg-muted/40 data-dim:opacity-40"
+                  >
+                    <span class="flex items-baseline justify-between gap-2">
+                      <span class="font-medium leading-snug">{a.name}</span>
+                      <span class="type-data text-muted-foreground">{a.code}</span>
+                    </span>
+                    <span class="type-caption text-muted-foreground">{areaMeta(a)}</span>
+                    {hasUnits && (tier ? a.hours[tier] : sum(a.hours)) > 0 && (
+                      <span class="mt-auto flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                        {tiers.map((c) =>
+                          a.hours[c.tier] > 0 ? (
+                            <span
+                              class:list={["h-full", tier && tier !== c.tier && "opacity-20"]}
+                              style={`flex: ${a.hours[c.tier]} 1 0; background: ${c.color}`}
+                            />
+                          ) : null,
+                        )}
+                      </span>
+                    )}
+                    {a.matches > 0 && (
+                      <Badge variant="secondary" class="self-start">
+                        {plural(a.matches, "coincidencia", "coincidencias")}
+                      </Badge>
+                    )}
+                  </a>
+                )}
               </li>
+            );
+          })}
+        </ul>
+      </section>
+    ))
+  }
+</div>
+
+{
+  detail && (
+    <aside
+      aria-labelledby="detalle-titulo"
+      data-detail
+      data-close={closeDetail}
+      class="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-border bg-background shadow-2xl"
+    >
+      <header class="flex items-start gap-3 border-b border-border px-5 py-4">
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <span class="type-data text-muted-foreground">{detail.code}</span>
+          <h2 id="detalle-titulo" tabindex="-1" class="type-title-sm outline-none">{detail.title}</h2>
+          {detail.titleEn !== detail.title && <p class="type-caption text-muted-foreground">{detail.titleEn}</p>}
+          {detail.hours.length > 0 && (
+            <div class="flex flex-wrap gap-1 pt-1">
+              {detail.hours.map((x) => (
+                <Badge
+                  variant={x.sharedWith ? "outline" : "secondary"}
+                  title={
+                    x.sharedWith
+                      ? `Compartidas con ${x.sharedWith}; ${x.countedHere ? "se cuentan en esta área" : `se cuentan en ${x.sharedWith}`}`
+                      : undefined
+                  }
+                >
+                  {`${tierLabels[x.tier]} ${h(x.hours)}${x.sharedWith ? ` · ${x.sharedWith}` : ""}`}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+        <a href={closeDetail} aria-label="Cerrar" class={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+          <XIcon aria-hidden="true" />
+        </a>
+      </header>
+      <div class="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="type-caption text-muted-foreground">
+            {plural(detail.topics.length, "tema", "temas")}
+            {tier && ` de nivel ${tierLabels[tier]}`}
+          </span>
+          <div class="flex gap-1">
+            <button type="button" data-detail-toggle="open" class={buttonVariants({ variant: "ghost", size: "xs" })}>
+              Abrir todo
+            </button>
+            <button type="button" data-detail-toggle="close" class={buttonVariants({ variant: "ghost", size: "xs" })}>
+              Cerrar todo
+            </button>
+            <a href={areaPage(open ?? "", detail.code)} class={buttonVariants({ variant: "ghost", size: "xs" })}>
+              <ExternalLinkIcon aria-hidden="true" />
+              En la página del área
+            </a>
+          </div>
+        </div>
+        <div class="pl-[1.375rem]">
+          <FrameworkTopics frameworkId={frameworkId} topics={detail.topics} collapsible highlight={matched} />
+        </div>
+        {detail.seeAlso.length > 0 && (
+          <p class="type-caption text-muted-foreground">
+            Ver también:{" "}
+            {detail.seeAlso.map((c, i) => (
+              <>
+                {i > 0 && ", "}
+                <a href={areaPage(c.split(/[-:]/)[0]!, c)} class="type-data hover:text-foreground hover:underline">
+                  {c}
+                </a>
+              </>
             ))}
-          </ul>
-        </section>
-      ))}
-    </div>
+          </p>
+        )}
+        {detail.outcomes.length > 0 && (
+          <section class="flex flex-col gap-2">
+            <h3 class="type-label">Resultados de aprendizaje ({detail.outcomes.length})</h3>
+            <ol class="flex flex-col gap-1.5">
+              {detail.outcomes.map((o) => (
+                <li class="flex items-baseline gap-2">
+                  <span class="w-6 shrink-0 type-data text-muted-foreground">{o.number}.</span>
+                  <span class="min-w-0 flex-1 type-body-sm" title={o.textEn !== o.text ? o.textEn : undefined}>
+                    {o.text}
+                  </span>
+                  {o.tier && <Badge variant="outline">{tierLabels[o.tier]}</Badge>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+    </aside>
   )
 }
 
 <script>
-  // Al pasar por una unidad se resaltan todas sus apariciones (una unidad
-  // mixta está en más de una columna) y las unidades con que se cruza.
+  // Al pasar por una materia se resaltan las que se cruzan con ella.
   const pensum = document.getElementById("pensum");
   if (pensum) {
     const cards = [...pensum.querySelectorAll<HTMLElement>("[data-unit]")];
     const show = (card: HTMLElement) => {
-      const id = card.dataset.unit!;
       const related = new Set((card.dataset.related ?? "").split(" ").filter(Boolean));
       for (const c of cards)
-        c.dataset.rel = c.dataset.unit === id ? "self" : related.has(c.dataset.unit!) ? "cruce" : "dim";
+        c.dataset.rel = c === card ? "" : related.has(c.dataset.unit ?? "") ? "hi" : "dim";
     };
     const clear = () => cards.forEach((c) => delete c.dataset.rel);
     for (const c of cards) {
@@ -160,5 +400,20 @@ const swebokGroups = ["Práctica", "Profesión", "Fundamentos"].map((label) => (
     pensum.addEventListener("focusout", (e) => {
       if (!pensum.contains(e.relatedTarget as Node | null)) clear();
     });
+  }
+
+  // Panel lateral: foco al título, Escape lo cierra, abrir/cerrar todo.
+  const detail = document.querySelector<HTMLElement>("[data-detail]");
+  if (detail) {
+    document.getElementById("detalle-titulo")?.focus({ preventScroll: true });
+    addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && detail.dataset.close) location.href = detail.dataset.close;
+    });
+    detail.querySelectorAll<HTMLElement>("[data-detail-toggle]").forEach((b) =>
+      b.addEventListener("click", () => {
+        for (const d of detail.querySelectorAll<HTMLDetailsElement>("details[data-topic]"))
+          d.open = b.dataset.detailToggle === "open";
+      }),
+    );
   }
 </script>

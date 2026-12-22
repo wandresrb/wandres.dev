@@ -228,20 +228,44 @@ export interface PensumUnit {
   tiers: Partial<Record<Tier, { hours: number; topics: number }>>;
   // Unidades con las que se cruza ("ver también" de la unidad o de sus temas).
   related: string[];
+  // Coincidencias de la búsqueda en la unidad y todo lo que cuelga de ella.
+  matches: number;
+}
+
+// Tema de primer nivel de un área (SWEBOK): la "materia" de su malla.
+export interface PensumTopic {
+  code: string;
+  label: string;
+  title: string;
+  titleEn: string;
+  // Temas que cuelgan de él, a cualquier profundidad.
+  below: number;
+  matches: number;
 }
 
 export interface PensumArea {
   code: string;
   name: string;
+  nameEn: string;
   competency: string | null;
-  topics: { code: string; label: string; title: string }[];
+  // Horas que el área cuenta como propias, por nivel.
+  hours: Record<Tier, number>;
+  // Temas del área, a cualquier profundidad.
+  below: number;
+  topics: PensumTopic[];
   units: PensumUnit[];
+  matches: number;
 }
 
-// Un marco entero visto como pensum: áreas con sus unidades (CS2023) o sus
-// temas de primer nivel (SWEBOK). No agrega datos: solo los reúne para la malla.
-export async function frameworkPensum(db: AdminDb, frameworkId: string) {
-  const [nodes, hours, seeAlso, members] = await Promise.all([
+// Sin tildes ni mayúsculas: "introducción" encuentra "Introduccion".
+const fold = (text: string) =>
+  text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+// Un marco entero visto como malla: áreas con sus unidades (CS2023) o sus
+// temas de primer nivel (SWEBOK), con lo que cuelga de cada uno contado, y
+// dónde cae la búsqueda. No agrega datos: solo los reúne.
+export async function frameworkPensum(db: AdminDb, frameworkId: string, query = "") {
+  const [nodes, hours, seeAlso, members, groups] = await Promise.all([
     db
       .select({
         code: node.code,
@@ -268,16 +292,14 @@ export async function frameworkPensum(db: AdminDb, frameworkId: string) {
       .from(nodeSeeAlso)
       .where(eq(nodeSeeAlso.frameworkId, frameworkId)),
     db
-      .select({ area: competencyAreaMember.areaCode, name: competencyArea.id })
+      .select({ area: competencyAreaMember.areaCode, competency: competencyAreaMember.competencyAreaId })
       .from(competencyAreaMember)
-      .innerJoin(
-        competencyArea,
-        and(
-          eq(competencyArea.frameworkId, competencyAreaMember.frameworkId),
-          eq(competencyArea.id, competencyAreaMember.competencyAreaId),
-        ),
-      )
       .where(eq(competencyAreaMember.frameworkId, frameworkId)),
+    db
+      .select({ id: competencyArea.id, name: competencyArea.name })
+      .from(competencyArea)
+      .where(eq(competencyArea.frameworkId, frameworkId))
+      .orderBy(asc(competencyArea.id)),
   ]);
 
   const byCode = new Map(nodes.map((n) => [n.code, n]));
@@ -287,6 +309,28 @@ export async function frameworkPensum(db: AdminDb, frameworkId: string) {
     while (n && n.kind !== kind) n = n.parentCode ? byCode.get(n.parentCode) : undefined;
     return n?.code;
   };
+  // Suma uno a cada antepasado del nodo (y al nodo mismo, si se pide).
+  const countUp = (counter: Map<string, number>, code: string, self: boolean) => {
+    let n = self ? byCode.get(code) : byCode.get(byCode.get(code)?.parentCode ?? "");
+    while (n) {
+      counter.set(n.code, (counter.get(n.code) ?? 0) + 1);
+      n = n.parentCode ? byCode.get(n.parentCode) : undefined;
+    }
+  };
+
+  const below = new Map<string, number>();
+  for (const n of nodes) if (n.kind === "topic") countUp(below, n.code, false);
+
+  const terms = fold(query.trim()).split(/\s+/).filter((t) => t.length > 1);
+  const matched = new Set<string>();
+  const matches = new Map<string, number>();
+  if (terms.length)
+    for (const n of nodes) {
+      const text = fold(`${n.titleEs ?? ""} ${n.title}`);
+      if (!terms.every((t) => text.includes(t))) continue;
+      matched.add(n.code);
+      countUp(matches, n.code, true);
+    }
 
   const units = new Map<string, PensumUnit>();
   for (const n of nodes)
@@ -298,6 +342,7 @@ export async function frameworkPensum(db: AdminDb, frameworkId: string) {
         titleEn: n.title,
         tiers: {},
         related: [],
+        matches: matches.get(n.code) ?? 0,
       });
   for (const n of nodes) {
     if (n.kind !== "topic" || !n.tier) continue;
@@ -322,22 +367,46 @@ export async function frameworkPensum(db: AdminDb, frameworkId: string) {
     }
   }
 
-  const competency = new Map(members.map((m) => [m.area, m.name]));
+  const competency = new Map(members.map((m) => [m.area, m.competency]));
   const label = (code: string) => code.slice(code.indexOf(":") + 1);
   const areas: PensumArea[] = nodes
     .filter((n) => n.kind === "area")
-    .map((a) => ({
-      code: a.code,
-      name: a.titleEs ?? a.title,
-      competency: competency.get(a.code) ?? null,
-      topics: nodes
-        .filter((n) => n.kind === "topic" && n.parentCode === a.code)
-        .map((t) => ({ code: t.code, label: label(t.code), title: t.titleEs ?? t.title })),
-      units: [...units.values()].filter((u) => u.area === a.code),
-    }));
+    .map((a) => {
+      const areaUnits = [...units.values()].filter((u) => u.area === a.code);
+      const areaHours: Record<Tier, number> = { cs_core: 0, ka_core: 0, non_core: 0 };
+      for (const u of areaUnits)
+        for (const t of Object.keys(u.tiers) as Tier[]) areaHours[t] += u.tiers[t]!.hours;
+      return {
+        code: a.code,
+        name: a.titleEs ?? a.title,
+        nameEn: a.title,
+        competency: competency.get(a.code) ?? null,
+        hours: areaHours,
+        below: below.get(a.code) ?? 0,
+        topics: nodes
+          .filter((n) => n.kind === "topic" && n.parentCode === a.code)
+          .map((t) => ({
+            code: t.code,
+            label: label(t.code),
+            title: t.titleEs ?? t.title,
+            titleEn: t.title,
+            below: below.get(t.code) ?? 0,
+            matches: matches.get(t.code) ?? 0,
+          })),
+        units: areaUnits,
+        matches: matches.get(a.code) ?? 0,
+      };
+    });
 
   const totals: Record<Tier, number> = { cs_core: 0, ka_core: 0, non_core: 0 };
-  for (const u of units.values())
-    for (const t of Object.keys(u.tiers) as Tier[]) totals[t] += u.tiers[t]!.hours;
-  return { areas, totals };
+  for (const a of areas) for (const t of Object.keys(totals) as Tier[]) totals[t] += a.hours[t];
+  return { areas, totals, groups, matched, searched: terms.length > 0 };
+}
+
+// Deja solo los temas de un nivel, y los que tienen debajo alguno de ese nivel.
+export function topicsOfTier(topics: TopicNode[], tier: Tier): TopicNode[] {
+  return topics.flatMap((t) => {
+    const children = topicsOfTier(t.children, tier);
+    return t.tier === tier || children.length ? [{ ...t, children }] : [];
+  });
 }
