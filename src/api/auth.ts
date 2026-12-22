@@ -3,6 +3,7 @@ import { createAuthMiddleware } from "better-auth/api";
 import { admin, captcha, jwt, magicLink } from "better-auth/plugins";
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { magicLinkMessage, type EmailBinding } from "./email";
+import { currentRequestUrl } from "./request-url";
 
 export interface AuthEnv {
   BETTER_AUTH_URL?: string;
@@ -15,6 +16,8 @@ export interface AuthEnv {
   TURNSTILE_SECRET_KEY: string;
   EMAIL?: EmailBinding;
   EMAIL_FROM?: string;
+  /** En un Preview: sufijo del host de los Previews del Worker. */
+  PREVIEW_HOST_SUFFIX?: string;
   /** Cuenta que queda admin al iniciar sesión, si su correo está verificado. */
   ADMIN_EMAIL?: string;
 }
@@ -112,7 +115,23 @@ export function cookieChange(
   }
   return change;
 }
+/** Origen del Preview que atiende la petición (cada rama tiene su URL). */
+export function previewOrigin(
+  suffix: string | undefined,
+  url: string | undefined,
+): string | undefined {
+  if (!suffix || !url) return undefined;
+  const { protocol, hostname, origin } = new URL(url);
+  const name = hostname.slice(0, -suffix.length);
+  return protocol === "https:" &&
+    hostname.endsWith(suffix) &&
+    /^[a-z0-9-]+$/.test(name)
+    ? origin
+    : undefined;
+}
 export function authOrigin(e: AuthEnv): string {
+  const preview = previewOrigin(e.PREVIEW_HOST_SUFFIX, currentRequestUrl());
+  if (preview) return preview;
   if (e.BETTER_AUTH_URL) return e.BETTER_AUTH_URL;
   throw new Error("auth origin: set BETTER_AUTH_URL");
 }
