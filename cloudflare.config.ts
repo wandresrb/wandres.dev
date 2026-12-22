@@ -43,6 +43,7 @@ export default defineConfig(({ mode, isPreview }) => ({
       GITHUB_APP_CLIENT_SECRET: bindings.secret(),
       GITHUB_TOKEN_KEY: bindings.secret(),
       EMAIL_FROM: bindings.text("no-responder@wandres.dev"),
+      ADMIN_EMAIL: bindings.text("wandresrb@proton.me"),
       GITHUB_APP_SLUG: bindings.text("wandres-dev"),
       METRICS: bindings.analyticsEngineDataset({
         name: isPreview ? "wandres_learning_preview" : "wandres_learning_prod",

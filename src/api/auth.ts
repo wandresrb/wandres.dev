@@ -15,6 +15,8 @@ export interface AuthEnv {
   TURNSTILE_SECRET_KEY: string;
   EMAIL?: EmailBinding;
   EMAIL_FROM?: string;
+  /** Cuenta que queda admin al iniciar sesión, si su correo está verificado. */
+  ADMIN_EMAIL?: string;
 }
 
 const MAGIC_LINK_MINUTES = 10;
@@ -38,6 +40,17 @@ async function isAdmin(database: unknown, userId: string | undefined) {
     .bind(userId)
     .first<{ role: string | null; banned: number | null }>();
   return row?.role === "admin" && !row.banned;
+}
+
+export function isAdminEmail(
+  adminEmail: string | undefined,
+  email: string | null | undefined,
+  emailVerified: boolean | null | undefined,
+): boolean {
+  const admin = adminEmail?.trim().toLowerCase();
+  return (
+    !!admin && emailVerified === true && email?.trim().toLowerCase() === admin
+  );
 }
 
 export function isLocalAuth(e: AuthEnv): boolean {
@@ -146,6 +159,25 @@ export function authOptions(
       },
     },
     disabledPaths: ["/token", "/oauth2/register", "/oauth2/create-client"],
+    databaseHooks: {
+      session: {
+        create: {
+          // ADMIN_EMAIL es el primer admin de cada entorno: al iniciar sesión
+          // (cuenta nueva o existente) su rol pasa a admin.
+          after: async (session, ctx) => {
+            if (!e.ADMIN_EMAIL || !ctx) return;
+            const adapter = ctx.context.internalAdapter;
+            const user = await adapter.findUserById(session.userId);
+            if (
+              user &&
+              (user as { role?: string | null }).role !== "admin" &&
+              isAdminEmail(e.ADMIN_EMAIL, user.email, user.emailVerified)
+            )
+              await adapter.updateUser(user.id, { role: "admin" });
+          },
+        },
+      },
+    },
     plugins: [
       captcha({
         provider: "cloudflare-turnstile",
