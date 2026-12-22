@@ -23,6 +23,14 @@ desplegar-produccion: build
     pnpm exec cf d1 migrations apply ef9dbf7d-0599-44bb-b9a3-61fba531c89f --dir migrations
     pnpm exec cf deploy
 
+# Preview (rama dev): lo mismo que el workflow preview. Necesita DATABASE_URL
+# (Neon, rama dev) y ASTRO_KEY.
+desplegar-preview:
+    @for v in DATABASE_URL ASTRO_KEY; do [ -n "${!v:-}" ] || { echo "falta $v"; exit 1; }; done
+    pnpm exec drizzle-kit migrate --config drizzle.neon.config.ts
+    pnpm exec cf d1 migrations apply 98b81f8d-94d7-43c9-a074-0d30c74dbb6c --dir migrations
+    PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA pnpm exec cf previews deploy --preview-name dev --secrets-file <(printf 'TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA\n')
+
 # Producción: vuelve el Worker a `version` (ver `pnpm exec cf workers versions list --worker wandres-dev`).
 revertir-produccion version:
     pnpm exec cf workers deployments create --worker wandres-dev --strategy percentage --versions '[{"version_id":"{{ version }}","percentage":100}]'
