@@ -33,7 +33,7 @@ interface RoleLookup {
   };
 }
 
-async function isAdmin(database: unknown, userId: string | undefined) {
+export async function isAdmin(database: unknown, userId: string | undefined) {
   if (!userId) return false;
   const row = await (database as RoleLookup)
     .prepare('SELECT role, banned FROM "user" WHERE id = ?')
@@ -146,9 +146,15 @@ export function authOptions(
           change === "set"
             ? (ctx.context.newSession ?? ctx.context.session)?.user
             : undefined;
+        // Se relee el usuario: ADMIN_EMAIL pudo cambiar su rol al crear la sesión.
+        const fresh =
+          user && (await ctx.context.internalAdapter.findUserById(user.id));
         headers.append(
           "set-cookie",
-          accountHintCookie(user ?? null, origin.startsWith("https:")),
+          accountHintCookie(
+            (fresh || user) ?? null,
+            origin.startsWith("https:"),
+          ),
         );
       }),
     },

@@ -48,22 +48,34 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   return auth.withSetCookies(response, [
     ...setCookies,
-    ...hintFix(auth, user, context.request, origin, setCookies),
+    ...(await hintFix(auth, user, context.request, origin, setCookies)),
   ]);
 });
 
-function hintFix(
+async function hintFix(
   auth: AuthModule,
   user: import("@api/auth").HintUser | null,
   request: Request,
   origin: string,
   written: string[],
-): string[] {
+): Promise<string[]> {
   if (written.some((c) => c.startsWith(`${auth.ACCOUNT_HINT}=`))) return [];
   const hint = readAccountHint(request.headers.get("cookie") ?? "");
-  if (
-    user ? hint?.id === user.id && hint.admin === auth.hintAdmin(user) : !hint
-  )
-    return [];
-  return [auth.accountHintCookie(user, origin.startsWith("https:"))];
+  if (!user)
+    return hint
+      ? [auth.accountHintCookie(null, origin.startsWith("https:"))]
+      : [];
+  let admin = auth.hintAdmin(user);
+  // La caché de sesión puede traer un rol viejo: ante la duda, manda la base.
+  if (hint?.id === user.id && hint.admin !== admin) {
+    const { runtimeEnv } = await import("@api/env");
+    admin = await auth.isAdmin(runtimeEnv().DB, user.id);
+  }
+  if (hint?.id === user.id && hint.admin === admin) return [];
+  return [
+    auth.accountHintCookie(
+      { ...user, role: admin ? "admin" : null, banned: null },
+      origin.startsWith("https:"),
+    ),
+  ];
 }
